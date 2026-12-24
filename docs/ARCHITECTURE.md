@@ -242,17 +242,10 @@ erDiagram
 
 ### Materialized View (`mv_payments_with_cut`)
 
-The database utilizes a materialized view to pre-calculate fiscal deductions and quantile classifications per period:
-
-*   **Calculated Fields**:
-    *   `amount`: Aggregated gross payment.
-    *   `cut_amount`: Regional cut amount ($15\%$ of gross payment).
-    *   `net_amount`: Net distributed payment ($85\%$ of gross payment).
-    *   `class_index`: Quantile bin index ($0$ to $4$) computed via `NTILE(5)` over the period.
-    *   `bins`: JSON array of period quantile boundary minimums and maximums.
-*   **Refresh Strategy**:
-    *   **Scheduled**: Periodic cron task ([`mv-refresh-cron.ts`](file:///home/noah/project/petakeu/apps/server/src/jobs/mv-refresh-cron.ts)) triggers concurrent refresh every 15 minutes.
-    *   **On-Demand**: Triggered immediately upon completion of an Excel upload batch.
+`mv_payments_with_cut` sums the view `payment_facts` per region, month and revenue type: gross, share and net, once for all
+confirmed data and once for what is published. `services/revenue-read-model.ts` is the only reader, so the map, analytics,
+rankings, reports and exports cannot disagree ([ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md)). It is refreshed after an
+upload is confirmed or published, and every 15 minutes (`src/jobs/mv-refresh-cron.ts`).
 
 ### Migration Management
 

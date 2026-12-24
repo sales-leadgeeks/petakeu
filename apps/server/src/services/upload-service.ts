@@ -117,6 +117,7 @@ function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[]
     provinceRaw: (row.province_raw as string | null) ?? null,
     province: (row.province_raw as string | null) ?? null,
     regionRaw: (row.region_raw as string | null) ?? null,
+    regionInFile: (row.region_in_file as string | null) || null,
     codeBpsRaw: (row.code_bps_raw as string | null) ?? null,
     sourceRaw: (row.source_raw as string | null) ?? null,
     source: (row.source_raw as string | null) ?? null,
@@ -224,7 +225,7 @@ const STAGED_ROW_COLUMNS = `
   province_raw, region_raw, code_bps_raw, source_raw,
   region_id::text, region_level, region_code, region_name, province_region_id::text,
   period, revenue_type, gross_amount, share_amount, net_amount, target_amount,
-  status, excluded, unchanged, input->>'location' AS location,
+  status, excluded, unchanged, input->>'location' AS location, input->>'regionInFile' AS region_in_file,
   error_count, warning_count, acknowledged_warning_ids, created_at, updated_at`;
 
 export async function getUploadRows(

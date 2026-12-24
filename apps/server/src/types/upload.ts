@@ -95,6 +95,8 @@ export interface StagedUploadRow {
   provinceRaw?: string | null;
   province?: string | null;
   regionRaw?: string | null;
+  /** The name as written in the file, whatever an operator corrected since. */
+  regionInFile?: string | null;
   codeBpsRaw?: string | null;
   sourceRaw?: string | null;
   source?: string | null;

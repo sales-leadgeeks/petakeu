@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+### Added
+- **Official regions**: 38 provinces and 514 kabupaten/kota with BPS codes and real boundaries.
+- **Aturan bagi hasil** (`/admin/fiscal-rules`): the provincial share by revenue type, place and months, with an impact preview.
+- **Revenue types**: Setoran, PBB-P2, BPHTB, PKB and BBNKB in imports, targets, filters, analytics and exports.
+- **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
+
+### Changed
+- Every page, report and export reads the same figures. Regions without a report show "Belum lapor" instead of Rp 0 and are not ranked.
+- Visitors see only published data. Signed-in users see all confirmed data, marked "Belum dipublikasikan".
+- The upload template is an Excel file. Old `.xls` files are rejected with instructions.
+- API: `cut15Amount` is now `shareAmount`; `normalizedValue` and `sparkline` are gone from the choropleth; metrics that cannot be computed are `null`. See [ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md).
+
 ## 2026-08-12
 ### Added
 - **Analytics & Insights**: Added the `/api/analytics/overview` and `/api/analytics/targets` APIs plus the React analytics dashboard for KPI, monthly trend, target-versus-actual, YoY, province comparison, and reporting-matrix views.

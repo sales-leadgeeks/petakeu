@@ -168,7 +168,7 @@ CREATE TABLE users (
 | Field | Masking Rule | Public Mode |
 |-------|-------------|-------------|
 | `amount` | Hidden | ✅ (show class only) |
-| `cut15Amount` | Hidden | ✅ |
+| `shareAmount`, `netAmount`, totals | Hidden | ✅ |
 | `netAmount` | Hidden | ✅ |
 | `monthlyBreakdown` | Hidden | ✅ |
 | `reportUrl` | Hidden | ✅ |

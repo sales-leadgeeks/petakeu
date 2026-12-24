@@ -34,10 +34,11 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 
 ### Database
 - PostgreSQL 16 + PostGIS 3.4
-- Tables: `regions`, `payments`, `uploads`, `report_jobs`, `_migrations`, `fiscal_alert_events`, `reporting_matrix_notes`, `saved_views`, `user_region_scopes` (plus `report_jobs.requested_by`)
-- Materialized view: `mv_payments_with_cut` (refreshed on upload + every 15min cron)
+- Tables: `regions`, `payments`, `uploads`, `report_jobs`, `_migrations`, `fiscal_alert_events`, `reporting_matrix_notes`, `saved_views`, `user_region_scopes`, `revenue_types`, `fiscal_rules`
+- Materialized view: `mv_payments_with_cut` over the view `payment_facts` (refreshed on confirm, on publish and every 15 minutes)
+- Read revenue only through `services/revenue-read-model.ts`; `null` means not reported, `0` means a reported zero
 - Always create a new migration file for schema changes (never edit existing ones)
-- Run `pnpm seed:regions` to populate region data
+- The server loads region data at start; `pnpm seed:regions` does it by hand
 
 ### Testing
 - E2E tests: Playwright in `apps/web/e2e/`

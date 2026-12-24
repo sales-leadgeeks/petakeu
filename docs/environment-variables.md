@@ -24,6 +24,7 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `AUTH_DISABLED` | No | `true` | Set to `true` to bypass JWT auth entirely (dev only). Must be `false` in production; if `true` in production the server starts but logs an error once. A missing `AUTH_SECRET` no longer implies this flag. |
 | `AUTH_ISSUER` | No | `petakeu` | JWT issuer claim |
 | `AUTH_AUDIENCE` | No | `petakeu-api` | JWT audience claim |
+| `PUBLIC_REQUIRES_PUBLISHED` | No | `true` | Visitors see only data whose upload was published. Set to `false` to show them all confirmed data |
 | `MAP_TILE_KEY` | No | — | Mapbox/Carto API key for custom map tiles |
 | `LOG_LEVEL` | No | `debug` | Log level (`debug`, `info`, `warn`, `error`) |
 | `CORS_ORIGIN` | No | `*` | Allowed CORS origin(s) |
@@ -57,7 +58,7 @@ Complete reference for all environment variables in the Petakeu monorepo.
 |----------|----------|---------|-------------|
 | `VITE_API_BASE_URL` | No | `/api` | Base URL for API calls. Use full URL in production (e.g., `https://api.petakeu.go.id/api`), relative path with MSW |
 | `VITE_PUBLIC_MODE` | No | `false` | Enable public mode (hides detailed numbers, shows only quantile classes). Can also use `?public=1` |
-| `VITE_SCENARIO` | No | `normal` | MSW mock data scenario. Options: `normal`, `spike`, `missing-geometry`, `high-income`, `deficit-crisis`. Can also use `?scenario=` |
+| `VITE_SCENARIO` | No | `normal` | MSW mock data scenario. Options: `normal`, `spike`, `partial` (missing, zero, unpublished and per-type data), `missing-geometry`, `empty`. Can also use `?scenario=` |
 | `VITE_MAP_TILE_URL` | No | CartoDB Dark | Custom map tile URL template |
 | `VITE_MAP_TILE_ATTRIBUTION` | No | CartoDB/OSM | Map tile attribution HTML |
 | `VITE_MAP_TILE_URL_DARK` | No | CartoDB Dark Matter | Map tile URL template used when dark mode is active |

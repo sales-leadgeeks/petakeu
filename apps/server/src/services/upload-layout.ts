@@ -18,6 +18,8 @@ export interface ParsedUploadRow {
   rawValues: Record<string, unknown>;
   provinceRaw: string;
   regionRaw: string;
+  /** The name as written in the file; stays when an operator corrects `regionRaw`. */
+  regionInFile?: string;
   codeBpsRaw: string;
   regionIdRaw: string;
   revenueTypeRaw: string;
@@ -307,6 +309,7 @@ function parseSheet(sheet: UploadSheet, header: Header): SheetRow[] {
       column: null,
       provinceRaw: at('province') || sectionProvince,
       regionRaw: at('region'),
+      regionInFile: at('region'),
       codeBpsRaw: at('codeBps'),
       regionIdRaw: at('regionId'),
       revenueTypeRaw: at('type'),

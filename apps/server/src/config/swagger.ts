@@ -109,9 +109,11 @@ const options: swaggerJsdoc.Options = {
           type: "object",
           properties: {
             region: { $ref: "#/components/schemas/Region" },
-            totalAmount: { type: "number" },
-            cut15Amount: { type: "number" },
-            netAmount: { type: "number" },
+            from: { type: "string", pattern: "^\\d{4}-\\d{2}$" },
+            to: { type: "string", pattern: "^\\d{4}-\\d{2}$" },
+            totalAmount: { type: "number", nullable: true, description: "Gross; null when no month was reported" },
+            shareAmount: { type: "number", nullable: true },
+            netAmount: { type: "number", nullable: true },
             trend: {
               type: "array",
               items: {
@@ -129,13 +131,12 @@ const options: swaggerJsdoc.Options = {
                 properties: {
                   period: { type: "string", pattern: "^\\d{4}-\\d{2}$" },
                   amount: { type: "number" },
-                  cut15Amount: { type: "number" },
+                  shareAmount: { type: "number" },
                   netAmount: { type: "number" },
                 },
               },
             },
             lastUpdated: { type: "string", format: "date-time" },
-            reportUrl: { type: "string", format: "uri" },
           },
         },
         // Geo/Choropleth schemas
@@ -169,13 +170,16 @@ const options: swaggerJsdoc.Options = {
           type: "object",
           properties: {
             regionId: { type: "string" },
+            code: { type: "string", description: "BPS code" },
             name: { type: "string" },
+            reported: { type: "boolean" },
             centroid: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 },
-            classIndex: { type: "integer" },
+            classIndex: { type: "integer", nullable: true, description: "Null when the region did not report" },
             classLabel: { type: "string" },
-            value: { type: "number" },
-            normalizedValue: { type: "number" },
-            sparkline: { type: "array", items: { type: "number" } },
+            value: { type: "number", nullable: true, description: "Gross. Rupiah fields are absent for the public role" },
+            shareAmount: { type: "number", nullable: true },
+            netAmount: { type: "number", nullable: true },
+            isPublished: { type: "boolean", nullable: true },
           },
         },
         ChoroplethFeature: {

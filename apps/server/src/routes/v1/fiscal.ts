@@ -5,7 +5,7 @@ import { fiscalController } from '../../controllers/fiscal-controller';
 
 export const fiscalRouter = Router();
 
-// GET /rank?jenis=pendapatan&period=YYYY-MM&top=20
+// GET /rank?period=YYYY-MM&top=20&revenueTypes=pkb
 fiscalRouter.get('/rank', requireAuth, fiscalController.getRanking);
 
 // GET /surplus-defisit?periode=YYYY-MM

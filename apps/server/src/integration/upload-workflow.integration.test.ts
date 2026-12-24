@@ -15,6 +15,7 @@ import { analyticsService } from "../services/analytics-service";
 import { submitUpload } from "../services/approval-service";
 import { createRule, endRule, listRules, previewRule } from "../services/fiscal-rule-service";
 import { clearScopeCache } from "../services/scope-service";
+import { initStorage } from "../services/storage-service";
 import { readUploadFile } from "../services/upload-file";
 import { parseUploadSheets } from "../services/upload-layout";
 import { cancelUpload, confirmUpload, enqueueUpload, updateUploadRow } from "../services/upload-service";
@@ -49,6 +50,7 @@ describe("upload workflow", () => {
   beforeAll(async () => {
     gate = await probeIntegrationInfrastructure();
     if (!gate.available) return;
+    await initStorage();
     const { rows } = await getPgPool().query<{ code_bps: string; name: string }>("SELECT code_bps, name FROM regions WHERE level = 2");
     for (const row of rows) names.set(row.code_bps, row.name);
   });

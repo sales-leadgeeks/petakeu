@@ -97,46 +97,9 @@ interface Region {
 
 ### 2. Payment
 
-**Purpose**: Individual payment records from Excel uploads
-
-**Table**: `payments`
-
-| Field | Type | Constraints | Description |
-|-------|------|-------------|-------------|
-| `id` | `UUID` | `PK` | Unique identifier |
-| `region_id` | `UUID` | `NOT NULL FK → regions.id` | Region reference |
-| `period` | `DATE` | `NOT NULL` | First day of month (e.g., 2025-08-01) |
-| `amount` | `NUMERIC(18,2)` | `NOT NULL CHECK (>=0)` | Gross amount in IDR |
-| `source` | `TEXT` | `NOT NULL` | "PAD", "DBH", "DAU", "DAK", "Lainnya" |
-| `meta` | `JSONB` | `DEFAULT '{}'` | Sheet name, row number, original values |
-| `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Creation timestamp |
-| `updated_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Last update timestamp |
-
-**Indexes**:
-- `payments_unique_period` ON `(region_id, period, source)` UNIQUE
-- `payments_period_idx` ON `period`
-
-**Upsert Logic**:
-```sql
-INSERT INTO payments (region_id, period, amount, source, meta)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (region_id, period, source) DO UPDATE SET
-  amount = EXCLUDED.amount,
-  meta = EXCLUDED.meta,
-  updated_at = NOW();
-```
-
-**API Representation**:
-```typescript
-interface Payment {
-  id: string;
-  regionId: string;
-  period: string;        // YYYY-MM
-  amount: number;
-  source: string;
-  meta: Record<string, unknown>;
-}
-```
+**Table**: `payments`. One row per kabupaten/kota, month, revenue type and source: gross, provincial share and net revenue, the
+fiscal rule the share was computed with, and the upload it came from. Columns, keys and the `payment_facts` view are
+described in [Database Schema](database-schema.md#2-payments---payment-records).
 
 ---
 
@@ -262,38 +225,8 @@ interface ReportJob {
 
 ### 5. Materialized View: mv_payments_with_cut
 
-**Purpose**: Pre-aggregated payments with 15% cut and quantile classification for fast choropleth queries
-
-**View**: `mv_payments_with_cut`
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `region_id` | `UUID` | Region identifier |
-| `period` | `DATE` | Month (first day) |
-| `amount` | `NUMERIC(18,2)` | Total gross amount |
-| `cut_amount` | `NUMERIC(18,2)` | 15% of amount |
-| `net_amount` | `NUMERIC(18,2)` | Amount after 15% cut |
-| `class_index` | `INTEGER` | Quantile class (0-4) |
-| `bins` | `JSONB` | Quantile boundaries for legend |
-
-**Bin Structure**:
-```json
-[
-  {"index": 0, "min": 0, "max": 50000000},
-  {"index": 1, "min": 50000000, "max": 150000000},
-  {"index": 2, "min": 150000000, "max": 300000000},
-  {"index": 3, "min": 300000000, "max": 600000000},
-  {"index": 4, "min": 600000000, "max": 2000000000}
-]
-```
-
-**Refresh Strategy**:
-- `REFRESH MATERIALIZED VIEW CONCURRENTLY mv_payments_with_cut;`
-- After successful upload parsing
-- Daily cron at 02:00 WIB
-- On-demand via admin API
-
-**Unique Index**: `(region_id, period)` - required for concurrent refresh
+Gross, share and net per region, month and revenue type, for all confirmed data and separately for what is published. See
+[Database Schema](database-schema.md#9-payment_facts-and-mv_payments_with_cut).
 
 ---
 
@@ -324,18 +257,19 @@ only narrow a scope stored in `user_region_scopes`; on its own it grants nothing
 
 **Table**: `revenue_targets`
 
-Monthly target values are keyed by region and period and are consumed by the
-analytics overview read model.
+Gross targets per region, month and revenue type. Analytics, rankings and reports compare each one with revenue of the
+same month and type.
 
 | Field | Type | Constraints | Description |
 |-------|------|-------------|-------------|
 | `id` | `UUID` | `PK` | Target identifier |
 | `region_id` | `UUID` | `FK → regions.id ON DELETE CASCADE` | Target region |
 | `period` | `DATE` | `NOT NULL`, first day of month | Target month |
-| `target` | `NUMERIC(18,2)` | `NOT NULL CHECK (target >= 0)` | Revenue target in IDR |
+| `revenue_type` | `TEXT` | `FK → revenue_types.code` | Kind of revenue |
+| `target` | `NUMERIC(18,2)` | `NOT NULL CHECK (target >= 0)` | Gross revenue target in IDR |
 | `created_by` / `updated_by` | `TEXT` | `NOT NULL` | JWT subject that wrote the value |
 
-Unique key: `(region_id, period)`.
+Unique key: `(region_id, period, revenue_type)`.
 
 ---
 
@@ -727,6 +661,7 @@ interface ApprovalReviewInput {
 | 1.5 (pending release) | Persisted report-builder filters (`008_report_filters.sql`) |
 | 1.6 (pending release) | `report_jobs.requested_by` (`010`), `fiscal_alert_events` (`011`), `reporting_matrix_notes` (`012`), `saved_views` (`013`), `user_region_scopes` (`014`) |
 | 1.7 (pending release) | `report_templates` ownership columns and unique name index (`019`) |
+| 1.8 (pending release) | Official regions (`020`); revenue types, fiscal rules and one definition of revenue (`021`) |
 | 2.0 (future) | Historical boundary changes table and optional payment partitioning |
 
 ---

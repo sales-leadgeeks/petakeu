@@ -1,7 +1,7 @@
 # ADR-006: Materialized View for Payment Aggregations
 
 ## Status
-Accepted
+Accepted, amended by [ADR-012](012-fiscal-rules-and-one-revenue-model.md): the view now holds gross, share and net per region, month and revenue type. The cut and the quantile classes are no longer computed in it.
 
 ## Context
 The choropleth map API (`GET /api/geo/choropleth`) needs to return aggregated payment data per region per period with quantile classification. Computing this on-the-fly from the raw `payments` table would be too slow for interactive map rendering, especially as data grows.

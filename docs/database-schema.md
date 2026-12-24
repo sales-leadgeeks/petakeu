@@ -37,6 +37,9 @@ erDiagram
         numeric share_amount
         numeric net_amount
         numeric target_amount
+        numeric published_gross_amount
+        text revenue_type FK
+        uuid fiscal_rule_id FK
         uuid upload_id FK
         text source
         jsonb meta
@@ -81,7 +84,23 @@ erDiagram
         uuid id PK
         uuid region_id FK
         date period
+        text revenue_type FK
         numeric target
+    }
+
+    revenue_types {
+        text code PK
+        text name
+    }
+
+    fiscal_rules {
+        uuid id PK
+        text revenue_type FK
+        uuid region_id FK
+        numeric rate
+        date effective_from
+        date effective_to
+        integer version
     }
 
     approval_workflows {
@@ -107,11 +126,12 @@ erDiagram
     mv_payments_with_cut {
         uuid region_id
         date period
-        numeric amount
-        numeric cut_amount
+        text revenue_type
+        boolean is_published
+        numeric gross_amount
+        numeric share_amount
         numeric net_amount
-        integer class_index
-        jsonb bins
+        numeric public_gross_amount
     }
 ```
 
@@ -158,9 +178,12 @@ Stores raw payment data from Excel uploads after validation and parsing.
 | `period` | `DATE` | `NOT NULL` | First day of month (e.g., 2025-08-01) |
 | `amount` | `NUMERIC(18,2)` | `NOT NULL CHECK (amount >= 0)` | Backward-compatible gross payment amount in IDR |
 | `gross_amount` | `NUMERIC(18,2)` | `NOT NULL CHECK (gross_amount >= 0)` | Canonical source gross amount |
-| `share_amount` | `NUMERIC(18,2)` | `NOT NULL CHECK (share_amount >= 0)` | Submitted/provincial 15% share |
+| `share_amount` | `NUMERIC(18,2)` | `NOT NULL CHECK (share_amount >= 0)` | Provincial share: from the file, or gross × the rate of the fiscal rule |
 | `net_amount` | `NUMERIC(18,2)` | `NOT NULL CHECK (net_amount >= 0)` | Canonical net amount after share |
-| `target_amount` | `NUMERIC(18,2)` | `CHECK (target_amount IS NULL OR target_amount >= 0)` | Optional target captured with the upload |
+| `target_amount` | `NUMERIC(18,2)` | `CHECK (target_amount IS NULL OR target_amount >= 0)` | Target in the file, for the record; `revenue_targets` holds the target in force |
+| `revenue_type` | `TEXT` | `NOT NULL FK → revenue_types.code DEFAULT 'setoran'` | Kind of revenue |
+| `fiscal_rule_id` | `UUID` | `FK → fiscal_rules.id` | The rule the share was computed with |
+| `published_gross_amount`, `published_share_amount`, `published_net_amount` | `NUMERIC(18,2)` | | The figures published before a correction that is not published yet |
 | `upload_id` | `UUID` | `FK → uploads.id ON DELETE SET NULL` | Upload provenance |
 | `source` | `TEXT` | `NOT NULL` | Payment source (e.g., "PAD", "DBH", "DAU", "DAK", "Lainnya") |
 | `meta` | `JSONB` | `NOT NULL DEFAULT '{}'` | Additional metadata (sheet name, row number, etc.) |
@@ -168,18 +191,11 @@ Stores raw payment data from Excel uploads after validation and parsing.
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Last update timestamp |
 
 **Indexes:**
-- `payments_unique_period` ON `(region_id, period, source)` UNIQUE - Prevent duplicate payments per region/period/source
+- `payments_identity_idx` ON `(region_id, period, revenue_type, source)` UNIQUE - One payment per region, month, type and source
 - `payments_period_idx` ON `period` - Time-range queries
 
-**Upsert Logic:**
-```sql
-INSERT INTO payments (region_id, period, amount, source, meta)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (region_id, period, source) DO UPDATE SET
-  amount = EXCLUDED.amount,
-  meta = EXCLUDED.meta,
-  updated_at = NOW();
-```
+Confirming an upload replaces the payment with the same region, month, type and source, and keeps the figures that were
+published before (`confirmUpload` in `services/upload-service.ts`).
 
 ---
 
@@ -269,9 +285,18 @@ origin metadata, and structured details used by the audit query API.
 
 ### 6. `revenue_targets` - Monthly Analytics Targets
 
-Migration `005_analytics_targets.sql` creates one non-negative target per
-`(region_id, period)`. The period is normalized to the first day of its month
-and references `regions(id)` with `ON DELETE CASCADE`.
+One non-negative gross target per `(region_id, period, revenue_type)`. The period is
+the first day of its month; `region_id` references `regions(id)` with `ON DELETE CASCADE`.
+A target is compared with revenue of the same month and type only.
+
+### 6a. `revenue_types` and `fiscal_rules`
+
+`revenue_types` lists the kinds of revenue: `setoran` (default), `pbb_p2`, `bphtb`, `pkb`, `bbnkb`.
+
+`fiscal_rules` holds the provincial share as a fraction (`rate`, five decimals) for a `revenue_type` (`NULL`: all), a
+`region_id` (`NULL`: national; otherwise a province or kabupaten/kota) and the months `effective_from` to `effective_to`
+(`NULL`: open). An exclusion constraint rejects two rules for the same scope in the same month. Rules are never edited:
+a change ends one version and adds the next. See [ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md).
 
 ### 7. `approval_workflows` and `approval_workflow_events`
 
@@ -375,30 +400,19 @@ Indexes: `report_templates_default_idx` (unique partial on `is_default = true`),
 characters of their id before the index is created). `report_jobs.template_id`
 references this table (`ON DELETE SET NULL`).
 
-### 9. `mv_payments_with_cut` - Materialized View
+### 9. `payment_facts` and `mv_payments_with_cut`
 
-Pre-aggregated payments with 15% cut and quantile classification for fast choropleth queries.
+`payment_facts` is a view with one row per payment of a kabupaten/kota. It is the only place that defines gross, share, net
+and published. `mv_payments_with_cut` sums it, and is read only through `services/revenue-read-model.ts`.
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `region_id` | `UUID` | Region identifier |
-| `period` | `DATE` | Month (first day) |
-| `amount` | `NUMERIC(18,2)` | Total gross amount |
-| `cut_amount` | `NUMERIC(18,2)` | 15% of amount |
-| `net_amount` | `NUMERIC(18,2)` | Amount after 15% cut |
-| `class_index` | `INTEGER` | Quantile class (0-4) |
-| `bins` | `JSONB` | Quantile boundaries for legend |
+| `region_id`, `period`, `revenue_type` | `UUID`, `DATE`, `TEXT` | Unique key |
+| `is_published` | `BOOLEAN` | False while any part is confirmed but not published |
+| `gross_amount`, `share_amount`, `net_amount` | `NUMERIC` | All confirmed data |
+| `public_gross_amount`, `public_share_amount`, `public_net_amount` | `NUMERIC` | What visitors may see; `NULL` when nothing was published |
 
-**Bin Structure:**
-```json
-[
-  {"index": 0, "min": 0, "max": 50000000},
-  {"index": 1, "min": 50000000, "max": 150000000},
-  {"index": 2, "min": 150000000, "max": 300000000},
-  {"index": 3, "min": 300000000, "max": 600000000},
-  {"index": 4, "min": 600000000, "max": 2000000000}
-]
-```
+A region without a report has no row, which is different from a row with 0.
 
 **Refresh Function:**
 ```sql
@@ -408,8 +422,8 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY mv_payments_with_cut;
 ```
 
 **Refresh Triggers:**
-- After successful upload parsing (`status = 'parsed'`)
-- Scheduled cron (daily at 02:00 WIB)
+- After an upload is confirmed or published
+- Every 15 minutes, as a safety net
 - On-demand via admin API
 
 ---
@@ -481,20 +495,13 @@ GROUP BY r.id, r.name, month
 ORDER BY month, r.name;
 ```
 
-### Choropleth Data (using Materialized View)
+### Revenue per Region (using the Materialized View)
 ```sql
-SELECT 
-  r.id AS region_id,
-  r.name,
-  ST_AsGeoJSON(r.geom)::json AS geometry,
-  m.amount,
-  m.net_amount,
-  m.class_index,
-  m.bins
-FROM mv_payments_with_cut m
-JOIN regions r ON m.region_id = r.id
-WHERE m.period = '2025-08-01'
-  AND r.level = 2;
+SELECT r.name, SUM(m.gross_amount) AS gross, SUM(m.share_amount) AS share, SUM(m.net_amount) AS net
+  FROM regions r
+  LEFT JOIN mv_payments_with_cut m ON m.region_id = r.id AND m.period = '2025-08-01'
+ WHERE r.level = 2
+ GROUP BY r.id, r.name;   -- NULL: belum lapor
 ```
 
 ### Region Detail with Trends
@@ -539,12 +546,14 @@ ORDER BY month;
 | 013 | `saved_views` (per-user saved views) | Pending release |
 | 014 | `user_region_scopes` (region-scoped operator accounts) | Pending release |
 | 019 | `report_templates` ownership columns (`created_by`, `updated_by`) + unique `lower(name)` index | Pending release |
+| 020 | Official region reference: BPS codes, names, boundaries and aliases | Pending release |
+| 021 | Revenue types, fiscal rules, `payment_facts`, rebuilt `mv_payments_with_cut`, targets per type, stricter period locks | Pending release |
 
 ### Future Migrations
 
 | Version | Description | Status |
 |---------|-------------|--------|
-| 007+ | Optional historical boundary and payment partitioning work | Future |
+| 022+ | Optional historical boundary and payment partitioning work | Future |
 
 ---
 
@@ -552,7 +561,7 @@ ORDER BY month;
 
 1. **Materialized View**: Primary query path for choropleth. Refresh CONCURRENTLY to avoid locks.
 2. **GIST Index**: Essential for spatial queries on `regions.geom`.
-3. **Unique Index**: `payments_unique_period` prevents duplicates and speeds upserts.
+3. **Unique Index**: `payments_identity_idx` prevents duplicates and speeds upserts.
 4. **Partitioning**: Consider partitioning `payments` by `period` when >10M rows.
 5. **Connection Pooling**: Use PgBouncer in production (configure in `DATABASE_URL`).
 

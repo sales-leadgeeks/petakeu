@@ -1,7 +1,7 @@
 # ADR-003: 15% Cut Rule for Net Amounts
 
 ## Status
-Accepted
+Superseded by [ADR-012](012-fiscal-rules-and-one-revenue-model.md). 15% remains the default national rule.
 
 ## Context
 Petakeu displays regional payment data with a "15% cut" concept. This represents a standard deduction (e.g., administrative fee, transfer fee) applied to gross payments before showing net amounts to regions. The business rule requires showing both gross and net amounts.
