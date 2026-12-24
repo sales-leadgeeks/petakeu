@@ -109,6 +109,9 @@ test("a messy workbook travels from upload to published figures and exports", as
     });
     expect(cells).toContain(2_500_000_000);
     expect(cells.map(Number)).toContain(TOTAL);
+    const firstSheet = workbook.worksheets[0];
+    const parepare = firstSheet.getColumn(1).values.indexOf("Kota Parepare");
+    expect(firstSheet.getRow(parepare).getCell(2).value).toBe("Belum lapor");
 
     const pdf = await exportReport(viewer, "pdf");
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");

@@ -34,11 +34,22 @@ function unsignedJwt(claims: Record<string, unknown>): string {
   return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
 }
 
-/** Signs in for MSW runs, where the mock layer only decodes the token. */
+/**
+ * Mocked runs only decode the token, so an unsigned one is enough. Against a
+ * live site (`PETAKEU_RUN_LIVE_E2E=1`) the real `PETAKEU_<ROLE>_TOKEN` is required.
+ */
+function tokenFor(role: string): string {
+  if (process.env.PETAKEU_RUN_LIVE_E2E !== "1") return unsignedJwt({ sub: `${role}-e2e`, role });
+  const name = `PETAKEU_${role.toUpperCase()}_TOKEN`;
+  const token = process.env[name];
+  if (!token) throw new Error(`${name} is required for live runs`);
+  return token;
+}
+
 export async function signInAs(page: Page, role: "public" | "viewer" | "operator" | "admin") {
   await page.addInitScript((token) => {
     window.localStorage.setItem("petakeu.access_token", token);
-  }, unsignedJwt({ sub: `${role}-e2e`, role }));
+  }, tokenFor(role));
 }
 
 /** Makes a mocked endpoint group answer 500 until `clearMockFailure` is called. */

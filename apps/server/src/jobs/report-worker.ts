@@ -281,6 +281,13 @@ function decodeSafeLogo(branding: ReportBranding): Buffer | undefined {
   return bytes.subarray(0, magic.length).equals(magic) ? bytes : undefined;
 }
 
+/** A region that did not report is not a region that reported zero. */
+const NOT_REPORTED = 'Belum lapor';
+
+function amountOr(value: string | number | null, missing: string): number | string {
+  return value === null ? missing : Number(value);
+}
+
 function applyHeaderStyle(row: ExcelJS.Row, argbColor = 'FF2563EB') {
   row.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argbColor } };
@@ -321,9 +328,9 @@ async function generateExcelStream(
   for (const row of rows) {
     const r = sheet.addRow({
       region_name: row.region_name,
-      amount: Number(row.amount),
-      cut_amount: Number(row.cut_amount),
-      net_amount: Number(row.net_amount),
+      amount: amountOr(row.amount, NOT_REPORTED),
+      cut_amount: amountOr(row.cut_amount, NOT_REPORTED),
+      net_amount: amountOr(row.net_amount, NOT_REPORTED),
     });
     r.commit();
   }
@@ -690,9 +697,13 @@ export async function generatePdfStream(
       }
 
       doc.text(String(row.region_name).slice(0, 30), col1, y);
-      doc.text(fmt(Number(row.amount)), col2, y);
-      doc.text(fmt(Number(row.cut_amount)), col3, y);
-      doc.text(fmt(Number(row.net_amount)), col4, y);
+      if (row.amount === null) {
+        doc.text(NOT_REPORTED, col2, y);
+      } else {
+        doc.text(fmt(Number(row.amount)), col2, y);
+        doc.text(fmt(Number(row.cut_amount)), col3, y);
+        doc.text(fmt(Number(row.net_amount)), col4, y);
+      }
       y += 16;
     }
 

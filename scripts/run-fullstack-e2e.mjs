@@ -39,7 +39,7 @@ function serve(name, args, env, cwd) {
 async function waitFor(url, child, timeoutMs = 60_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`${url}: process exited with ${child.exitCode}; see ${evidence.dir}`);
+    if (hasExited(child)) throw new Error(`${url}: process exited with ${child.exitCode ?? child.signalCode}; see ${evidence.dir}`);
     try {
       if ((await fetch(url)).ok) return;
     } catch {
@@ -50,8 +50,10 @@ async function waitFor(url, child, timeoutMs = 60_000) {
   throw new Error(`${url} did not become ready; see ${evidence.dir}`);
 }
 
+const hasExited = (child) => child.exitCode !== null || child.signalCode !== null;
+
 async function stopChild(child) {
-  if (child.exitCode !== null) return;
+  if (hasExited(child)) return;
   const closed = new Promise((resolve) => child.once("close", resolve));
   child.kill("SIGTERM");
   const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
@@ -69,7 +71,13 @@ try {
         env: { ...process.env, VITE_API_BASE_URL: "/api", VITE_USE_MSW: "false" },
         logFile: "build.log"
       });
-  [stack] = await Promise.all([startStack(evidence), build]);
+  const started = startStack(evidence).then((value) => {
+    stack = value;
+  });
+  // Wait for both even if one fails: a stack that is still starting must be stopped too.
+  for (const result of await Promise.allSettled([started, build])) {
+    if (result.status === "rejected") throw result.reason;
+  }
 
   const env = { ...stack.env, PORT: String(apiPort), UPLOAD_REQUIRE_CONFIRMATION: "true" };
   await evidence.run("pnpm", ["--filter", "@petakeu/server", "migrate"], { env, logFile: "migrate.log" });

@@ -37,7 +37,7 @@ test.describe("release-hardening browser contracts", () => {
     await expect(page.getByText("Q1", { exact: true }).first()).toBeVisible();
   });
 
-  test("selects a region and keeps it in the URL", async ({ page }) => {
+  test("@mocked selects a region and keeps it in the URL", async ({ page }) => {
     await signInAs(page, "viewer");
     await page.goto("/map?period=2025-08");
 
@@ -46,7 +46,7 @@ test.describe("release-hardening browser contracts", () => {
     await expect(page.getByRole("heading", { level: 2, name: /Denpasar/ })).toBeVisible();
   });
 
-  test("picking a region in the command palette stays on the map and keeps the period", async ({ page }) => {
+  test("@mocked picking a region in the command palette stays on the map and keeps the period", async ({ page }) => {
     await signInAs(page, "viewer");
     await page.goto("/map?period=2025-07");
     await page.getByRole("button", { name: /Cari Wilayah \/ Provinsi/ }).click();

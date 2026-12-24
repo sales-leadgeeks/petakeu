@@ -132,8 +132,15 @@ jobs:
             echo "PETAKEU_E2E_BASE_URL=$web_url"
           } >> "$GITHUB_ENV"
 
-      - name: Set up pnpm, Node.js and dependencies
-        uses: ./.github/actions/setup
+      # Spelled out instead of using ./.github/actions/setup: `inputs.ref` may be
+      # older than that action.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - name: Install dependencies, including the test tools NODE_ENV=production would skip
+        run: pnpm install --frozen-lockfile --prod=false
 
       - name: Run baseline preflight
         id: preflight
@@ -179,7 +186,7 @@ jobs:
           pnpm --filter @petakeu/web exec playwright test \
             e2e/release-hardening.spec.ts \
             e2e/accessibility-release.spec.ts \
-            --grep-invert 'standalone dashboard|role-aware UI' \
+            --grep-invert '@mocked' \
             2>&1 | tee "$PLAYWRIGHT_OUTPUT_DIR/browser-smoke.log"
 
       - name: Fail when browser smoke contracts are skipped
@@ -351,8 +358,15 @@ jobs:
             echo "PETAKEU_E2E_BASE_URL=$web_url"
           } >> "$GITHUB_ENV"
 
-      - name: Set up pnpm, Node.js and dependencies
-        uses: ./.github/actions/setup
+      # Spelled out instead of using ./.github/actions/setup: `inputs.ref` may be
+      # older than that action.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - name: Install dependencies, including the test tools NODE_ENV=production would skip
+        run: pnpm install --frozen-lockfile --prod=false
 
       - name: Run confirmation preflight
         id: preflight
@@ -397,7 +411,7 @@ jobs:
           pnpm --filter @petakeu/web exec playwright test \
             e2e/release-hardening.spec.ts \
             e2e/accessibility-release.spec.ts \
-            --grep-invert 'standalone dashboard|role-aware UI' \
+            --grep-invert '@mocked' \
             2>&1 | tee "$PLAYWRIGHT_OUTPUT_DIR/browser-smoke.log"
 
       - name: Fail when confirmation browser smoke is skipped

@@ -174,7 +174,7 @@ test.describe("R5 routed shell and responsive release gates", () => {
     await signInAs(page, "admin");
     await waitForRouteShell(page, "/admin/audit");
 
-    await expect(page.locator("main").first()).toContainText(/audit|log|akses|koneksi/i);
+    await expect(page.locator("#audit-log-title")).toBeVisible();
   });
 });
 
