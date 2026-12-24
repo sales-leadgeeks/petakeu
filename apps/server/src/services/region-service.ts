@@ -4,6 +4,10 @@ import { getCached, invalidateCacheByPrefix } from '../db/redis';
 import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { dbQueryDuration } from '../utils/metrics';
+import { sumAmounts, toAmount } from '../utils/money';
+import { addMonths, currentPeriod } from '../utils/period';
+
+import { SqlParams, filterKey, monthlyRevenueSql, regionConditionSql, type RevenueFilter } from './revenue-read-model';
 
 import type { Region, RegionListParams, RegionSummary, TrendPoint } from '../types/region';
 
@@ -26,13 +30,6 @@ function buildRegionListCacheKey(params: RegionListParams): string {
   const parts = ['regions', 'list'];
   if (params.level) parts.push(`level:${params.level}`);
   if (params.parent) parts.push(`parent:${params.parent}`);
-  return parts.join(':');
-}
-
-function buildRegionSummaryCacheKey(regionId: string, range?: { from?: string; to?: string }): string {
-  const parts = ['summary', regionId];
-  if (range?.from) parts.push(`from:${range.from}`);
-  if (range?.to) parts.push(`to:${range.to}`);
   return parts.join(':');
 }
 
@@ -91,9 +88,13 @@ export async function listRegions(params: RegionListParams): Promise<Region[]> {
 
 export async function getRegionSummary(
   regionId: string,
-  range?: { from?: string; to?: string }
+  range: { from?: string; to?: string } = {},
+  filter: RevenueFilter = {}
 ): Promise<RegionSummary> {
-  const cacheKey = buildRegionSummaryCacheKey(regionId, range);
+  const to = range.to ?? currentPeriod();
+  const from = range.from ?? addMonths(to, -5);
+  if (from > to) throw new AppError('Periode awal harus sebelum atau sama dengan periode akhir', 400);
+  const cacheKey = `summary:${regionId}:${from}:${to}:${filterKey(filter)}`;
 
   return getCached<RegionSummary>(
     cacheKey,
@@ -118,62 +119,35 @@ export async function getRegionSummary(
         parentId: regionRow.parentId ?? undefined,
       };
 
-      // Build period filter for mv_payments_with_cut
-      const periodConditions: string[] = ['region_id = $1'];
-      const periodValues: string[] = [regionId];
-      let idx = 2;
-
-      if (range?.from) {
-        periodConditions.push(`period >= $${idx++}::date`);
-        periodValues.push(`${range.from}-01`);
-      } else {
-        // Default: last 6 months
-        periodConditions.push(`period >= (CURRENT_DATE - INTERVAL '6 months')::date`);
-      }
-      if (range?.to) {
-        periodConditions.push(`period <= $${idx++}::date`);
-        periodValues.push(`${range.to}-01`);
-      }
-
-      const mvSql = `
-        SELECT
-          to_char(period, 'YYYY-MM') AS period,
-          amount,
-          cut_amount AS "cut15Amount",
-          net_amount AS "netAmount"
-        FROM mv_payments_with_cut
-        WHERE ${periodConditions.join(' AND ')}
-        ORDER BY period ASC
-      `;
-
-      const { rows: trendRows } = await pool.query(mvSql, periodValues);
+      const params = new SqlParams();
+      const { rows } = await pool.query<{ period: string; gross: string; share: string; net: string }>(
+        `SELECT to_char(m.period, 'YYYY-MM') AS period,
+                SUM(m.gross_amount) AS gross, SUM(m.share_amount) AS share, SUM(m.net_amount) AS net
+           FROM ${monthlyRevenueSql(params, filter, [{ from, to }])} m
+           JOIN regions r ON r.id = m.region_id
+          WHERE ${regionConditionSql(params, { ...filter, regionIds: [regionId] })}
+          GROUP BY m.period ORDER BY m.period`,
+        params.values,
+      );
       dbQueryDuration.observe({ query_type: 'select', table: 'mv_payments_with_cut' }, (Date.now() - queryStart) / 1000);
 
-      const trend: TrendPoint[] = trendRows.map((r: Record<string, unknown>) => ({
-        period: r.period as string,
-        amount: Number(r.amount),
+      const monthlyBreakdown = rows.map((row) => ({
+        period: row.period,
+        amount: toAmount(row.gross) ?? 0,
+        shareAmount: toAmount(row.share) ?? 0,
+        netAmount: toAmount(row.net) ?? 0,
       }));
-
-      const monthlyBreakdown = trendRows.map((r: Record<string, unknown>) => ({
-        period: r.period as string,
-        amount: Number(r.amount),
-        cut15Amount: Number(r.cut15Amount),
-        netAmount: Number(r.netAmount),
-      }));
-
-      const totalAmount = monthlyBreakdown.reduce((acc: number, e: { amount: number }) => acc + e.amount, 0);
-      const cut15Amount = totalAmount * 0.15;
-      const netAmount = totalAmount - cut15Amount;
-
-      const result = {
+      const trend: TrendPoint[] = monthlyBreakdown.map(({ period, amount }) => ({ period, amount }));
+      const result: RegionSummary = {
         region,
-        totalAmount,
-        cut15Amount,
-        netAmount,
+        from,
+        to,
+        totalAmount: sumAmounts(rows.map((row) => row.gross)),
+        shareAmount: sumAmounts(rows.map((row) => row.share)),
+        netAmount: sumAmounts(rows.map((row) => row.net)),
         trend,
         monthlyBreakdown,
         lastUpdated: new Date().toISOString(),
-        reportUrl: undefined,
       };
 
       logger.debug({ cacheKey, regionId, trendPoints: trend.length }, 'Region summary built from database');

@@ -3,6 +3,7 @@ import { Request, Response } from "express";
 import { regionService } from "../services/region-service";
 import { asyncHandler } from "../utils/async-handler";
 import { requestParam } from "../utils/request-param";
+import { optionalPeriodParam, revenueFilter, uuidParam } from "../utils/revenue-request";
 
 const listRegions = asyncHandler(async (req: Request, res: Response) => {
   const { level, parent } = req.query as { level?: string; parent?: string };
@@ -25,9 +26,8 @@ const listRegions = asyncHandler(async (req: Request, res: Response) => {
 
 const getRegionSummary = asyncHandler(async (req: Request, res: Response) => {
   const id = requestParam(req, "id");
-  const { from, to } = req.query as { from?: string; to?: string };
-
-  const summary = await regionService.getRegionSummary(id, { from, to });
+  const range = { from: optionalPeriodParam(req, "from"), to: optionalPeriodParam(req, "to") };
+  const summary = await regionService.getRegionSummary(uuidParam(id, "ID wilayah tidak valid"), range, revenueFilter(req));
   res.json(summary);
 });
 

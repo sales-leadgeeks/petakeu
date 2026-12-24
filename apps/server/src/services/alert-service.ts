@@ -221,24 +221,6 @@ async function deliverWhatsAppPlaceholder(period: string): Promise<void> {
   }
 }
 
-async function loadCoverage(period: string): Promise<{ reportedIds: Set<string>; expected: number }> {
-  const pool = getPgPool();
-  const reportedResult = await pool.query(
-    `SELECT DISTINCT m.region_id::text AS region_id
-       FROM mv_payments_with_cut m
-       JOIN regions r ON r.id = m.region_id
-      WHERE m.period = ($1 || '-01')::date
-        AND m.amount IS NOT NULL
-        AND r.level = 2`,
-    [period],
-  );
-  const expectedResult = await pool.query('SELECT COUNT(*)::int AS expected FROM regions WHERE level = 2');
-  return {
-    reportedIds: new Set(reportedResult.rows.map((row: Record<string, unknown>) => String(row.region_id))),
-    expected: Number(expectedResult.rows[0]?.expected ?? 0),
-  };
-}
-
 export async function evaluateIrfAndSendAlerts(period: string): Promise<AlertEvaluationResult> {
   const config = loadAlertConfig();
   if (!config.enabled) {
@@ -249,8 +231,9 @@ export async function evaluateIrfAndSendAlerts(period: string): Promise<AlertEva
   }
 
   // 1. Coverage guard over regencies only: missing data is NULL, not zero.
-  const { reportedIds, expected } = await loadCoverage(period);
-  const reported = reportedIds.size;
+  const watchlist = await defisitwatchService.getWatchlist(period);
+  const expected = watchlist.length;
+  const reported = watchlist.filter((item) => item.category !== 'unreported').length;
   if (expected === 0 || reported / expected < config.minCoverage) {
     logger.warn(
       { period, reported, expected, minCoverage: config.minCoverage },
@@ -260,10 +243,8 @@ export async function evaluateIrfAndSendAlerts(period: string): Promise<AlertEva
   }
 
   // 2. One IRF definition: DefisitWatch's watchlist, limited to regions that reported.
-  const watchlist = await defisitwatchService.getWatchlist(period);
   const candidates = watchlist.filter(
-    (item): item is typeof item & { category: AlertCategory } =>
-      item.category !== 'green' && reportedIds.has(item.regionId),
+    (item): item is typeof item & { category: AlertCategory; irf: number } => item.category === 'red' || item.category === 'orange',
   );
 
   // 3. Idempotent insert: the unique (region, period, category) key drops repeats.

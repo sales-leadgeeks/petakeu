@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+import { DEFAULT_REVENUE_TYPE } from '../types/revenue';
+import { addMonths, currentPeriod, monthCount } from '../utils/period';
+
 import type { AmountBasis, RankingCriterion } from '../types/analytics';
 
 export const MAX_ANALYTICS_MONTHS = 24;
@@ -13,6 +16,9 @@ export const analyticsPeriodSchema = z
   .regex(PERIOD_PATTERN, 'Period must use YYYY-MM format with a valid month');
 
 const uuidSchema = z.string().uuid('Value must be a valid UUID');
+
+export const revenueTypeSchema = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/, 'Jenis penerimaan tidak valid');
+const revenueTypesSchema = z.array(revenueTypeSchema).max(20);
 
 export const amountBasisSchema = z.enum(['gross', 'share', 'net']);
 export const rankingCriterionSchema = z.enum([
@@ -36,6 +42,7 @@ export const analyticsOverviewQuerySchema = z.object({
   from: analyticsPeriodSchema.optional(),
   to: analyticsPeriodSchema.optional(),
   provinceIds: z.array(uuidSchema).max(MAX_PROVINCE_FILTER_IDS).optional(),
+  revenueTypes: revenueTypesSchema.optional(),
   amountBasis: amountBasisSchema.optional(),
   rankingCriterion: rankingCriterionSchema.optional(),
   // `ranking` and `metric` are accepted as aliases for clients that use the
@@ -50,6 +57,7 @@ export const analyticsRankingQuerySchema = z.object({
   from: analyticsPeriodSchema.optional(),
   to: analyticsPeriodSchema.optional(),
   provinceIds: z.array(uuidSchema).max(MAX_PROVINCE_FILTER_IDS).optional(),
+  revenueTypes: revenueTypesSchema.optional(),
   amountBasis: amountBasisSchema.optional(),
   rankingCriterion: rankingCriterionSchema.optional(),
   ranking: rankingCriterionSchema.optional(),
@@ -62,6 +70,7 @@ export const targetRegistrationSchema = z
   .object({
     regionId: uuidSchema,
     period: analyticsPeriodSchema,
+    revenueType: revenueTypeSchema.default(DEFAULT_REVENUE_TYPE),
     target: nonNegativeNumericSchema,
   })
   .strict();
@@ -85,6 +94,7 @@ export const targetListQuerySchema = z.object({
   from: analyticsPeriodSchema.optional(),
   to: analyticsPeriodSchema.optional(),
   provinceIds: z.array(uuidSchema).max(MAX_PROVINCE_FILTER_IDS).optional(),
+  revenueTypes: revenueTypesSchema.optional(),
 });
 
 export type AnalyticsOverviewQueryInput = z.infer<typeof analyticsOverviewQuerySchema>;
@@ -99,7 +109,7 @@ function getSingleQueryValue(value: unknown): unknown {
   return value;
 }
 
-function parseProvinceIds(value: unknown): unknown {
+function parseList(value: unknown): unknown {
   const single = getSingleQueryValue(value);
   if (single === undefined) return undefined;
   if (typeof single !== 'string') return single;
@@ -117,7 +127,8 @@ function normalizeQueryObject(input: Record<string, unknown>, includeRegionId: b
     period: getSingleQueryValue(input.period),
     from: getSingleQueryValue(input.from),
     to: getSingleQueryValue(input.to),
-    provinceIds: parseProvinceIds(input.provinceIds),
+    provinceIds: parseList(input.provinceIds),
+    revenueTypes: parseList(input.revenueTypes ?? input.revenueType),
     amountBasis: getSingleQueryValue(input.amountBasis ?? input.metric),
     rankingCriterion: getSingleQueryValue(input.rankingCriterion ?? input.ranking ?? input.criterion),
     ranking: getSingleQueryValue(input.ranking),
@@ -133,20 +144,8 @@ function normalizeQueryObject(input: Record<string, unknown>, includeRegionId: b
   return normalized;
 }
 
-export function addMonths(period: string, offset: number): string {
-  const [yearText, monthText] = period.split('-');
-  const absoluteMonth = Number(yearText) * 12 + Number(monthText) - 1 + offset;
-  const year = Math.floor(absoluteMonth / 12);
-  const month = ((absoluteMonth % 12) + 12) % 12 + 1;
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
-}
-
 export function comparePeriods(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function currentPeriod(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 7);
 }
 
 function rangeIssue(message: string): z.ZodError {
@@ -165,6 +164,7 @@ export function normalizeAnalyticsOverviewQuery(
   from: string;
   to: string;
   provinceIds: string[];
+  revenueTypes: string[];
   amountBasis: AmountBasis;
   rankingCriterion: RankingCriterion;
 } {
@@ -177,9 +177,7 @@ export function normalizeAnalyticsOverviewQuery(
     throw rangeIssue('from must be less than or equal to to');
   }
 
-  const monthCount = Number(addMonths(to, 1).slice(0, 4)) * 12 + Number(addMonths(to, 1).slice(5))
-    - (Number(from.slice(0, 4)) * 12 + Number(from.slice(5)));
-  if (monthCount > MAX_ANALYTICS_MONTHS) {
+  if (monthCount(from, to) > MAX_ANALYTICS_MONTHS) {
     throw rangeIssue(`Analytics range cannot exceed ${MAX_ANALYTICS_MONTHS} months`);
   }
 
@@ -189,6 +187,7 @@ export function normalizeAnalyticsOverviewQuery(
     from,
     to,
     provinceIds: parsed.provinceIds ?? [],
+    revenueTypes: parsed.revenueTypes ?? [],
     amountBasis: parsed.amountBasis ?? parsed.metric ?? 'gross',
     rankingCriterion: normalizeRankingCriterion(parsed.rankingCriterion ?? parsed.ranking ?? parsed.criterion ?? 'total'),
   };
@@ -202,6 +201,7 @@ export function normalizeAnalyticsRankingQuery(
   from: string;
   to: string;
   provinceIds: string[];
+  revenueTypes: string[];
   amountBasis: AmountBasis;
   rankingCriterion: RankingCriterion;
   limit: number;
@@ -216,9 +216,7 @@ export function normalizeAnalyticsRankingQuery(
     throw rangeIssue('from must be less than or equal to to');
   }
 
-  const monthCount = Number(addMonths(to, 1).slice(0, 4)) * 12 + Number(addMonths(to, 1).slice(5))
-    - (Number(from.slice(0, 4)) * 12 + Number(from.slice(5)));
-  if (monthCount > MAX_ANALYTICS_MONTHS) {
+  if (monthCount(from, to) > MAX_ANALYTICS_MONTHS) {
     throw rangeIssue(`Analytics range cannot exceed ${MAX_ANALYTICS_MONTHS} months`);
   }
 
@@ -228,13 +226,14 @@ export function normalizeAnalyticsRankingQuery(
     from,
     to,
     provinceIds: parsed.provinceIds ?? [],
+    revenueTypes: parsed.revenueTypes ?? [],
     amountBasis: parsed.amountBasis ?? parsed.metric ?? 'gross',
     rankingCriterion: normalizeRankingCriterion(parsed.rankingCriterion ?? parsed.ranking ?? parsed.criterion ?? 'total'),
     limit: parsed.limit ?? MAX_RANKING_LIMIT,
   };
 }
 
-export function normalizeTargetListQuery(input: Record<string, unknown>): TargetListQueryInput & { provinceIds: string[] } {
+export function normalizeTargetListQuery(input: Record<string, unknown>): TargetListQueryInput & { provinceIds: string[]; revenueTypes: string[] } {
   const parsed = targetListQuerySchema.parse(normalizeQueryObject(input, true));
 
   if (parsed.from && parsed.to && comparePeriods(parsed.from, parsed.to) > 0) {
@@ -244,5 +243,6 @@ export function normalizeTargetListQuery(input: Record<string, unknown>): Target
   return {
     ...parsed,
     provinceIds: parsed.provinceIds ?? [],
+    revenueTypes: parsed.revenueTypes ?? [],
   };
 }

@@ -63,8 +63,6 @@ function handleQuery(sql: string, params: unknown[] = []) {
   const text = sql.replace(/\s+/g, " ");
   if (text.includes("refresh_mv_payments_with_cut")) return { rows: [] };
   if (text.includes("to_char(LEAST(MAX(period)")) return { rows: [{ period: state.mvLatestPeriod }] };
-  if (text.includes("SELECT DISTINCT m.region_id")) return { rows: state.reported.map((id) => ({ region_id: id })) };
-  if (text.includes("COUNT(*)::int AS expected")) return { rows: [{ expected: state.expected }] };
   if (text.startsWith("INSERT INTO fiscal_alert_events")) {
     const [period, regionIds, categories, irfs, reasons] = params as [string, string[], string[], number[], string[]];
     const inserted: Array<{ id: string }> = [];
@@ -180,14 +178,24 @@ beforeEach(() => {
   Object.assign(process.env, SMTP_ENV);
   state.events = [];
   state.sequence = 0;
-  // Every regency in the fixture's region count reported (coverage 1.0); r-silent is on the
-  // watchlist (scored IRF 60 for missing data) but absent from the reported set.
-  state.reported = ["r-red", "r-orange", "r-green"];
-  state.expected = 3;
+  // Four of five regions reported (coverage 0.8, just enough); r-silent did not.
+  state.reported = ["r-red", "r-orange", "r-green", "r-green-2"];
+  state.expected = 5;
   state.mvLatestPeriod = PERIOD;
   state.watchlist = DEFAULT_WATCHLIST;
   mocks.query.mockReset().mockImplementation(async (sql: string, params?: unknown[]) => handleQuery(sql, params));
-  mocks.getWatchlist.mockReset().mockImplementation(async () => state.watchlist);
+  // The real watchlist lists every region; those without a report come as "unreported".
+  mocks.getWatchlist.mockReset().mockImplementation(async () => {
+    const scored = (state.watchlist as WatchlistItem[]).map((item) =>
+      state.reported.includes(item.regionId) ? item : { ...item, irf: null, category: "unreported" }
+    );
+    const listed = new Set(scored.map((item) => item.regionId));
+    const others = state.reported.filter((id) => !listed.has(id)).map((id) => ({ regionId: id, regionName: id, irf: 0, category: "green", topReason: "Normal" }));
+    const silent = Array.from({ length: Math.max(0, state.expected - scored.length - others.length) }, (_, index) => ({
+      regionId: `silent-${index}`, regionName: "-", irf: null, category: "unreported", topReason: "Belum lapor pada periode ini"
+    }));
+    return [...scored, ...others, ...silent];
+  });
   mocks.sendMail.mockReset().mockResolvedValue({ messageId: "m-1" });
   mocks.close.mockReset();
   mocks.createTransport.mockReset().mockImplementation(() => ({ sendMail: mocks.sendMail, close: mocks.close }));
@@ -256,13 +264,13 @@ describe("evaluateIrfAndSendAlerts", () => {
   });
 
   it("(d) coverage 0.6 below the 0.8 threshold -> no inserts, no send, skipped: 'coverage'", async () => {
+    state.watchlist = [];
     state.reported = ["r-1", "r-2", "r-3"];
     state.expected = 5;
 
     const result = await evaluateIrfAndSendAlerts(PERIOD);
 
     expect(result).toEqual({ evaluated: 0, created: 0, pending: 0, sent: false, skipped: "coverage", reported: 3, expected: 5 });
-    expect(mocks.getWatchlist).not.toHaveBeenCalled();
     expect(state.events).toHaveLength(0);
     expect(mocks.sendMail).not.toHaveBeenCalled();
     expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes("INSERT"))).toBe(false);
@@ -423,7 +431,7 @@ describe("MV refresh cron trigger", () => {
 
     await expect(latestAlertPeriod()).resolves.toBe("2026-08");
     const periodSql = mocks.query.mock.calls.find(([sql]) => String(sql).includes("MAX(period)"))?.[0] as string;
-    expect(periodSql).toContain("LEAST(MAX(period), date_trunc('month', CURRENT_DATE)::date)");
+    expect(periodSql).toContain("LEAST(MAX(period), date_trunc('month', NOW() AT TIME ZONE 'Asia/Jakarta')::date)");
 
     await runMvRefreshTick();
     expect(mocks.queueAdd).toHaveBeenCalledWith("evaluate", { period: "2026-08" }, expect.objectContaining({ jobId: "alert-eval-2026-08" }));

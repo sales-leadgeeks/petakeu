@@ -17,8 +17,8 @@ const ranking: RankingItem[] = [
 ];
 
 const surplus: SurplusDeficitItem[] = [
-  { regionId: "7301", regionName: "Kab. Selayar", surplus: 10, deficit: 0, ytd: 100 },
-  { regionId: "9171", regionName: "Kota Sorong", surplus: 0, deficit: 20, ytd: 50 },
+  { regionId: "7301", regionName: "Kab. Selayar", surplus: 10, deficit: 0, ytd: 100, ytdTarget: null },
+  { regionId: "9171", regionName: "Kota Sorong", surplus: 0, deficit: 20, ytd: 50, ytdTarget: null },
 ];
 
 describe("redactRankingForPublic", () => {

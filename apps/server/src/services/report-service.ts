@@ -33,6 +33,7 @@ function rowToJob(row: Record<string, unknown>): ReportJob {
     periodFrom: (row.period_from as string | null) ?? (row.period as string),
     periodTo: (row.period_to as string | null) ?? (row.period as string),
     provinceIds: Array.isArray(row.province_ids) ? row.province_ids as string[] : [],
+    revenueTypes: Array.isArray(row.revenue_types) ? row.revenue_types as string[] : [],
     rankingCriterion: (row.ranking_criterion as ReportJob['rankingCriterion']) ?? 'total',
     amountBasis: (row.amount_basis as ReportJob['amountBasis']) ?? 'gross',
     reportType: (row.report_type as ReportJob['reportType']) ?? 'full',
@@ -50,9 +51,9 @@ export async function enqueueReport(
   const { rows } = await pool.query(
     `INSERT INTO report_jobs(
        period, period_from, period_to, region_ids, province_ids, format,
-       ranking_criterion, amount_basis, report_type, status, requested_by
+       ranking_criterion, amount_basis, report_type, status, requested_by, revenue_types
      )
-     VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, 'queued', $10)
+     VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, 'queued', $10, $11)
      RETURNING *`,
     [
       request.period,
@@ -65,6 +66,7 @@ export async function enqueueReport(
       request.amountBasis ?? 'gross',
       request.reportType ?? 'full',
       actor.sub,
+      request.revenueTypes ?? [],
     ]
   );
   const job = rowToJob(rows[0]);
@@ -78,6 +80,7 @@ export async function enqueueReport(
     periodFrom: request.periodFrom,
     periodTo: request.periodTo,
     provinceIds: request.provinceIds,
+    revenueTypes: request.revenueTypes,
     rankingCriterion: request.rankingCriterion,
     amountBasis: request.amountBasis,
     reportType: request.reportType,
@@ -91,15 +94,7 @@ export async function enqueueReport(
     backoff: { type: 'exponential', delay: 3000 },
   });
 
-  return {
-    ...job,
-    periodFrom: request.periodFrom,
-    periodTo: request.periodTo,
-    provinceIds: request.provinceIds,
-    rankingCriterion: request.rankingCriterion,
-    amountBasis: request.amountBasis,
-    reportType: request.reportType,
-  };
+  return job;
 }
 
 /**

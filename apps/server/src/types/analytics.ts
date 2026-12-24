@@ -1,20 +1,18 @@
-export type AmountBasis = 'gross' | 'share' | 'net';
+import type { AmountBasis, RankingCriterion } from './revenue';
 
-export type RankingCriterion =
-  | 'total'
-  | 'average_monthly'
-  | 'target_achievement'
-  | 'growth'
-  | 'surplus'
-  | 'deficit';
+export type { AmountBasis, RankingCriterion } from './revenue';
 
 export interface AnalyticsOverviewParams {
   period: string;
   from: string;
   to: string;
   provinceIds: string[];
-  amountBasis?: AmountBasis;
-  rankingCriterion?: RankingCriterion;
+  /** Empty means every type. */
+  revenueTypes: string[];
+  amountBasis: AmountBasis;
+  rankingCriterion: RankingCriterion;
+  /** Set by the server for visitors who may only see published data. */
+  publishedOnly?: boolean;
 }
 
 export interface TargetListParams {
@@ -23,11 +21,14 @@ export interface TargetListParams {
   from?: string;
   to?: string;
   provinceIds: string[];
+  /** Empty means every type. */
+  revenueTypes: string[];
 }
 
 export interface RevenueTargetInput {
   regionId: string;
   period: string;
+  revenueType: string;
   target: number;
 }
 
@@ -39,6 +40,7 @@ export interface RevenueTarget {
   provinceId?: string;
   provinceName?: string;
   period: string;
+  revenueType: string;
   target: number;
   createdBy: string;
   updatedBy: string;
@@ -46,25 +48,34 @@ export interface RevenueTarget {
   updatedAt: string;
 }
 
+/**
+ * Figures of one kabupaten/kota. Null means "cannot be known": the region did
+ * not report, has no target, or has no earlier figure. It never means zero.
+ */
 export interface AnalyticsRegionMetric {
   regionId: string;
+  regionCode: string;
   regionName: string;
   provinceId?: string;
   provinceName?: string;
-  actual: number;
-  target: number;
-  variance: number;
-  variancePercentage: number;
-  achievementPercentage: number;
-  rank?: number;
-  averageMonthly?: number;
-  growthPercentage?: number;
-  surplus?: number;
-  deficit?: number;
-  rankingValue?: number;
-  rangeActual?: number;
-  rangeTarget?: number;
-  rangeAchievementPercentage?: number;
+  /** In the requested basis. */
+  actual: number | null;
+  /** Gross revenue, which is what targets are compared with whatever the basis. */
+  grossAmount: number | null;
+  target: number | null;
+  variance: number | null;
+  achievementPercentage: number | null;
+  averageMonthly: number | null;
+  growthPercentage: number | null;
+  surplus: number | null;
+  deficit: number | null;
+  reportedMonths: number;
+  expectedMonths: number;
+}
+
+export interface AnalyticsRankedRegion extends AnalyticsRegionMetric {
+  rank: number;
+  rankingValue: number;
 }
 
 export interface AnalyticsOutlierRegion {
@@ -81,14 +92,14 @@ export interface AnalyticsOutlierRegion {
 export interface AnalyticsProvinceComparison {
   provinceId?: string;
   provinceName: string;
-  actual: number;
+  actual: number | null;
   /** Gross, regional share (potongan Pemda) and net amounts for `period`, independent of `amountBasis`. */
-  grossAmount: number;
-  shareAmount: number;
-  netAmount: number;
-  target: number;
-  variance: number;
-  achievementPercentage: number;
+  grossAmount: number | null;
+  shareAmount: number | null;
+  netAmount: number | null;
+  target: number | null;
+  variance: number | null;
+  achievementPercentage: number | null;
   expectedRegencies: number;
   reportedRegencies: number;
   coveragePercentage: number;
@@ -96,10 +107,10 @@ export interface AnalyticsProvinceComparison {
 
 export interface AnalyticsMonthlyTrendPoint {
   period: string;
-  actual: number;
-  target: number;
-  variance: number;
-  variancePercentage: number;
+  actual: number | null;
+  target: number | null;
+  variance: number | null;
+  reportedRegencies: number;
 }
 
 export type ReportingMatrixStatus = 'reported' | 'missing' | 'delayed' | 'pending';
@@ -113,6 +124,8 @@ export interface ReportingMatrixCell {
   shareAmount?: number | null;
   netAmount?: number | null;
   hasValidationWarnings?: boolean;
+  /** False while the data is confirmed but not published. */
+  isPublished?: boolean;
   /** True when a reporting-matrix note exists for this region/month. Additive field. */
   hasNote?: boolean;
 }
@@ -166,6 +179,8 @@ export interface ReportingMatrixDetail {
   grossAmount: number | null;
   shareAmount: number | null;
   netAmount: number | null;
+  /** False while the data is confirmed but not published. */
+  isPublished?: boolean;
   targetAmount: number | null;
   importMetadata?: ReportingImportMetadata | null;
   validationFindings: ValidationFinding[];
@@ -191,42 +206,29 @@ export interface AnalyticsRankingParams {
   from: string;
   to: string;
   provinceIds: string[];
+  /** Empty means every type. */
+  revenueTypes: string[];
   amountBasis: AmountBasis;
   rankingCriterion: RankingCriterion;
+  publishedOnly?: boolean;
   limit: number;
-}
-
-export interface AnalyticsRanking {
-  regionId: string;
-  regionName: string;
-  provinceId?: string;
-  provinceName?: string;
-  actual: number;
-  target: number;
-  variance: number;
-  achievementPercentage: number;
-  averageMonthly: number;
-  growthPercentage: number;
-  surplus: number;
-  deficit: number;
-  rankingValue: number;
-  reportedMonths: number;
-  expectedMonths: number;
-  rank: number;
 }
 
 export interface AnalyticsRankingsResponse {
   filters: AnalyticsRankingParams;
-  rankings: AnalyticsRanking[];
+  rankings: AnalyticsRankedRegion[];
+  /** Regions left out because the criterion cannot be computed for them. */
+  unranked: number;
 }
 
 export interface AnalyticsTargetVsActual {
   period: string;
-  totalActual: number;
-  totalTarget: number;
-  variance: number;
-  variancePercentage: number;
-  achievementPercentage: number;
+  /** Gross revenue of the regions that have a target; `kpis.grossTotal` is the total of all. */
+  totalActual: number | null;
+  totalTarget: number | null;
+  variance: number | null;
+  achievementPercentage: number | null;
+  /** Largest gross first; regions without a report last. */
   regions: AnalyticsRegionMetric[];
 }
 
@@ -235,28 +237,34 @@ export interface AnalyticsYoYRegion {
   regionName: string;
   provinceId?: string;
   provinceName?: string;
-  actual: number;
-  previousActual: number;
-  growthPercentage: number;
+  actual: number | null;
+  previousActual: number | null;
+  growthPercentage: number | null;
 }
 
 export interface AnalyticsYoYComparison {
   period: string;
   comparisonPeriod: string;
-  currentTotal: number;
-  previousTotal: number;
-  growthPercentage: number;
+  currentTotal: number | null;
+  previousTotal: number | null;
+  growthPercentage: number | null;
   regions: AnalyticsYoYRegion[];
 }
 
 export interface AnalyticsOverviewKpis {
-  nationalTotal: number;
-  momGrowth: number;
+  /** Total of the reporting regions in the requested basis; null when none reported. */
+  nationalTotal: number | null;
+  grossTotal: number | null;
+  shareTotal: number | null;
+  netTotal: number | null;
+  momGrowth: number | null;
   reportingCoverage: number;
   /** Regencies/cities in scope for the period (denominator of `reportingCoverage`). */
   reportingExpected: number;
   /** Regencies/cities with at least one payment reported for the period. */
   reportingSubmitted: number;
+  /** Reporting regencies/cities whose data is confirmed but not published yet. */
+  unpublishedRegencies: number;
   outlierRegions: AnalyticsOutlierRegion[];
 }
 
@@ -264,8 +272,8 @@ export interface AnalyticsOverview {
   filters: AnalyticsOverviewParams;
   kpis: AnalyticsOverviewKpis;
   monthlyTrend: AnalyticsMonthlyTrendPoint[];
-  topRegions: AnalyticsRegionMetric[];
-  bottomRegions: AnalyticsRegionMetric[];
+  topRegions: AnalyticsRankedRegion[];
+  bottomRegions: AnalyticsRankedRegion[];
   targetVsActual: AnalyticsTargetVsActual;
   crossProvinceComparison: AnalyticsProvinceComparison[];
   yoyComparison: AnalyticsYoYComparison;

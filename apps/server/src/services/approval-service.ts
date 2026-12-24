@@ -6,6 +6,7 @@ import { dbPeriod } from '../utils/db-period';
 import { APPROVAL_STATUSES as APPROVAL_STATUS_VALUES } from '../types/approval';
 
 import { notifyApprovalTransition } from './approval-notification-service';
+import { refreshRevenue } from './revenue-read-model';
 import { assertUploadRegionsInScope } from './scope-service';
 
 import type { PoolClient } from 'pg';
@@ -476,6 +477,8 @@ export async function publishWorkflow(
     await appendTransition(client, String(workflow.id), 'publish', 'approved', 'published', actor);
     return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
   });
+  // Publishing changes what visitors see, so the figures are rebuilt at once.
+  await refreshRevenue();
   notifyAfterCommit({ type: 'published', workflow: result, actor });
   return result;
 }

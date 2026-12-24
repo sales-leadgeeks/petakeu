@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fiscalService } from "../services/fiscal-service";
 
@@ -43,16 +43,16 @@ async function call(handler: Handler, query: Record<string, string>, user?: Test
   return res.json.mock.calls[0][0] as { data: Array<Record<string, unknown>> };
 }
 
-const rankQuery = { jenis: "pendapatan", period: "2026-08", top: "5" };
+const rankQuery = { period: "2026-08", top: "5", revenueTypes: "pkb,bbnkb" };
 
 describe("fiscalController.getRanking", () => {
   beforeEach(() => {
     vi.mocked(fiscalService.getRanking).mockClear();
   });
 
-  it("parses jenis, period and top", async () => {
+  it("parses period, top and revenue types", async () => {
     await call(fiscalController.getRanking, rankQuery, { sub: "v", role: "viewer" });
-    expect(fiscalService.getRanking).toHaveBeenCalledWith("pendapatan", "2026-08", 5);
+    expect(fiscalService.getRanking).toHaveBeenCalledWith("2026-08", 5, { publishedOnly: false, revenueTypes: ["pkb", "bbnkb"] });
   });
 
   it("redacts rupiah fields for the public role", async () => {
@@ -78,6 +78,32 @@ describe("fiscalController.getRanking", () => {
   });
 });
 
+describe("what visitors may ask for", () => {
+  afterEach(() => {
+    delete process.env.PUBLIC_REQUIRES_PUBLISHED;
+  });
+
+  it("limits the public role and callers without a role to published data", async () => {
+    for (const user of [{ sub: "p", role: "public" }, undefined]) {
+      await call(fiscalController.getRanking, rankQuery, user);
+      expect(fiscalService.getRanking).toHaveBeenLastCalledWith("2026-08", 5, expect.objectContaining({ publishedOnly: true }));
+    }
+  });
+
+  it("can be opened up by configuration", async () => {
+    process.env.PUBLIC_REQUIRES_PUBLISHED = "false";
+    await call(fiscalController.getRanking, rankQuery, { sub: "p", role: "public" });
+    expect(fiscalService.getRanking).toHaveBeenLastCalledWith("2026-08", 5, expect.objectContaining({ publishedOnly: false }));
+  });
+
+  it.each([{ period: "2026-13" }, { period: "2026-08'--" }, { period: "2026-08", revenueTypes: "pkb;drop" }])("answers 400 for %o", async (query) => {
+    const next = vi.fn();
+    (fiscalController.getRanking as unknown as Handler)({ query, user: { sub: "v", role: "viewer" } } as never, { json: vi.fn() } as never, next as never);
+    await new Promise(setImmediate);
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+  });
+});
+
 describe("fiscalController.getSurplusDeficit", () => {
   beforeEach(() => {
     vi.mocked(fiscalService.getSurplusDeficit).mockClear();
@@ -85,7 +111,7 @@ describe("fiscalController.getSurplusDeficit", () => {
 
   it("parses periode", async () => {
     await call(fiscalController.getSurplusDeficit, { periode: "2026-08" }, { sub: "v", role: "viewer" });
-    expect(fiscalService.getSurplusDeficit).toHaveBeenCalledWith("2026-08");
+    expect(fiscalService.getSurplusDeficit).toHaveBeenCalledWith("2026-08", { publishedOnly: false });
   });
 
   it("redacts rupiah fields for the public role", async () => {

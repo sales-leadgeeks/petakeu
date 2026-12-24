@@ -5,20 +5,20 @@ import { requireAuth, requireRole } from '../../middleware/auth';
 import { defisitwatchService } from '../../services/defisitwatch-service';
 import { requestParam } from '../../utils/request-param';
 import { AppError } from '../../utils/app-error';
+import { periodParam, revenueFilter, uuidParam } from '../../utils/revenue-request';
 
 export const defisitwatchRouter = Router();
 
 // GET /defisitwatch/watchlist?periode=YYYY-MM
 defisitwatchRouter.get('/watchlist', requireAuth, asyncHandler(async (req, res) => {
-  const period = String(req.query.periode ?? new Date().toISOString().slice(0, 7));
-  const data = await defisitwatchService.getWatchlist(period);
+  const data = await defisitwatchService.getWatchlist(periodParam(req, 'periode'), revenueFilter(req));
   res.json({ data });
 }));
 
 // GET /defisitwatch/daerah/:id/penjelasan
 defisitwatchRouter.get('/daerah/:id/penjelasan', requireAuth, requireRole('viewer'), asyncHandler(async (req, res) => {
-  const period = String(req.query.periode ?? new Date().toISOString().slice(0, 7));
-  const data = await defisitwatchService.getRegionDetail(requestParam(req, 'id'), period);
+  const regionId = uuidParam(requestParam(req, 'id'), 'ID wilayah tidak valid');
+  const data = await defisitwatchService.getRegionDetail(regionId, periodParam(req, 'periode'), revenueFilter(req));
   res.json({ data });
 }));
 

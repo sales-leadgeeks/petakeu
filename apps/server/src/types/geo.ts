@@ -1,14 +1,23 @@
 import type { Geometry } from 'geojson';
 
+/** `null` amounts and classes mean the region did not report; 0 is a reported zero. */
 export interface ChoroplethFeatureProperties {
   regionId: string;
+  code: string;
   name: string;
   centroid: [number, number];
-  classIndex: number;
+  reported: boolean;
+  /** Province level only: how many of its kabupaten/kota reported. */
+  reportedRegencies?: number;
+  expectedRegencies?: number;
+  classIndex: number | null;
   classLabel: string;
-  value?: number;
-  normalizedValue?: number;
-  sparkline?: number[];
+  /** Rupiah figures are absent in public mode. */
+  value?: number | null;
+  shareAmount?: number | null;
+  netAmount?: number | null;
+  /** False while the data is confirmed but not published. */
+  isPublished?: boolean | null;
 }
 
 export interface ChoroplethFeature {
@@ -45,6 +54,15 @@ export interface ChoroplethResponse {
   features: ChoroplethFeature[];
   metadata: {
     period: string;
+    level: 1 | 2;
+    totals: {
+      reportedRegencies: number;
+      expectedRegencies: number;
+      unpublishedRegions?: number;
+      gross?: number | null;
+      share?: number | null;
+      net?: number | null;
+    };
     legend: LegendDefinition;
     public: boolean;
     warnings?: string[];

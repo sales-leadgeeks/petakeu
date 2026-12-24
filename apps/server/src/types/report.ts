@@ -1,13 +1,15 @@
+import type { AmountBasis, RankingCriterion } from "./revenue";
+
 export type ReportStatus = "queued" | "processing" | "completed" | "failed";
-export type ReportAmountBasis = "gross" | "share" | "net";
-export type ReportRankingCriterion =
-  | "total"
-  | "average_monthly"
-  | "target_achievement"
-  | "growth"
-  | "surplus"
-  | "deficit";
-export type ReportType = "executive-summary" | "full" | "missing-data";
+export type ReportAmountBasis = AmountBasis;
+export type ReportRankingCriterion = RankingCriterion;
+export type ReportType =
+  | "full"
+  | "executive-summary"
+  | "rankings"
+  | "monthly-breakdown"
+  | "target-achievement"
+  | "missing-data";
 
 export interface ReportLogo {
   /** A bounded data URI for a PNG or JPEG logo. */
@@ -30,6 +32,8 @@ export interface ReportRequest {
   periodFrom?: string;
   periodTo?: string;
   provinceIds?: string[];
+  /** Empty means every type. */
+  revenueTypes?: string[];
   rankingCriterion?: ReportRankingCriterion;
   amountBasis?: ReportAmountBasis;
   reportType?: ReportType;
@@ -44,6 +48,8 @@ export interface ReportJobData {
   periodFrom?: string;
   periodTo?: string;
   provinceIds?: string[];
+  /** Empty means every type. */
+  revenueTypes?: string[];
   rankingCriterion?: ReportRankingCriterion;
   amountBasis?: ReportAmountBasis;
   reportType?: ReportType;
@@ -60,42 +66,15 @@ export interface ReportListOptions {
   limit?: number;
 }
 
-export interface ReportSummaryRegion {
-  regionId: string;
-  regionName: string;
-  total: number;
-  changePercentage: number;
-}
-
-export interface ReportTrendItem {
-  regionId: string;
-  regionName: string;
-  changePercentage: number;
-}
-
-export interface ReportMonthlySummaryItem {
-  period: string;
-  total: number;
-}
-
+/** Key figures kept with the job, equal to those in the file. Null means nothing was reported. */
 export interface ReportSummary {
-  totalsByRegion: ReportSummaryRegion[];
-  topGainers?: ReportTrendItem[];
-  topDecliners?: ReportTrendItem[];
-  lastTwelveMonths?: ReportMonthlySummaryItem[];
-  filters?: {
-    periodFrom: string;
-    periodTo: string;
-    provinceIds: string[];
-    rankingCriterion: ReportRankingCriterion;
-    amountBasis: ReportAmountBasis;
-    reportType: ReportType;
-  };
-  missingData?: {
-    expected: number;
-    reported: number;
-    missing: number;
-  };
+  gross: number | null;
+  share: number | null;
+  net: number | null;
+  target: number | null;
+  achievementPercentage: number | null;
+  regions: number;
+  missingData: { expected: number; reported: number; missing: number };
 }
 
 export interface ReportJob {
@@ -115,6 +94,8 @@ export interface ReportJob {
   periodFrom?: string;
   periodTo?: string;
   provinceIds?: string[];
+  /** Empty means every type. */
+  revenueTypes?: string[];
   rankingCriterion?: ReportRankingCriterion;
   amountBasis?: ReportAmountBasis;
   reportType?: ReportType;

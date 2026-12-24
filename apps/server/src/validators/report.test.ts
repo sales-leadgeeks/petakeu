@@ -10,7 +10,7 @@ describe("branded report validation", () => {
   it("accepts bounded PDF branding and normalizes the logo shape", () => {
     const result = reportRequestSchema.safeParse({
       period: "2026-08",
-      regionIds: ["region-1"],
+      regionIds: ["11111111-1111-4111-8111-111111111111"],
       format: "pdf",
       branding: {
         organizationName: "Badan Pendapatan Daerah",
@@ -30,13 +30,13 @@ describe("branded report validation", () => {
   it("rejects branding on Excel reports and unsafe logo input", () => {
     const excelResult = reportRequestSchema.safeParse({
       period: "2026-08",
-      regionIds: ["region-1"],
+      regionIds: ["11111111-1111-4111-8111-111111111111"],
       format: "excel",
       branding: { organizationName: "Badan Pendapatan Daerah" }
     });
     const unsafeLogoResult = reportRequestSchema.safeParse({
       period: "2026-08",
-      regionIds: ["region-1"],
+      regionIds: ["11111111-1111-4111-8111-111111111111"],
       format: "pdf",
       branding: { logo: "https://example.com/logo.png" }
     });
@@ -49,7 +49,7 @@ describe("branded report validation", () => {
     const result = reportRequestSchema.safeParse({
       periodFrom: "2026-01",
       periodTo: "2026-03",
-      regionId: "region-1",
+      regionId: "11111111-1111-4111-8111-111111111111",
       provinceIds: ["11111111-1111-4111-8111-111111111111"],
       format: "excel",
       rankingCriterion: "surplus",
@@ -63,7 +63,7 @@ describe("branded report validation", () => {
         period: "2026-03",
         periodFrom: "2026-01",
         periodTo: "2026-03",
-        regionIds: ["region-1"],
+        regionIds: ["11111111-1111-4111-8111-111111111111"],
         rankingCriterion: "surplus",
         amountBasis: "share",
       });
@@ -75,7 +75,7 @@ describe("branded report validation", () => {
       period: "2026-03",
       from: "2026-01",
       to: "2026-03",
-      regionIds: ["region-1"],
+      regionIds: ["11111111-1111-4111-8111-111111111111"],
       format: "pdf",
       ranking: "monthly_average",
       reportType: "executive_summary",

@@ -20,16 +20,14 @@ export interface TrendPoint {
 
 export interface RegionSummary {
   region: Region;
-  totalAmount: number;
-  cut15Amount: number;
-  netAmount: number;
+  from: string;
+  to: string;
+  /** Null when no month in the range was reported. */
+  totalAmount: number | null;
+  shareAmount: number | null;
+  netAmount: number | null;
+  /** Reported months only. */
   trend: TrendPoint[];
-  monthlyBreakdown: Array<{
-    period: string;
-    amount: number;
-    cut15Amount: number;
-    netAmount: number;
-  }>;
+  monthlyBreakdown: Array<{ period: string; amount: number; shareAmount: number; netAmount: number }>;
   lastUpdated: string;
-  reportUrl?: string;
 }

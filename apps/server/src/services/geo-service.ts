@@ -2,8 +2,12 @@ import { loadEnv } from '../config/env';
 import { getPgPool } from '../db/postgres';
 import { getCached, invalidateCacheByPrefix } from '../db/redis';
 import { logger } from '../utils/logger';
-import { dbQueryDuration, cacheHits, cacheMisses } from '../utils/metrics';
+import { dbQueryDuration } from '../utils/metrics';
+import { sumAmounts, toAmount } from '../utils/money';
 
+import { SqlParams, filterKey, monthlyRevenueSql, regionConditionSql, type RevenueFilter } from './revenue-read-model';
+
+import type { Geometry } from 'geojson';
 import type {
   ChoroplethFeature,
   ChoroplethResponse,
@@ -45,152 +49,131 @@ function resolveQuantileIndex(value: number, bins: QuantileBin[]): number {
   return bins[bins.length - 1]?.index ?? 0;
 }
 
-function buildCacheKey(period: string, options: { publicMode?: boolean; level?: number; parent?: string } = {}): string {
-  const parts = ['choropleth', period];
-  if (options.level !== undefined) parts.push(String(options.level));
-  if (options.parent !== undefined) parts.push(String(options.parent));
-  if (options.publicMode) parts.push('public');
-  return parts.join(':');
+export interface ChoroplethOptions {
+  /** Leave out every rupiah figure. */
+  publicMode?: boolean;
+  /** 2 (kabupaten/kota, default) or 1 (provinces, each the sum of its kabupaten/kota). */
+  level?: 1 | 2;
+  parent?: string;
+  filter?: RevenueFilter;
 }
 
-export async function buildChoropleth(
-  period: string,
-  options: { publicMode?: boolean; level?: number; parent?: string } = {}
-): Promise<ChoroplethResponse> {
-  const cacheKey = buildCacheKey(period, options);
-  const startTime = Date.now();
+interface ChoroplethRow {
+  id: string;
+  code: string;
+  name: string;
+  geometry: Geometry;
+  centroid: { coordinates: [number, number] };
+  gross: string | null;
+  share: string | null;
+  net: string | null;
+  is_published: boolean | null;
+  reported: number;
+  expected: number;
+}
+
+export const NOT_REPORTED_LABEL = 'Belum lapor';
+
+async function queryChoropleth(period: string, level: 1 | 2, options: ChoroplethOptions): Promise<ChoroplethRow[]> {
+  const params = new SqlParams();
+  const filter: RevenueFilter = { ...options.filter, ...(options.parent && level === 2 ? { provinceIds: [options.parent] } : {}) };
+  const { rows } = await getPgPool().query<ChoroplethRow>(
+    `WITH revenue AS (
+       SELECT ${level === 1 ? 'r.parent_id' : 'r.id'} AS id,
+              SUM(m.gross_amount) AS gross, SUM(m.share_amount) AS share, SUM(m.net_amount) AS net,
+              BOOL_AND(m.is_published) AS is_published, COUNT(m.region_id)::int AS reported, COUNT(*)::int AS expected
+         FROM regions r
+         LEFT JOIN ${monthlyRevenueSql(params, filter, [{ from: period, to: period }])} m ON m.region_id = r.id
+        WHERE ${regionConditionSql(params, filter)}
+        GROUP BY 1)
+     SELECT region.id::text, region.code_bps AS code, region.name,
+            ST_AsGeoJSON(region.geom, 4)::json AS geometry,
+            ST_AsGeoJSON(ST_PointOnSurface(region.geom), 4)::json AS centroid,
+            revenue.gross, revenue.share, revenue.net, revenue.is_published, revenue.reported, revenue.expected
+       FROM revenue JOIN regions region ON region.id = revenue.id
+      ORDER BY region.name, region.code_bps`,
+    params.values,
+  );
+  return rows;
+}
+
+export async function buildChoropleth(period: string, options: ChoroplethOptions = {}): Promise<ChoroplethResponse> {
+  const level = options.level ?? 2;
+  const cacheKey = [
+    'choropleth', period, level, options.parent ?? 'all', filterKey(options.filter ?? {}), options.publicMode ? 'public' : 'full',
+  ].join(':');
 
   return getCached<ChoroplethResponse>(
     cacheKey,
     async () => {
-      const pool = getPgPool();
       const queryStart = Date.now();
-
-      // Build dynamic WHERE clause based on level and parent
-      let whereClause = 'WHERE r.level = 2';
-      const params: (string | number)[] = [period];
-      let paramIndex = 2;
-
-      if (options.level) {
-        whereClause = `WHERE r.level = $${paramIndex++}`;
-        params.push(options.level);
-      }
-      if (options.parent) {
-        whereClause += ` AND r.parent_id = $${paramIndex++}`;
-        params.push(options.parent);
-      }
-
-      // Fetch regions with payment data joined from materialized view
-      const sql = `
-        SELECT
-          r.id::text AS "regionId",
-          r.name,
-          ST_AsGeoJSON(r.geom)::json AS geometry,
-          ST_AsGeoJSON(ST_Centroid(r.geom))::json AS centroid_geom,
-          COALESCE(m.amount, 0) AS amount,
-          COALESCE(m.cut_amount, 0) AS cut_amount,
-          COALESCE(m.net_amount, 0) AS net_amount,
-          COALESCE(m.class_index, 0) AS class_index
-        FROM regions r
-        LEFT JOIN mv_payments_with_cut m
-          ON m.region_id = r.id
-          AND m.period = ($1 || '-01')::date
-        ${whereClause}
-        ORDER BY r.name
-      `;
-
-      const { rows } = await pool.query(sql, params);
+      const rows = await queryChoropleth(period, level, options);
       dbQueryDuration.observe({ query_type: 'select', table: 'regions+mv_payments' }, (Date.now() - queryStart) / 1000);
 
-      const sortedTotals = [...rows]
-        .map((r) => Number(r.amount))
-        .filter((v) => v > 0)
-        .sort((a, b) => a - b);
+      const amounts = rows.map((row) => toAmount(row.gross));
+      const bins = buildQuantileBins(amounts.filter((amount): amount is number => amount !== null && amount > 0).sort((a, b) => a - b));
 
-      const bins = buildQuantileBins(sortedTotals);
-
-      const features: ChoroplethFeature[] = rows.map((row) => {
-        const totalAmount = Number(row.amount);
-        const classIndex = resolveQuantileIndex(totalAmount, bins);
-        const classLabel = bins[classIndex]?.label ?? `Kelas ${classIndex + 1}`;
-
-        // Extract centroid coordinates
-        const centroidGeom = row.centroid_geom as { coordinates?: [number, number] } | null;
-        const centroid: [number, number] = centroidGeom?.coordinates ?? [0, 0];
-
-        if (options.publicMode) {
-          return {
-            type: 'Feature',
-            id: row.regionId,
-            geometry: row.geometry,
-            properties: {
-              regionId: row.regionId,
-              name: row.name,
-              centroid,
-              classIndex,
-              classLabel,
-            },
-          } as ChoroplethFeature;
-        }
-
+      const features = rows.map((row, index): ChoroplethFeature => {
+        const amount = amounts[index];
+        const classIndex = amount === null ? null : resolveQuantileIndex(amount, bins);
         return {
           type: 'Feature',
-          id: row.regionId,
+          id: row.id,
           geometry: row.geometry,
           properties: {
-            regionId: row.regionId,
+            regionId: row.id,
+            code: row.code,
             name: row.name,
-            value: totalAmount,
-            normalizedValue: Number(row.cut_amount),
-            sparkline: [],
-            centroid,
+            centroid: row.centroid.coordinates,
+            reported: amount !== null,
+            ...(level === 1 ? { reportedRegencies: row.reported, expectedRegencies: row.expected } : {}),
             classIndex,
-            classLabel,
+            classLabel: classIndex === null ? NOT_REPORTED_LABEL : bins[classIndex]?.label ?? 'Kelas 1',
+            ...(options.publicMode
+              ? {}
+              : {
+                  isPublished: row.is_published,
+                  value: amount,
+                  shareAmount: toAmount(row.share),
+                  netAmount: toAmount(row.net),
+                }),
           },
-        } as ChoroplethFeature;
+        };
       });
 
-      const labels = bins.map((b) => b.label);
-
       // Public mode must not expose rupiah class boundaries: keep labels only.
-      const legend: LegendDefinition = options.publicMode
-        ? {
-            method: 'quantile',
-            bins: [],
-            labels,
-            ranges: bins.map((bin) => ({ label: bin.label })),
-          }
-        : {
-            method: 'quantile',
-            bins: bins.map((b) => b.max),
-            labels,
-            ranges: bins.map(
-              (bin): LegendRange => ({
-                min: bin.min,
-                max: bin.max,
-                label: bin.label,
-              })
-            ),
-          };
+      const legend: LegendDefinition = {
+        method: 'quantile',
+        bins: options.publicMode ? [] : bins.map((bin) => bin.max),
+        labels: bins.map((bin) => bin.label),
+        ranges: bins.map((bin): LegendRange => (options.publicMode ? { label: bin.label } : { min: bin.min, max: bin.max, label: bin.label })),
+      };
 
-      const response = {
+      return {
         type: 'FeatureCollection',
         features,
         metadata: {
           period,
+          level,
           legend,
           public: Boolean(options.publicMode),
+          totals: {
+            reportedRegencies: rows.reduce((total, row) => total + row.reported, 0),
+            expectedRegencies: rows.reduce((total, row) => total + row.expected, 0),
+            ...(options.publicMode
+              ? {}
+              : {
+                  unpublishedRegions: rows.filter((row) => row.is_published === false).length,
+                  gross: sumAmounts(rows.map((row) => row.gross)),
+                  share: sumAmounts(rows.map((row) => row.share)),
+                  net: sumAmounts(rows.map((row) => row.net)),
+                }),
+          },
         },
-      } as ChoroplethResponse;
-
-      logger.debug({ cacheKey, durationMs: Date.now() - startTime }, 'Choropleth built from database');
-      return response;
+      };
     },
-    { ttl: loadEnv().choroplethCacheTtl, keyPrefix: 'petakeu:geo' }
-  ).then((result) => {
-    // Track cache hit/miss - we can't easily know from getCached, so we'll check in getCached
-    return result;
-  });
+    { ttl: loadEnv().choroplethCacheTtl, keyPrefix: 'petakeu:geo' },
+  );
 }
 
 /**
@@ -198,15 +181,16 @@ export async function buildChoropleth(
  * Cached under `petakeu:geo:choropleth:periods` so invalidateChoroplethCache()
  * (called by the upload worker after the MV refresh) clears it too.
  */
-export async function listPeriods(): Promise<string[]> {
+export async function listPeriods(filter: RevenueFilter = {}): Promise<string[]> {
   return getCached<string[]>(
-    'choropleth:periods',
+    `choropleth:periods:${filter.publishedOnly ? 'published' : 'confirmed'}`,
     async () => {
       const pool = getPgPool();
       const queryStart = Date.now();
       const { rows } = await pool.query<{ period: string }>(
         `SELECT DISTINCT to_char(period, 'YYYY-MM') AS period
          FROM mv_payments_with_cut
+         ${filter.publishedOnly ? 'WHERE is_published' : ''}
          ORDER BY period DESC`
       );
       dbQueryDuration.observe({ query_type: 'select', table: 'mv_payments' }, (Date.now() - queryStart) / 1000);

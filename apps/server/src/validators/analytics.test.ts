@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  addMonths,
   normalizeAnalyticsRankingQuery,
   normalizeAnalyticsOverviewQuery,
   normalizeTargetListQuery,
@@ -24,11 +23,6 @@ describe('analytics validation', () => {
       to: '2025-08',
       provinceIds: ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'],
     });
-  });
-
-  it('handles year boundaries when shifting periods', () => {
-    expect(addMonths('2025-01', -1)).toBe('2024-12');
-    expect(addMonths('2024-12', 1)).toBe('2025-01');
   });
 
   it('rejects inverted or overlong ranges and accepts numeric target strings', () => {

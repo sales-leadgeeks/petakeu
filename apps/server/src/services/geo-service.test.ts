@@ -21,28 +21,12 @@ vi.mock("../db/redis", () => ({
   invalidateCacheByPrefix: vi.fn().mockResolvedValue(undefined),
 }));
 
-const mockRows = [
-  {
-    regionId: "3171",
-    name: "Jakarta Selatan",
-    geometry: { type: "Polygon", coordinates: [] },
-    centroid_geom: { type: "Point", coordinates: [106.8, -6.2] },
-    amount: "5000000",
-    cut_amount: "750000",
-    net_amount: "4250000",
-    class_index: 0,
-  },
-  {
-    regionId: "3172",
-    name: "Jakarta Timur",
-    geometry: { type: "Polygon", coordinates: [] },
-    centroid_geom: { type: "Point", coordinates: [106.9, -6.2] },
-    amount: "10000000",
-    cut_amount: "1500000",
-    net_amount: "8500000",
-    class_index: 1,
-  },
-];
+const row = (id: string, gross: string | null) => ({
+  id, code: id, name: `Wilayah ${id}`, geometry: { type: "MultiPolygon", coordinates: [] }, centroid: { coordinates: [110, -7] },
+  gross, share: gross && String(Number(gross) * 0.15), net: gross && String(Number(gross) * 0.85), is_published: gross === null ? null : true,
+  reported: gross === null ? 0 : 1, expected: 1
+});
+const mockRows = [row("3301", "5000000"), row("3302", "10000000"), row("3303", null)];
 
 beforeEach(() => {
   query.mockReset();
@@ -54,53 +38,33 @@ describe("buildChoropleth", () => {
     query.mockResolvedValue({ rows: mockRows });
   });
 
-  it("returns quantile legend with ranges and preserves values in private mode", async () => {
+  it("returns the figures with a quantile legend", async () => {
     const result = await buildChoropleth("2026-08");
-
-    expect(result.metadata.legend.method).toBe("quantile");
-    expect(result.metadata.legend.bins.length).toBeGreaterThan(0);
-    expect(result.metadata.legend.bins.length).toBe(result.metadata.legend.ranges.length);
-    expect(result.metadata.legend.ranges.length).toBe(result.metadata.legend.labels.length);
-    result.metadata.legend.ranges.forEach((range) => {
-      expect(range.min).toBeTypeOf("number");
-      expect(range.max).toBeTypeOf("number");
-      expect(range.label).toBeTypeOf("string");
-    });
-    result.features.forEach((feature) => {
-      expect(feature.properties.value).toBeTypeOf("number");
-      expect(feature.properties.classIndex).toBeGreaterThanOrEqual(0);
-    });
-    expect(result.metadata.public).toBe(false);
-    expect(cacheCalls).toHaveLength(1);
-    expect(cacheCalls[0].key).toBe("choropleth:2026-08");
-    expect(cacheCalls[0].options?.keyPrefix).toBe("petakeu:geo");
+    expect(result.metadata.legend.ranges).toHaveLength(5);
+    expect(result.metadata.legend.ranges[0]).toMatchObject({ min: 5_000_000, label: "Kelas 1" });
+    expect(result.features.map((feature) => [feature.properties.value, feature.properties.classIndex])).toEqual([[5_000_000, 0], [10_000_000, 4], [null, null]]);
+    expect(result.metadata.totals).toEqual({ reportedRegencies: 2, expectedRegencies: 3, unpublishedRegions: 0, gross: 15_000_000, share: 2_250_000, net: 12_750_000 });
   });
 
-  it("omits raw values when public mode is enabled", async () => {
+  it("leaves every rupiah figure out in public mode", async () => {
     const result = await buildChoropleth("2026-08", { publicMode: true });
-
-    result.features.forEach((feature) => {
-      expect(feature.properties.value).toBeUndefined();
-      expect(feature.properties.normalizedValue).toBeUndefined();
-      expect(feature.properties.sparkline).toBeUndefined();
-    });
-    expect(result.metadata.public).toBe(true);
-    expect(result.metadata.legend.bins).toEqual([]);
-    expect(result.metadata.legend.ranges.length).toBeGreaterThan(0);
-    result.metadata.legend.ranges.forEach((range) => {
-      expect(range).not.toHaveProperty("min");
-      expect(range).not.toHaveProperty("max");
-      expect(range.label).toBeTypeOf("string");
-    });
-    expect(JSON.stringify(result.metadata.legend)).not.toMatch(/\d{4,}/);
-    expect(cacheCalls).toHaveLength(1);
-    expect(cacheCalls[0].key).toBe("choropleth:2026-08:public");
-    expect(cacheCalls[0].options?.keyPrefix).toBe("petakeu:geo");
+    for (const feature of result.features) {
+      expect(Object.keys(feature.properties).sort()).toEqual(["centroid", "classIndex", "classLabel", "code", "name", "regionId", "reported"]);
+    }
+    expect(result.metadata.legend).toMatchObject({ bins: [], ranges: Array.from({ length: 5 }, (_, index) => ({ label: `Kelas ${index + 1}` })) });
+    expect(result.metadata.totals).toEqual({ reportedRegencies: 2, expectedRegencies: 3 });
+    expect(JSON.stringify(result.metadata)).not.toMatch(/\d{5,}/);
   });
 
-  it("passes options level and parent to buildChoropleth", async () => {
-    const result = await buildChoropleth("2026-08", { level: 2, parent: "3100" });
-    expect(result.features).toHaveLength(2);
+  it("caches public, filtered and full answers apart", async () => {
+    await buildChoropleth("2026-08");
+    await buildChoropleth("2026-08", { publicMode: true });
+    await buildChoropleth("2026-08", { filter: { publishedOnly: true } });
+    await buildChoropleth("2026-08", { filter: { revenueTypes: ["pkb"] } });
+    await buildChoropleth("2026-08", { level: 1 });
+    await buildChoropleth("2026-08", { filter: { regionIds: ["a"] } });
+    expect(new Set(cacheCalls.map((call) => call.key)).size).toBe(6);
+    expect(cacheCalls.every((call) => call.key.startsWith("choropleth:") && call.options?.keyPrefix === "petakeu:geo")).toBe(true);
   });
 });
 
@@ -125,7 +89,7 @@ describe("listPeriods", () => {
 
     await listPeriods();
     expect(cacheCalls).toHaveLength(1);
-    expect(cacheCalls[0].key).toBe("choropleth:periods");
+    expect(cacheCalls[0].key).toBe("choropleth:periods:confirmed");
     expect(cacheCalls[0].options?.keyPrefix).toBe("petakeu:geo");
   });
 });

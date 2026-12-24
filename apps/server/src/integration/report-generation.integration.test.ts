@@ -181,7 +181,7 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(reportBytes as unknown as Parameters<typeof workbook.xlsx.load>[0]);
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(
-      expect.arrayContaining([`Setoran ${period}`, 'Top 10 Peringkat']),
+      ['Ringkasan', 'Rincian Wilayah', 'Peringkat', 'Rincian Bulanan', 'Capaian Target', 'Belum Lapor', 'Data Impor'],
     );
 
     const persisted = await pool.query(

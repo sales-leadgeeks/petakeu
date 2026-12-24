@@ -1,0 +1,53 @@
+import { Request } from 'express';
+
+import { isPublicRole } from '../middleware/auth';
+
+import { AppError } from './app-error';
+import { currentPeriod } from './period';
+
+import type { RevenueFilter } from '../services/revenue-read-model';
+
+const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+const REVENUE_TYPE = /^[a-z][a-z0-9_]{0,31}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
+/** A YYYY-MM query parameter; the current month in Jakarta when absent. */
+export function periodParam(req: Request, name = 'period'): string {
+  const value = req.query[name];
+  if (value === undefined || value === '') return currentPeriod();
+  const period = text(value);
+  if (!period || !PERIOD.test(period)) throw new AppError(`Parameter ${name} harus berformat YYYY-MM`, 400);
+  return period;
+}
+
+export function optionalPeriodParam(req: Request, name: string): string | undefined {
+  return req.query[name] === undefined || req.query[name] === '' ? undefined : periodParam(req, name);
+}
+
+export function uuidParam(value: unknown, message: string): string {
+  const id = text(value);
+  if (!id || !UUID.test(id)) throw new AppError(message, 400);
+  return id;
+}
+
+/** `PUBLIC_REQUIRES_PUBLISHED` (default true): visitors see only published data. */
+export function publicRequiresPublished(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.PUBLIC_REQUIRES_PUBLISHED?.trim().toLowerCase() !== 'false';
+}
+
+/** What this caller may see, plus the `revenueTypes` filter. */
+export function revenueFilter(req: Request): RevenueFilter {
+  const types = text(req.query.revenueTypes ?? req.query.revenueType)
+    ?.split(',')
+    .map((type) => type.trim())
+    .filter(Boolean);
+  if (types?.some((type) => !REVENUE_TYPE.test(type))) throw new AppError('Jenis penerimaan tidak valid', 400);
+  return {
+    publishedOnly: isPublicRole(req) && publicRequiresPublished(),
+    ...(types?.length ? { revenueTypes: types } : {}),
+  };
+}

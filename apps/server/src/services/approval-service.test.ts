@@ -210,7 +210,7 @@ describe("period lock pre-checks", () => {
       throw new Error(`unexpected query: ${sql}`);
     });
     await expect(
-      registerTarget({ regionId: "region-1", period: "2026-07", target: 1000 }, { id: "operator-1", role: "operator" })
+      registerTarget({ regionId: "region-1", period: "2026-07", revenueType: "setoran", target: 1000 }, { id: "operator-1", role: "operator" })
     ).rejects.toMatchObject({
       statusCode: 409,
       message: "Periode 2026-07 telah dikunci oleh admin.",
@@ -306,7 +306,7 @@ describe("submitUpload / reviewWorkflow region scope", () => {
 describe("registerTarget region scope", () => {
   it("a scoped operator registering a target outside the scope -> 403 before any write", async () => {
     query.mockImplementation(async (sql: string, params?: unknown[]) => scopeAnswer(sql, params) ?? { rows: [] });
-    await expect(registerTarget({ regionId: BANDUNG, period: "2026-07", target: 1000 }, scopedOperator)).rejects.toMatchObject({
+    await expect(registerTarget({ regionId: BANDUNG, period: "2026-07", revenueType: "setoran", target: 1000 }, scopedOperator)).rejects.toMatchObject({
       statusCode: 403,
       details: { code: "REGION_SCOPE", regionIds: [BANDUNG] },
     });
@@ -319,7 +319,7 @@ describe("registerTarget region scope", () => {
       throw new Error(`unexpected query: ${sql}`);
     });
     await expect(
-      registerTarget({ regionId: BANDUNG, period: "2026-07", target: 1000 }, { id: "admin-1", role: "admin" })
+      registerTarget({ regionId: BANDUNG, period: "2026-07", revenueType: "setoran", target: 1000 }, { id: "admin-1", role: "admin" })
     ).rejects.toMatchObject({ statusCode: 409 });
   });
 });

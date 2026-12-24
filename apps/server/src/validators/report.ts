@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { ReportBranding, ReportRankingCriterion } from "../types/report";
+import type { ReportBranding, ReportRankingCriterion, ReportType } from "../types/report";
 
 export const MAX_REPORT_BRANDING_TEXT_LENGTH = 240;
 export const MAX_REPORT_LOGO_BYTES = 128 * 1024;
@@ -64,28 +64,20 @@ const rankingCriterionSchema = z.enum([
   "surplus",
   "deficit",
 ]);
-const reportTypeSchema = z.enum(["executive-summary", "full", "missing-data"]);
-const reportTypeInputSchema = z.enum([
-  "executive-summary",
-  "executive_summary",
-  "full",
-  "missing-data",
-  "missing_data_audit",
-  "rankings",
-  "monthly_breakdown",
-  "target_achievement",
-]);
+const REPORT_TYPE_ALIASES = {
+  full: "full",
+  "executive-summary": "executive-summary",
+  executive_summary: "executive-summary",
+  rankings: "rankings",
+  "monthly-breakdown": "monthly-breakdown",
+  monthly_breakdown: "monthly-breakdown",
+  "target-achievement": "target-achievement",
+  target_achievement: "target-achievement",
+  "missing-data": "missing-data",
+  missing_data_audit: "missing-data",
+} as const satisfies Record<string, ReportType>;
+const reportTypeInputSchema = z.enum(Object.keys(REPORT_TYPE_ALIASES) as [keyof typeof REPORT_TYPE_ALIASES, ...(keyof typeof REPORT_TYPE_ALIASES)[]]);
 const provinceIdsSchema = z.array(z.string().uuid()).max(100).optional();
-
-function normalizeReportType(value: z.infer<typeof reportTypeInputSchema>): z.infer<typeof reportTypeSchema> {
-  if (value === "executive_summary") return "executive-summary";
-  if (value === "missing_data_audit") return "missing-data";
-  // The full export already contains dedicated ranking, monthly, and target
-  // sheets. Keep those UI aliases compatible while preserving one worker
-  // contract for the generated artifact.
-  if (value === "rankings" || value === "monthly_breakdown" || value === "target_achievement") return "full";
-  return value;
-}
 
 function normalizeRankingCriterion(value: string): ReportRankingCriterion {
   return (value === "monthly_average" ? "average_monthly" : value) as ReportRankingCriterion;
@@ -127,9 +119,10 @@ export const reportRequestSchema = z.object({
   // Frontend/reporting clients historically used `from` and `to`.
   from: reportPeriodSchema.optional(),
   to: reportPeriodSchema.optional(),
-  regionIds: z.array(z.string().min(1)).min(1).optional(),
-  regionId: z.string().min(1).optional(),
+  regionIds: z.array(z.string().uuid()).min(1).max(600).optional(),
+  regionId: z.string().uuid().optional(),
   provinceIds: provinceIdsSchema,
+  revenueTypes: z.array(z.string().regex(/^[a-z][a-z0-9_]{0,31}$/)).max(20).optional(),
   format: z.enum(["pdf", "excel"]),
   branding: reportBrandingSchema.optional(),
   rankingCriterion: rankingCriterionSchema.optional(),
@@ -196,7 +189,8 @@ export const reportRequestSchema = z.object({
     provinceIds: request.provinceIds ?? [],
     rankingCriterion: normalizeRankingCriterion(request.rankingCriterion ?? request.ranking ?? request.criterion ?? "total"),
     amountBasis: request.amountBasis ?? request.metric ?? "gross" as const,
-    reportType: request.reportType ? normalizeReportType(request.reportType) : "full" as const,
+    reportType: REPORT_TYPE_ALIASES[request.reportType ?? "full"],
+    revenueTypes: request.revenueTypes ?? [],
   };
 });
 

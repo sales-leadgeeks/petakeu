@@ -58,10 +58,7 @@ const getReportingMatrix = asyncHandler(async (req: Request, res: Response) => {
     throw error;
   }
 
-  const data = await analyticsService.getReportingMatrix({
-    ...params,
-    rankingCriterion: params.rankingCriterion,
-  });
+  const data = await analyticsService.getReportingMatrix(params);
   res.json({ data });
 });
 

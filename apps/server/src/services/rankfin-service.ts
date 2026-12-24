@@ -1,5 +1,7 @@
-import { getPgPool } from '../db/postgres';
 import { getCached, invalidateCacheByPrefix } from '../db/redis';
+import { addMonths } from '../utils/period';
+
+import { deriveMetrics, fetchRegionWindows, filterKey, rankRegions, type RevenueFilter } from './revenue-read-model';
 
 export interface LeagueItem {
   regionId: string;
@@ -10,58 +12,30 @@ export interface LeagueItem {
   badges: string[];
 }
 
-export async function getLeague(period: string): Promise<LeagueItem[]> {
-  const cacheKey = `rankfin:league:${period}`;
-  return getCached<LeagueItem[]>(cacheKey, async () => {
-    const pool = getPgPool();
+const LEAGUE_MONTHS = 3;
 
-    // Last 3 months for scoring
-    const [year, month] = period.split('-').map(Number);
-    const threeMonthsAgo = new Date(Date.UTC(year, month - 4, 1));
-    const fromPeriod = `${threeMonthsAgo.getUTCFullYear()}-${String(threeMonthsAgo.getUTCMonth() + 1).padStart(2, '0')}`;
+/** Regions scored on the last three months. Those without any report in that time are not scored. */
+export async function getLeague(period: string, filter: RevenueFilter = {}): Promise<LeagueItem[]> {
+  return getCached<LeagueItem[]>(`rankfin:league:${period}:${filterKey(filter)}`, async () => {
+    const regions = await fetchRegionWindows(filter, { quarter: { from: addMonths(period, 1 - LEAGUE_MONTHS), to: period } });
+    const ranked = rankRegions(
+      regions.map((region) => deriveMetrics(region, region.windows.quarter, undefined, 'gross')),
+      'total',
+    );
+    const best = ranked[0]?.rankingValue ?? 0;
 
-    const sql = `
-      SELECT
-        r.id::text AS region_id,
-        r.name AS region_name,
-        SUM(m.amount) AS total_3m,
-        COUNT(m.period) AS month_count
-      FROM regions r
-      LEFT JOIN mv_payments_with_cut m
-        ON m.region_id = r.id
-        AND m.period >= ($1 || '-01')::date
-        AND m.period <= ($2 || '-01')::date
-      WHERE r.level = 2
-      GROUP BY r.id, r.name
-      ORDER BY SUM(COALESCE(m.amount, 0)) DESC
-    `;
-    const { rows } = await pool.query(sql, [fromPeriod, period]);
-
-    if (rows.length === 0) return [];
-
-    const maxScore = Number(rows[0].total_3m ?? 0);
-
-    return rows.map((row: Record<string, unknown>, index: number) => {
-      const total = Number(row.total_3m ?? 0);
-      const score = maxScore > 0 ? Math.round((total / maxScore) * 1000) : 0;
-      const monthCount = Number(row.month_count ?? 0);
-
-      let tier: 'gold' | 'silver' | 'bronze';
-      if (index < rows.length * 0.1) tier = 'gold';
-      else if (index < rows.length * 0.3) tier = 'silver';
-      else tier = 'bronze';
-
+    return ranked.map((region, index) => {
+      const score = best > 0 ? Math.round((region.rankingValue / best) * 1000) : 0;
       const badges: string[] = [];
-      if (monthCount >= 3) badges.push('Konsisten');
+      if (region.reportedMonths >= LEAGUE_MONTHS) badges.push('Konsisten');
       if (index === 0) badges.push('Terbaik Nasional');
       if (score >= 900) badges.push('Top Performer');
-
       return {
-        regionId: row.region_id as string,
-        regionName: row.region_name as string,
+        regionId: region.regionId,
+        regionName: region.regionName,
         score,
-        tier,
-        rank: index + 1,
+        tier: index < ranked.length * 0.1 ? 'gold' : index < ranked.length * 0.3 ? 'silver' : 'bronze',
+        rank: region.rank,
         badges,
       };
     });

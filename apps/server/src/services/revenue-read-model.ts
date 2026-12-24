@@ -1,0 +1,306 @@
+import { getPgPool } from '../db/postgres';
+import { invalidateCacheByPrefix } from '../db/redis';
+import { logger } from '../utils/logger';
+import { percentChange, percentOf, subtractAmounts, sumAmounts, toAmount } from '../utils/money';
+
+import { recordMvRefresh } from './freshness-service';
+
+import type { AmountBasis, RankingCriterion } from '../types/revenue';
+
+/**
+ * Every endpoint, report and alert reads revenue through this module, so equal
+ * filters give equal totals everywhere. What the amounts mean is defined once,
+ * in the `payment_facts` view (migration 021).
+ *
+ * A region without a report has no amounts here: `null`, never 0.
+ */
+export interface RevenueFilter {
+  /** Only data whose upload was published (what anonymous visitors may see). */
+  publishedOnly?: boolean;
+  /** Empty or absent means every type. */
+  revenueTypes?: readonly string[];
+  provinceIds?: readonly string[];
+  /** Kabupaten/kota, or provinces standing for all of theirs. */
+  regionIds?: readonly string[];
+}
+
+export interface PeriodRange {
+  /** YYYY-MM, inclusive. */
+  from: string;
+  to: string;
+}
+
+/** Collects positional parameters while SQL is assembled. */
+export class SqlParams {
+  readonly values: unknown[] = [];
+
+  add(value: unknown): string {
+    this.values.push(value);
+    return `$${this.values.length}`;
+  }
+
+  month(period: string): string {
+    return `${this.add(`${period}-01`)}::date`;
+  }
+}
+
+/** Subquery with one row per region and month that has a report. */
+export function monthlyRevenueSql(params: SqlParams, filter: RevenueFilter, ranges: readonly PeriodRange[]): string {
+  const conditions = [
+    `(${ranges.map((range) => `m.period BETWEEN ${params.month(range.from)} AND ${params.month(range.to)}`).join(' OR ')})`,
+  ];
+  if (filter.publishedOnly) conditions.push('m.is_published');
+  if (filter.revenueTypes?.length) conditions.push(`m.revenue_type = ANY(${params.add(filter.revenueTypes)}::text[])`);
+  return `(
+    SELECT m.region_id, m.period,
+           SUM(m.gross_amount) AS gross_amount, SUM(m.share_amount) AS share_amount, SUM(m.net_amount) AS net_amount,
+           BOOL_AND(m.is_published) AS is_published
+      FROM mv_payments_with_cut m
+     WHERE ${conditions.join(' AND ')}
+     GROUP BY m.region_id, m.period)`;
+}
+
+/** Subquery with one target per region and month. */
+export function monthlyTargetSql(params: SqlParams, filter: RevenueFilter, ranges: readonly PeriodRange[]): string {
+  const types = filter.revenueTypes?.length ? ` AND t.revenue_type = ANY(${params.add(filter.revenueTypes)}::text[])` : '';
+  return `(
+    SELECT t.region_id, t.period, SUM(t.target) AS target
+      FROM revenue_targets t
+     WHERE (${ranges.map((range) => `t.period BETWEEN ${params.month(range.from)} AND ${params.month(range.to)}`).join(' OR ')})${types}
+     GROUP BY t.region_id, t.period)`;
+}
+
+/** Conditions on `regions r` for the kabupaten/kota a filter covers. */
+export function regionConditionSql(params: SqlParams, filter: RevenueFilter): string {
+  const conditions = ['r.level = 2'];
+  if (filter.provinceIds?.length) conditions.push(`r.parent_id = ANY(${params.add(filter.provinceIds)}::uuid[])`);
+  if (filter.regionIds) {
+    const ids = `${params.add(filter.regionIds)}::uuid[]`;
+    conditions.push(`(r.id = ANY(${ids}) OR r.parent_id = ANY(${ids}))`);
+  }
+  return conditions.join(' AND ');
+}
+
+export interface WindowAmounts {
+  gross: string | null;
+  share: string | null;
+  net: string | null;
+  target: string | null;
+  /** Months with a report; 0 means the region did not report in this window. */
+  reportedMonths: number;
+  /** False when any month in the window is not published yet; null without a report. */
+  isPublished: boolean | null;
+}
+
+export interface RegionWindows<Name extends string> {
+  regionId: string;
+  regionCode: string;
+  regionName: string;
+  provinceId: string | null;
+  provinceName: string | null;
+  windows: Record<Name, WindowAmounts>;
+}
+
+/** Amounts and targets of every kabupaten/kota in the filter, summed over named periods. */
+export async function fetchRegionWindows<Name extends string>(
+  filter: RevenueFilter,
+  windows: Record<Name, PeriodRange>,
+): Promise<RegionWindows<Name>[]> {
+  const params = new SqlParams();
+  const names = Object.keys(windows) as Name[];
+  const ranges = names.map((name) => windows[name]);
+  const inWindow = (column: string, range: PeriodRange) =>
+    `FILTER (WHERE ${column} BETWEEN ${params.month(range.from)} AND ${params.month(range.to)})`;
+
+  const sums = names
+    .map((name, index) => `
+        SUM(m.gross_amount) ${inWindow('m.period', windows[name])} AS gross_${index},
+        SUM(m.share_amount) ${inWindow('m.period', windows[name])} AS share_${index},
+        SUM(m.net_amount) ${inWindow('m.period', windows[name])} AS net_${index},
+        COUNT(*) ${inWindow('m.period', windows[name])}::int AS months_${index},
+        BOOL_AND(m.is_published) ${inWindow('m.period', windows[name])} AS published_${index}`)
+    .join(',');
+  const targetSums = names.map((name, index) => `SUM(t.target) ${inWindow('t.period', windows[name])} AS target_${index}`).join(', ');
+
+  const { rows } = await getPgPool().query<Record<string, unknown>>(
+    `WITH revenue AS (SELECT m.region_id, ${sums} FROM ${monthlyRevenueSql(params, filter, ranges)} m GROUP BY m.region_id),
+          targets AS (SELECT t.region_id, ${targetSums} FROM ${monthlyTargetSql(params, filter, ranges)} t GROUP BY t.region_id)
+     SELECT r.id::text AS region_id, r.code_bps, r.name AS region_name, p.id::text AS province_id, p.name AS province_name,
+            revenue.*, targets.*, r.id::text AS region_id
+       FROM regions r
+       LEFT JOIN regions p ON p.id = r.parent_id
+       LEFT JOIN revenue ON revenue.region_id = r.id
+       LEFT JOIN targets ON targets.region_id = r.id
+      WHERE ${regionConditionSql(params, filter)}
+      ORDER BY r.name, r.code_bps`,
+    params.values,
+  );
+
+  return rows.map((row) => ({
+    regionId: String(row.region_id),
+    regionCode: String(row.code_bps),
+    regionName: String(row.region_name),
+    provinceId: (row.province_id as string | null) ?? null,
+    provinceName: (row.province_name as string | null) ?? null,
+    windows: Object.fromEntries(
+      names.map((name, index): [Name, WindowAmounts] => [
+        name,
+        {
+          gross: (row[`gross_${index}`] as string | null) ?? null,
+          share: (row[`share_${index}`] as string | null) ?? null,
+          net: (row[`net_${index}`] as string | null) ?? null,
+          target: (row[`target_${index}`] as string | null) ?? null,
+          reportedMonths: Number(row[`months_${index}`] ?? 0),
+          isPublished: (row[`published_${index}`] as boolean | null) ?? null,
+        },
+      ]),
+    ) as Record<Name, WindowAmounts>,
+  }));
+}
+
+export interface RegionMetrics {
+  regionId: string;
+  regionCode: string;
+  regionName: string;
+  provinceId: string | null;
+  provinceName: string | null;
+  /** In the requested basis; null when the region did not report. */
+  actual: number | null;
+  /** Targets are set on gross revenue, so everything about targets compares gross. */
+  gross: number | null;
+  target: number | null;
+  previousActual: number | null;
+  reportedMonths: number;
+  averageMonthly: number | null;
+  achievementPercentage: number | null;
+  growthPercentage: number | null;
+  variance: number | null;
+  surplus: number | null;
+  deficit: number | null;
+}
+
+export function deriveMetrics(
+  region: RegionWindows<never> | RegionWindows<string>,
+  current: WindowAmounts,
+  previous: WindowAmounts | undefined,
+  basis: AmountBasis,
+): RegionMetrics {
+  const actual = toAmount(current[basis]);
+  const gross = toAmount(current.gross);
+  const target = toAmount(current.target);
+  const previousActual = previous ? toAmount(previous[basis]) : null;
+  const variance = subtractAmounts(current.gross, current.target);
+  return {
+    regionId: region.regionId,
+    regionCode: region.regionCode,
+    regionName: region.regionName,
+    provinceId: region.provinceId,
+    provinceName: region.provinceName,
+    actual,
+    gross,
+    target,
+    previousActual,
+    reportedMonths: current.reportedMonths,
+    averageMonthly: actual === null ? null : Number((actual / current.reportedMonths).toFixed(2)),
+    achievementPercentage: percentOf(gross, target),
+    growthPercentage: percentChange(actual, previousActual),
+    variance,
+    surplus: variance === null ? null : Math.max(variance, 0),
+    deficit: variance === null ? null : Math.min(variance, 0),
+  };
+}
+
+/**
+ * Group result against its targets. Only regions that have a target count, or
+ * revenue without a target would inflate the percentage; a region with a target
+ * that has not reported yet still counts through its target.
+ */
+export function targetTotals(regions: readonly WindowAmounts[]): {
+  gross: number | null;
+  target: number | null;
+  variance: number | null;
+  achievementPercentage: number | null;
+} {
+  const targeted = regions.filter((amounts) => amounts.target !== null);
+  const gross = sumAmounts(targeted.map((amounts) => amounts.gross));
+  const target = sumAmounts(targeted.map((amounts) => amounts.target));
+  return { gross, target, variance: subtractAmounts(gross, target), achievementPercentage: percentOf(gross, target) };
+}
+
+export function rankingValue(metrics: RegionMetrics, criterion: RankingCriterion): number | null {
+  switch (criterion) {
+    case 'average_monthly':
+      return metrics.averageMonthly;
+    case 'target_achievement':
+      return metrics.achievementPercentage;
+    case 'growth':
+      return metrics.growthPercentage;
+    // Regions on the other side of their target do not belong in these lists.
+    case 'surplus':
+      return metrics.surplus ? metrics.surplus : null;
+    case 'deficit':
+      return metrics.deficit ? metrics.deficit : null;
+    case 'total':
+    default:
+      return metrics.actual;
+  }
+}
+
+export type RankedRegion<T extends RegionMetrics = RegionMetrics> = T & { rank: number; rankingValue: number };
+
+/**
+ * Orders regions by a criterion. Regions for which it cannot be computed (no
+ * report, no target, no earlier figure) are left out rather than ranked as zero.
+ */
+export function rankRegions<T extends RegionMetrics>(
+  regions: readonly T[],
+  criterion: RankingCriterion,
+  options: { worstFirst?: boolean; limit?: number } = {},
+): RankedRegion<T>[] {
+  // The largest deficit is the most negative number.
+  const ascending = (criterion === 'deficit') !== Boolean(options.worstFirst);
+  return regions
+    .flatMap((region) => {
+      const value = rankingValue(region, criterion);
+      return value === null ? [] : [{ ...region, rankingValue: value }];
+    })
+    .sort((left, right) =>
+      (ascending ? left.rankingValue - right.rankingValue : right.rankingValue - left.rankingValue) ||
+      left.regionName.localeCompare(right.regionName, 'id'))
+    .slice(0, options.limit)
+    .map((region, index) => ({ ...region, rank: index + 1 }));
+}
+
+/** Cache-key part that keeps differently filtered results apart. */
+export function filterKey(filter: RevenueFilter): string {
+  const list = (values?: readonly string[]) => (values ? [...values].sort().join(',') || 'none' : 'all');
+  return [
+    filter.publishedOnly ? 'published' : 'confirmed',
+    list(filter.revenueTypes?.length ? filter.revenueTypes : undefined),
+    list(filter.provinceIds?.length ? filter.provinceIds : undefined),
+    list(filter.regionIds),
+  ].join(':');
+}
+
+const CACHE_PREFIXES = ['geo:choropleth', 'regions', 'fiscal', 'defisitwatch', 'rankfin', 'analytics'];
+
+export async function invalidateRevenueCaches(): Promise<void> {
+  await Promise.all(CACHE_PREFIXES.map((prefix) => invalidateCacheByPrefix(prefix)));
+}
+
+/**
+ * Call after any change to payments or to what is published. The view is
+ * refreshed before the caches are dropped, so no reader can cache old figures.
+ */
+export async function refreshRevenue(): Promise<boolean> {
+  let refreshed = true;
+  try {
+    await getPgPool().query('SELECT refresh_mv_payments_with_cut()');
+    await recordMvRefresh();
+  } catch (error) {
+    refreshed = false;
+    logger.error({ err: error }, '[revenue] Refresh failed; the next scheduled refresh retries');
+  }
+  await invalidateRevenueCaches();
+  return refreshed;
+}
