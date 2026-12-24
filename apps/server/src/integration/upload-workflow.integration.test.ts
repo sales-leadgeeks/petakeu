@@ -1,0 +1,276 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const enqueueAlertEvaluation = vi.hoisted(() => vi.fn());
+vi.mock("../jobs/alert-evaluation-queue", async (original) => ({ ...(await original<object>()), enqueueAlertEvaluation }));
+
+import { getPgPool } from "../db/postgres";
+import { createRule, endRule, listRules, previewRule } from "../services/fiscal-rule-service";
+import { clearScopeCache } from "../services/scope-service";
+import { readUploadFile } from "../services/upload-file";
+import { parseUploadSheets } from "../services/upload-layout";
+import { cancelUpload, confirmUpload, enqueueUpload, updateUploadRow } from "../services/upload-service";
+import { buildUploadTemplate } from "../services/upload-template";
+import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
+import { admin, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workbook } from "../test-utils/revenue-fixtures";
+
+import type { ScopeActor } from "../types/approval";
+import type { FiscalRuleInput } from "../types/fiscal-rule";
+
+const HEADER = ["Kode BPS", "Wilayah", "Periode", "Jenis", "Nominal", "Bagi Hasil", "Target", "Sumber"];
+const line = (code: string, period: string, gross: unknown, extra: { type?: string; share?: unknown; target?: unknown; source?: string } = {}) =>
+  [code, "", period, extra.type ?? "", gross, extra.share ?? "", extra.target ?? "", extra.source ?? "PAD"];
+const stage = async (rows: unknown[][], actor: ScopeActor = operator) => stageFile(await workbook([HEADER, ...rows]), actor);
+const payments = async () =>
+  (await getPgPool().query(
+    `SELECT r.code_bps AS code, to_char(p.period, 'YYYY-MM') AS period, p.revenue_type AS type, p.gross_amount::float8 AS gross, p.share_amount::float8 AS share, rule.rate::float8 AS rate
+       FROM payments p JOIN regions r ON r.id = p.region_id LEFT JOIN fiscal_rules rule ON rule.id = p.fiscal_rule_id ORDER BY r.code_bps, p.period, p.revenue_type`
+  )).rows;
+const codesOf = async (uploadId: string) => (await stagedRows(uploadId)).map((row) => row.findings.map((finding) => finding.code));
+
+const jatimOperator: ScopeActor = { id: "it-op-jatim", role: "operator" };
+const SURABAYA = "3578";
+const MALANG = "3507";
+const BANDUNG = "3273";
+
+describe("upload workflow", () => {
+  let gate: IntegrationGate = { available: false };
+  beforeAll(async () => {
+    gate = await probeIntegrationInfrastructure();
+  });
+  beforeEach(async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    enqueueAlertEvaluation.mockReset().mockResolvedValue(undefined);
+    await resetRevenue();
+    await getPgPool().query("DELETE FROM user_region_scopes WHERE user_sub LIKE 'it-%'");
+    await getPgPool().query("INSERT INTO user_region_scopes(user_sub, region_id, created_by) VALUES ($1, $2, 'it')", [jatimOperator.id, await regionId("35")]);
+    clearScopeCache();
+  });
+  afterAll(async () => {
+    if (gate.available) {
+      await getPgPool().query("DELETE FROM user_region_scopes WHERE user_sub LIKE 'it-%'");
+      await resetRevenue();
+    }
+    await closeIntegrationClients();
+  });
+
+  it("stages and validates 500 rows in well under three seconds", async () => {
+    const { rows } = await getPgPool().query<{ code_bps: string }>("SELECT code_bps FROM regions WHERE level = 2 ORDER BY code_bps LIMIT 500");
+    const file = await workbook([HEADER, ...rows.map((row, index) => line(row.code_bps, "2026-01", `Rp ${(index + 1).toLocaleString("id-ID")}.000.000`))]);
+    const started = performance.now();
+    const uploadId = await stageFile(file);
+    const elapsed = performance.now() - started;
+    console.info(`[import] 500 rows staged in ${Math.round(elapsed)} ms`);
+    const { rows: [upload] } = await getPgPool().query("SELECT status, valid_row_count, error_count FROM uploads WHERE id = $1", [uploadId]);
+    expect(upload).toEqual({ status: "awaiting_confirmation", valid_row_count: 500, error_count: 0 });
+    expect(elapsed).toBeLessThan(3_000);
+  });
+
+  it("saves several revenue types for one region and month, with targets per type", async () => {
+    await importRows([HEADER, line("3319", "2026-01", 100, { type: "PKB", target: 500 }), line("3319", "2026-01", 200, { type: "BPHTB", target: 700 }), line("3319", "2026-01", 300)]);
+    expect(await payments()).toMatchObject([{ type: "bphtb", gross: 200 }, { type: "pkb", gross: 100 }, { type: "setoran", gross: 300 }]);
+    const { rows } = await getPgPool().query("SELECT revenue_type, target::float8 FROM revenue_targets ORDER BY revenue_type");
+    expect(rows).toEqual([{ revenue_type: "bphtb", target: 700 }, { revenue_type: "pkb", target: 500 }]);
+  });
+
+  it("replaces figures for the same region, month, type and source instead of adding them", async () => {
+    await importRows([HEADER, line("3319", "2026-01", 100)]);
+    const second = await stage([line("3319", "2026-01", 250)]);
+    expect(await codesOf(second)).toEqual([["duplicate_overwrite"]]);
+    await expect(confirmUpload(second, operator)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("peringatan") });
+    await confirmUpload(second, operator, { acknowledgeWarnings: true });
+    expect(await payments()).toMatchObject([{ gross: 250 }]);
+  });
+
+  it("offers a template that is valid, empty, and names every region", async () => {
+    const template = await buildUploadTemplate();
+    const uploadId = await stageFile(template);
+    const { rows: [upload] } = await getPgPool().query("SELECT status, errors->0->>'message' AS message FROM uploads WHERE id = $1", [uploadId]);
+    // An untouched template must not import sample figures.
+    expect(upload).toEqual({ status: "failed", message: "Berkas tidak berisi baris data." });
+    const sheets = await readUploadFile(template);
+    expect(sheets.find((sheet) => sheet.name === "Daftar Wilayah")!.rows).toHaveLength(515);
+    sheets[0].rows.push(["3319", "Kabupaten Kudus", "2026-01", "PKB", 10, null, null, 20, "PAD"]);
+    expect(parseUploadSheets(sheets)).toMatchObject([{ codeBpsRaw: "3319", revenueTypeRaw: "PKB", grossRaw: 10, targetRaw: 20, sourceRaw: "PAD" }]);
+  });
+
+  it("lets a cancelled file be uploaded again but not the same file twice", async () => {
+    const buffer = await workbook([HEADER, line("3319", "2026-01", 100)]);
+    const request = { filename: "a.xlsx", mimetype: "application/octet-stream", buffer, size: buffer.length, actorId: operator.id };
+    const first = await enqueueUpload(request);
+    await expect(enqueueUpload(request)).resolves.toMatchObject({ uploadId: first.uploadId, alreadyUploaded: true });
+    await cancelUpload(first.uploadId, operator);
+    const second = await enqueueUpload(request);
+    expect(second.uploadId).not.toBe(first.uploadId);
+    await expect(enqueueUpload({ ...request, filename: "a.xlsx", buffer: Buffer.from("%PDF-1.7\0") })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("never turns a row without an amount into a payment of zero", async () => {
+    await importRows([HEADER, line("3319", "2026-01", ""), line("3320", "2026-01", 0)]);
+    expect(await payments()).toMatchObject([{ code: "3320", gross: 0 }]);
+  });
+
+  it("lets the operator drop a duplicate row, which clears the error on the other one's behalf", async () => {
+    const uploadId = await stage([line("3319", "2026-01", 100), line("3319", "2026-01", 900), line("3320", "2026-01", 5)]);
+    expect(await codesOf(uploadId)).toEqual([[], ["duplicate_in_file"], []]);
+    const [first] = await stagedRows(uploadId);
+    // Dropping the first row makes the second one valid without touching it.
+    await updateUploadRow(uploadId, first.id, { excluded: true }, operator);
+    expect(await codesOf(uploadId)).toEqual([[], [], []]);
+    await confirmUpload(uploadId, operator);
+    expect(await payments()).toMatchObject([{ code: "3319", gross: 900 }, { code: "3320", gross: 5 }]);
+  });
+
+  it("keeps an unreadable amount an error until it is corrected, whatever else is edited", async () => {
+    const uploadId = await stage([["", "Kudus", "2026-01", "", "sejuta", "", "", "PAD"]]);
+    const [row] = await stagedRows(uploadId);
+    expect(row.findings.map((finding) => finding.code)).toEqual(["invalid_number"]);
+    const edited = await updateUploadRow(uploadId, row.id, { source: "Bapenda" }, operator);
+    expect(edited.findings.map((finding) => finding.code)).toEqual(["invalid_number"]);
+    const fixed = await updateUploadRow(uploadId, row.id, { grossAmount: 1_000_000 }, operator, edited.revision);
+    expect(fixed).toMatchObject({ grossAmount: 1_000_000, shareAmount: 150_000, netAmount: 850_000, findings: [], revision: 3 });
+    await expect(updateUploadRow(uploadId, row.id, { grossAmount: 1 }, operator, 1)).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("replaces a wrong code when the name is corrected", async () => {
+    const uploadId = await stage([["3320", "Kudus", "2026-01", "", 1, "", "", "PAD"]]);
+    const [row] = await stagedRows(uploadId);
+    expect(row.findings.map((finding) => finding.code)).toEqual(["code_name_mismatch"]);
+    await expect(updateUploadRow(uploadId, row.id, { region: "Kabupaten Kudus" }, operator)).resolves.toMatchObject({ regionCode: "3319", findings: [] });
+  });
+
+  it("asks for another look when the data changed after the file was checked", async () => {
+    const mine = await stage([line("3319", "2026-01", 100), line("3320", "2026-01", 100)]);
+    expect(await codesOf(mine)).toEqual([[], []]);
+    await importRows([HEADER, line("3319", "2026-01", 777)], admin);
+
+    // Without this check the other file's 777 would be overwritten without a word.
+    await expect(confirmUpload(mine, operator)).rejects.toMatchObject({ statusCode: 409, details: { code: "UPLOAD_OUTDATED", rows: 1 } });
+    expect(await payments()).toMatchObject([{ gross: 777 }]);
+    expect(await codesOf(mine)).toEqual([["duplicate_overwrite"], []]);
+    await confirmUpload(mine, operator, { acknowledgeWarnings: true });
+    expect(await payments()).toMatchObject([{ gross: 100 }, { gross: 100 }]);
+  });
+
+  it("refuses a period locked after staging and leaves locked figures alone", async () => {
+    const uploadId = await stage([line("3319", "2026-01", 100)]);
+    await getPgPool().query("INSERT INTO fiscal_period_locks(period, locked_by) VALUES ('2026-01-01', 'it')");
+    await expect(confirmUpload(uploadId, operator)).rejects.toMatchObject({
+      statusCode: 409, message: "Periode 2026-01 telah dikunci oleh admin; unggahan tidak dapat dikonfirmasi.", details: { lockedPeriods: ["2026-01"] }
+    });
+    expect(await payments()).toEqual([]);
+  });
+
+  it("closes every way to change a locked month in the database itself", async () => {
+    await importRows([HEADER, line("3319", "2026-01", 100), line("3319", "2026-02", 200)]);
+    await getPgPool().query("INSERT INTO fiscal_period_locks(period, locked_by) VALUES ('2026-01-01', 'it')");
+    for (const statement of [
+      "UPDATE payments SET share_amount = 1 WHERE period = '2026-01-01'",
+      "UPDATE payments SET period = '2026-03-01' WHERE period = '2026-01-01'",
+      "UPDATE payments SET period = '2026-01-01' WHERE period = '2026-02-01'",
+      "DELETE FROM payments WHERE period = '2026-01-01'"
+    ]) {
+      await expect(getPgPool().query(statement), statement).rejects.toThrow(/2026-01 is locked/);
+    }
+    await expect(getPgPool().query("DELETE FROM payments WHERE period = '2026-02-01'")).resolves.toBeDefined();
+  });
+
+  it("evaluates alerts once per saved month up to now, and survives a queue outage", async () => {
+    await importRows([HEADER, line("3319", "2026-01", 1), line("3320", "2026-01", 1), line("3319", "2099-01", 1)]);
+    expect(enqueueAlertEvaluation.mock.calls).toEqual([["2026-01"]]);
+    enqueueAlertEvaluation.mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
+    await expect(importRows([HEADER, line("3321", "2026-01", 1)])).resolves.toBeDefined();
+  });
+
+  describe("region scope", () => {
+    it("rejects a file that contains a region outside the operator's scope, and saves nothing", async () => {
+      const uploadId = await stage([line(SURABAYA, "2026-01", 1), line(BANDUNG, "2026-01", 1)], jatimOperator);
+      await expect(confirmUpload(uploadId, jatimOperator)).rejects.toMatchObject({
+        statusCode: 403, message: "Anda tidak memiliki akses untuk wilayah: Kota Bandung", details: { code: "REGION_SCOPE", regionIds: [await regionId(BANDUNG)] }
+      });
+      expect(await payments()).toEqual([]);
+    });
+
+    it("accepts every region of the operator's province", async () => {
+      await confirmUpload(await stage([line(SURABAYA, "2026-01", 1), line(MALANG, "2026-01", 1)], jatimOperator), jatimOperator);
+      expect(await payments()).toHaveLength(2);
+    });
+
+    it("does not restrict admins or operators without scope rows", async () => {
+      await confirmUpload(await stage([line(BANDUNG, "2026-01", 1)], admin), admin);
+      await confirmUpload(await stage([line(BANDUNG, "2026-02", 1)]), operator);
+      // A token claim alone neither grants nor narrows anything.
+      await confirmUpload(await stage([line(BANDUNG, "2026-03", 1)]), { ...operator, regionIds: [await regionId(SURABAYA)] });
+      expect(await payments()).toHaveLength(3);
+    });
+
+    it("lets a token claim narrow a stored scope", async () => {
+      const uploadId = await stage([line(MALANG, "2026-01", 1)], jatimOperator);
+      await expect(confirmUpload(uploadId, { ...jatimOperator, regionIds: [await regionId(SURABAYA)] })).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("allows correcting an unknown region, but only to one inside the scope", async () => {
+      const uploadId = await stage([["", "Entah", "2026-01", "", 1, "", "", "PAD"]], jatimOperator);
+      const [row] = await stagedRows(uploadId, jatimOperator);
+      await expect(updateUploadRow(uploadId, row.id, { codeBps: BANDUNG }, jatimOperator)).rejects.toMatchObject({ statusCode: 403, details: { code: "REGION_SCOPE" } });
+      await expect(updateUploadRow(uploadId, row.id, { codeBps: "9999" }, jatimOperator)).rejects.toMatchObject({ statusCode: 403 });
+      // Rejected edits leave no trace.
+      expect((await stagedRows(uploadId))[0]).toMatchObject({ revision: 1, codeBpsRaw: null });
+      await expect(updateUploadRow(uploadId, row.id, { codeBps: SURABAYA, region: "" }, jatimOperator)).resolves.toMatchObject({ regionCode: SURABAYA });
+    });
+  });
+
+  describe("fiscal rules", () => {
+    const input = (overrides: Partial<FiscalRuleInput> = {}): FiscalRuleInput => ({
+      revenueType: null, regionId: null, rate: 0.2, effectiveFrom: "2026-03", effectiveTo: null, reason: "Perda baru", ...overrides
+    });
+
+    it("start with the national 15% and keep past months on the rule they were computed with", async () => {
+      await importRows([HEADER, line("3319", "2026-02", 1000)]);
+      const { rule, superseded } = await createRule(input(), "it-admin");
+      expect(rule).toMatchObject({ rate: 0.2, version: 2, effectiveFrom: "2026-03", effectiveTo: null });
+      expect(superseded).toMatchObject({ rate: 0.15, version: 1 });
+      expect((await listRules()).map((item) => [item.version, item.rate, item.effectiveTo])).toEqual([[2, 0.2, null], [1, 0.15, "2026-02"]]);
+
+      await importRows([HEADER, line("3319", "2026-03", 1000), line("3320", "2026-02", 1000)]);
+      expect(await payments()).toMatchObject([
+        { period: "2026-02", share: 150, rate: 0.15 }, { period: "2026-03", share: 200, rate: 0.2 }, { code: "3320", period: "2026-02", share: 150, rate: 0.15 }
+      ]);
+    });
+
+    it("prefer the region, then its province, then the type", async () => {
+      await createRule(input({ rate: 0.3, revenueType: "pkb" }), "it-admin");
+      await createRule(input({ rate: 0.1, regionId: await regionId("33") }), "it-admin");
+      await createRule(input({ rate: 0.05, regionId: await regionId("3319") }), "it-admin");
+      await importRows([HEADER, line("3319", "2026-03", 1000, { type: "PKB" }), line("3320", "2026-03", 1000, { type: "PKB" }), line("5171", "2026-03", 1000, { type: "PKB" }), line("5171", "2026-03", 1000)]);
+      expect((await payments()).map((row) => row.share)).toEqual([50, 100, 300, 150]);
+    });
+
+    it("reject overlaps and protect the national rule", async () => {
+      await createRule(input({ regionId: await regionId("33"), effectiveFrom: "2026-05", effectiveTo: "2026-08" }), "it-admin");
+      await expect(createRule(input({ regionId: await regionId("33"), effectiveFrom: "2026-01", effectiveTo: "2026-06" }), "it-admin")).rejects.toMatchObject({ statusCode: 409 });
+      await expect(createRule(input({ regionId: await regionId("33"), effectiveFrom: "2026-09" }), "it-admin")).resolves.toMatchObject({ superseded: null });
+      const national = (await listRules()).find((rule) => rule.regionId === null && rule.revenueType === null)!;
+      await expect(endRule(national.id, "2026-05", "tidak dipakai", "it-admin")).rejects.toMatchObject({ statusCode: 409 });
+      const open = (await listRules()).find((rule) => rule.regionId !== null && rule.effectiveTo === null)!;
+      await expect(endRule(open.id, "2026-12", "Kembali ke nasional", "it-admin")).resolves.toMatchObject({ effectiveTo: "2026-12", endReason: "Kembali ke nasional" });
+    });
+
+    it("preview the effect without changing anything", async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T00:00:00Z") });
+      try {
+        await importRows([HEADER, line("3319", "2026-03", 1_000_000), line("3320", "2026-04", 1_000_000), line("5171", "2026-04", 1_000_000)]);
+        await createRule(input({ rate: 0.1, regionId: await regionId("3320"), effectiveFrom: "2026-04" }), "it-admin");
+        const before = await listRules();
+        const preview = await previewRule(input({ regionId: await regionId("33"), effectiveFrom: "2026-04" }));
+        // Jepara keeps its own rule, Denpasar is in another province: only Kudus is affected.
+        expect(preview).toMatchObject({
+          supersedes: null, unchangedPayments: 1,
+          estimate: { from: "2025-07", to: "2026-06", affectedRegions: 1, gross: 1_000_000, currentShare: 150_000, newShare: 200_000, difference: 50_000 }
+        });
+        expect(await listRules()).toEqual(before);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+});

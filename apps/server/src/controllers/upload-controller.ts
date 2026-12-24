@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
-import ExcelJS from "exceljs";
 
 import { uploadService } from "../services/upload-service";
+import { TEMPLATE_FILENAME, buildUploadTemplate } from "../services/upload-template";
 import { logAudit } from "../services/audit-service";
 import { asyncHandler } from "../utils/async-handler";
 import { AppError } from "../utils/app-error";
@@ -71,7 +71,8 @@ const handleUpload = asyncHandler(async (req: Request, res: Response) => {
   res.status(202).json({
     uploadId: result.uploadId,
     status: result.status,
-    hash: result.hash
+    hash: result.hash,
+    alreadyUploaded: result.alreadyUploaded,
   });
 });
 
@@ -91,18 +92,11 @@ const getUpload = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const getTemplate = asyncHandler(async (_req: Request, res: Response) => {
-  const workbook = new ExcelJS.Workbook();
-  const worksheet = workbook.addWorksheet('Data');
-  worksheet.addRows([
-    ['kode_bps', 'provinsi', 'nama_wilayah', 'periode', 'gross_setoran', 'provincial_share', 'net_revenue', 'target', 'sumber'],
-    ['3301', 'Jawa Tengah', 'Kabupaten Cilacap', '2026-01', 0, 0, 0, 0, 'PAD'],
-  ]);
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
   res
     .status(200)
     .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    .set('Content-Disposition', 'attachment; filename="petakeu-import-template.xlsx"')
-    .send(buffer);
+    .set('Content-Disposition', `attachment; filename="${TEMPLATE_FILENAME}"`)
+    .send(await buildUploadTemplate());
 });
 
 const getUploadRows = asyncHandler(async (req: Request, res: Response) => {
@@ -127,6 +121,8 @@ const updateUploadRow = asyncHandler(async (req: Request, res: Response) => {
     region: (body.region ?? body.regionName) as string | null | undefined,
     codeBps: (body.codeBps ?? body.code_bps ?? body.regionCode) as string | null | undefined,
     source: body.source as string | null | undefined,
+    revenueType: body.revenueType as string | null | undefined,
+    excluded: typeof body.excluded === 'boolean' ? body.excluded : undefined,
     period: body.period as string | null | undefined,
     grossAmount: (body.grossAmount ?? body.gross_amount) as StagedRowPatch['grossAmount'],
     shareAmount: (body.shareAmount ?? body.share_amount) as StagedRowPatch['shareAmount'],

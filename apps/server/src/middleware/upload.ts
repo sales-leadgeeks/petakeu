@@ -1,20 +1,7 @@
 import multer from "multer";
 
-const ACCEPTED_MIME_TYPES = new Set([
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-excel"
-]);
-
+/** Size is checked while receiving; what the file is, the service decides from its content. */
 export const memoryUpload = multer({
   storage: multer.memoryStorage(),
-  limits: {
-    fileSize: 10 * 1024 * 1024
-  },
-  fileFilter: (_req, file, callback) => {
-    if (ACCEPTED_MIME_TYPES.has(file.mimetype)) {
-      callback(null, true);
-    } else {
-      callback(new multer.MulterError("LIMIT_UNEXPECTED_FILE", "file"));
-    }
-  }
+  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 5, fieldSize: 1024 }
 });

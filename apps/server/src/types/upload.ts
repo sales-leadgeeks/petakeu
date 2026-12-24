@@ -81,6 +81,8 @@ export interface UploadResult {
   uploadId: string;
   status: UploadStatus;
   hash: string;
+  /** The same file is already in progress or saved; nothing new was started. */
+  alreadyUploaded: boolean;
 }
 
 export interface StagedUploadRow {
@@ -96,6 +98,13 @@ export interface StagedUploadRow {
   codeBpsRaw?: string | null;
   sourceRaw?: string | null;
   source?: string | null;
+  revenueType?: string | null;
+  /** Position in the file when one row holds several months. */
+  location?: string | null;
+  /** Left out by the operator; never saved. */
+  excluded?: boolean;
+  /** Already stored with exactly these figures. */
+  unchanged?: boolean;
   regionId?: string | null;
   regionLevel?: number | null;
   regionCode?: string | null;
@@ -120,6 +129,8 @@ export interface StagedRowPatch {
   region?: string | null;
   codeBps?: string | null;
   source?: string | null;
+  revenueType?: string | null;
+  excluded?: boolean;
   period?: string | null;
   grossAmount?: number | string | null;
   shareAmount?: number | string | null;

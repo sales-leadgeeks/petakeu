@@ -1,4 +1,4 @@
-kode_bps,nama_wilayah,periode,nominal,sumber
-3372,Kota Semarang,2025-08,1525000000,PAD
-3315,Kabupaten Kudus,2025-08,845000000,PAD
-3171,Kota Jakarta Selatan,2025-08,2100000000,Lainnya
+kode_bps,nama_wilayah,periode,jenis,nominal,target,sumber
+3374,Kota Semarang,2026-01,PKB,1525000000,2000000000,PAD
+3319,Kabupaten Kudus,2026-01,PBB-P2,845000000,,PAD
+3171,Kota Jakarta Selatan,2026-01,,2100000000,,Lainnya

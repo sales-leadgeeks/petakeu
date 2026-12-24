@@ -165,7 +165,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
 
     period = await findUnlockedPeriod(pool);
     source = uniqueLabel('integration-upload');
-    cacheKey = `petakeu:geo:choropleth:${period}`;
+    cacheKey = `petakeu:geo:choropleth:${period}:2:all:confirmed:all:all:all:full`;
     const amount = 987_654;
 
     const before = await buildChoropleth(period);
@@ -231,7 +231,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
     expect(paymentResult.rows[0].source).toBe(source);
 
     const viewResult = await pool.query(`
-      SELECT amount::text AS amount
+      SELECT gross_amount::text AS amount
         FROM mv_payments_with_cut
        WHERE region_id = $1
          AND period = ($2 || '-01')::date

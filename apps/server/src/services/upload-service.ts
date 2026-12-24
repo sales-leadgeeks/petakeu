@@ -7,20 +7,12 @@ import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { dbPeriod } from '../utils/db-period';
 import { uploadsTotal } from '../utils/metrics';
+import { currentPeriod } from '../utils/period';
 
-import {
-  loadValidationContext,
-  normalizeAlias,
-  validateUploadRow,
-  type ParsedUploadRow,
-  type ValidatedUploadRow,
-} from './upload-validation';
-import { invalidateChoroplethCache } from './geo-service';
-import { invalidateRegionCache } from './region-service';
-import { invalidateFiscalCache } from './fiscal-service';
-import { invalidateDefisitwatchCache } from './defisitwatch-service';
-import { invalidateRankfinCache } from './rankfin-service';
-import { recordMvRefresh } from './freshness-service';
+import { revalidateRows } from './staged-rows';
+import { LEGACY_XLS_MESSAGE, UNKNOWN_FILE_MESSAGE, detectUploadKind } from './upload-file';
+import { normalizeAlias, type ParsedUploadRow } from './upload-validation';
+import { refreshRevenue } from './revenue-read-model';
 import { findLockedPeriods } from './approval-service';
 import {
   assertRegionsInScope,
@@ -44,19 +36,16 @@ import type {
   UploadResult,
 } from '../types/upload';
 
-const ACCEPTED_MIME_TYPES = new Set([
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-excel',
-]);
 const MAX_UPLOAD_SIZE = 10 * 1024 * 1024;
 
+/** Judged by content: the name and declared type come from the sender and prove nothing. */
 function validateUpload(request: UploadRequest): void {
-  if (!ACCEPTED_MIME_TYPES.has(request.mimetype)) {
-    throw new AppError('Format file tidak didukung. Gunakan file Excel (.xlsx atau .xls)', 400);
-  }
   if (request.size > MAX_UPLOAD_SIZE) {
     throw new AppError('Ukuran file melebihi 10 MB', 400);
   }
+  const kind = detectUploadKind(request.buffer);
+  if (kind === 'xls') throw new AppError(LEGACY_XLS_MESSAGE, 400);
+  if (kind === 'unknown') throw new AppError(UNKNOWN_FILE_MESSAGE, 400);
 }
 
 function parseJson<T>(value: unknown, fallback: T): T {
@@ -127,6 +116,10 @@ function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[]
     codeBpsRaw: (row.code_bps_raw as string | null) ?? null,
     sourceRaw: (row.source_raw as string | null) ?? null,
     source: (row.source_raw as string | null) ?? null,
+    revenueType: (row.revenue_type as string | null) ?? null,
+    location: (row.location as string | null) ?? null,
+    excluded: Boolean(row.excluded),
+    unchanged: Boolean(row.unchanged),
     regionId: (row.region_id as string | null) ?? null,
     regionLevel: row.region_level === null ? null : Number(row.region_level),
     regionCode: (row.region_code as string | null) ?? null,
@@ -173,9 +166,14 @@ export async function enqueueUpload(request: UploadRequest): Promise<UploadResul
   validateUpload(request);
   const pool = getPgPool();
   const hash = createHash('sha256').update(request.buffer).digest('hex');
-  const existing = await pool.query('SELECT id::text, status FROM uploads WHERE hash = $1', [hash]);
+  // The same file again leads back to the upload in progress. One that failed or
+  // was cancelled does not count, so the file can be tried again.
+  const existing = await pool.query(
+    `SELECT id::text, status FROM uploads WHERE hash = $1 AND status NOT IN ('failed', 'cancelled')`,
+    [hash],
+  );
   if (existing.rows.length > 0) {
-    return { uploadId: existing.rows[0].id, status: existing.rows[0].status, hash };
+    return { uploadId: existing.rows[0].id, status: existing.rows[0].status, hash, alreadyUploaded: true };
   }
 
   const { uploadFile } = await import('./storage-service');
@@ -193,7 +191,7 @@ export async function enqueueUpload(request: UploadRequest): Promise<UploadResul
     { uploadId, buffer: request.buffer.toString('base64'), filename: request.filename },
     { attempts: 3, backoff: { type: 'exponential', delay: 2000 } },
   );
-  return { uploadId, status: 'queued', hash };
+  return { uploadId, status: 'queued', hash, alreadyUploaded: false };
 }
 
 /** Uploads visible to the actor (region-scope visibility predicate; unrestricted = all). */
@@ -221,38 +219,9 @@ const STAGED_ROW_COLUMNS = `
   id::text, upload_id::text, row_number, revision, raw_values,
   province_raw, region_raw, code_bps_raw, source_raw,
   region_id::text, region_level, region_code, region_name, province_region_id::text,
-  period, gross_amount, share_amount, net_amount, target_amount,
-  status, error_count, warning_count, acknowledged_warning_ids, created_at, updated_at`;
-
-async function findingsForRows(uploadId: string, rows: Record<string, unknown>[]): Promise<StagedUploadRow[]> {
-  if (rows.length === 0) return [];
-  const ids = rows.map((row) => String(row.id));
-  const result = await getPgPool().query(
-    `SELECT f.id::text, f.staged_row_id::text, s.row_number,
-            f.severity, f.code, f.column_name, f.message, f.details
-       FROM upload_validation_findings f
-       JOIN staged_upload_rows s ON s.id = f.staged_row_id AND s.revision = f.revision
-      WHERE f.upload_id = $1 AND f.staged_row_id = ANY($2::uuid[])
-      ORDER BY s.row_number, f.created_at`,
-    [uploadId, ids],
-  );
-  const byRow = new Map<string, UploadErrorDetail[]>();
-  for (const finding of result.rows) {
-    const key = String(finding.staged_row_id);
-    const list = byRow.get(key) ?? [];
-    list.push({
-      id: String(finding.id),
-      row: Number(finding.row_number),
-      column: String(finding.column_name ?? ''),
-      code: String(finding.code),
-      severity: finding.severity,
-      message: String(finding.message),
-      details: parseJson<Record<string, unknown>>(finding.details, {}),
-    });
-    byRow.set(key, list);
-  }
-  return rows.map((row) => rowToStaged(row, byRow.get(String(row.id)) ?? []));
-}
+  period, revenue_type, gross_amount, share_amount, net_amount, target_amount,
+  status, excluded, unchanged, input->>'location' AS location,
+  error_count, warning_count, acknowledged_warning_ids, created_at, updated_at`;
 
 export async function getUploadRows(
   uploadId: string,
@@ -276,7 +245,8 @@ export async function getUploadRows(
       LIMIT $2 OFFSET $3`,
     [uploadId, safePageSize, (safePage - 1) * safePageSize],
   );
-  const data = await findingsForRows(uploadId, result.rows);
+  const findings = await currentFindings(pool, uploadId);
+  const data = result.rows.map((row) => rowToStaged(row, findings.get(String(row.id)) ?? []));
   return { data, total, page: safePage, pageSize: safePageSize, totalPages: Math.ceil(total / safePageSize) };
 }
 
@@ -292,85 +262,53 @@ async function currentRow(client: PoolClient, uploadId: string, rowId: string, f
   return result.rows[0];
 }
 
-function rowToValidationInput(row: Record<string, unknown>, patch: StagedRowPatch): ParsedUploadRow {
-  const rawValues = parseJson<Record<string, unknown>>(row.raw_values, {});
-  const provinceRaw = patch.province === undefined ? String(row.province_raw ?? '') : String(patch.province ?? '');
-  const regionRaw = patch.region === undefined ? String(row.region_raw ?? '') : String(patch.region ?? '');
-  // Correcting the name replaces the code from the file, which would otherwise win.
-  const regionChanged = patch.region !== undefined && String(patch.region ?? '') !== String(row.region_raw ?? '');
-  const codeBpsRaw = patch.codeBps !== undefined ? String(patch.codeBps ?? '') : regionChanged ? '' : String(row.code_bps_raw ?? '');
-  const sourceRaw = patch.source === undefined ? String(row.source_raw ?? '') : String(patch.source ?? '');
-  const periodRaw = patch.period === undefined ? dbPeriod(row.period) ?? '' : String(patch.period ?? '');
-  const grossRaw = patch.grossAmount === undefined ? row.gross_amount : patch.grossAmount;
-  const shareRaw = patch.shareAmount === undefined ? row.share_amount : patch.shareAmount;
-  const netRaw = patch.netAmount === undefined ? row.net_amount : patch.netAmount;
-  const targetRaw = patch.targetAmount === undefined ? row.target_amount : patch.targetAmount;
-  return {
-    rowNumber: Number(row.row_number),
-    rawValues: {
-      ...rawValues,
-      province: provinceRaw,
-      region: regionRaw,
-      code_bps: codeBpsRaw,
-      source: sourceRaw,
-      period: periodRaw,
-      gross_amount: grossRaw ?? '',
-      share_amount: shareRaw ?? '',
-      net_amount: netRaw ?? '',
-      target_amount: targetRaw ?? '',
-    },
-    provinceRaw,
-    regionRaw,
-    codeBpsRaw,
-    sourceRaw,
-    periodRaw,
-    grossRaw,
-    shareRaw,
-    netRaw,
-    targetRaw,
-  };
-}
-
-async function insertFindings(client: PoolClient, uploadId: string, stagedId: string, revision: number, validated: ValidatedUploadRow, actorId: string): Promise<void> {
-  for (const finding of validated.findings) {
-    await client.query(
-      `INSERT INTO upload_validation_findings(
-         upload_id, staged_row_id, revision, severity, code, column_name, message, details, created_by
-       ) VALUES($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)`,
-      [uploadId, stagedId, revision, finding.severity, finding.code, finding.column, finding.message, JSON.stringify(finding.details ?? {}), actorId],
-    );
+/** What an edit of the visible fields means for the values read from the file. */
+function patchedInput(patch: StagedRowPatch, currentRegion: string): Partial<ParsedUploadRow> {
+  const input: Partial<ParsedUploadRow> = {};
+  const text = (value: unknown) => String(value ?? '').trim();
+  if (patch.province !== undefined) input.provinceRaw = text(patch.province);
+  if (patch.region !== undefined) {
+    input.regionRaw = text(patch.region);
+    // Correcting the name replaces the code from the file, which would otherwise win.
+    if (input.regionRaw !== currentRegion) Object.assign(input, { codeBpsRaw: '', regionIdRaw: '' });
   }
+  if (patch.codeBps !== undefined) Object.assign(input, { codeBpsRaw: text(patch.codeBps), regionIdRaw: '' });
+  if (patch.source !== undefined) input.sourceRaw = text(patch.source);
+  if (patch.revenueType !== undefined) input.revenueTypeRaw = text(patch.revenueType);
+  if (patch.period !== undefined) input.periodRaw = patch.period;
+  if (patch.grossAmount !== undefined) input.grossRaw = patch.grossAmount;
+  if (patch.shareAmount !== undefined) input.shareRaw = patch.shareAmount;
+  if (patch.netAmount !== undefined) input.netRaw = patch.netAmount;
+  if (patch.targetAmount !== undefined) input.targetRaw = patch.targetAmount;
+  return input;
 }
 
-async function updateUploadCounters(client: PoolClient, uploadId: string): Promise<void> {
-  await client.query(
-    `WITH current_rows AS (
-       SELECT s.id,
-              BOOL_OR(f.severity = 'error') AS has_error,
-              COUNT(f.id) FILTER (WHERE f.severity = 'error')::int AS error_count,
-              COUNT(f.id) FILTER (WHERE f.severity = 'warning')::int AS warning_count
-         FROM staged_upload_rows s
-         LEFT JOIN upload_validation_findings f
-           ON f.staged_row_id = s.id AND f.revision = s.revision
-        WHERE s.upload_id = $1
-        GROUP BY s.id
-     ), counts AS (
-       SELECT COUNT(*)::int AS total_rows,
-              COUNT(*) FILTER (WHERE NOT COALESCE(has_error, false))::int AS valid_rows,
-              COALESCE(SUM(error_count), 0)::int AS errors,
-              COALESCE(SUM(warning_count), 0)::int AS warnings
-         FROM current_rows
-     )
-     UPDATE uploads
-        SET row_count = counts.total_rows,
-            valid_row_count = counts.valid_rows,
-            error_count = counts.errors,
-            warning_count = counts.warnings,
-            updated_at = NOW()
-       FROM counts
-      WHERE uploads.id = $1`,
-    [uploadId],
+async function currentFindings(client: Pick<PoolClient, 'query'>, uploadId: string, rowId?: string): Promise<Map<string, UploadErrorDetail[]>> {
+  const { rows } = await client.query(
+    `SELECT f.id::text, f.staged_row_id::text, s.row_number, f.severity, f.code, f.column_name, f.message, f.details
+       FROM upload_validation_findings f
+       JOIN staged_upload_rows s ON s.id = f.staged_row_id AND s.revision = f.revision
+      WHERE f.upload_id = $1 AND NOT s.excluded AND ($2::uuid IS NULL OR s.id = $2)
+      ORDER BY s.row_number, f.severity, f.code`,
+    [uploadId, rowId ?? null],
   );
+  const byRow = new Map<string, UploadErrorDetail[]>();
+  for (const finding of rows as Array<Record<string, unknown>>) {
+    const key = String(finding.staged_row_id);
+    byRow.set(key, [
+      ...(byRow.get(key) ?? []),
+      {
+        id: String(finding.id),
+        row: Number(finding.row_number),
+        column: String(finding.column_name ?? ''),
+        code: String(finding.code),
+        severity: finding.severity as UploadErrorDetail['severity'],
+        message: String(finding.message),
+        details: parseJson<Record<string, unknown>>(finding.details, {}),
+      },
+    ]);
+  }
+  return byRow;
 }
 
 export async function updateUploadRow(
@@ -395,82 +333,30 @@ export async function updateUploadRow(
     if (!scope.unrestricted && row.region_id) {
       await assertRegionsInScope(actor, [String(row.region_id)], client);
     }
-    const input = rowToValidationInput(row, patch);
-    const validated = validateUploadRow(await loadValidationContext(client, [input]), input);
-    // The patched region must resolve and be inside the scope.
-    if (!scope.unrestricted) {
-      if (!validated.regionId) {
+    await revalidateRows(client, uploadId, actorId, {
+      rowId,
+      input: patchedInput(patch, String(row.region_raw ?? '')),
+      excluded: patch.excluded,
+    });
+    const updated = await currentRow(client, uploadId, rowId);
+    // The corrected region must be known and inside the scope.
+    if (!scope.unrestricted && !updated.excluded) {
+      if (!updated.region_id) {
         throw new AppError(
           'Wilayah pada baris ini belum dikenali; isi kode BPS atau nama wilayah dalam cakupan akses Anda.',
           403,
           { code: REGION_SCOPE_CODE, regionIds: [] },
         );
       }
-      await assertRegionsInScope(actor, [validated.regionId], client);
+      await assertRegionsInScope(actor, [String(updated.region_id)], client);
     }
-    const nextRevision = Number(row.revision) + 1;
-    const updateResult = await client.query(
-      `UPDATE staged_upload_rows SET
-         revision = $3, raw_values = $4::jsonb,
-         province_raw = $5, region_raw = $6, code_bps_raw = $7, source_raw = $8,
-         region_id = $9, region_level = $10, region_code = $11, region_name = $12,
-         province_region_id = $13, period = ($14 || '-01')::date,
-         gross_amount = $15, share_amount = $16, net_amount = $17, target_amount = $18,
-         status = $19, error_count = $20, warning_count = $21,
-         acknowledged_warning_ids = $22::uuid[], updated_at = NOW()
-       WHERE upload_id = $1 AND id = $2
-       RETURNING ${STAGED_ROW_COLUMNS}`,
-      [
-        uploadId,
-        rowId,
-        nextRevision,
-        JSON.stringify(input.rawValues),
-        input.provinceRaw || null,
-        input.regionRaw || null,
-        input.codeBpsRaw || null,
-        input.sourceRaw || null,
-        validated.regionId,
-        validated.regionLevel,
-        validated.regionCode,
-        validated.regionName,
-        validated.provinceRegionId,
-        validated.period,
-        validated.grossAmount,
-        validated.shareAmount,
-        validated.netAmount,
-        validated.targetAmount,
-        validated.findings.some((finding) => finding.severity === 'error') ? 'invalid' : 'valid',
-        validated.findings.filter((finding) => finding.severity === 'error').length,
-        validated.findings.filter((finding) => finding.severity === 'warning').length,
-        patch.acknowledgedWarningIds ?? [],
-      ],
-    );
-    await insertFindings(client, uploadId, rowId, nextRevision, validated, actorId);
-    await updateUploadCounters(client, uploadId);
-    const updated = updateResult.rows[0] as Record<string, unknown>;
-    return rowToStaged(updated, validated.findings.map((finding) => ({
-      row: input.rowNumber,
-      column: finding.column,
-      code: finding.code,
-      severity: finding.severity,
-      message: finding.message,
-      details: finding.details,
-    })));
+    return rowToStaged(updated, (await currentFindings(client, uploadId, rowId)).get(rowId) ?? []);
   });
-}
-
-function errorDetailsForFindings(rows: StagedUploadRow[]): UploadErrorDetail[] {
-  return rows.flatMap((row) => row.findings);
-}
-
-/** YYYY-MM of the server-local current month. */
-function currentMonthPeriod(now: Date = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
 /** Best-effort: a Redis outage delays alerts but never fails the confirm request. */
 async function enqueueAlertsForPeriods(periods: Iterable<string>): Promise<void> {
-  const current = currentMonthPeriod();
+  const current = currentPeriod();
   for (const period of new Set(periods)) {
     if (period > current) continue;
     try {
@@ -484,7 +370,7 @@ async function enqueueAlertsForPeriods(periods: Iterable<string>): Promise<void>
 export async function confirmUpload(uploadId: string, actor: ScopeActor, input: ConfirmUploadInput = {}): Promise<UploadRecord> {
   const actorId = actor.id;
   const confirmedPeriods = new Set<string>();
-  const result = await withTransaction(async (client) => {
+  const result = await withTransaction(async (client): Promise<UploadRecord | { outdated: number }> => {
     const uploadResult = await client.query('SELECT * FROM uploads WHERE id = $1 FOR UPDATE', [uploadId]);
     if (uploadResult.rows.length === 0) throw new AppError('Unggahan tidak ditemukan', 404);
     // Region scope BEFORE any status branch: a scoped operator learns nothing about out-of-scope uploads.
@@ -496,8 +382,12 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
       throw new AppError('Unggahan belum siap dikonfirmasi', 409);
     }
 
+    // The database may have moved on since these rows were staged: a period locked,
+    // the same region saved from another file, a new fiscal rule.
+    const outdated = await revalidateRows(client, uploadId, actorId);
+
     const rowsResult = await client.query(
-      `SELECT ${STAGED_ROW_COLUMNS} FROM staged_upload_rows WHERE upload_id = $1 ORDER BY row_number FOR UPDATE`,
+      `SELECT ${STAGED_ROW_COLUMNS} FROM staged_upload_rows WHERE upload_id = $1 AND NOT excluded ORDER BY row_number`,
       [uploadId],
     );
     const rows = rowsResult.rows.map((row) => rowToStaged(row));
@@ -511,7 +401,6 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
         client,
       );
     }
-    // Period-lock pre-check: answer 409 before any payment INSERT reaches the lock trigger.
     const lockedPeriods = await findLockedPeriods(
       rows.map((row) => row.period).filter((period): period is string => typeof period === 'string'),
       client,
@@ -523,83 +412,69 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
         { lockedPeriods },
       );
     }
-    const findingResult = await client.query(
-      `SELECT f.id::text, f.staged_row_id::text, s.row_number, f.severity, f.code,
-              f.column_name, f.message, f.details
-         FROM upload_validation_findings f
-         JOIN staged_upload_rows s ON s.id = f.staged_row_id AND s.revision = f.revision
-        WHERE f.upload_id = $1
-        ORDER BY s.row_number, f.created_at`,
-      [uploadId],
-    );
-    const findingsByRow = new Map<string, UploadErrorDetail[]>();
-    for (const finding of findingResult.rows) {
-      const list = findingsByRow.get(String(finding.staged_row_id)) ?? [];
-      list.push({
-        id: String(finding.id),
-        row: Number(finding.row_number),
-        column: String(finding.column_name ?? ''),
-        code: String(finding.code),
-        severity: finding.severity,
-        message: String(finding.message),
-        details: parseJson<Record<string, unknown>>(finding.details, {}),
-      });
-      findingsByRow.set(String(finding.staged_row_id), list);
+    if (outdated.length > 0) {
+      // Commit the new findings so the operator sees them, and ask for another look.
+      return { outdated: outdated.length };
     }
-    const rowsWithFindings = rows.map((row) => ({ ...row, findings: findingsByRow.get(row.id) ?? [] }));
-    const errors = errorDetailsForFindings(rowsWithFindings);
-    if (errors.some((finding) => finding.severity === 'error')) {
+
+    const findingsByRow = await currentFindings(client, uploadId);
+    const findings = [...findingsByRow.values()].flat();
+    const errors = findings.filter((finding) => finding.severity === 'error');
+    if (errors.length > 0) {
       throw new AppError('Unggahan berisi kesalahan validasi yang harus diperbaiki', 409, { findings: errors });
     }
-    const warnings = errors.filter((finding) => finding.severity === 'warning');
+    if (rows.length === 0) throw new AppError('Semua baris diabaikan; tidak ada yang dapat disimpan', 409);
     const acknowledged = new Set([
       ...(input.acknowledgedWarningIds ?? []),
       ...(input.acknowledgedFindingIds ?? []),
+      ...rows.flatMap((row) => row.acknowledgedWarningIds),
     ]);
-    for (const row of rowsWithFindings) {
-      for (const id of row.acknowledgedWarningIds) acknowledged.add(id);
-    }
     const acknowledgeAll = input.acknowledgeWarnings === true || input.overwriteConfirmed === true;
-    const unacknowledged = warnings.filter((finding) => !acknowledgeAll && (!finding.id || !acknowledged.has(finding.id)));
+    const unacknowledged = findings.filter((finding) => !acknowledgeAll && (!finding.id || !acknowledged.has(finding.id)));
     if (unacknowledged.length > 0) {
       throw new AppError('Semua peringatan harus disetujui sebelum konfirmasi', 409, { findings: unacknowledged });
     }
 
     await client.query(`UPDATE uploads SET status = 'committing', updated_at = NOW() WHERE id = $1`, [uploadId]);
-    for (const row of rowsWithFindings) {
-      if (!row.regionId || !row.period || !row.sourceRaw || row.grossAmount === null) continue;
-      const meta = {
-        uploadId,
-        rowNumber: row.rowNumber,
-        rawValues: row.rawValues,
-        confirmedBy: actorId,
-        validationWarnings: row.findings.filter((finding) => finding.severity === 'warning').map((finding) => finding.code),
-      };
+    // `unchanged` rows are already stored exactly like this. Writing them again
+    // would move published figures to an upload nobody has approved.
+    const { rows: periods } = await client.query<{ period: string }>(
+      `WITH saved AS (
+         INSERT INTO payments(id, region_id, period, amount, source, revenue_type, fiscal_rule_id, meta,
+                              gross_amount, share_amount, net_amount, target_amount, upload_id)
+         SELECT gen_random_uuid(), s.region_id, s.period, s.gross_amount, s.source_raw, s.revenue_type, s.fiscal_rule_id,
+                jsonb_build_object('uploadId', $1::text, 'rowNumber', s.row_number, 'rawValues', s.raw_values, 'confirmedBy', $2::text,
+                  'validationWarnings', COALESCE((SELECT jsonb_agg(f.code ORDER BY f.code) FROM upload_validation_findings f
+                                                   WHERE f.staged_row_id = s.id AND f.revision = s.revision AND f.severity = 'warning'), '[]'::jsonb)),
+                s.gross_amount, s.share_amount, s.net_amount, s.target_amount, $1::uuid
+           FROM staged_upload_rows s
+          WHERE s.upload_id = $1::uuid AND NOT s.excluded AND NOT s.unchanged AND s.gross_amount IS NOT NULL
+         ON CONFLICT(region_id, period, revenue_type, source) DO UPDATE SET
+           amount = EXCLUDED.amount, gross_amount = EXCLUDED.gross_amount, share_amount = EXCLUDED.share_amount,
+           net_amount = EXCLUDED.net_amount, target_amount = EXCLUDED.target_amount, fiscal_rule_id = EXCLUDED.fiscal_rule_id,
+           upload_id = EXCLUDED.upload_id, meta = EXCLUDED.meta, updated_at = NOW()
+         RETURNING period)
+       SELECT DISTINCT to_char(period, 'YYYY-MM') AS period FROM saved`,
+      [uploadId, actorId],
+    );
+    for (const { period } of periods) confirmedPeriods.add(period);
+    await client.query(
+      `INSERT INTO revenue_targets(region_id, period, revenue_type, target, created_by, updated_by)
+       SELECT DISTINCT ON (region_id, period, revenue_type) region_id, period, revenue_type, target_amount, $2, $2
+         FROM staged_upload_rows
+        WHERE upload_id = $1 AND NOT excluded AND target_amount IS NOT NULL
+        ORDER BY region_id, period, revenue_type, row_number DESC
+       ON CONFLICT(region_id, period, revenue_type) DO UPDATE SET target = EXCLUDED.target, updated_by = EXCLUDED.updated_by, updated_at = NOW()
+        WHERE revenue_targets.target IS DISTINCT FROM EXCLUDED.target`,
+      [uploadId, actorId],
+    );
+    // From here on the data exists but is not approved. A workflow from the start
+    // is what tells it apart from old data, which has none and counts as published.
+    if (periods.length > 0) {
       await client.query(
-        `INSERT INTO payments(
-           id, region_id, period, amount, source, meta,
-           gross_amount, share_amount, net_amount, target_amount, upload_id
-         ) VALUES(gen_random_uuid(), $1, ($2 || '-01')::date, $3, $4, $5::jsonb, $3, $6, $7, $8, $9)
-         ON CONFLICT(region_id, period, source) DO UPDATE SET
-           amount = EXCLUDED.amount,
-           gross_amount = EXCLUDED.gross_amount,
-           share_amount = EXCLUDED.share_amount,
-           net_amount = EXCLUDED.net_amount,
-           target_amount = EXCLUDED.target_amount,
-           upload_id = EXCLUDED.upload_id,
-           meta = EXCLUDED.meta,
-           updated_at = NOW()`,
-        [row.regionId, row.period, row.grossAmount, row.sourceRaw, JSON.stringify(meta), row.shareAmount, row.netAmount, row.targetAmount, uploadId],
+        `INSERT INTO approval_workflows(upload_id, period, status) VALUES ($1, ($2 || '-01')::date, 'draft') ON CONFLICT (upload_id) DO NOTHING`,
+        [uploadId, periods.length === 1 ? periods[0].period : null],
       );
-      confirmedPeriods.add(row.period.slice(0, 7));
-      if (row.targetAmount !== null) {
-        await client.query(
-          `INSERT INTO revenue_targets(region_id, period, target, created_by, updated_by)
-           VALUES($1, ($2 || '-01')::date, $3, $4, $4)
-           ON CONFLICT(region_id, period) DO UPDATE SET target = EXCLUDED.target, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-          [row.regionId, row.period, row.targetAmount, actorId],
-        );
-      }
     }
     const updatedResult = await client.query(
       `UPDATE uploads SET status = 'persisted', confirmed_by = $2, confirmed_at = NOW(),
@@ -610,21 +485,15 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
     return rowToRecord(updatedResult.rows[0]);
   });
 
+  if ('outdated' in result) {
+    throw new AppError(
+      `Data berubah sejak berkas ini diperiksa: ${result.outdated} baris perlu ditinjau lagi sebelum disimpan.`,
+      409,
+      { code: 'UPLOAD_OUTDATED', rows: result.outdated },
+    );
+  }
   if (result.status === 'persisted') {
-    try {
-      await getPgPool().query('SELECT refresh_mv_payments_with_cut()');
-      // Stamp only after a refresh that did not throw; never throws itself.
-      await recordMvRefresh();
-    } catch (_error) {
-      // A later refresh cron can recover a transient MV failure.
-    }
-    await Promise.all([
-      invalidateChoroplethCache(),
-      invalidateRegionCache(),
-      invalidateFiscalCache(),
-      invalidateDefisitwatchCache(),
-      invalidateRankfinCache(),
-    ]);
+    await refreshRevenue();
     uploadsTotal.inc({ status: 'persisted' });
     // After the MV refresh AND the watchlist cache invalidation, so the evaluator reads fresh data.
     await enqueueAlertsForPeriods(confirmedPeriods);

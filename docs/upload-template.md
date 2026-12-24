@@ -1,42 +1,46 @@
-# Template Unggahan Petakeu
+# Format berkas unggahan
 
-Gunakan templat CSV `template.csv` pada direktori ini ketika menyiapkan data pembayaran. File tersebut dapat langsung dipakai untuk unggahan yang menerima format teks koma-terpisah atau dikonversi ke Excel (`.xlsx`) melalui aplikasi spreadsheet pilihan Anda. Tabel harus berformat **sheet tunggal** dengan baris pertama berisi header berikut:
+Templat Excel tersedia di halaman **Unggah Data** (`GET /api/uploads/template`). Berisi sheet data kosong, petunjuk tiap
+kolom, dan daftar kode 514 kabupaten/kota. Contoh isi dalam bentuk CSV ada di [`template.csv`](template.csv).
 
-| Kolom        | Deskripsi                                                                 | Contoh       |
-|--------------|----------------------------------------------------------------------------|--------------|
-| `kode_bps`   | Kode BPS wilayah (4–6 digit). Wajib diisi dan harus sesuai referensi wilayah. | `3372`       |
-| `nama_wilayah` | Nama resmi wilayah administratif.                                         | `Kota Semarang` |
-| `periode`    | Periode pelaporan dalam format `YYYY-MM`.                                   | `2025-08`    |
-| `nominal`    | Nilai pemasukan bruto dalam Rupiah tanpa pemisah ribuan.                   | `1525000000` |
-| `sumber`     | Sumber atau kanal pembayaran.                                              | `PAD`        |
+## Berkas yang diterima
 
-## Validasi Otomatis
+- **Excel `.xlsx`** dan **CSV** (pemisah koma, titik koma, atau tab), maksimal 10 MB. Jenis berkas ditentukan dari isinya.
+- **`.xls` lama ditolak** dengan petunjuk untuk menyimpannya ulang sebagai `.xlsx`.
+- Tabel boleh didahului judul dan logo. Baris total, subtotal, nomor kolom, judul yang berulang, dan catatan kaki dilewati.
+- Baris "Provinsi …" berlaku sebagai provinsi untuk baris-baris di bawahnya.
 
-Backend melakukan validasi berikut selama proses ETL:
+## Kolom
 
-1. **Ukuran File**: Maksimum 10 MB per unggahan. Backend produksi menerima berkas `.xlsx`; jika Anda memulai dari `template.csv`, silakan ekspor ulang ke Excel sebelum mengunggah.
-2. **Header Tepat**: Nama kolom harus identik dengan tabel di atas. Kolom tambahan diabaikan.
-3. **Format Periode**: Mengikuti pola `YYYY-MM` dan berada dalam rentang kalender yang valid.
-4. **Nominal**: Harus berupa angka positif. Nilai negatif atau teks akan dianggap invalid.
-5. **Kode & Nama Wilayah**: Tidak boleh kosong. Normalisasi kode dilakukan untuk menghapus spasi.
-6. **Dedup**: Setiap file dihitung hash SHA-256; unggahan duplikat akan dikembalikan ke antrean lama.
+| Kolom | Wajib | Isi |
+| --- | --- | --- |
+| `kode_bps` | salah satu | Kode BPS (`3319`). Kode Kemendagri ditulis dengan titik (`33.19`). Kode lama Papua sebelum 2022 tetap dikenali. |
+| `nama_wilayah` | salah satu | Nama kabupaten/kota, dengan atau tanpa "Kab."/"Kota". Alias dikenali. |
+| `periode` | ya | `2026-01`, `01/2026`, `Januari 2026`, `Jan-26`, atau sel tanggal |
+| `nominal` | ya | Setoran bruto. `1.500.000,50`, `Rp 1.500.000,-`, dan sel angka dikenali. |
+| `jenis` | tidak | Setoran (bawaan), PBB-P2, BPHTB, PKB, BBNKB |
+| `bagi_hasil`, `netto` | tidak | Dihitung dari aturan bagi hasil yang berlaku bila kosong |
+| `target` | tidak | Target bruto wilayah untuk bulan dan jenis tersebut |
+| `sumber` | ya, bila kolomnya ada | Asal data. Tanpa kolom ini, sumbernya "Setoran". |
 
-Baris yang gagal validasi akan dicatat pada `error.csv` untuk unggahan terkait. File tersebut berisi kolom `row,column,message` agar operator bisa memperbaiki data sumber.
+Bentuk lebar juga diterima: satu baris per wilayah dan satu kolom per bulan. Tahunnya harus ada pada judul kolom
+(`Jan 2026`) atau di atas tabel (`Tahun 2026`).
 
-## Alur ETL
+**Kosong dan nol berbeda.** Sel kosong atau "-" berarti belum lapor. `0` dan "nihil" berarti sudah lapor dengan nilai nol.
 
-1. **Unggah** melalui halaman Admin → Upload.
-2. **Validasi & Hashing** oleh backend.
-3. **Parsing**: Nilai sah dimasukkan ke tabel `payments` (lihat `apps/server/migrations/001_init.sql`).
-4. **Materialized View** `mv_payments_with_cut` diperbarui dengan `REFRESH MATERIALIZED VIEW CONCURRENTLY mv_payments_with_cut();`.
-5. **Ringkasan** tersedia melalui panel admin dan endpoint choropleth.
+## Pemeriksaan
 
-## Contoh Data
+| Temuan | Akibat |
+| --- | --- |
+| Provinsi, wilayah, jenis, atau periode tidak dikenali; kode dan nama menunjuk wilayah berbeda; wilayah di luar provinsinya | Harus diperbaiki |
+| Nominal bukan angka, negatif, atau bagian provinsi melebihi bruto | Harus diperbaiki |
+| Baris ganda dalam satu berkas (wilayah, bulan, jenis, dan sumber sama) | Perbaiki atau abaikan salah satunya |
+| Periode terkunci | Tidak dapat disimpan |
+| Nominal kosong | Peringatan; tidak disimpan |
+| Bagian provinsi atau netto berbeda dari perhitungan (toleransi 0,01%, minimal Rp 1) | Peringatan; nilai dari berkas dipakai bila disetujui |
+| Data yang sama sudah ada dengan nilai lain | Peringatan; ditimpa bila disetujui |
+| Sudah ada data dari sumber lain | Peringatan; nilainya dijumlahkan |
+| Periode di masa depan | Peringatan |
 
-Lihat `template.csv` untuk tiga baris sampel:
-
-- Kota Semarang (`3372`) periode `2025-08` dengan nominal Rp 1.525.000.000 sumber `PAD`.
-- Kab. Kudus (`3315`) periode `2025-08` dengan nominal Rp 845.000.000 sumber `PAD`.
-- Kota Jakarta Selatan (`3171`) periode `2025-08` dengan nominal Rp 2.100.000.000 sumber `Lainnya`.
-
-Saat baris invalid ditemukan, backend akan menandai unggahan sebagai `failed` dan menyertakan tautan CSV error di riwayat unggahan.
+Baris yang sama persis dengan data tersimpan tidak ditulis ulang, sehingga hasil ekspor Petakeu dapat diunggah kembali
+tanpa mengubah apa pun. Saat konfirmasi, seluruh berkas diperiksa lagi terhadap data terbaru.
