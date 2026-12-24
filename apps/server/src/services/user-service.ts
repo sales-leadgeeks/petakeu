@@ -94,6 +94,14 @@ export async function revokeInvite(inviteId: string): Promise<{ email: string }>
   return rows[0];
 }
 
+/** What someone started as an administrator ends with that role. */
+async function revokeInvitesBy(client: Queryable, userId: string): Promise<void> {
+  await client.query(
+    'UPDATE user_invites SET revoked_at = NOW() WHERE created_by = $1 AND accepted_at IS NULL AND revoked_at IS NULL',
+    [userId],
+  );
+}
+
 export interface UserChanges {
   name?: string;
   role?: AccountRole;
@@ -131,13 +139,11 @@ export async function updateUser(
         WHERE id = $1`,
       [before.id, changes.name?.trim() ?? before.name, role, disabled],
     );
+    if (before.role === 'admin' && role !== 'admin') await revokeInvitesBy(client, before.id);
     if (disabled && !before.disabled) {
       await endAllSessions(client, before.id);
       await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [before.id]);
-      await client.query(
-        'UPDATE user_invites SET revoked_at = NOW() WHERE created_by = $1 AND accepted_at IS NULL AND revoked_at IS NULL',
-        [before.id],
-      );
+      await revokeInvitesBy(client, before.id);
     }
     return { before, after: await getUser(before.id, client) };
   });
@@ -168,10 +174,10 @@ export async function setUserRegions(
 }
 
 /** Makes a reset link for someone who asked an administrator. */
-export async function resetUserPassword(userId: string): Promise<LinkDelivery & { email: string }> {
+export async function resetUserPassword(userId: string, actorId: string): Promise<LinkDelivery & { email: string }> {
   const user = await getUser(userId);
   if (user.disabled) throw new AppError('Aktifkan akun ini terlebih dahulu', 409);
-  const link = await inTransaction((client) => createResetLink(client, user.id));
+  const link = await inTransaction((client) => createResetLink(client, user.id, actorId));
   return { ...delivery(await sendResetLink(user, link), link), email: normaliseEmail(user.email) };
 }
 

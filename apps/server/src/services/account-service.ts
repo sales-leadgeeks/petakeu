@@ -1,4 +1,4 @@
-import { loadEnv } from '../config/env';
+import { DEV_USER_ID, loadEnv } from '../config/env';
 import { getPgPool } from '../db/postgres';
 import { AppError } from '../utils/app-error';
 import { assertStrongPassword, hashPassword, needsRehash, verifyPassword } from '../utils/password';
@@ -6,7 +6,7 @@ import { hashSecret, newSecret } from '../utils/secure-token';
 
 import { logAudit } from './audit-service';
 import { isMailConfigured, sendMail } from './mailer';
-import { endAllSessions, startSession } from './session-service';
+import { endAllSessions, readPurposeToken, signPurposeToken, startSession } from './session-service';
 
 import type { PoolClient } from 'pg';
 import type { AccountRole, AccountUser, AuthOptions, ClientInfo, InvitePreview, IssuedSession } from '../types/auth';
@@ -18,6 +18,8 @@ const FREE_ATTEMPTS = 5;
 const FIRST_LOCK_SECONDS = 60;
 const LONGEST_LOCK_SECONDS = 15 * 60;
 const RESET_LINK_HOURS = 1;
+/** Anyone can ask for a link to any address, so its owner gets at most one mail in this time. */
+const RESET_MAIL_MINUTES = 15;
 const INVITE_LINK_DAYS = 7;
 
 export const WRONG_CREDENTIALS = 'Email atau kata sandi salah';
@@ -77,8 +79,7 @@ function audit(event: string, userId: string | undefined, info: ClientInfo, deta
  * Counts an attempt before the password is checked, so that a burst of parallel
  * guesses cannot slip under the limit. Success clears the count.
  */
-async function countAttempt(email: string): Promise<void> {
-  const key = hashSecret(email);
+async function countAttempt(key: string): Promise<void> {
   await inTransaction(async (client) => {
     await client.query('INSERT INTO login_attempts (email_hash) VALUES ($1) ON CONFLICT DO NOTHING', [key]);
     const { rows } = await client.query<{ failures: number; wait: number; stale: boolean }>(
@@ -107,13 +108,30 @@ async function countAttempt(email: string): Promise<void> {
   });
 }
 
-export async function clearAttempts(client: Queryable, email: string): Promise<void> {
-  await client.query('DELETE FROM login_attempts WHERE email_hash = $1', [hashSecret(email)]);
+async function clearAttempts(client: Queryable, key: string): Promise<void> {
+  await client.query('DELETE FROM login_attempts WHERE email_hash = $1', [key]);
+}
+
+const DEVICE_AUDIENCE = 'device';
+const DEVICE_DAYS = 180;
+
+/**
+ * Proof that someone signed in to this address from this browser before. Its
+ * attempts are counted apart, so that a stranger's guesses cannot lock out the owner.
+ */
+export function deviceToken(email: string): string {
+  return signPurposeToken(DEVICE_AUDIENCE, hashSecret(email), DEVICE_DAYS * 86_400);
+}
+
+function attemptKey(email: string, device: string | null): string {
+  const known = device ? readPurposeToken(DEVICE_AUDIENCE, device) : null;
+  return known && known.subject === hashSecret(email) ? hashSecret(`device:${known.id}`) : hashSecret(email);
 }
 
 /** Checks an address and password. Every failure looks and takes the same. */
-async function checkPassword(email: string, password: string, info: ClientInfo): Promise<AccountRow> {
-  await countAttempt(email);
+async function checkPassword(email: string, password: string, info: ClientInfo, device: string | null): Promise<AccountRow> {
+  const key = attemptKey(email, device);
+  await countAttempt(key);
   const pool = getPgPool();
   const { rows } = await pool.query<AccountRow>(`SELECT ${ACCOUNT_COLUMNS} FROM users u WHERE u.email = $1`, [email]);
   const account = rows[0];
@@ -121,20 +139,33 @@ async function checkPassword(email: string, password: string, info: ClientInfo):
     await audit('login_failed', account?.id, info);
     throw new AppError(WRONG_CREDENTIALS, 401, { code: 'WRONG_CREDENTIALS' });
   }
-  await clearAttempts(pool, email);
-  if (account.password_hash && needsRehash(account.password_hash)) {
-    await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [account.id, await hashPassword(password)]);
-  }
+  await clearAttempts(pool, key);
   return account;
 }
 
-export async function login(emailInput: string, password: string, info: ClientInfo): Promise<IssuedSession> {
-  const account = await checkPassword(normaliseEmail(emailInput), password, info);
+/**
+ * Locks the account and makes sure that the password just checked is still its
+ * password: checking takes a while, and the owner may have replaced it meanwhile.
+ */
+async function lockVerified(client: Queryable, account: AccountRow): Promise<void> {
+  const { rows } = await client.query<AccountRow>(`SELECT ${ACCOUNT_COLUMNS} FROM users u WHERE u.id = $1 FOR UPDATE`, [account.id]);
+  if (rows[0]?.password_hash !== account.password_hash || rows[0].disabled) {
+    throw new AppError(WRONG_CREDENTIALS, 401, { code: 'WRONG_CREDENTIALS' });
+  }
+}
+
+export async function login(emailInput: string, password: string, info: ClientInfo, device: string | null = null): Promise<IssuedSession> {
+  const account = await checkPassword(normaliseEmail(emailInput), password, info, device);
   if (account.disabled) {
     await audit('login_refused', account.id, info, { reason: 'disabled' });
     throw new AppError('Akun Anda dinonaktifkan. Hubungi admin', 403, { code: 'ACCOUNT_DISABLED' });
   }
-  const session = await inTransaction((client) => startSession(client, toUser(account), info));
+  const stronger = account.password_hash && needsRehash(account.password_hash) ? await hashPassword(password) : null;
+  const session = await inTransaction(async (client) => {
+    await lockVerified(client, account);
+    if (stronger) await client.query('UPDATE users SET password_hash = $2 WHERE id = $1', [account.id, stronger]);
+    return startSession(client, toUser(account), info);
+  });
   await audit('login', account.id, info);
   return session;
 }
@@ -157,14 +188,16 @@ export function webLink(path: string, secret: string): string {
   return `${loadEnv().appPublicUrl}${path}#token=${secret}`;
 }
 
-/** Makes a reset link; earlier ones stop working. */
-export async function createResetLink(client: Queryable, userId: string): Promise<string> {
+/**
+ * Makes a reset link. Earlier ones keep working until one is used, so that a
+ * stranger asking for links cannot take away the one the owner is about to open.
+ */
+export async function createResetLink(client: Queryable, userId: string, createdBy: string | null): Promise<string> {
   const secret = newSecret();
-  await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [userId]);
   await client.query(
-    `INSERT INTO password_reset_tokens (token_hash, user_id, expires_at)
-     VALUES ($1, $2, NOW() + make_interval(hours => $3))`,
-    [hashSecret(secret), userId, RESET_LINK_HOURS],
+    `INSERT INTO password_reset_tokens (token_hash, user_id, expires_at, created_by)
+     VALUES ($1, $2, NOW() + make_interval(hours => $3), $4)`,
+    [hashSecret(secret), userId, RESET_LINK_HOURS, createdBy],
   );
   return webLink('/reset-password', secret);
 }
@@ -181,19 +214,29 @@ export async function requestPasswordReset(emailInput: string, info: ClientInfo)
   );
   const account = rows[0];
   if (!account || !isMailConfigured()) return;
-  const link = await inTransaction((client) => createResetLink(client, account.id));
+  const link = await inTransaction(async (client) => {
+    await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [account.id]);
+    const recent = await client.query(
+      `SELECT 1 FROM password_reset_tokens
+        WHERE user_id = $1 AND created_by IS NULL AND created_at > NOW() - make_interval(mins => $2)`,
+      [account.id, RESET_MAIL_MINUTES],
+    );
+    return recent.rowCount ? null : createResetLink(client, account.id, null);
+  });
+  // The mail sent a moment ago still works.
+  if (!link) return;
   await sendResetLink(account, link);
   await audit('reset_requested', account.id, info);
 }
 
-async function setPassword(client: Queryable, account: AccountRow, password: string, keepSessionId?: string): Promise<void> {
+async function setPassword(client: Queryable, account: AccountRow, password: string): Promise<void> {
   await client.query(
     'UPDATE users SET password_hash = $2, password_changed_at = NOW(), updated_at = NOW() WHERE id = $1',
     [account.id, await hashPassword(password)],
   );
   await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [account.id]);
-  await clearAttempts(client, account.email);
-  await endAllSessions(client, account.id, keepSessionId);
+  await clearAttempts(client, hashSecret(account.email));
+  await endAllSessions(client, account.id);
 }
 
 function notifyPasswordChanged(account: AccountRow): void {
@@ -208,14 +251,21 @@ function notifyPasswordChanged(account: AccountRow): void {
   });
 }
 
+/** Someone who has since lost the administrator role must not get back in through links they made. `column` needs its table's alias. */
+const stillTrusted = (column: string, trusted: string) =>
+  `(${column} LIKE 'system:%' OR ${column} = ${trusted}
+     OR EXISTS (SELECT 1 FROM users maker WHERE maker.id::text = ${column} AND maker.role = 'admin' AND maker.disabled_at IS NULL))`;
+const trustedActor = () => (loadEnv().authDisabled ? DEV_USER_ID : null);
+
 export async function resetPassword(secret: string, password: string, info: ClientInfo): Promise<void> {
   const account = await inTransaction(async (client) => {
     const { rows } = await client.query<AccountRow>(
       `SELECT ${ACCOUNT_COLUMNS}
          FROM password_reset_tokens t JOIN users u ON u.id = t.user_id
         WHERE t.token_hash = $1 AND t.used_at IS NULL AND t.expires_at > NOW() AND u.disabled_at IS NULL
-          FOR UPDATE OF t`,
-      [hashSecret(secret)],
+          AND (t.created_by IS NULL OR ${stillTrusted('t.created_by', '$2')})
+          FOR UPDATE OF t, u`,
+      [hashSecret(secret), trustedActor()],
     );
     const found = rows[0];
     if (!found) throw new AppError(LINK_INVALID, 410, { code: 'LINK_INVALID' });
@@ -229,25 +279,32 @@ export async function resetPassword(secret: string, password: string, info: Clie
 
 export async function changePassword(
   user: { id: string; email: string },
-  sessionId: string | undefined,
   currentPassword: string,
   newPassword: string,
   info: ClientInfo,
-): Promise<void> {
-  const account = await checkPassword(user.email, currentPassword, info).catch((error: unknown) => {
+  device: string | null = null,
+): Promise<IssuedSession> {
+  const asWrongCurrent = (error: unknown): never => {
     if (error instanceof AppError && error.statusCode === 401) {
       // Not 401: the session is fine, only the typed password is wrong.
       throw new AppError('Kata sandi saat ini salah', 422, { code: 'WRONG_CREDENTIALS' });
     }
     throw error;
-  });
+  };
+  const account = await checkPassword(user.email, currentPassword, info, device).catch(asWrongCurrent);
   if (currentPassword === newPassword) {
     throw new AppError('Kata sandi baru harus berbeda dari yang lama', 422, { code: 'WEAK_PASSWORD' });
   }
   assertStrongPassword(newPassword, account);
-  await inTransaction((client) => setPassword(client, account, newPassword, sessionId));
+  // This browser goes on with a new session as well, in case someone holds a copy of the old one.
+  const session = await inTransaction(async (client) => {
+    await lockVerified(client, account);
+    await setPassword(client, account, newPassword);
+    return startSession(client, toUser(account), info);
+  }).catch(asWrongCurrent);
   await audit('password_changed', account.id, info);
   notifyPasswordChanged(account);
+  return session;
 }
 
 export interface NewInvite {
@@ -260,6 +317,8 @@ export interface NewInvite {
 /** Makes an invitation link; an earlier open invitation for the address stops working. */
 export async function createInviteLink(client: Queryable, invite: NewInvite, createdBy: string): Promise<string> {
   const email = normaliseEmail(invite.email);
+  // Two invitations for one address at the same moment would both find no open one.
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`petakeu:invite:${email}`]);
   const existing = await client.query('SELECT 1 FROM users WHERE email = $1', [email]);
   if (existing.rowCount) throw new AppError('Email ini sudah memiliki akun', 409, { code: 'EMAIL_TAKEN' });
   const secret = newSecret();
@@ -301,9 +360,10 @@ interface InviteRow {
 async function findInvite(client: Queryable, secret: string, lock = false): Promise<InviteRow> {
   const { rows } = await client.query<InviteRow>(
     `SELECT id::text AS id, email, name, role, region_ids::text[] AS region_ids, created_by, expires_at
-       FROM user_invites
-      WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > NOW()${lock ? ' FOR UPDATE' : ''}`,
-    [hashSecret(secret)],
+       FROM user_invites i
+      WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > NOW()
+        AND ${stillTrusted('i.created_by', '$2')}${lock ? ' FOR UPDATE' : ''}`,
+    [hashSecret(secret), trustedActor()],
   );
   if (!rows[0]) throw new AppError(LINK_INVALID, 410, { code: 'LINK_INVALID' });
   return rows[0];
@@ -335,7 +395,7 @@ export async function acceptInvite(secret: string, name: string, password: strin
       );
     }
     await client.query('UPDATE user_invites SET accepted_at = NOW() WHERE id = $1', [invite.id]);
-    await clearAttempts(client, invite.email);
+    await clearAttempts(client, hashSecret(invite.email));
     return startSession(client, { id: userId, email: invite.email, name: name.trim(), role: invite.role }, info);
   });
   await audit('invite_accepted', session.user.id, info);

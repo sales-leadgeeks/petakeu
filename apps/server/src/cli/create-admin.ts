@@ -29,7 +29,7 @@ export async function adminLink(emailInput: string, name: string): Promise<{ lin
       [email],
     );
     return rows[0]
-      ? { link: await createResetLink(client, rows[0].id), existing: true }
+      ? { link: await createResetLink(client, rows[0].id, CLI_ACTOR), existing: true }
       : { link: await createInviteLink(client, { email, name, role: 'admin', regionIds: [] }, CLI_ACTOR), existing: false };
   });
 }

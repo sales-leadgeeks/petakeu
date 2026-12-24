@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import jwt from 'jsonwebtoken';
 
 import { loadEnv } from '../config/env';
@@ -23,8 +25,8 @@ export const ACCESS_TOKEN_SECONDS = 10 * 60;
 const IDLE_DAYS = 7;
 /** However busy, a session ends after this long. */
 const MAX_DAYS = 30;
-/** Two tabs, or a retry after a lost answer, may present the same token within this time. */
-const REUSE_GRACE_SECONDS = 10;
+/** A second tab, or a retry after a lost answer, may present the same token within this time. */
+const REUSE_GRACE_SECONDS = 60;
 
 interface UserRow {
   id: string;
@@ -33,6 +35,7 @@ interface UserRow {
   role: AccountRole;
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const USER_COLUMNS = 'u.id::text AS id, u.email, u.name, u.role';
 
 function toUser(row: UserRow): AccountUser {
@@ -56,6 +59,24 @@ function signAccessToken(userId: string, sessionId: string): string {
   });
 }
 
+/** A signed statement for one purpose only; access tokens and other purposes do not accept it. */
+export function signPurposeToken(purpose: string, subject: string, seconds: number, claims: Record<string, unknown> = {}): string {
+  const { authIssuer, authAudience } = loadEnv();
+  return jwt.sign({ ...claims, jti: randomUUID() }, signingKey(), {
+    algorithm: 'HS256', subject, issuer: authIssuer, audience: `${authAudience}:${purpose}`, expiresIn: seconds,
+  });
+}
+
+export function readPurposeToken(purpose: string, token: string): { subject: string; id: string; claims: Record<string, unknown> } | null {
+  const { authIssuer, authAudience } = loadEnv();
+  try {
+    const claims = jwt.verify(token, signingKey(), { algorithms: ['HS256'], issuer: authIssuer, audience: `${authAudience}:${purpose}` });
+    return typeof claims === 'object' && claims.sub && claims.jti ? { subject: claims.sub, id: claims.jti, claims } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Session id of a valid access token, or null. */
 function readAccessToken(token: string): string | null {
   const { authIssuer, authAudience } = loadEnv();
@@ -65,7 +86,7 @@ function readAccessToken(token: string): string | null {
       issuer: authIssuer,
       audience: authAudience,
     });
-    return typeof claims === 'object' && typeof claims.sid === 'string' ? claims.sid : null;
+    return typeof claims === 'object' && UUID.test(String(claims.sid)) ? String(claims.sid) : null;
   } catch {
     return null;
   }
@@ -81,17 +102,24 @@ export async function authenticateAccessToken(token: string): Promise<{ user: Ac
   const { rows } = await getPgPool().query<UserRow>(
     `SELECT ${USER_COLUMNS}
        FROM user_sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.id::text = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.disabled_at IS NULL`,
+      WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.disabled_at IS NULL`,
     [sessionId],
   );
   return rows[0] ? { user: toUser(rows[0]), sessionId } : null;
 }
 
-async function issueTokens(client: Queryable, user: AccountUser, sessionId: string, expiresAt: Date): Promise<IssuedSession> {
+async function issueTokens(
+  client: Queryable,
+  user: AccountUser,
+  sessionId: string,
+  expiresAt: Date,
+  parentHash: string | null = null,
+): Promise<IssuedSession> {
   const refreshToken = newSecret();
-  await client.query('INSERT INTO refresh_tokens (token_hash, session_id) VALUES ($1, $2)', [
+  await client.query('INSERT INTO refresh_tokens (token_hash, session_id, parent_hash) VALUES ($1, $2, $3)', [
     hashSecret(refreshToken),
     sessionId,
+    parentHash,
   ]);
   return {
     accessToken: signAccessToken(user.id, sessionId),
@@ -116,8 +144,10 @@ export async function startSession(client: Queryable, user: AccountUser, info: C
 
 /**
  * Exchanges a refresh token for a new pair; null when it is no longer valid.
- * A token that was already exchanged means someone copied it, so the whole
- * session ends for both holders.
+ *
+ * Two people holding copies of one token are found out in one of two ways: a
+ * token that was exchanged some time ago comes back, or both use the tokens they
+ * got in exchange for the same one. Either way the session ends for both.
  */
 export async function refreshSession(refreshToken: string, info: ClientInfo): Promise<IssuedSession | null> {
   const client = await getPgPool().connect();
@@ -125,7 +155,9 @@ export async function refreshSession(refreshToken: string, info: ClientInfo): Pr
     await client.query('BEGIN');
     const { rows } = await client.query<UserRow & { session_id: string; reused: boolean }>(
       `SELECT ${USER_COLUMNS}, s.id::text AS session_id,
-              COALESCE(t.used_at < clock_timestamp() - make_interval(secs => $2), FALSE) AS reused
+              COALESCE(t.used_at < clock_timestamp() - make_interval(secs => $2), FALSE)
+                OR EXISTS (SELECT 1 FROM refresh_tokens twin
+                            WHERE twin.parent_hash = t.parent_hash AND twin.token_hash <> t.token_hash AND twin.used_at IS NOT NULL) AS reused
          FROM refresh_tokens t
          JOIN user_sessions s ON s.id = t.session_id
          JOIN users u ON u.id = s.user_id
@@ -166,7 +198,7 @@ export async function refreshSession(refreshToken: string, info: ClientInfo): Pr
         WHERE id = $1 RETURNING expires_at`,
       [row.session_id, IDLE_DAYS, MAX_DAYS, info.ipAddress ?? null],
     );
-    const session = await issueTokens(client, toUser(row), row.session_id, updated.rows[0].expires_at);
+    const session = await issueTokens(client, toUser(row), row.session_id, updated.rows[0].expires_at, hashSecret(refreshToken));
     await client.query('COMMIT');
     return session;
   } catch (error) {
@@ -177,31 +209,32 @@ export async function refreshSession(refreshToken: string, info: ClientInfo): Pr
   }
 }
 
-/** Ends the session a refresh token belongs to. Unknown tokens are ignored. */
-export async function endSessionOf(refreshToken: string): Promise<void> {
-  await getPgPool().query(
+/** Ends the session a refresh token belongs to and says whose it was. Unknown tokens are ignored. */
+export async function endSessionOf(refreshToken: string): Promise<string | null> {
+  const { rows } = await getPgPool().query<{ user_id: string }>(
     `UPDATE user_sessions s SET revoked_at = NOW()
        FROM refresh_tokens t
-      WHERE t.token_hash = $1 AND s.id = t.session_id AND s.revoked_at IS NULL`,
+      WHERE t.token_hash = $1 AND s.id = t.session_id AND s.revoked_at IS NULL
+      RETURNING s.user_id::text AS user_id`,
     [hashSecret(refreshToken)],
   );
+  return rows[0]?.user_id ?? null;
 }
 
 /** Ends one of the user's own sessions. */
 export async function endSession(userId: string, sessionId: string): Promise<void> {
   const { rowCount } = await getPgPool().query(
-    'UPDATE user_sessions SET revoked_at = NOW() WHERE id::text = $1 AND user_id::text = $2 AND revoked_at IS NULL',
+    'UPDATE user_sessions SET revoked_at = NOW() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL',
     [sessionId, userId],
   );
   if (!rowCount) throw new AppError('Sesi tidak ditemukan', 404);
 }
 
-/** Ends every session of a user, optionally keeping the one in use. Returns how many ended. */
-export async function endAllSessions(client: Queryable, userId: string, keepSessionId?: string): Promise<number> {
+/** Ends every session of a user. Returns how many ended. */
+export async function endAllSessions(client: Queryable, userId: string): Promise<number> {
   const { rowCount } = await client.query(
-    `UPDATE user_sessions SET revoked_at = NOW()
-      WHERE user_id::text = $1 AND revoked_at IS NULL AND id::text IS DISTINCT FROM $2`,
-    [userId, keepSessionId ?? null],
+    'UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL',
+    [userId],
   );
   return rowCount ?? 0;
 }
@@ -216,7 +249,7 @@ export async function listSessions(userId: string, currentSessionId?: string): P
   }>(
     `SELECT id::text AS id, created_at, last_used_at, ip_address, user_agent
        FROM user_sessions
-      WHERE user_id::text = $1 AND revoked_at IS NULL AND expires_at > NOW()
+      WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
       ORDER BY last_used_at DESC, id`,
     [userId],
   );

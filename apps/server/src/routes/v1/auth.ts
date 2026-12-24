@@ -2,8 +2,11 @@ import { Router } from 'express';
 
 import { authController } from '../../controllers/auth-controller';
 import { requireAuth } from '../../middleware/auth';
+import { ownSiteOnly } from '../../middleware/same-site';
 
 export const authRouter = Router();
+
+authRouter.use(ownSiteOnly);
 
 // For people who are not signed in yet.
 authRouter.get('/options', authController.options);

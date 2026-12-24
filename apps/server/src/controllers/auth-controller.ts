@@ -4,6 +4,7 @@ import {
   acceptInvite,
   authOptions,
   changePassword,
+  deviceToken,
   login,
   previewInvite,
   requestPasswordReset,
@@ -24,6 +25,7 @@ import { asyncHandler } from '../utils/async-handler';
 import { logger } from '../utils/logger';
 import { parseBody } from '../utils/parse-body';
 import { requestParam } from '../utils/request-param';
+import { uuidParam } from '../utils/revenue-request';
 import {
   acceptInviteSchema,
   changePasswordSchema,
@@ -38,6 +40,8 @@ import type { Request, Response } from 'express';
 import type { ClientInfo, IssuedSession, SignedInSession } from '../types/auth';
 
 const REFRESH_COOKIE = 'petakeu_refresh';
+const DEVICE_COOKIE = 'petakeu_device';
+const DEVICE_COOKIE_DAYS = 180;
 /** The cookie is sent to these endpoints only. */
 const COOKIE_PATH = '/api/auth';
 
@@ -63,9 +67,9 @@ function cookieOptions() {
   };
 }
 
-function readRefreshCookie(req: Request): string | null {
-  const pair = req.headers.cookie?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${REFRESH_COOKIE}=`));
-  return pair ? pair.slice(REFRESH_COOKIE.length + 1) || null : null;
+function readCookie(req: Request, name: string): string | null {
+  const pair = req.headers.cookie?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+  return pair ? pair.slice(name.length + 1) || null : null;
 }
 
 /** Puts the refresh token in its cookie and the rest in the body. */
@@ -82,9 +86,17 @@ const options = asyncHandler(async (_req: Request, res: Response) => {
   res.json({ data: authOptions() });
 });
 
+/** For answers to a proven password or a fresh account: this browser now belongs to that person. */
+async function respondNewSession(req: Request, res: Response, session: IssuedSession, status = 200): Promise<void> {
+  const previous = readCookie(req, REFRESH_COOKIE);
+  if (previous) await endSessionOf(previous);
+  res.cookie(DEVICE_COOKIE, deviceToken(session.user.email), { ...cookieOptions(), maxAge: DEVICE_COOKIE_DAYS * 86_400_000 });
+  respondSignedIn(req, res, session, status);
+}
+
 const signIn = asyncHandler(async (req: Request, res: Response) => {
   const { email, password } = parseBody(loginSchema, req.body);
-  respondSignedIn(req, res, await login(email, password, clientInfo(req)));
+  await respondNewSession(req, res, await login(email, password, clientInfo(req), readCookie(req, DEVICE_COOKIE)));
 });
 
 /** Answers `null` rather than an error to visitors, for whom not being signed in is normal. */
@@ -99,19 +111,20 @@ const refresh = asyncHandler(async (req: Request, res: Response) => {
     res.json({ data });
     return;
   }
-  const token = readRefreshCookie(req);
+  const token = readCookie(req, REFRESH_COOKIE);
   const session = token ? await refreshSession(token, clientInfo(req)) : null;
   if (session) {
     respondSignedIn(req, res, session);
     return;
   }
-  if (token) res.clearCookie(REFRESH_COOKIE, cookieOptions());
+  // The dead cookie stays: clearing it here could remove one that a sign-in has set meanwhile.
   res.json({ data: null });
 });
 
 const signOut = asyncHandler(async (req: Request, res: Response) => {
-  const token = readRefreshCookie(req);
-  if (token) await endSessionOf(token);
+  const token = readCookie(req, REFRESH_COOKIE);
+  const userId = token ? await endSessionOf(token) : null;
+  if (userId) req.user = { sub: userId, role: 'viewer' };
   res.clearCookie(REFRESH_COOKIE, cookieOptions());
   res.status(204).end();
 });
@@ -141,9 +154,8 @@ const reset = asyncHandler(async (req: Request, res: Response) => {
 
 const changeOwnPassword = asyncHandler(async (req: Request, res: Response) => {
   const { currentPassword, newPassword } = parseBody(changePasswordSchema, req.body);
-  const user = account(req);
-  await changePassword(user, user.sessionId, currentPassword, newPassword, clientInfo(req));
-  res.status(204).end();
+  const session = await changePassword(account(req), currentPassword, newPassword, clientInfo(req), readCookie(req, DEVICE_COOKIE));
+  await respondNewSession(req, res, session);
 });
 
 /** POST, so that the token does not end up in access logs. */
@@ -153,7 +165,7 @@ const showInvite = asyncHandler(async (req: Request, res: Response) => {
 
 const accept = asyncHandler(async (req: Request, res: Response) => {
   const { token, name, password } = parseBody(acceptInviteSchema, req.body);
-  respondSignedIn(req, res, await acceptInvite(token, name, password, clientInfo(req)), 201);
+  await respondNewSession(req, res, await acceptInvite(token, name, password, clientInfo(req)), 201);
 });
 
 const sessions = asyncHandler(async (req: Request, res: Response) => {
@@ -162,7 +174,7 @@ const sessions = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const revokeSession = asyncHandler(async (req: Request, res: Response) => {
-  await endSession(account(req).id, requestParam(req, 'sessionId'));
+  await endSession(account(req).id, uuidParam(requestParam(req, 'sessionId'), 'ID sesi tidak valid'));
   res.status(204).end();
 });
 

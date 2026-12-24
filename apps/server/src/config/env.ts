@@ -48,6 +48,9 @@ export function loadEnv(): EnvConfig {
   };
 }
 
+/** The identity everyone has while AUTH_DISABLED=true. */
+export const DEV_USER_ID = 'dev-user';
+
 const MIN_SECRET_LENGTH = 32;
 
 /**

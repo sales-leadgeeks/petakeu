@@ -76,7 +76,7 @@ const setRegions = asyncHandler(async (req: Request, res: Response) => {
 
 const resetPassword = asyncHandler(async (req: Request, res: Response) => {
   const id = userId(req);
-  const result = await resetUserPassword(id);
+  const result = await resetUserPassword(id, req.user!.sub);
   await audit(req, 'password_reset_link', id, { sent: result.sent });
   respondWithLink(res, result);
 });

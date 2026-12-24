@@ -139,6 +139,24 @@ describe('user administration', () => {
     expect((await new Browser(app.baseUrl).login(email('admin2'), PASSWORD)).status).toBe(200);
   });
 
+  it('takes back the links of someone who is no longer an administrator', async () => {
+    const eve = await invited('eve', 'admin');
+    const link = async (path: string, body?: unknown) => tokenIn(String((await eve.browser.send('POST', path, body)).body.data?.link));
+    const invite = await link('/users/invites', { email: email('pintu'), name: 'Pintu Belakang', role: 'admin', regionIds: [] });
+    const reset = await link(`/users/${adminId}/reset-password`);
+    await admin.send('PATCH', `/users/${eve.id}`, { role: 'viewer' });
+    const visitor = new Browser(app.baseUrl);
+    expect((await visitor.send('POST', '/auth/accept-invite', { token: invite, name: 'Pintu Belakang', password: PASSWORD })).status).toBe(410);
+    expect((await visitor.send('POST', '/auth/reset-password', { token: reset, password: NEW_PASSWORD })).status).toBe(410);
+    expect((await admin.send('GET', '/users/invites')).body.data).toEqual([]);
+  });
+
+  it('accepts one of two invitations made for an address at the same moment', async () => {
+    const invite = () => admin.send('POST', '/users/invites', { email: email('serentak'), name: 'Serentak', role: 'viewer', regionIds: [] });
+    expect((await Promise.all([invite(), invite(), invite()])).map((answer) => answer.status)).toEqual([200, 200, 200]);
+    expect((await admin.send('GET', '/users/invites')).body.data).toHaveLength(1);
+  });
+
   it('never leaves the system without an administrator', async () => {
     expect(await admin.send('PATCH', `/users/${adminId}`, { role: 'viewer' })).toMatchObject({ status: 409, body: { details: { code: 'OWN_ACCOUNT' } } });
     expect((await admin.send('PATCH', `/users/${adminId}`, { disabled: true })).status).toBe(409);

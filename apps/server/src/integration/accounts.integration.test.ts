@@ -147,6 +147,39 @@ describe('accounts and sessions', () => {
       expect((await getPgPool().query('SELECT 1 FROM login_attempts WHERE email_hash = $1', [hashSecret(email)])).rowCount).toBe(0);
     });
 
+    it('lets the owner in from a browser they used before, whatever strangers try', async () => {
+      const { email, browser } = await member();
+      await browser.send('POST', '/auth/logout');
+      for (let i = 0; i < 6; i += 1) await new Browser(app.baseUrl).login(email, 'salah sekali ini');
+      expect((await new Browser(app.baseUrl).login(email)).status).toBe(429);
+      expect((await browser.login(email)).status).toBe(200);
+      // The proof is for that address only, and has a limit of its own.
+      const other = await member();
+      const borrowed = Object.assign(new Browser(app.baseUrl), { device: other.browser.device });
+      expect((await borrowed.login(email)).status).toBe(429);
+      for (let i = 0; i < 5; i += 1) await browser.login(email, 'salah sekali ini');
+      expect((await browser.login(email)).status).toBe(429);
+    });
+
+    it('cannot be started or ended by another website', async () => {
+      const { email, browser } = await member();
+      const foreign = (headers: Record<string, string>) => Object.assign(new Browser(app.baseUrl, headers), { cookie: browser.cookie });
+      expect(await foreign({ origin: 'https://jahat.example' }).login(email)).toMatchObject({ status: 403, body: { details: { code: 'CROSS_SITE' } } });
+      expect((await foreign({ origin: 'null' }).send('POST', '/auth/logout')).status).toBe(403);
+      expect((await foreign({ 'sec-fetch-site': 'cross-site' }).send('POST', '/auth/logout')).status).toBe(403);
+      const form = await fetch(`${app.baseUrl}/api/auth/login`, { method: 'POST', body: new URLSearchParams({ email, password: PASSWORD }) });
+      expect(form.status).toBe(415);
+      expect((await foreign({ origin: app.baseUrl }).login(email)).status).toBe(200);
+    });
+
+    it('answers a request that cannot be read with 400, not 500', async () => {
+      const broken = await fetch(`${app.baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{' });
+      expect(broken.status).toBe(400);
+      expect((await new Browser(app.baseUrl).login('nol\u0000@contoh.go.id')).status).toBe(400);
+      expect((await (await member()).browser.send('PATCH', '/me', { name: 'Siti\u0000Rahma' })).status).toBe(400);
+      expect((await (await member()).browser.send('PATCH', '/me', { name: 'Sistem' })).status).toBe(400);
+    });
+
     it('counts parallel guesses', async () => {
       const { email } = await member();
       const answers = await Promise.all(Array.from({ length: 12 }, () => new Browser(app.baseUrl).login(email, 'salah sekali ini')));
@@ -184,10 +217,26 @@ describe('accounts and sessions', () => {
       );
       expect((await stolen.refresh()).body.data).toBeNull();
       expect((await browser.refresh()).body.data).toBeNull();
-      expect(browser.cookie).toBe('');
       expect((await browser.send('GET', '/me')).status).toBe(401);
       const { rows } = await getPgPool().query("SELECT 1 FROM audit_logs WHERE event = 'auth.refresh_reused' AND user_id = $1", [id]);
       expect(rows).toHaveLength(1);
+    });
+
+    it('end when two holders of one token both go on with it', async () => {
+      const { browser } = await member();
+      const thief = Object.assign(new Browser(app.baseUrl), { cookie: browser.cookie });
+      await browser.refresh();
+      expect((await thief.refresh()).body.data).toBeTruthy();
+      // Each has a token of its own now. The second of them to renew gives the copy away.
+      expect((await browser.refresh()).body.data).toBeTruthy();
+      expect((await thief.refresh()).body.data).toBeNull();
+      expect((await browser.send('GET', '/me')).status).toBe(401);
+    });
+
+    it('do not pile up when someone signs in again in the same browser', async () => {
+      const { email, browser } = await member();
+      await browser.login(email);
+      expect((await browser.send('GET', '/auth/sessions')).body.data).toHaveLength(1);
     });
 
     it('answer null to visitors and to nonsense', async () => {
@@ -272,6 +321,37 @@ describe('accounts and sessions', () => {
       expect(mails[1].subject).toMatch(/telah diubah/);
     });
 
+    it('stay replaced when a sign-in or change with the old one is still under way', async () => {
+      const { email, browser } = await member();
+      await new Browser(app.baseUrl).send('POST', '/auth/forgot-password', { email });
+      await vi.waitFor(() => expect(mails).toHaveLength(1));
+      const thief = new Browser(app.baseUrl);
+      const token = tokenIn(mailLink(mails[0]));
+      const [, , reset] = await Promise.all([
+        thief.login(email),
+        browser.send('POST', '/auth/change-password', { currentPassword: PASSWORD, newPassword: 'milik pencuri saja' }),
+        new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token, password: NEW_PASSWORD }),
+      ]);
+      // Whatever order they were served in, nothing survives a reset that succeeded.
+      if (reset.status === 204) {
+        expect((await thief.send('GET', '/me')).status).toBe(401);
+        expect((await browser.send('GET', '/me')).status).toBe(401);
+        expect((await new Browser(app.baseUrl).login(email, 'milik pencuri saja')).status).toBe(401);
+        expect((await new Browser(app.baseUrl).login(email, NEW_PASSWORD)).status).toBe(200);
+      } else expect(reset.status).toBe(410);
+    });
+
+    it('send one mail however often a link is asked for, and keep its link valid', async () => {
+      const { email } = await member();
+      await Promise.all(Array.from({ length: 8 }, () => new Browser(app.baseUrl).send('POST', '/auth/forgot-password', { email })));
+      await vi.waitFor(() => expect(mails).toHaveLength(1));
+      const { link } = await adminLink(email, 'Siti Rahma');
+      expect((await new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token: tokenIn(mailLink(mails[0])), password: NEW_PASSWORD })).status).toBe(204);
+      expect(mails.filter((mail) => String(mail.subject).includes('Atur ulang'))).toHaveLength(1);
+      // Using one ends the others.
+      expect((await new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token: tokenIn(link), password: NEW_PASSWORD })).status).toBe(410);
+    });
+
     it('can be reset while the address is locked', async () => {
       const { email } = await member();
       for (let i = 0; i < 6; i += 1) await new Browser(app.baseUrl).login(email, 'salah sekali ini');
@@ -289,8 +369,10 @@ describe('accounts and sessions', () => {
         browser.send('POST', '/auth/change-password', { currentPassword, newPassword });
       expect((await change('salah sekali ini', NEW_PASSWORD)).status).toBe(422);
       expect((await change(PASSWORD, PASSWORD)).status).toBe(422);
-      expect((await change(PASSWORD, NEW_PASSWORD)).status).toBe(204);
+      const copied = Object.assign(new Browser(app.baseUrl), { cookie: browser.cookie });
+      expect((await change(PASSWORD, NEW_PASSWORD)).status).toBe(200);
       expect((await browser.send('GET', '/me')).status).toBe(200);
+      expect((await copied.refresh()).body.data).toBeNull();
       expect((await other.send('GET', '/me')).status).toBe(401);
       expect((await new Browser(app.baseUrl).login(email, NEW_PASSWORD)).status).toBe(200);
     });

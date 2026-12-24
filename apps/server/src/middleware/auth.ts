@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 
-import { loadEnv } from '../config/env';
+import { DEV_USER_ID, loadEnv } from '../config/env';
 import { authenticateAccessToken } from '../services/session-service';
 import { AppError } from '../utils/app-error';
 
@@ -38,7 +38,7 @@ const VISITOR: Readonly<AuthPayload> = Object.freeze({ sub: 'anonymous', role: '
 
 /** Everyone is this administrator while AUTH_DISABLED=true, which production refuses. */
 export const DEV_USER = Object.freeze({
-  sub: 'dev-user',
+  sub: DEV_USER_ID,
   email: 'dev@localhost.invalid',
   name: 'Pengembang',
   role: 'admin' as const,

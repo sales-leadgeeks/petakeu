@@ -110,6 +110,21 @@ export function buildAuditWhere(params: AuditLogFilters): AuditWhere {
   };
 }
 
+/** `timestamp_utc`: an output column named `timestamp` would replace the table's in ORDER BY. */
+const AUDIT_COLUMNS = `
+  audit_logs.id::text AS id,
+  to_char(audit_logs.timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS timestamp_utc,
+  audit_logs.event, audit_logs.request_id, audit_logs.user_id,
+  COALESCE(accounts.name, CASE WHEN audit_logs.user_id LIKE 'system:%' THEN 'Sistem' ELSE audit_logs.user_id END) AS user_name,
+  audit_logs.action, audit_logs.resource, audit_logs.resource_id, audit_logs.endpoint, audit_logs.method,
+  audit_logs.status_code, audit_logs.ip_address, audit_logs.user_agent, audit_logs.details`;
+/** A join, not `user_display_name`: calling that for every row takes far longer on a large export. */
+const AUDIT_FROM = 'FROM audit_logs LEFT JOIN users accounts ON accounts.id::text = audit_logs.user_id';
+
+type AuditLogRow = Omit<AuditLogItem, 'timestamp'> & { timestamp_utc: string };
+
+const toItem = ({ timestamp_utc, ...row }: AuditLogRow): AuditLogItem => ({ ...row, timestamp: timestamp_utc });
+
 export async function getAuditLogs(params: AuditLogQueryParams = {}): Promise<{ data: AuditLogItem[]; total: number }> {
   const pool = getPgPool();
   const { clause: whereClause, values } = buildAuditWhere(params);
@@ -123,46 +138,21 @@ export async function getAuditLogs(params: AuditLogQueryParams = {}): Promise<{ 
   const offset = params.offset ?? 0;
 
   const dataSql = `
-    SELECT
-      id::text,
-      to_char(timestamp, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS timestamp,
-      event,
-      request_id,
-      user_id,
-      user_display_name(user_id) AS user_name,
-      action,
-      resource,
-      resource_id,
-      endpoint,
-      method,
-      status_code,
-      ip_address,
-      user_agent,
-      details
-    FROM audit_logs
+    SELECT ${AUDIT_COLUMNS} ${AUDIT_FROM}
     ${whereClause}
-    ORDER BY timestamp DESC
+    ORDER BY audit_logs.timestamp DESC, audit_logs.id DESC
     LIMIT $${idx++} OFFSET $${idx++}
   `;
   const { rows } = await pool.query(dataSql, [...values, limit, offset]);
 
-  return {
-    data: rows as AuditLogItem[],
-    total,
-  };
+  return { data: (rows as AuditLogRow[]).map(toItem), total };
 }
-
-type AuditLogExportRow = Omit<AuditLogItem, 'timestamp'> & { timestamp_utc: string };
 
 /**
  * Yields audit rows newest-first in `(timestamp DESC, id DESC)` order, one
  * keyset-paged query per batch. The cursor is the previous batch's last id;
  * its timestamp is re-read through a subselect so microsecond precision is
  * preserved (a JS Date cursor would truncate to milliseconds and skip rows).
- *
- * The formatted column is aliased `timestamp_utc` and ORDER BY uses the
- * table-qualified column: an output column named `timestamp` would shadow
- * the table column and sort by millisecond text instead.
  */
 export async function* iterateAuditLogs(
   params: AuditLogFilters,
@@ -189,32 +179,16 @@ export async function* iterateAuditLogs(
     values.push(limit);
 
     const sql = `
-      SELECT
-        audit_logs.id::text AS id,
-        to_char(audit_logs.timestamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS timestamp_utc,
-        audit_logs.event,
-        audit_logs.request_id,
-        audit_logs.user_id,
-        user_display_name(audit_logs.user_id) AS user_name,
-        audit_logs.action,
-        audit_logs.resource,
-        audit_logs.resource_id,
-        audit_logs.endpoint,
-        audit_logs.method,
-        audit_logs.status_code,
-        audit_logs.ip_address,
-        audit_logs.user_agent,
-        audit_logs.details
-      FROM audit_logs
+      SELECT ${AUDIT_COLUMNS} ${AUDIT_FROM}
       ${whereSql}
       ORDER BY audit_logs.timestamp DESC, audit_logs.id DESC
       LIMIT $${values.length}
     `;
-    const { rows } = await pool.query<AuditLogExportRow>(sql, values);
+    const { rows } = await pool.query<AuditLogRow>(sql, values);
 
-    for (const { timestamp_utc, ...rest } of rows) {
+    for (const row of rows) {
       yielded += 1;
-      yield { ...rest, timestamp: timestamp_utc };
+      yield toItem(row);
     }
 
     if (rows.length < limit) return;

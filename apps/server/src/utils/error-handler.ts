@@ -18,6 +18,22 @@ export function lockedPeriodFromDbError(err: unknown): string | null {
   return PERIOD_LOCK_TRIGGER_MESSAGE.exec(message)?.[1] ?? null;
 }
 
+const BODY_ERRORS: Record<number, string> = {
+  400: "Isi permintaan tidak dapat dibaca",
+  413: "Isi permintaan terlalu besar",
+  415: "Format isi permintaan tidak didukung"
+};
+/** Text PostgreSQL cannot store, such as a zero byte. */
+const UNSTORABLE_TEXT = new Set(["22021", "22P05"]);
+
+/** Mistakes in the request itself that surface as errors of the body parser or the database. */
+function asClientError(err: unknown): { status: number; message: string } | null {
+  if (!err || typeof err !== "object") return null;
+  const { status, code } = err as { status?: unknown; code?: unknown };
+  if (typeof status === "number" && BODY_ERRORS[status]) return { status, message: BODY_ERRORS[status] };
+  return UNSTORABLE_TEXT.has(String(code)) ? { status: 400, message: "Isian berisi karakter yang tidak dapat disimpan" } : null;
+}
+
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof AppError) {
     const { retryAfterSeconds } = (err.details ?? {}) as { retryAfterSeconds?: unknown };
@@ -35,6 +51,12 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
         ? "Ukuran file melebihi batas 10MB"
         : "Format file tidak diizinkan";
     res.status(400).json({ error: message });
+    return;
+  }
+
+  const clientError = asClientError(err);
+  if (clientError) {
+    res.status(clientError.status).json({ error: clientError.message });
     return;
   }
 

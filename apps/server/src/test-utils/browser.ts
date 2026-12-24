@@ -9,9 +9,11 @@ export interface Answer {
 /** Acts like the web app: keeps the refresh cookie and the access token. */
 export class Browser {
   cookie = '';
+  /** Long-lived proof of an earlier sign-in from this browser. */
+  device = '';
   accessToken = '';
 
-  constructor(private readonly baseUrl: string) {}
+  constructor(private readonly baseUrl: string, private readonly headers: Record<string, string> = {}) {}
 
   async send(method: string, path: string, body?: unknown, token = this.accessToken): Promise<Answer> {
     const response = await fetch(`${this.baseUrl}/api${path}`, {
@@ -19,11 +21,14 @@ export class Browser {
       headers: {
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(this.cookie ? { cookie: this.cookie } : {}),
+        ...(this.cookie || this.device ? { cookie: [this.cookie, this.device].filter(Boolean).join('; ') } : {}),
+        ...this.headers,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    const set = response.headers.getSetCookie().find((cookie) => cookie.startsWith('petakeu_refresh='));
+    const cookies = response.headers.getSetCookie();
+    const set = cookies.find((cookie) => cookie.startsWith('petakeu_refresh='));
+    this.device = cookies.find((cookie) => cookie.startsWith('petakeu_device='))?.split(';')[0] ?? this.device;
     if (set) this.cookie = set.startsWith('petakeu_refresh=;') ? '' : set.split(';')[0];
     const text = await response.text();
     const answer = { status: response.status, body: text ? JSON.parse(text) : {}, headers: response.headers };

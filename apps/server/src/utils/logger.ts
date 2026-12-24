@@ -25,9 +25,16 @@ if (isDev) {
   }
 }
 
+/** Whoever can read the logs must not be able to act as the people in them. */
+export const LOG_REDACTION = {
+  paths: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+  remove: true
+};
+
 export const logger = pino({
   level: env.nodeEnv === 'production' ? 'info' : 'debug',
   transport: transportConfig,
+  redact: LOG_REDACTION,
   mixin: () => getRequestLogContext(),
   formatters: {
     level: (label) => {
