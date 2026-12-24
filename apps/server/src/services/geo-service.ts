@@ -1,6 +1,6 @@
 import { loadEnv } from '../config/env';
 import { getPgPool } from '../db/postgres';
-import { getCached, invalidateCacheByPrefix } from '../db/redis';
+import { getCached } from '../db/redis';
 import { logger } from '../utils/logger';
 import { dbQueryDuration } from '../utils/metrics';
 import { sumAmounts, toAmount } from '../utils/money';
@@ -100,7 +100,7 @@ async function queryChoropleth(period: string, level: 1 | 2, options: Choropleth
 export async function buildChoropleth(period: string, options: ChoroplethOptions = {}): Promise<ChoroplethResponse> {
   const level = options.level ?? 2;
   const cacheKey = [
-    'choropleth', period, level, options.parent ?? 'all', filterKey(options.filter ?? {}), options.publicMode ? 'public' : 'full',
+    'geo:choropleth', period, level, options.parent ?? 'all', filterKey(options.filter ?? {}), options.publicMode ? 'public' : 'full',
   ].join(':');
 
   return getCached<ChoroplethResponse>(
@@ -172,37 +172,30 @@ export async function buildChoropleth(period: string, options: ChoroplethOptions
         },
       };
     },
-    { ttl: loadEnv().choroplethCacheTtl, keyPrefix: 'petakeu:geo' },
+    { ttl: loadEnv().choroplethCacheTtl },
   );
 }
 
 /**
  * Distinct months (YYYY-MM) present in mv_payments_with_cut, newest first.
- * Cached under `petakeu:geo:choropleth:periods` so invalidateChoroplethCache()
- * (called by the upload worker after the MV refresh) clears it too.
  */
 export async function listPeriods(filter: RevenueFilter = {}): Promise<string[]> {
   return getCached<string[]>(
-    `choropleth:periods:${filter.publishedOnly ? 'published' : 'confirmed'}`,
+    `geo:periods:${filter.publishedOnly ? 'published' : 'confirmed'}`,
     async () => {
       const pool = getPgPool();
       const queryStart = Date.now();
       const { rows } = await pool.query<{ period: string }>(
         `SELECT DISTINCT to_char(period, 'YYYY-MM') AS period
          FROM mv_payments_with_cut
-         ${filter.publishedOnly ? 'WHERE is_published' : ''}
+         ${filter.publishedOnly ? 'WHERE public_gross_amount IS NOT NULL' : ''}
          ORDER BY period DESC`
       );
       dbQueryDuration.observe({ query_type: 'select', table: 'mv_payments' }, (Date.now() - queryStart) / 1000);
       return rows.map((row) => row.period);
     },
-    { ttl: loadEnv().choroplethCacheTtl, keyPrefix: 'petakeu:geo' }
+    { ttl: loadEnv().choroplethCacheTtl }
   );
 }
 
-export async function invalidateChoroplethCache(): Promise<void> {
-  await invalidateCacheByPrefix('geo:choropleth');
-  logger.info('Choropleth cache invalidated');
-}
-
-export const geoService = { buildChoropleth, listPeriods, invalidateChoroplethCache };
+export const geoService = { buildChoropleth, listPeriods };

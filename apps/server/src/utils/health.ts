@@ -1,5 +1,5 @@
 import { getPgPool } from '../db/postgres';
-import { getRedisClient } from '../db/redis';
+import { connectedRedisClient } from '../db/redis';
 import { checkStorageHealth } from '../services/storage-service';
 import { getUploadQueue } from '../jobs/upload-worker';
 import { getReportQueue } from '../jobs/report-worker';
@@ -57,7 +57,7 @@ export async function checkDatabase(): Promise<ComponentHealth> {
 export async function checkRedis(): Promise<ComponentHealth> {
   const start = Date.now();
   try {
-    const redis = getRedisClient();
+    const redis = await connectedRedisClient();
     await redis.ping();
     return {
       status: 'healthy',

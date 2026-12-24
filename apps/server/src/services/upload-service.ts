@@ -37,6 +37,10 @@ import type {
 } from '../types/upload';
 
 const MAX_UPLOAD_SIZE = 10 * 1024 * 1024;
+/** Rows can be edited and confirmed in these states only. */
+const REVIEWABLE = ['awaiting_confirmation', 'parsed'];
+/** Held while an upload is checked and saved, so two files cannot both find a figure missing and then both write it. */
+const SAVE_LOCK = 'petakeu:save-payments';
 
 /** Judged by content: the name and declared type come from the sender and prove nothing. */
 function validateUpload(request: UploadRequest): void {
@@ -250,12 +254,11 @@ export async function getUploadRows(
   return { data, total, page: safePage, pageSize: safePageSize, totalPages: Math.ceil(total / safePageSize) };
 }
 
-async function currentRow(client: PoolClient, uploadId: string, rowId: string, forUpdate = false): Promise<Record<string, unknown>> {
+async function currentRow(client: PoolClient, uploadId: string, rowId: string): Promise<Record<string, unknown>> {
   const result = await client.query(
     `SELECT ${STAGED_ROW_COLUMNS}
        FROM staged_upload_rows
-      WHERE upload_id = $1 AND id::text = $2
-      LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
+      WHERE upload_id = $1 AND id::text = $2`,
     [uploadId, rowId],
   );
   if (result.rows.length === 0) throw new AppError('Baris unggahan tidak ditemukan', 404);
@@ -276,7 +279,8 @@ function patchedInput(patch: StagedRowPatch, currentRegion: string): Partial<Par
   if (patch.source !== undefined) input.sourceRaw = text(patch.source);
   if (patch.revenueType !== undefined) input.revenueTypeRaw = text(patch.revenueType);
   if (patch.period !== undefined) input.periodRaw = patch.period;
-  if (patch.grossAmount !== undefined) input.grossRaw = patch.grossAmount;
+  // Typed by the operator: whole rupiah, whatever the file counted in or got wrong.
+  if (patch.grossAmount !== undefined) Object.assign(input, { grossRaw: patch.grossAmount, unit: undefined, problem: undefined });
   if (patch.shareAmount !== undefined) input.shareRaw = patch.shareAmount;
   if (patch.netAmount !== undefined) input.netRaw = patch.netAmount;
   if (patch.targetAmount !== undefined) input.targetRaw = patch.targetAmount;
@@ -320,12 +324,18 @@ export async function updateUploadRow(
 ): Promise<StagedUploadRow> {
   const actorId = actor.id;
   return withTransaction(async (client) => {
+    // The upload is what edits, confirmation and cancellation all lock first, so
+    // they queue instead of deadlocking and never see each other half done.
+    const { rows: uploads } = await client.query<{ status: string }>('SELECT status FROM uploads WHERE id = $1 FOR UPDATE', [uploadId]);
     const scope = await getUserScope(actor, client);
     // Scoped operators: the upload must be visible (404 otherwise, existence not revealed).
-    if (!scope.unrestricted && !(await isUploadVisible(client, uploadId, actor))) {
+    if (uploads.length === 0 || (!scope.unrestricted && !(await isUploadVisible(client, uploadId, actor)))) {
       throw new AppError('Unggahan tidak ditemukan', 404);
     }
-    const row = await currentRow(client, uploadId, rowId, true);
+    if (!REVIEWABLE.includes(uploads[0].status)) {
+      throw new AppError('Unggahan ini tidak lagi menunggu tinjauan, sehingga barisnya tidak dapat diubah', 409);
+    }
+    const row = await currentRow(client, uploadId, rowId);
     if (expectedRevision !== undefined && Number(row.revision) !== expectedRevision) {
       throw new AppError('Baris telah berubah; muat ulang sebelum mengedit', 409);
     }
@@ -378,9 +388,10 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
     const upload = uploadResult.rows[0] as Record<string, unknown>;
     if (upload.status === 'persisted') return rowToRecord(upload);
     if (upload.status === 'cancelled') throw new AppError('Unggahan telah dibatalkan', 409);
-    if (!['awaiting_confirmation', 'parsed'].includes(String(upload.status))) {
+    if (!REVIEWABLE.includes(String(upload.status))) {
       throw new AppError('Unggahan belum siap dikonfirmasi', 409);
     }
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [SAVE_LOCK]);
 
     // The database may have moved on since these rows were staged: a period locked,
     // the same region saved from another file, a new fiscal rule.
@@ -450,6 +461,12 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
            FROM staged_upload_rows s
           WHERE s.upload_id = $1::uuid AND NOT s.excluded AND NOT s.unchanged AND s.gross_amount IS NOT NULL
          ON CONFLICT(region_id, period, revenue_type, source) DO UPDATE SET
+           -- Visitors keep seeing the last published figure until this one is published.
+           (published_gross_amount, published_share_amount, published_net_amount) = (
+             SELECT CASE WHEN f.is_published THEN f.gross_amount ELSE payments.published_gross_amount END,
+                    CASE WHEN f.is_published THEN f.share_amount ELSE payments.published_share_amount END,
+                    CASE WHEN f.is_published THEN f.net_amount ELSE payments.published_net_amount END
+               FROM payment_facts f WHERE f.payment_id = payments.id),
            amount = EXCLUDED.amount, gross_amount = EXCLUDED.gross_amount, share_amount = EXCLUDED.share_amount,
            net_amount = EXCLUDED.net_amount, target_amount = EXCLUDED.target_amount, fiscal_rule_id = EXCLUDED.fiscal_rule_id,
            upload_id = EXCLUDED.upload_id, meta = EXCLUDED.meta, updated_at = NOW()
@@ -460,10 +477,9 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
     for (const { period } of periods) confirmedPeriods.add(period);
     await client.query(
       `INSERT INTO revenue_targets(region_id, period, revenue_type, target, created_by, updated_by)
-       SELECT DISTINCT ON (region_id, period, revenue_type) region_id, period, revenue_type, target_amount, $2, $2
+       SELECT DISTINCT region_id, period, revenue_type, target_amount, $2, $2
          FROM staged_upload_rows
         WHERE upload_id = $1 AND NOT excluded AND target_amount IS NOT NULL
-        ORDER BY region_id, period, revenue_type, row_number DESC
        ON CONFLICT(region_id, period, revenue_type) DO UPDATE SET target = EXCLUDED.target, updated_by = EXCLUDED.updated_by, updated_at = NOW()
         WHERE revenue_targets.target IS DISTINCT FROM EXCLUDED.target`,
       [uploadId, actorId],

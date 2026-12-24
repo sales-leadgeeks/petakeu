@@ -1,4 +1,4 @@
-import { getCached, invalidateCacheByPrefix } from '../db/redis';
+import { getCached } from '../db/redis';
 import { addMonths } from '../utils/period';
 
 import { deriveMetrics, fetchRegionWindows, filterKey, rankRegions, type RevenueFilter } from './revenue-read-model';
@@ -42,8 +42,4 @@ export async function getLeague(period: string, filter: RevenueFilter = {}): Pro
   });
 }
 
-export async function invalidateRankfinCache(): Promise<void> {
-  await invalidateCacheByPrefix('rankfin');
-}
-
-export const rankfinService = { getLeague, invalidateRankfinCache };
+export const rankfinService = { getLeague };

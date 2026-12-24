@@ -35,17 +35,24 @@ export const uploadQueue = {
  * Rows, findings and the final status become visible together: a client that
  * polls while the file is being staged must never review only part of it.
  */
-async function stageUpload(pool: Pool, uploadId: string, rows: ParsedUploadRow[]): Promise<void> {
+async function stageUpload(pool: Pool, uploadId: string, rows: ParsedUploadRow[]): Promise<boolean> {
   await pool.query(
-    `UPDATE uploads SET status = 'parsing', row_count = $2, updated_at = NOW() WHERE id = $1`,
+    `UPDATE uploads SET status = 'parsing', row_count = $2, updated_at = NOW() WHERE id = $1 AND status = 'processing'`,
     [uploadId, rows.length],
   );
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // It may have been cancelled while the file was being read.
+    const active = await client.query(`SELECT 1 FROM uploads WHERE id = $1 AND status = 'parsing' FOR UPDATE`, [uploadId]);
+    if (active.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return false;
+    }
     await stageRows(client, uploadId, rows);
     await client.query(`UPDATE uploads SET status = 'awaiting_confirmation', updated_at = NOW() WHERE id = $1`, [uploadId]);
     await client.query('COMMIT');
+    return true;
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;
@@ -74,7 +81,10 @@ export async function processUpload(job: Job): Promise<void> {
     }
 
     const sheets = await readUploadFile(Buffer.from(bufferB64, 'base64'));
-    await stageUpload(pool, uploadId, parseUploadSheets(sheets));
+    if (!(await stageUpload(pool, uploadId, parseUploadSheets(sheets)))) {
+      outcome = 'skipped';
+      return;
+    }
     uploadsTotal.inc({ status: 'awaiting_confirmation' });
   } catch (error) {
     outcome = 'failed';
@@ -84,7 +94,8 @@ export async function processUpload(job: Job): Promise<void> {
     if (unusableFile || lastAttempt) {
       const message = unusableFile ? error.message : 'Terjadi gangguan saat memproses file. Unggah ulang beberapa saat lagi.';
       await pool.query(
-        `UPDATE uploads SET status = 'failed', errors = $2, error_count = 1, updated_at = NOW() WHERE id = $1`,
+        `UPDATE uploads SET status = 'failed', errors = $2, error_count = 1, updated_at = NOW()
+          WHERE id = $1 AND status IN ('processing', 'parsing')`,
         [uploadId, JSON.stringify([{ row: 0, column: 'file', message }])],
       );
       uploadsTotal.inc({ status: 'failed' });

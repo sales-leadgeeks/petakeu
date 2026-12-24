@@ -143,10 +143,11 @@ describe("revenue figures", () => {
 
     const report = await loadReportData(reportQuery());
     expect(report.missing).toHaveLength(510);
-    // Merauke has no target, so its revenue must not improve the percentage. Denpasar has
-    // one and did not report, so its target still counts: 4.0000000010 / 5.15 billion.
-    expect(overview.targetVsActual).toMatchObject({ totalActual: 4_000_000_001, totalTarget: 5_150_000_000, achievementPercentage: 77.67 });
-    expect(report.totals.achievementPercentage).toBe(77.67);
+    // Merauke has no target and Kudus has none for PKB, so that revenue must not improve the
+    // percentage. Denpasar did not report, so its target still counts: 3.5000000008 / 5.15 billion.
+    expect(overview.targetVsActual).toMatchObject({ totalActual: 3_500_000_000.8, totalTarget: 5_150_000_000, achievementPercentage: 67.96 });
+    expect(overview.yearToDate).toEqual({ from: "2026-01", to: PERIOD, totalActual: 3_500_000_000.8, totalTarget: 5_150_000_000, achievementPercentage: 67.96 });
+    expect(report.totals.achievementPercentage).toBe(67.96);
     const { workbook } = await excelOf(reportQuery({ regionIds: [magelang, denpasar] }));
     const names = workbook.getWorksheet("Rincian Wilayah")!;
     const gross = new Map<unknown, unknown>();
@@ -206,6 +207,52 @@ describe("revenue figures", () => {
     expect(await visible()).toBe(true);
     expect(await geoService.listPeriods(published)).toEqual([PERIOD]);
     expect((await geoService.buildChoropleth(PERIOD)).metadata.totals.unpublishedRegions).toBe(0);
+  });
+
+  it("keep the last published figure visible while a correction awaits publication", async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    await resetRevenue();
+    const makassar = await regionId("7371");
+    const visible = async () => {
+      const { rows } = await getPgPool().query("SELECT public_gross_amount::float8 AS seen, gross_amount::float8 AS current FROM mv_payments_with_cut WHERE region_id = $1", [makassar]);
+      return rows[0];
+    };
+    const publish = async (uploadId: string) => {
+      await submitUpload(uploadId, { ...operator, role: "operator" });
+      await reviewWorkflow(uploadId, { ...admin, role: "admin" });
+      await approveWorkflow(uploadId, { ...admin, role: "admin" });
+      await publishWorkflow(uploadId, { ...admin, role: "admin" });
+    };
+    const file = (gross: number) => [HEADER, ["7371", "Kota Makassar", PERIOD, "", gross, "", "", "PAD"]];
+
+    await publish(await importRows(file(100)));
+    await importRows(file(101));
+    const last = await importRows(file(102));
+    expect(await visible()).toEqual({ seen: 100, current: 102 });
+    const publicMap = await geoService.buildChoropleth(PERIOD, { publicMode: true, filter: { publishedOnly: true } });
+    expect(publicMap.features.find((feature) => feature.id === makassar)!.properties.reported).toBe(true);
+
+    await publish(last);
+    expect(await visible()).toEqual({ seen: 102, current: 102 });
+  });
+
+  it("compare targets only with revenue of the same month and type", async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    await resetRevenue();
+    await importRows([
+      HEADER,
+      ["7371", "Kota Makassar", "2026-01", "PKB", 90, "", 100, "PAD"],
+      ["7371", "Kota Makassar", "2026-01", "BPHTB", 200, "", "", "PAD"],
+      ["7371", "Kota Makassar", "2026-02", "PKB", 90, "", "", "PAD"]
+    ]);
+    const makassar = await regionId("7371");
+    const overview = await analyticsService.getOverview(overviewParams({ period: "2026-02", from: "2026-01", to: "2026-02" }));
+    expect(overview.yearToDate).toMatchObject({ totalActual: 90, totalTarget: 100, achievementPercentage: 90 });
+    expect((await analyticsService.getRankings({ ...overviewParams({ from: "2026-01", to: "2026-02" }), limit: 10 })).rankings[0]).toMatchObject({
+      grossAmount: 380, targetedGross: 90, target: 100, variance: -10, achievementPercentage: 90
+    });
+    expect((await fiscalService.getSurplusDeficit("2026-02")).find((item) => item.regionId === makassar)).toMatchObject({ ytd: 380, surplus: 0, deficit: 10 });
+    expect((await fiscalService.getRanking("2026-01", 5))[0]).toMatchObject({ realization: 290, percentage: 90 });
   });
 
   it("treat payments from before the approval workflow as published", async ({ skip }) => {

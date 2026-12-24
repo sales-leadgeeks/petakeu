@@ -1,63 +1,68 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { cacheHits, cacheMisses } from '../utils/metrics';
 
-import { getCached } from './redis';
+import { getCached, invalidateCaches } from './redis';
 
-const mockRedisClient = {
-  get: vi.fn(),
-  setEx: vi.fn(),
-  connect: vi.fn().mockResolvedValue(undefined),
-  on: vi.fn(),
-};
+const { store, client } = vi.hoisted(() => {
+  const values = new Map<string, string>();
+  return {
+    store: values,
+    client: {
+      get: vi.fn(async (key: string) => values.get(key) ?? null),
+      setEx: vi.fn(async (key: string, _ttl: number, value: string) => void values.set(key, value)),
+      incr: vi.fn(async (key: string) => {
+        const next = Number(values.get(key) ?? 0) + 1;
+        values.set(key, String(next));
+        return next;
+      }),
+      connect: vi.fn().mockResolvedValue(undefined),
+      on: vi.fn(),
+    },
+  };
+});
 
-vi.mock('redis', () => ({
-  createClient: () => mockRedisClient,
-}));
-
+vi.mock('redis', () => ({ createClient: () => client }));
 vi.mock('../utils/metrics', () => ({
   cacheHits: { inc: vi.fn() },
   cacheMisses: { inc: vi.fn() },
   redisOperationDuration: { observe: vi.fn() },
 }));
 
-describe('redis getCached', () => {
+describe('getCached', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    store.clear();
   });
 
-  it('increments cacheHits counter on cache hit after successful JSON parse', async () => {
-    const cachedData = { foo: 'bar' };
-    mockRedisClient.get.mockResolvedValueOnce(JSON.stringify(cachedData));
-
-    const fetchFn = vi.fn();
-    const result = await getCached('test-key', fetchFn, { keyPrefix: 'petakeu:geo' });
-
-    expect(result).toEqual(cachedData);
-    expect(cacheHits.inc).toHaveBeenCalledWith({ cache_type: 'redis' });
-    expect(fetchFn).not.toHaveBeenCalled();
+  it('computes once and then answers from the cache', async () => {
+    const compute = vi.fn().mockResolvedValue({ total: 5 });
+    expect(await getCached('geo:x', compute)).toEqual({ total: 5 });
+    expect(await getCached('geo:x', compute)).toEqual({ total: 5 });
+    expect(compute).toHaveBeenCalledOnce();
+    expect(cacheMisses.inc).toHaveBeenCalledOnce();
+    expect(cacheHits.inc).toHaveBeenCalledOnce();
   });
 
-  it('falls back to fetchFn and increments cacheMisses when cache is empty', async () => {
-    mockRedisClient.get.mockResolvedValueOnce(null);
-    const expected = { foo: 'fetched' };
-    const fetchFn = vi.fn().mockResolvedValue(expected);
-
-    const result = await getCached('test-key', fetchFn, { keyPrefix: 'petakeu:geo' });
-
-    expect(result).toEqual(expected);
-    expect(cacheMisses.inc).toHaveBeenCalledWith({ cache_type: 'redis' });
-    expect(fetchFn).toHaveBeenCalled();
-  });
-
-  it('does not increment cacheHits if JSON parse throws an error', async () => {
-    mockRedisClient.get.mockResolvedValueOnce('invalid-json{{{');
-    const expected = { foo: 'recovered' };
-    const fetchFn = vi.fn().mockResolvedValue(expected);
-
-    const result = await getCached('corrupt-key', fetchFn, { keyPrefix: 'petakeu:geo' });
-
+  it('recomputes a corrupt entry without counting a hit', async () => {
+    store.set('petakeu:0:geo:x', 'invalid-json{{{');
+    expect(await getCached('geo:x', async () => ({ total: 6 }))).toEqual({ total: 6 });
     expect(cacheHits.inc).not.toHaveBeenCalled();
-    expect(result).toEqual(expected);
+  });
+
+  it('never serves an answer that was computed while the data changed', async () => {
+    let finish!: (value: number) => void;
+    const slow = getCached('fiscal:rank', () => new Promise<number>((resolve) => { finish = resolve; }));
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    await invalidateCaches();
+    finish(1);
+    expect(await slow).toBe(1);
+    expect(await getCached('fiscal:rank', async () => 2)).toBe(2);
+  });
+
+  it('answers from the source while Redis is away', async () => {
+    client.get.mockRejectedValueOnce(new Error('offline'));
+    expect(await getCached('geo:x', async () => 7)).toBe(7);
+    expect(client.setEx).not.toHaveBeenCalled();
   });
 });

@@ -138,10 +138,6 @@ vi.mock("bullmq", () => ({
 }));
 // mv-refresh-cron dependencies (no Redis, no cron scheduling in tests).
 vi.mock("node-cron", () => ({ schedule: vi.fn() }));
-vi.mock("./geo-service", () => ({ invalidateChoroplethCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("./region-service", () => ({ invalidateRegionCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("./fiscal-service", () => ({ invalidateFiscalCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("./rankfin-service", () => ({ invalidateRankfinCache: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("./freshness-service", () => ({ recordMvRefresh: mocks.recordMvRefresh }));
 
 

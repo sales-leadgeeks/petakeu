@@ -1,4 +1,4 @@
-import { getCached, invalidateCacheByPrefix } from '../db/redis';
+import { getCached } from '../db/redis';
 import { addMonths, previousRange } from '../utils/period';
 
 import { deriveMetrics, fetchRegionWindows, filterKey, rankRegions, type RevenueFilter } from './revenue-read-model';
@@ -82,14 +82,9 @@ export function redactSurplusDeficitForPublic(items: SurplusDeficitItem[]): Publ
   return items.map(({ regionId, regionName }) => ({ regionId, regionName }));
 }
 
-export async function invalidateFiscalCache(): Promise<void> {
-  await invalidateCacheByPrefix('fiscal');
-}
-
 export const fiscalService = {
   getRanking,
   getSurplusDeficit,
-  invalidateFiscalCache,
   redactRankingForPublic,
   redactSurplusDeficitForPublic,
 };

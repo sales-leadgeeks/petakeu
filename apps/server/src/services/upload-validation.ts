@@ -4,10 +4,12 @@ import { currentPeriod } from '../utils/period';
 
 import { FiscalRuleBook, listRevenueTypes, ratePercent, shareOf } from './fiscal-rule-service';
 import { RegionDirectory, type DirectoryRegion } from './region-directory';
-import { isBlankAmount, normalizePeriod, type ParsedUploadRow } from './upload-layout';
+import { MERGED_AMOUNT, UNCALCULATED_FORMULA, isBlankAmount, parseCurrency } from './upload-amount';
+import { normalizePeriod, type ParsedUploadRow } from './upload-layout';
 
 import type { PoolClient, Pool } from 'pg';
 
+export { parseCurrency } from './upload-amount';
 export { PERIOD_REGEX, normalizePeriod, type ParsedUploadRow } from './upload-layout';
 
 /** Rounding in hand-made files may differ from ours by this share of gross (0.01%), and at least Rp 1. */
@@ -49,7 +51,7 @@ export interface ExistingPayment {
   gross: number | null;
   share: number | null;
   net: number | null;
-  target: number | null;
+  published: boolean;
 }
 
 /** Everything outside the rows themselves that decides whether they are valid. */
@@ -60,6 +62,8 @@ export interface UploadValidationContext {
   lockedPeriods: ReadonlySet<string>;
   /** Payments already stored for the periods in the file, by `paymentKey()`. */
   existingPayments: ReadonlyMap<string, readonly ExistingPayment[]>;
+  /** Registered targets for the periods in the file, by `paymentKey()`. */
+  existingTargets: ReadonlyMap<string, number>;
   currentPeriod: string;
 }
 
@@ -80,10 +84,15 @@ export async function loadValidationContext(db: Queryable, rows: readonly Parsed
     `SELECT to_char(period, 'YYYY-MM') AS period FROM fiscal_period_locks WHERE to_char(period, 'YYYY-MM') = ANY($1::text[])`,
     [periods],
   );
-  const payments = await db.query<Record<string, string>>(
-    `SELECT p.region_id::text, to_char(p.period, 'YYYY-MM') AS period, p.revenue_type, p.source,
-            p.gross_amount, p.share_amount, p.net_amount, p.target_amount
-       FROM payments p WHERE p.period = ANY(SELECT (value || '-01')::date FROM unnest($1::text[]) AS value)`,
+  const payments = await db.query<Record<string, string> & { is_published: boolean }>(
+    `SELECT f.region_id::text, to_char(f.period, 'YYYY-MM') AS period, f.revenue_type, f.source,
+            f.gross_amount, f.share_amount, f.net_amount, f.is_published
+       FROM payment_facts f WHERE f.period = ANY(SELECT (value || '-01')::date FROM unnest($1::text[]) AS value)`,
+    [periods],
+  );
+  const targets = await db.query<Record<string, string>>(
+    `SELECT region_id::text, to_char(period, 'YYYY-MM') AS period, revenue_type, target
+       FROM revenue_targets WHERE period = ANY(SELECT (value || '-01')::date FROM unnest($1::text[]) AS value)`,
     [periods],
   );
   const existingPayments = new Map<string, ExistingPayment[]>();
@@ -91,42 +100,18 @@ export async function loadValidationContext(db: Queryable, rows: readonly Parsed
     const key = paymentKey(row.region_id, row.period, row.revenue_type);
     existingPayments.set(key, [
       ...(existingPayments.get(key) ?? []),
-      { source: row.source, gross: toAmount(row.gross_amount), share: toAmount(row.share_amount), net: toAmount(row.net_amount), target: toAmount(row.target_amount) },
+      { source: row.source, gross: toAmount(row.gross_amount), share: toAmount(row.share_amount), net: toAmount(row.net_amount), published: row.is_published },
     ]);
   }
-  return { directory, rules, revenueTypes, lockedPeriods: new Set(locks.rows.map((row) => row.period)), existingPayments, currentPeriod: currentPeriod() };
-}
-
-/**
- * Reads an amount the way it is written in Indonesia: "." groups thousands and
- * "," starts the decimals. A cell that already holds a number is taken as is.
- * Null when the text is not an amount.
- */
-export function parseCurrency(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
-  if (value === null || value === undefined || value instanceof Date) return null;
-  let raw = String(value).trim().replace(/^(-?)\s*(?:rp|idr)\.?\s*/i, '$1').replace(/[\s\u00a0]/g, '');
-  raw = raw.replace(/[,.][-–—]+$/, ''); // "Rp 1.500.000,-"
-  if (/^\(.*\)$/.test(raw)) raw = `-${raw.slice(1, -1)}`;
-  if (!/^[+-]?\d[\d.,]*$/.test(raw)) return null;
-
-  const separators = raw.replace(/[^.,]/g, '');
-  const last = separators.slice(-1);
-  const groupsOfThree = (separator: string) => new RegExp(`^[+-]?\\d{1,3}(\\${separator}\\d{3})+$`).test(raw);
-  if (separators.includes('.') && separators.includes(',')) {
-    const other = last === ',' ? '.' : ',';
-    // The decimal separator occurs once and last; the rest must be proper groups.
-    if (separators.split(last).length !== 2) return null;
-    const [whole, decimals] = raw.split(last);
-    if (!new RegExp(`^[+-]?\\d{1,3}(\\${other}\\d{3})+$`).test(whole) || !/^\d*$/.test(decimals)) return null;
-    raw = `${whole.split(other).join('')}.${decimals}`;
-  } else if (separators) {
-    if (groupsOfThree(last)) raw = raw.split(last).join('');
-    else if (separators.length === 1) raw = raw.replace(last, '.');
-    else return null; // "1.23.45" is a typing error, not an amount.
-  }
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : null;
+  return {
+    directory,
+    rules,
+    revenueTypes,
+    lockedPeriods: new Set(locks.rows.map((row) => row.period)),
+    existingPayments,
+    existingTargets: new Map(targets.rows.map((row) => [paymentKey(row.region_id, row.period, row.revenue_type), toAmount(row.target)!])),
+    currentPeriod: currentPeriod(),
+  };
 }
 
 export function resolveRevenueType(value: string, types: readonly RevenueType[]): string | null {
@@ -135,6 +120,14 @@ export function resolveRevenueType(value: string, types: readonly RevenueType[])
   const aliases: Record<string, string> = { pbb: 'pbb_p2', pbbp2: 'pbb_p2', pajakkendaraanbermotor: 'pkb', beabaliknamakendaraanbermotor: 'bbnkb' };
   const wanted = aliases[key] ?? key;
   return types.find((type) => normalizeAlias(type.code) === normalizeAlias(wanted) || normalizeAlias(type.name) === key)?.code ?? null;
+}
+
+/** The one revenue type that a title such as "Realisasi PKB Tahun 2026" mentions; null when none or several. */
+function typeMentioned(title: string, types: readonly RevenueType[]): RevenueType | null {
+  const words = ` ${title.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  const mentioned = types.filter((type) =>
+    type.code !== DEFAULT_REVENUE_TYPE && [type.name, type.code].some((name) => words.includes(` ${name.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `)));
+  return mentioned.length === 1 ? mentioned[0] : null;
 }
 
 const COLUMN_LABELS: Record<string, string> = {
@@ -146,14 +139,29 @@ function parseField(value: unknown, column: string, findings: UploadFinding[]): 
   const label = COLUMN_LABELS[column];
   // "Nihil" is how reports state that nothing was collected: a reported zero.
   if (typeof value === 'string' && /^nihil$/i.test(value.trim())) return 0;
+  if (value === MERGED_AMOUNT) {
+    findings.push({ severity: 'error', code: 'merged_amount', column, message: `${label} berada di sel gabungan yang mencakup beberapa wilayah atau bulan. Isi nilai baris ini.` });
+    return null;
+  }
+  if (value === UNCALCULATED_FORMULA) {
+    findings.push({ severity: 'error', code: 'uncalculated_formula', column, message: `${label} berupa rumus tanpa hasil. Buka berkas di Excel, simpan, lalu unggah lagi, atau isi nilainya di sini.` });
+    return null;
+  }
   const parsed = parseCurrency(value);
   if (parsed === null) {
     findings.push({ severity: 'error', code: 'invalid_number', column, message: `${label} "${String(value).slice(0, 60)}" bukan angka yang valid` });
     return null;
   }
   if (parsed < 0) findings.push({ severity: 'error', code: 'negative_amount', column, message: `${label} tidak boleh negatif` });
-  if (parsed > MAX_AMOUNT) findings.push({ severity: 'error', code: 'amount_too_large', column, message: `${label} terlalu besar` });
+  if (Math.abs(parsed) > MAX_AMOUNT) {
+    findings.push({ severity: 'error', code: 'amount_too_large', column, message: `${label} terlalu besar` });
+    return null;
+  }
   return parsed;
+}
+
+function rupiah(value: number | null): string {
+  return value === null ? 'kosong' : `Rp ${value.toLocaleString('id-ID', { maximumFractionDigits: 2 })}`;
 }
 
 function tolerance(grossSen: bigint): bigint {
@@ -171,6 +179,11 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
   const findings: UploadFinding[] = [];
   const add = (severity: UploadFinding['severity'], code: string, column: string, message: string, details?: Record<string, unknown>) =>
     findings.push({ severity, code, column, message, ...(details ? { details } : {}) });
+
+  if (input.problem) add('error', 'malformed_row', 'gross_amount', input.problem);
+  if (input.unit) {
+    add('warning', 'amount_scaled', 'gross_amount', `Nominal dikalikan ${input.unit.factor.toLocaleString('id-ID')} karena berkas menyebut "${input.unit.label}"`);
+  }
 
   // ── Region ────────────────────────────────────────────────────────────────
   let province: DirectoryRegion | null = null;
@@ -191,6 +204,8 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
       // BPS and Kemendagri give the same digits to different places, so a code
       // alone is not proof of which region the operator meant.
       add('error', 'code_name_mismatch', 'code_bps', `Kode ${region.code} adalah ${region.name}, bukan '${input.regionRaw}'. Perbaiki kode atau nama wilayah.`);
+    } else if (!input.regionRaw) {
+      add('warning', 'region_by_code_only', 'code_bps', `Berkas tidak memuat nama wilayah. Kode ${region.code} menurut BPS adalah ${region.name}; kode Kemendagri dapat berarti wilayah lain.`);
     }
   } else if (input.regionRaw) {
     const matches = directory.findByName(input.regionRaw, { provinceId: province?.id });
@@ -221,7 +236,14 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
 
   // "jenis_penerimaan" of older templates holds a source such as "PAD", which is not a type.
   const typeIsSource = input.revenueTypeRaw !== '' && input.revenueTypeRaw === input.sourceRaw;
-  const resolvedType = resolveRevenueType(input.revenueTypeRaw, context.revenueTypes);
+  let resolvedType = resolveRevenueType(input.revenueTypeRaw, context.revenueTypes);
+  if (!input.revenueTypeRaw) {
+    const mentioned = typeMentioned(`${input.sheetName ?? ''} ${input.titleText ?? ''}`, context.revenueTypes);
+    if (mentioned) {
+      resolvedType = mentioned.code;
+      add('warning', 'type_from_title', 'revenue_type', `Jenis ${mentioned.name} diambil dari judul atau nama lembar`);
+    }
+  }
   if (!resolvedType && !typeIsSource) {
     add('error', 'unknown_revenue_type', 'revenue_type', `Jenis penerimaan '${input.revenueTypeRaw}' tidak dikenal. Pilihan: ${context.revenueTypes.map((type) => type.name).join(', ')}.`);
   }
@@ -260,23 +282,34 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
       });
     }
   }
-  if (grossAmount === null && !findings.some((finding) => finding.code === 'invalid_number' && finding.column === 'gross_amount')) {
-    add('warning', 'missing_amount', 'gross_amount', 'Nominal kosong; baris dicatat sebagai laporan belum masuk');
-  }
-
   // ── What is already stored ────────────────────────────────────────────────
   let source = input.sourceRaw;
   let unchanged = false;
-  if (region && period && grossAmount !== null) {
-    const stored = context.existingPayments.get(paymentKey(region.id, period, revenueType)) ?? [];
-    const same = stored.find((payment) => payment.source.toLowerCase() === source.toLowerCase());
-    if (same) {
+  if (region && period) {
+    const key = paymentKey(region.id, period, revenueType);
+    const stored = context.existingPayments.get(key) ?? [];
+    // Old data can hold "PAD" and "pad" side by side, so an exact match goes first.
+    const same = stored.find((payment) => payment.source === source)
+      ?? stored.find((payment) => payment.source.toLowerCase() === source.toLowerCase());
+    const storedTarget = context.existingTargets.get(key) ?? null;
+    const sameTarget = targetAmount === null || targetAmount === storedTarget;
+    if (!sameTarget && storedTarget !== null) {
+      add('warning', 'target_overwrite', 'target_amount', `Target ${rupiah(storedTarget)} akan diganti menjadi ${rupiah(targetAmount)}`);
+    }
+    if (grossAmount === null) {
+      if (!findings.some((finding) => finding.severity === 'error' && finding.column === 'gross_amount')) {
+        add('warning', 'missing_amount', 'gross_amount', same
+          ? `Nominal kosong; ${rupiah(same.gross)} yang sudah tersimpan tidak berubah`
+          : 'Nominal kosong; wilayah ini tetap tercatat belum lapor');
+      }
+    } else if (same) {
       source = same.source;
-      unchanged = same.gross === grossAmount && same.share === shareAmount && same.net === netAmount && same.target === targetAmount;
-      if (!unchanged) {
-        add('warning', 'duplicate_overwrite', 'region', 'Data untuk wilayah, periode, jenis, dan sumber ini sudah ada dan akan ditimpa', {
-          existingGross: same.gross, newGross: grossAmount,
-        });
+      const sameAmounts = same.gross === grossAmount && same.share === shareAmount && same.net === netAmount;
+      unchanged = sameAmounts && sameTarget;
+      if (!sameAmounts) {
+        add('warning', 'duplicate_overwrite', 'region',
+          `Data untuk wilayah, periode, jenis, dan sumber ini sudah ada dan akan ditimpa${same.published ? '. Publik tetap melihat angka lama sampai perubahan ini dipublikasikan' : ''}`,
+          { existingGross: same.gross, newGross: grossAmount });
       }
     } else if (stored.length > 0 && source) {
       add('warning', 'other_source_exists', 'source', `Sudah ada data dari sumber '${stored.map((payment) => payment.source).join("', '")}' untuk wilayah, periode, dan jenis yang sama; nilainya akan dijumlahkan`);
@@ -303,28 +336,35 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
   };
 }
 
-function rowIdentity(row: ValidatedUploadRow): string | null {
-  return row.regionId && row.period ? `${paymentKey(row.regionId, row.period, row.revenueType)}|${row.source.toLowerCase()}` : null;
-}
-
 /** Validates every row, including against the others in the same file. */
 export function validateUploadRows(context: UploadValidationContext, inputs: readonly ParsedUploadRow[]): ValidatedUploadRow[] {
   const firstRow = new Map<string, ParsedUploadRow>();
+  const firstTarget = new Map<string, ValidatedUploadRow>();
+  const place = (input: ParsedUploadRow) => input.location ?? `baris ${input.rowNumber}`;
   return inputs.map((input) => {
     const row = validateUploadRow(context, input);
-    const identity = rowIdentity(row);
-    if (!identity) return row;
-    const first = firstRow.get(identity);
-    if (!first) {
-      firstRow.set(identity, input);
-      return row;
-    }
-    row.findings.push({
-      severity: 'error',
-      code: 'duplicate_in_file',
-      column: 'region',
-      message: `${row.regionName} periode ${row.period} sudah ada di ${first.location ?? `baris ${first.rowNumber}`}. Hapus atau perbaiki salah satunya.`,
-    });
+    if (!row.regionId || !row.period) return row;
+    const key = paymentKey(row.regionId, row.period, row.revenueType);
+    const first = firstRow.get(`${key}|${row.source}`);
+    if (first) {
+      row.findings.push({
+        severity: 'error',
+        code: 'duplicate_in_file',
+        column: 'region',
+        message: `${row.regionName} periode ${row.period} sudah ada di ${place(first)}. Hapus atau perbaiki salah satunya.`,
+      });
+    } else firstRow.set(`${key}|${row.source}`, input);
+
+    // A region has one target per month and type, whatever the number of sources.
+    const target = firstTarget.get(key);
+    if (row.targetAmount !== null && target && target.targetAmount !== row.targetAmount) {
+      row.findings.push({
+        severity: 'error',
+        code: 'target_conflict',
+        column: 'target_amount',
+        message: `Target ${row.regionName} periode ${row.period} berbeda dari ${place(target.input)}. Samakan, atau kosongkan salah satunya.`,
+      });
+    } else if (row.targetAmount !== null) firstTarget.set(key, row);
     return row;
   });
 }

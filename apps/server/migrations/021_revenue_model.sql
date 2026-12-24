@@ -1,13 +1,14 @@
 -- One definition of revenue for every reader:
 --   revenue_types   several kinds of revenue per region and month
 --   fiscal_rules    the provincial share, by type, place and period
---   payment_facts   the only place that says what gross, share and net mean
---   mv_payments_with_cut   payment_facts per region, month, type and visibility
+--   payment_facts   the only place that says what gross, share, net and published mean
+--   mv_payments_with_cut   payment_facts per region, month and type
 -- Existing payments become type 'setoran' under the national 15% rule, which is
 -- how they were computed.
 -- Manual rollback (needs the previous application version):
 --   DROP MATERIALIZED VIEW mv_payments_with_cut; DROP VIEW payment_facts;
---   ALTER TABLE payments DROP COLUMN fiscal_rule_id, DROP COLUMN revenue_type;
+--   ALTER TABLE payments DROP COLUMN fiscal_rule_id, DROP COLUMN revenue_type,
+--     DROP COLUMN published_gross_amount, DROP COLUMN published_share_amount, DROP COLUMN published_net_amount;
 --   DROP VIEW upload_rows; ALTER TABLE staged_upload_rows DROP COLUMN fiscal_rule_id, DROP COLUMN revenue_type,
 --     DROP COLUMN input, DROP COLUMN excluded, DROP COLUMN unchanged; recreate upload_rows as in 007
 --   ALTER TABLE revenue_targets DROP COLUMN revenue_type; ALTER TABLE report_jobs DROP COLUMN revenue_types;
@@ -60,8 +61,27 @@ WHERE NOT EXISTS (SELECT 1 FROM fiscal_rules);
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS revenue_type TEXT NOT NULL DEFAULT 'setoran' REFERENCES revenue_types(code);
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS fiscal_rule_id UUID REFERENCES fiscal_rules(id);
 UPDATE payments SET fiscal_rule_id = '00000000-0000-4000-8000-000000000015' WHERE fiscal_rule_id IS NULL;
+-- What visitors keep seeing while a correction of a published figure awaits publication.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS published_gross_amount NUMERIC(18,2);
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS published_share_amount NUMERIC(18,2);
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS published_net_amount NUMERIC(18,2);
 DROP INDEX IF EXISTS payments_unique_period;
 CREATE UNIQUE INDEX IF NOT EXISTS payments_identity_idx ON payments(region_id, period, revenue_type, source);
+
+DO $$
+DECLARE
+  found RECORD;
+BEGIN
+  SELECT COUNT(*) AS rows, COALESCE(SUM(p.amount), 0) AS total INTO found
+    FROM payments p JOIN regions r ON r.id = p.region_id WHERE r.level <> 2;
+  IF found.rows > 0 THEN
+    RAISE WARNING '% payments (total %) are recorded for a province instead of a kabupaten/kota. They stay in the table but no longer count in any total; enter them again per kabupaten/kota.', found.rows, found.total;
+  END IF;
+  SELECT COUNT(*) AS rows INTO found FROM payments WHERE period <> date_trunc('month', period)::date;
+  IF found.rows > 0 THEN
+    RAISE WARNING '% payments are not dated on the first of the month. They count in that month, but a corrected upload adds to them instead of replacing them.', found.rows;
+  END IF;
+END $$;
 
 ALTER TABLE staged_upload_rows ADD COLUMN IF NOT EXISTS revenue_type TEXT REFERENCES revenue_types(code);
 ALTER TABLE staged_upload_rows ADD COLUMN IF NOT EXISTS fiscal_rule_id UUID REFERENCES fiscal_rules(id);
@@ -72,6 +92,11 @@ ALTER TABLE staged_upload_rows ADD COLUMN IF NOT EXISTS input JSONB;
 ALTER TABLE staged_upload_rows ADD COLUMN IF NOT EXISTS excluded BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE staged_upload_rows ADD COLUMN IF NOT EXISTS unchanged BOOLEAN NOT NULL DEFAULT false;
 CREATE OR REPLACE VIEW upload_rows AS SELECT * FROM staged_upload_rows;
+-- Rows checked by the previous version lack those values, so their files have to be read again.
+UPDATE uploads u SET status = 'failed', error_count = 1, updated_at = NOW(),
+    errors = '[{"row": 0, "column": "file", "message": "Pemeriksaan berkas telah diperbarui sebelum unggahan ini dikonfirmasi. Unggah ulang berkas yang sama."}]'::jsonb
+ WHERE u.status = 'awaiting_confirmation'
+   AND EXISTS (SELECT 1 FROM staged_upload_rows s WHERE s.upload_id = u.id AND s.input IS NULL);
 
 -- A file that failed or was cancelled may be uploaded again.
 DROP INDEX IF EXISTS uploads_hash_idx;
@@ -124,23 +149,31 @@ SELECT
   COALESCE(p.gross_amount, p.amount) AS gross_amount,
   p.share_amount,
   p.net_amount,
-  -- Payments from before the approval workflow have none and count as published.
-  (w.status IS NULL OR w.status = 'published') AS is_published
+  published.now AS is_published,
+  CASE WHEN published.now THEN COALESCE(p.gross_amount, p.amount) ELSE p.published_gross_amount END AS public_gross_amount,
+  CASE WHEN published.now THEN p.share_amount ELSE p.published_share_amount END AS public_share_amount,
+  CASE WHEN published.now THEN p.net_amount ELSE p.published_net_amount END AS public_net_amount
 FROM payments p
 -- A province is the sum of its kabupaten/kota, so only level 2 carries revenue.
 JOIN regions r ON r.id = p.region_id AND r.level = 2
-LEFT JOIN approval_workflows w ON w.upload_id = p.upload_id;
+LEFT JOIN approval_workflows w ON w.upload_id = p.upload_id
+-- Payments from before the approval workflow have none and count as published.
+CROSS JOIN LATERAL (SELECT w.status IS NULL OR w.status = 'published' AS now) published;
 
 CREATE MATERIALIZED VIEW mv_payments_with_cut AS
 SELECT
   region_id,
   period,
   revenue_type,
-  is_published,
+  BOOL_AND(is_published) AS is_published,
   SUM(gross_amount) AS gross_amount,
   SUM(share_amount) AS share_amount,
-  SUM(net_amount) AS net_amount
+  SUM(net_amount) AS net_amount,
+  -- NULL while visitors may not see anything for this region, month and type.
+  SUM(public_gross_amount) AS public_gross_amount,
+  SUM(public_share_amount) AS public_share_amount,
+  SUM(public_net_amount) AS public_net_amount
 FROM payment_facts
-GROUP BY region_id, period, revenue_type, is_published;
-CREATE UNIQUE INDEX mv_payments_with_cut_idx ON mv_payments_with_cut(region_id, period, revenue_type, is_published);
+GROUP BY region_id, period, revenue_type;
+CREATE UNIQUE INDEX mv_payments_with_cut_idx ON mv_payments_with_cut(region_id, period, revenue_type);
 CREATE INDEX mv_payments_with_cut_period_idx ON mv_payments_with_cut(period);

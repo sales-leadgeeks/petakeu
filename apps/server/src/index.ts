@@ -1,12 +1,10 @@
 import 'dotenv/config';
 import { createApp } from './server';
 import { shutdownPg } from './db/postgres';
-import { shutdownRedis } from './db/redis';
+import { invalidateCaches, shutdownRedis } from './db/redis';
 import { runMigrations } from './db/migrate';
 import { initStorage } from './services/storage-service';
-import { invalidateChoroplethCache } from './services/geo-service';
 import { loadRegionReference } from './services/region-reference-service';
-import { invalidateRegionCache } from './services/region-service';
 import { startUploadWorker } from './jobs/upload-worker';
 import { startReportWorker } from './jobs/report-worker';
 import { startVisualReportWorker } from './jobs/visual-report-worker';
@@ -32,10 +30,9 @@ async function main() {
   try {
     await runMigrations();
     logger.info('[petakeu] Migrations completed');
-    const regions = await loadRegionReference();
-    if (regions.applied) {
-      await Promise.all([invalidateRegionCache(), invalidateChoroplethCache()]);
-    }
+    await loadRegionReference();
+    // The previous version may have cached answers in another shape.
+    await invalidateCaches();
   } catch (err) {
     logger.error({ err }, '[petakeu] Migration failed, exiting');
     process.exit(1);

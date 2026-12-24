@@ -1,3 +1,5 @@
+import { AppError } from '../utils/app-error';
+
 import {
   loadValidationContext,
   validateUploadRows,
@@ -107,26 +109,10 @@ interface StoredRow extends Record<string, unknown> {
   findings: Array<{ severity: string; code: string; message: string }>;
 }
 
-/** Rows staged before migration 021 have no `input`; their columns are the best available. */
 function storedInput(row: StoredRow): ParsedUploadRow {
-  if (row.input) return { ...row.input, rawValues: row.raw_values };
-  return {
-    rowNumber: row.row_number,
-    location: null,
-    rawValues: row.raw_values,
-    provinceRaw: String(row.province_raw ?? ''),
-    regionRaw: String(row.region_raw ?? ''),
-    codeBpsRaw: String(row.code_bps_raw ?? ''),
-    regionIdRaw: '',
-    revenueTypeRaw: '',
-    sourceRaw: String(row.source_raw ?? ''),
-    periodRaw: row.period,
-    // NUMERIC arrives as text with "." for decimals; as a number it cannot be misread.
-    grossRaw: row.gross_amount === null ? null : Number(row.gross_amount),
-    shareRaw: row.share_amount === null ? null : Number(row.share_amount),
-    netRaw: row.net_amount === null ? null : Number(row.net_amount),
-    targetRaw: row.target_amount === null ? null : Number(row.target_amount),
-  };
+  // Migration 021 closed the uploads that were waiting without it.
+  if (!row.input) throw new AppError('Berkas ini diperiksa dengan versi lama. Batalkan, lalu unggah lagi.', 409);
+  return { ...row.input, rawValues: row.raw_values };
 }
 
 function signature(record: Record<string, unknown>, findings: ReadonlyArray<{ severity: string; code: string; message: string }>): string {

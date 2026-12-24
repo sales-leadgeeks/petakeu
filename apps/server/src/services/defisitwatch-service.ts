@@ -1,5 +1,5 @@
 import { getPgPool } from '../db/postgres';
-import { getCached, invalidateCacheByPrefix } from '../db/redis';
+import { getCached } from '../db/redis';
 import { AppError } from '../utils/app-error';
 import { toAmount } from '../utils/money';
 import { addMonths, listMonths } from '../utils/period';
@@ -149,8 +149,4 @@ export async function listRecentAlerts(params: { since?: Date; limit?: number } 
   }));
 }
 
-export async function invalidateDefisitwatchCache(): Promise<void> {
-  await invalidateCacheByPrefix('defisitwatch');
-}
-
-export const defisitwatchService = { getWatchlist, getRegionDetail, listRecentAlerts, invalidateDefisitwatchCache };
+export const defisitwatchService = { getWatchlist, getRegionDetail, listRecentAlerts };

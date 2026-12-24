@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { FiscalRuleBook } from "./fiscal-rule-service";
 import { RegionDirectory } from "./region-directory";
+import { MERGED_AMOUNT, UNCALCULATED_FORMULA } from "./upload-amount";
 import { parseCurrency, paymentKey, validateUploadRow, validateUploadRows, type ParsedUploadRow, type UploadValidationContext } from "./upload-validation";
 
 import type { FiscalRule } from "../types/fiscal-rule";
@@ -22,12 +23,13 @@ const context = (overrides: Partial<UploadValidationContext> = {}): UploadValida
   revenueTypes: [{ code: "setoran", name: "Setoran" }, { code: "pbb_p2", name: "PBB-P2" }, { code: "pkb", name: "PKB" }],
   lockedPeriods: new Set(),
   existingPayments: new Map(),
+  existingTargets: new Map(),
   currentPeriod: "2026-06",
   ...overrides
 });
 
 const uploadRow = (overrides: Partial<ParsedUploadRow> = {}): ParsedUploadRow => ({
-  rowNumber: 2, location: null, rawValues: {}, provinceRaw: "", regionRaw: "", codeBpsRaw: "3301", regionIdRaw: "", revenueTypeRaw: "",
+  rowNumber: 2, location: null, rawValues: {}, provinceRaw: "", regionRaw: "Cilacap", codeBpsRaw: "3301", regionIdRaw: "", revenueTypeRaw: "",
   sourceRaw: "PAD", periodRaw: "2026-01", grossRaw: 1_000_000, shareRaw: null, netRaw: null, targetRaw: null, ...overrides
 });
 const codes = (row: ParsedUploadRow, ctx = context()) => validateUploadRow(ctx, row).findings.map((finding) => `${finding.severity}:${finding.code}`);
@@ -59,7 +61,7 @@ describe("the nine validation rules of the PRD", () => {
   });
 
   it("entry that already exists", () => {
-    const stored = { source: "PAD", gross: 5, share: 1, net: 4, target: null };
+    const stored = { source: "PAD", gross: 5, share: 1, net: 4, published: false };
     expect(codes(uploadRow(), context({ existingPayments: new Map([[paymentKey("r1", "2026-01", "setoran"), [stored]]]) }))).toEqual(["warning:duplicate_overwrite"]);
   });
 });
@@ -116,9 +118,9 @@ describe("validateUploadRow", () => {
   });
 
   it("blocks province rows, missing regions, bad periods, locked periods and a missing source", () => {
-    expect(codes(uploadRow({ codeBpsRaw: "33" }))).toContain("error:province_level_row");
-    expect(codes(uploadRow({ codeBpsRaw: "", provinceRaw: "Jawa Tengah" }))).toContain("error:province_level_row");
-    expect(codes(uploadRow({ codeBpsRaw: "" }))).toContain("error:unknown_region");
+    expect(codes(uploadRow({ codeBpsRaw: "33", regionRaw: "" }))).toContain("error:province_level_row");
+    expect(codes(uploadRow({ codeBpsRaw: "", regionRaw: "", provinceRaw: "Jawa Tengah" }))).toContain("error:province_level_row");
+    expect(codes(uploadRow({ codeBpsRaw: "", regionRaw: "" }))).toContain("error:unknown_region");
     expect(codes(uploadRow({ periodRaw: "2026-13" }))).toEqual(["error:invalid_period"]);
     expect(codes(uploadRow({ sourceRaw: "" }))).toEqual(["error:missing_source"]);
     expect(codes(uploadRow(), context({ lockedPeriods: new Set(["2026-01"]) }))).toEqual(["error:locked_period"]);
@@ -126,7 +128,7 @@ describe("validateUploadRow", () => {
   });
 
   it("recognises figures that are already stored, and warns before adding a second source", () => {
-    const stored = { source: "PAD", gross: 1_000_000, share: 150_000, net: 850_000, target: null };
+    const stored = { source: "PAD", gross: 1_000_000, share: 150_000, net: 850_000, published: true };
     const ctx = context({ existingPayments: new Map([[paymentKey("r1", "2026-01", "setoran"), [stored]]]) });
     expect(validateUploadRow(ctx, uploadRow({ sourceRaw: "pad" }))).toMatchObject({ unchanged: true, source: "PAD", findings: [] });
     expect(codes(uploadRow({ sourceRaw: "Bapenda" }), ctx)).toEqual(["warning:other_source_exists"]);
@@ -134,7 +136,59 @@ describe("validateUploadRow", () => {
   });
 });
 
+describe("what a row does to stored data", () => {
+  const key = paymentKey("r1", "2026-01", "setoran");
+  const payment = (source: string, gross: number, published = false) => ({ source, gross, share: gross * 0.15, net: gross * 0.85, published });
+
+  it("compares with the source written exactly like this before one that differs in case", () => {
+    const ctx = context({ existingPayments: new Map([[key, [payment("PAD", 100), payment("pad", 200)]]]) });
+    expect(validateUploadRow(ctx, uploadRow({ sourceRaw: "pad", grossRaw: 200 }))).toMatchObject({ source: "pad", unchanged: true });
+    expect(validateUploadRow(ctx, uploadRow({ sourceRaw: "PAD", grossRaw: 100 }))).toMatchObject({ source: "PAD", unchanged: true });
+  });
+
+  it("warns before a registered target is replaced and keeps one the file leaves out", () => {
+    const ctx = context({ existingPayments: new Map([[key, [payment("PAD", 1_000_000)]]]), existingTargets: new Map([[key, 5000]]) });
+    expect(validateUploadRow(ctx, uploadRow({ targetRaw: 1000 }))).toMatchObject({
+      unchanged: false, findings: [expect.objectContaining({ code: "target_overwrite", message: "Target Rp 5.000 akan diganti menjadi Rp 1.000" })]
+    });
+    expect(validateUploadRow(ctx, uploadRow({ targetRaw: 5000 }))).toMatchObject({ unchanged: true, findings: [] });
+    expect(validateUploadRow(ctx, uploadRow({ targetRaw: null }))).toMatchObject({ unchanged: true, findings: [] });
+  });
+
+  it("says what happens to stored figures when the cell is empty or the figure is already public", () => {
+    const message = (row: ParsedUploadRow, published: boolean) =>
+      validateUploadRow(context({ existingPayments: new Map([[key, [payment("PAD", 500, published)]]]) }), row).findings[0].message;
+    expect(message(uploadRow({ grossRaw: null }), false)).toBe("Nominal kosong; Rp 500 yang sudah tersimpan tidak berubah");
+    expect(message(uploadRow(), true)).toContain("Publik tetap melihat angka lama");
+    expect(message(uploadRow(), false)).not.toContain("Publik");
+  });
+});
+
+describe("figures the file states ambiguously", () => {
+  it("are errors when a cell is merged, uncalculated, malformed or too large to store", () => {
+    expect(codes(uploadRow({ grossRaw: MERGED_AMOUNT }))).toEqual(["error:merged_amount"]);
+    expect(codes(uploadRow({ grossRaw: UNCALCULATED_FORMULA }))).toEqual(["error:uncalculated_formula"]);
+    expect(codes(uploadRow({ problem: "Baris rusak" }))).toEqual(["error:malformed_row"]);
+    expect(validateUploadRow(context(), uploadRow({ grossRaw: 1e16 }))).toMatchObject({ grossAmount: null, findings: [expect.objectContaining({ code: "amount_too_large" })] });
+  });
+
+  it("are warnings when they were read through a unit, a title or a code alone", () => {
+    expect(codes(uploadRow({ unit: { label: "dalam jutaan rupiah", factor: 1e6 } }))).toEqual(["warning:amount_scaled"]);
+    expect(codes(uploadRow({ regionRaw: "" }))).toEqual(["warning:region_by_code_only"]);
+    expect(validateUploadRow(context(), uploadRow({ sheetName: "PKB" }))).toMatchObject({ revenueType: "pkb", findings: [expect.objectContaining({ code: "type_from_title" })] });
+    expect(validateUploadRow(context(), uploadRow({ titleText: "Realisasi PBB-P2 Tahun 2026" })).revenueType).toBe("pbb_p2");
+    // Two types in the title do not say which one a row is.
+    expect(validateUploadRow(context(), uploadRow({ titleText: "PKB dan PBB-P2" }))).toMatchObject({ revenueType: "setoran", findings: [] });
+  });
+});
+
 describe("validateUploadRows", () => {
+  it("accepts one target per region, month and type, whatever the number of sources", () => {
+    const rows = (target: number) => validateUploadRows(context(), [uploadRow({ targetRaw: 1000 }), uploadRow({ rowNumber: 3, sourceRaw: "Bapenda", targetRaw: target })]);
+    expect(rows(1000)[1].findings).toEqual([]);
+    expect(rows(200)[1].findings).toEqual([expect.objectContaining({ code: "target_conflict", severity: "error" })]);
+  });
+
   it("rejects the second row for the same region, month, type and source", () => {
     const rows = validateUploadRows(context(), [uploadRow(), uploadRow({ rowNumber: 3, codeBpsRaw: "", regionRaw: "Kab. Cilacap" }), uploadRow({ rowNumber: 4, revenueTypeRaw: "PKB" })]);
     expect(rows.map((row) => row.findings.map((finding) => finding.message))).toEqual([

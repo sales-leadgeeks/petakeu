@@ -4,7 +4,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../server';
 import { getS3Client } from '../db/minio';
 import { getPgPool } from '../db/postgres';
-import { getRedisClient } from '../db/redis';
 import { buildChoropleth } from '../services/geo-service';
 import { initStorage } from '../services/storage-service';
 import { getUploadQueue, startUploadWorker } from '../jobs/upload-worker';
@@ -63,7 +62,6 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
   let storageKey: string | undefined;
   let source: string | undefined;
   let period: string | undefined;
-  let cacheKey: string | undefined;
 
   beforeAll(async () => {
     gate = await probeIntegrationInfrastructure();
@@ -132,11 +130,6 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
         await pool.query('DELETE FROM uploads WHERE id = $1', [uploadId]);
       });
     }
-    if (cacheKey) {
-      await bestEffort('test cache cleanup', async () => {
-        await getRedisClient().del(cacheKey!);
-      });
-    }
 
     await closeIntegrationClients();
   });
@@ -165,13 +158,11 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
 
     period = await findUnlockedPeriod(pool);
     source = uniqueLabel('integration-upload');
-    cacheKey = `petakeu:geo:choropleth:${period}:2:all:confirmed:all:all:all:full`;
     const amount = 987_654;
 
     const before = await buildChoropleth(period);
     const beforeFeature = before.features.find((feature) => String(feature.id) === region!.id);
     const beforeValue = featureValue(beforeFeature);
-    expect(await getRedisClient().get(cacheKey)).not.toBeNull();
 
     const filename = `${source}.xlsx`;
     const workbook = await createExcelBuffer([[region!.code_bps, region!.name, period, String(amount), source]]);
@@ -239,7 +230,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
     expect(viewResult.rows).toHaveLength(1);
     expect(Number(viewResult.rows[0].amount)).toBe(beforeValue + amount);
 
-    expect(await getRedisClient().get(cacheKey)).toBeNull();
+    // The answer cached above must not come back.
     const after = await buildChoropleth(period);
     const afterFeature = after.features.find((feature) => String(feature.id) === region!.id);
     expect(featureValue(afterFeature)).toBe(beforeValue + amount);

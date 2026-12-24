@@ -9,7 +9,7 @@ import { ListBucketsCommand } from '@aws-sdk/client-s3';
 
 import { getS3Client } from '../db/minio';
 import { getPgPool, shutdownPg } from '../db/postgres';
-import { getRedisClient, shutdownRedis } from '../db/redis';
+import { connectedRedisClient, getRedisClient, shutdownRedis } from '../db/redis';
 
 import type { Pool } from 'pg';
 import type { Express } from 'express';
@@ -126,7 +126,7 @@ export async function probeIntegrationInfrastructure(): Promise<IntegrationGate>
       };
     }
 
-    const redis = getRedisClient();
+    const redis = await connectedRedisClient();
     await withTimeout(redis.ping(), 2_000, 'Redis probe');
     await withTimeout(getS3Client().send(new ListBucketsCommand({})), 2_000, 'MinIO/S3 probe');
 

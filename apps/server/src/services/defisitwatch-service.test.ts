@@ -5,7 +5,7 @@ import { listRecentAlerts } from "./defisitwatch-service";
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 
 vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query }) }));
-vi.mock("../db/redis", () => ({ getCached: vi.fn(), invalidateCacheByPrefix: vi.fn() }));
+vi.mock("../db/redis", () => ({ getCached: vi.fn(), invalidateCaches: vi.fn() }));
 
 beforeEach(() => {
   query.mockReset();

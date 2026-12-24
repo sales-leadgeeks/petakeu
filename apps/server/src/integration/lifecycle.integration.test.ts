@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createApp } from '../server';
 import { getPgPool, shutdownPg } from '../db/postgres';
-import { getRedisClient, shutdownRedis } from '../db/redis';
+import { connectedRedisClient, shutdownRedis } from '../db/redis';
 import { getReportQueue, startReportWorker } from '../jobs/report-worker';
 import { getUploadQueue, startUploadWorker } from '../jobs/upload-worker';
 import {
@@ -30,7 +30,7 @@ describe('Empirical Lifecycle & Connection Teardown Challenge', () => {
 
     // 1. Ensure connections are active
     const pool = getPgPool();
-    const redis = getRedisClient();
+    const redis = await connectedRedisClient();
     const pgRes = await pool.query('SELECT 1 AS num');
     expect(pgRes.rows[0].num).toBe(1);
     const pingRes = await redis.ping();
@@ -46,7 +46,7 @@ describe('Empirical Lifecycle & Connection Teardown Challenge', () => {
 
     // 4. Verify re-instantiation works cleanly without stale reference
     const newPool = getPgPool();
-    const newRedis = getRedisClient();
+    const newRedis = await connectedRedisClient();
     const newPgRes = await newPool.query('SELECT 2 AS num');
     expect(newPgRes.rows[0].num).toBe(2);
     const newPingRes = await newRedis.ping();
@@ -129,7 +129,7 @@ describe('Empirical Lifecycle & Connection Teardown Challenge', () => {
     const app = await createApp();
     const appServer = await listenApp(app);
     const pool = getPgPool();
-    const redis = getRedisClient();
+    const redis = await connectedRedisClient();
     const uploadWorker = startUploadWorker();
     const reportWorker = startReportWorker();
     const uploadQueue = getUploadQueue();

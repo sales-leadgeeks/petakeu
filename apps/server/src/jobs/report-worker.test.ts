@@ -21,7 +21,7 @@ import type { Job } from "bullmq";
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const region = {
   regionId: "r1", regionCode: "3319", regionName: "Kabupaten Kudus", provinceId: "p1", provinceName: "Jawa Tengah", actual: 100, gross: 100, share: 15, net: 85,
-  target: null, previousActual: null, reportedMonths: 1, averageMonthly: 100, achievementPercentage: null, growthPercentage: null, variance: null, surplus: null, deficit: null
+  target: null, targetedGross: null, previousActual: null, reportedMonths: 1, averageMonthly: 100, achievementPercentage: null, growthPercentage: null, variance: null, surplus: null, deficit: null
 };
 const data: ReportData = {
   query: { from: "2026-01", to: "2026-01", amountBasis: "gross", rankingCriterion: "total" },
@@ -65,7 +65,7 @@ describe("generateReport", () => {
   });
 
   it.each([
-    ["generation", () => iteratePayments.mockImplementation(async function* () { throw new Error("db at 10.0.0.5 gone"); })],
+    ["generation", () => iteratePayments.mockImplementation(() => { throw new Error("db at 10.0.0.5 gone"); })],
     ["storage", () => storage.uploadReportStream.mockRejectedValue(new Error("s3 at 10.0.0.5 gone"))]
   ])("fails without hanging when %s breaks, and keeps internals out of the message", async (_name, breakIt) => {
     breakIt();

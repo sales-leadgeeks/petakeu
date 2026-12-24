@@ -153,13 +153,15 @@ export async function* iteratePayments(query: ReportQuery): AsyncGenerator<Repor
   for (let offset = 0; ; offset += PAYMENT_BATCH) {
     const sql = new SqlParams();
     const conditions = [`f.period BETWEEN ${sql.month(query.from)} AND ${sql.month(query.to)}`, regionConditionSql(sql, query)];
-    if (query.publishedOnly) conditions.push('f.is_published');
+    const visible = query.publishedOnly ? 'public_' : '';
+    if (query.publishedOnly) conditions.push('f.public_gross_amount IS NOT NULL');
     if (query.revenueTypes?.length) conditions.push(`f.revenue_type = ANY(${sql.add(query.revenueTypes)}::text[])`);
     const { rows } = await getPgPool().query<Record<string, string | null>>(
       `SELECT to_char(f.period, 'YYYY-MM') AS period, r.code_bps, r.name AS region_name, COALESCE(prov.name, '') AS province_name,
-              type.name AS revenue_type, f.source, f.gross_amount, f.share_amount, f.net_amount, p.target_amount
+              type.name AS revenue_type, f.source, f.${visible}gross_amount AS gross_amount, f.${visible}share_amount AS share_amount,
+              f.${visible}net_amount AS net_amount, t.target AS target_amount
          FROM payment_facts f
-         JOIN payments p ON p.id = f.payment_id
+         LEFT JOIN revenue_targets t ON t.region_id = f.region_id AND t.period = f.period AND t.revenue_type = f.revenue_type
          JOIN regions r ON r.id = f.region_id
          LEFT JOIN regions prov ON prov.id = r.parent_id
          JOIN revenue_types type ON type.code = f.revenue_type

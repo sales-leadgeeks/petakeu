@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { invalidateDefisitwatchCache } from "./defisitwatch-service";
 import { clearScopeCache } from "./scope-service";
 import { normalizeAlias, validateUploadRow } from "./upload-validation";
 import {
@@ -29,11 +28,6 @@ vi.mock("../db/postgres", () => ({
 }));
 vi.mock("../jobs/upload-worker", () => ({ uploadQueue: { add: vi.fn() } }));
 vi.mock("../jobs/alert-evaluation-queue", () => ({ enqueueAlertEvaluation }));
-vi.mock("./geo-service", () => ({ invalidateChoroplethCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("./region-service", () => ({ invalidateRegionCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("./fiscal-service", () => ({ invalidateFiscalCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("./defisitwatch-service", () => ({ invalidateDefisitwatchCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("./rankfin-service", () => ({ invalidateRankfinCache: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("./freshness-service", () => ({ recordMvRefresh }));
 vi.mock("./audit-service", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("./upload-validation", async () => {

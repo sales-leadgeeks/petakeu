@@ -1,5 +1,5 @@
 import { getPgPool } from '../db/postgres';
-import { getCached, invalidateCacheByPrefix } from '../db/redis';
+import { getCached, invalidateCaches } from '../db/redis';
 import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { percentChange, percentOf, subtractAmounts, sumAmounts, toAmount } from '../utils/money';
@@ -50,7 +50,8 @@ import type {
 const OVERVIEW_CACHE_TTL_SECONDS = 120;
 const TARGET_LIST_CACHE_TTL_SECONDS = 120;
 const TOP_REGION_LIMIT = 10;
-const TARGET_LIST_LIMIT = 1000;
+/** Every kabupaten/kota with every type for one month fits. */
+const TARGET_LIST_LIMIT = 5000;
 /** Reports for a month are due by this day of the same month. */
 const REPORT_DUE_DAY = 15;
 
@@ -139,7 +140,7 @@ function coverage(reported: number, expected: number): number {
   return percentOf(reported, expected) ?? 0;
 }
 
-type OverviewWindow = 'current' | 'previousMonth' | 'previousYear' | 'range' | 'previousRange';
+type OverviewWindow = 'current' | 'previousMonth' | 'previousYear' | 'range' | 'previousRange' | 'yearToDate';
 type OverviewRegion = RegionWindows<OverviewWindow>;
 
 function toRegionMetric(metrics: RegionMetrics, expectedMonths: number): AnalyticsRegionMetric {
@@ -151,6 +152,7 @@ function toRegionMetric(metrics: RegionMetrics, expectedMonths: number): Analyti
     provinceName: metrics.provinceName ?? undefined,
     actual: metrics.actual,
     grossAmount: metrics.gross,
+    targetedGross: metrics.targetedGross,
     target: metrics.target,
     variance: metrics.variance,
     achievementPercentage: metrics.achievementPercentage,
@@ -171,7 +173,7 @@ async function fetchTrend(filter: RevenueFilter, params: AnalyticsOverviewParams
           scoped AS (SELECT r.id FROM regions r WHERE ${regionConditionSql(sql, filter)})
      SELECT to_char(months.period, 'YYYY-MM') AS period,
             SUM(m.${params.amountBasis}_amount) AS actual,
-            SUM(m.gross_amount) FILTER (WHERE t.target IS NOT NULL) AS targeted_gross,
+            SUM(t.targeted_gross) AS targeted_gross,
             SUM(t.target) AS target, COUNT(m.region_id)::int AS reported
        FROM months CROSS JOIN scoped
        LEFT JOIN ${monthlyRevenueSql(sql, filter, range)} m ON m.region_id = scoped.id AND m.period = months.period
@@ -256,16 +258,18 @@ function buildProvinceComparison(regions: OverviewRegion[], basis: AnalyticsOver
       const grossAmount = sumAmounts(current.map((amounts) => amounts.gross));
       const targets = targetTotals(current);
       const reportedRegencies = current.filter((amounts) => amounts.reportedMonths > 0).length;
+      const actual = sumAmounts(current.map((amounts) => amounts[basis]));
       return {
         provinceId: asOptionalString(members[0].provinceId),
         provinceName: members[0].provinceName ?? 'Provinsi tidak diketahui',
-        actual: sumAmounts(current.map((amounts) => amounts[basis])),
+        actual,
         grossAmount,
         shareAmount: sumAmounts(current.map((amounts) => amounts.share)),
         netAmount: sumAmounts(current.map((amounts) => amounts.net)),
         target: targets.target,
         variance: targets.variance,
         achievementPercentage: targets.achievementPercentage,
+        growthPercentage: percentChange(actual, sumAmounts(members.map((member) => member.windows.previousYear[basis]))),
         expectedRegencies: members.length,
         reportedRegencies,
         coveragePercentage: coverage(reportedRegencies, members.length),
@@ -344,6 +348,7 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
   const range = { from: params.from, to: params.to };
   const comparisonPeriod = addMonths(params.period, -12);
   const month = (period: string) => ({ from: period, to: period });
+  const yearToDate = { from: `${params.period.slice(0, 4)}-01`, to: params.period };
   const [regions, monthlyTrend, reportingMatrix] = await Promise.all([
     fetchRegionWindows<OverviewWindow>(params, {
       current: month(params.period),
@@ -351,6 +356,7 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
       previousYear: month(comparisonPeriod),
       range,
       previousRange: previousRange(range),
+      yearToDate,
     }),
     fetchTrend(params, params),
     fetchMatrix(params, params),
@@ -375,6 +381,7 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
   const nationalTotal = total('current', basis);
   const grossTotal = total('current', 'gross');
   const targets = targetTotals(regions.map((region) => region.windows.current));
+  const yearTargets = targetTotals(regions.map((region) => region.windows.yearToDate));
   const previousYearTotal = total('previousYear', basis);
   const reporting = regions.filter((region) => region.windows.current.reportedMonths > 0);
 
@@ -410,6 +417,12 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
       unpublishedRegencies: reporting.filter((region) => region.windows.current.isPublished === false).length,
       outlierRegions: buildOutliers(regions, basis),
     },
+    yearToDate: {
+      ...yearToDate,
+      totalActual: yearTargets.gross,
+      totalTarget: yearTargets.target,
+      achievementPercentage: yearTargets.achievementPercentage,
+    },
     monthlyTrend,
     topRegions: ranked(false),
     bottomRegions: ranked(true),
@@ -436,9 +449,9 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
 
 export async function getOverview(params: AnalyticsOverviewParams): Promise<AnalyticsOverview> {
   return getCached<AnalyticsOverview>(
-    `overview:${params.period}:${params.from}:${params.to}:${filterKey(params)}:${params.amountBasis}:${params.rankingCriterion}`,
+    `analytics:overview:${params.period}:${params.from}:${params.to}:${filterKey(params)}:${params.amountBasis}:${params.rankingCriterion}`,
     () => buildOverview(params),
-    { ttl: OVERVIEW_CACHE_TTL_SECONDS, keyPrefix: 'petakeu:analytics' },
+    { ttl: OVERVIEW_CACHE_TTL_SECONDS },
   );
 }
 
@@ -463,7 +476,7 @@ export async function getRankings(params: AnalyticsRankingParams): Promise<Analy
 
 function buildTargetListCacheKey(params: TargetListParams): string {
   return [
-    'targets',
+    'analytics:targets',
     params.regionId ?? 'all-regions',
     params.period ?? 'all-periods',
     params.from ?? 'no-from',
@@ -534,9 +547,9 @@ function mapReportingNote(row: ReportingNoteRow): ReportingMatrixNote {
 
 export async function getReportingMatrix(params: AnalyticsOverviewParams): Promise<ReportingMatrix> {
   return getCached<ReportingMatrix>(
-    `reporting-matrix:${params.from}:${params.to}:${params.amountBasis}:${filterKey(params)}`,
+    `analytics:reporting-matrix:${params.from}:${params.to}:${params.amountBasis}:${filterKey(params)}`,
     () => fetchMatrix(params, params),
-    { ttl: OVERVIEW_CACHE_TTL_SECONDS, keyPrefix: 'petakeu:analytics' },
+    { ttl: OVERVIEW_CACHE_TTL_SECONDS },
   );
 }
 
@@ -621,7 +634,7 @@ export async function upsertReportingNote(
     throw new AppError('Wilayah tidak ditemukan', 404);
   }
 
-  await invalidateAnalyticsCache();
+  await invalidateCaches();
   await logAudit({
     event: 'reporting_note',
     action: 'upsert',
@@ -658,7 +671,7 @@ export async function deleteReportingNote(
     throw new AppError('Catatan tidak ditemukan', 404);
   }
 
-  await invalidateAnalyticsCache();
+  await invalidateCaches();
   await logAudit({
     event: 'reporting_note',
     action: 'delete',
@@ -720,7 +733,7 @@ export async function registerTarget(input: RevenueTargetInput, actor: ScopeActo
     throw new AppError('Wilayah tidak ditemukan', 404);
   }
 
-  await invalidateAnalyticsCache();
+  await invalidateCaches();
   const target = mapTarget(result.rows[0]);
   logger.info(
     { regionId: target.regionId, period: target.period, userId, target: target.target },
@@ -796,13 +809,8 @@ export async function listTargets(params: TargetListParams): Promise<RevenueTarg
 
       return result.rows.map(mapTarget);
     },
-    { ttl: TARGET_LIST_CACHE_TTL_SECONDS, keyPrefix: 'petakeu:analytics' },
+    { ttl: TARGET_LIST_CACHE_TTL_SECONDS },
   );
-}
-
-export async function invalidateAnalyticsCache(): Promise<void> {
-  await invalidateCacheByPrefix('analytics');
-  logger.info('Analytics cache invalidated');
 }
 
 export const analyticsService = {
@@ -814,5 +822,4 @@ export const analyticsService = {
   deleteReportingNote,
   registerTarget,
   listTargets,
-  invalidateAnalyticsCache,
 };

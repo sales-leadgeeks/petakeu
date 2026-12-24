@@ -16,6 +16,11 @@ async function getMigrationFiles(): Promise<string[]> {
 export async function runMigrations(): Promise<void> {
   const pool = getPgPool();
   const client = await pool.connect();
+  // RAISE WARNING is how a migration tells the operator about data that needs attention.
+  const onNotice = (notice: { severity?: string; message?: string }) => {
+    if (notice.severity === 'WARNING') console.warn(`[migrate] WARNING: ${notice.message}`);
+  };
+  client.on('notice', onNotice);
   try {
     // Create migrations tracking table
     await client.query(`
@@ -51,6 +56,7 @@ export async function runMigrations(): Promise<void> {
       }
     }
   } finally {
+    client.off('notice', onNotice);
     client.release();
   }
 }

@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
 import { Client } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { runMigrations } from "../db/migrate";
 import { getPgPool, shutdownPg } from "../db/postgres";
@@ -129,6 +129,14 @@ describe("upgrading a database seeded with the demo rectangles", () => {
          SELECT gen_random_uuid(), id, '2026-01-01', n * 1000, 'legacy', n * 1000, n * 150, n * 850
            FROM (SELECT id, row_number() OVER (ORDER BY code_bps) AS n FROM regions WHERE level = 2) numbered`
       );
+      // What the new version cannot carry over silently.
+      await legacy.query(
+        `INSERT INTO payments(id, region_id, period, amount, gross_amount, share_amount, net_amount, source) SELECT gen_random_uuid(), id, '2025-01-01', 9999, 9999, 1500, 8499, 'provinsi' FROM regions WHERE level = 1 LIMIT 1`
+      );
+      const waiting = await legacy.query(
+        `INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status) VALUES (gen_random_uuid(), 'lama.xlsx', 'x', 1, 'lama', 'awaiting_confirmation') RETURNING id`
+      );
+      await legacy.query("INSERT INTO staged_upload_rows(upload_id, row_number, raw_values, status) VALUES ($1, 2, '{}', 'invalid')", [waiting.rows[0].id]);
     } finally {
       await legacy.end();
     }
@@ -136,7 +144,12 @@ describe("upgrading a database seeded with the demo rectangles", () => {
       (await getPgPool().query("SELECT p.region_id, p.amount::text, r.name, r.code_bps FROM payments p JOIN regions r ON r.id = p.region_id ORDER BY p.amount")).rows;
     const before = await paymentsByRegion();
 
+    const warnings = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await runMigrations();
+    expect(warnings.mock.calls.flat().join()).toContain("1 payments (total 9999.00) are recorded for a province");
+    warnings.mockRestore();
+    const { rows: uploads } = await getPgPool().query("SELECT status, errors->0->>'message' AS message FROM uploads");
+    expect(uploads).toEqual([{ status: "failed", message: expect.stringContaining("Unggah ulang berkas yang sama") }]);
     const result = await loadRegionReference();
     expect(result).toMatchObject({ applied: true, matched: legacyRegions.length, inserted: 552 - legacyRegions.length, unknown: [] });
     await checkReferenceData();

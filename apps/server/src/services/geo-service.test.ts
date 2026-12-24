@@ -4,7 +4,7 @@ import { buildChoropleth, listPeriods } from "./geo-service";
 
 const { query, cacheCalls } = vi.hoisted(() => ({
   query: vi.fn(),
-  cacheCalls: [] as Array<{ key: string; options: { keyPrefix?: string; ttl?: number } | undefined }>,
+  cacheCalls: [] as Array<{ key: string; options: { ttl?: number } | undefined }>,
 }));
 
 vi.mock("../db/postgres", () => ({
@@ -13,12 +13,12 @@ vi.mock("../db/postgres", () => ({
 
 vi.mock("../db/redis", () => ({
   getCached: vi.fn(
-    (key: string, fetchFn: () => Promise<unknown>, options?: { keyPrefix?: string; ttl?: number }) => {
+    (key: string, fetchFn: () => Promise<unknown>, options?: { ttl?: number }) => {
       cacheCalls.push({ key, options });
       return fetchFn();
     }
   ),
-  invalidateCacheByPrefix: vi.fn().mockResolvedValue(undefined),
+  invalidateCaches: vi.fn().mockResolvedValue(undefined),
 }));
 
 const row = (id: string, gross: string | null) => ({
@@ -64,7 +64,6 @@ describe("buildChoropleth", () => {
     await buildChoropleth("2026-08", { level: 1 });
     await buildChoropleth("2026-08", { filter: { regionIds: ["a"] } });
     expect(new Set(cacheCalls.map((call) => call.key)).size).toBe(6);
-    expect(cacheCalls.every((call) => call.key.startsWith("choropleth:") && call.options?.keyPrefix === "petakeu:geo")).toBe(true);
   });
 });
 
@@ -84,12 +83,12 @@ describe("listPeriods", () => {
     await expect(listPeriods()).resolves.toEqual([]);
   });
 
-  it("caches under the geo choropleth prefix so upload invalidation clears it", async () => {
-    query.mockResolvedValueOnce({ rows: [] });
+  it("keeps the months visitors may see apart from those of signed-in users", async () => {
+    query.mockResolvedValue({ rows: [] });
 
     await listPeriods();
-    expect(cacheCalls).toHaveLength(1);
-    expect(cacheCalls[0].key).toBe("choropleth:periods:confirmed");
-    expect(cacheCalls[0].options?.keyPrefix).toBe("petakeu:geo");
+    await listPeriods({ publishedOnly: true });
+    expect(new Set(cacheCalls.map((call) => call.key)).size).toBe(2);
+    expect(String(query.mock.calls[1][0])).toContain("public_gross_amount IS NOT NULL");
   });
 });

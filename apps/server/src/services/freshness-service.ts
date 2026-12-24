@@ -59,7 +59,18 @@ async function readMvRefreshedAt(): Promise<string | null> {
   }
 }
 
-export async function getFreshness(): Promise<DataFreshness> {
+/** For visitors: when what they can see last changed. Nothing about work that is not published yet. */
+async function getPublicFreshness(): Promise<DataFreshness> {
+  const { rows } = await getPgPool().query<{ latest: Date | string | null }>(
+    `SELECT MAX(COALESCE(w.published_at, p.updated_at)) AS latest
+       FROM payments p LEFT JOIN approval_workflows w ON w.upload_id = p.upload_id
+      WHERE w.id IS NULL OR w.status = 'published'`,
+  );
+  return { dataAsOf: toDate(rows[0]?.latest)?.toISOString() ?? null, mvRefreshedAt: await readMvRefreshedAt(), lastUploadId: null };
+}
+
+export async function getFreshness(options: { publishedOnly?: boolean } = {}): Promise<DataFreshness> {
+  if (options.publishedOnly) return getPublicFreshness();
   const pool = getPgPool();
   const [confirmResult, paymentResult, mvRefreshedAt] = await Promise.all([
     pool.query<{ id: string; confirmed_at: Date | string | null }>(

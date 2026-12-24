@@ -9,11 +9,18 @@ const periodParam = z.string().regex(PERIOD_PATTERN, 'Period must use YYYY-MM fo
 // `from`/`to` may be empty on /analytics ("no bound").
 const optionalBoundParam = z.union([periodParam, z.literal('')]);
 
-/** /map keeps `period` and the selected `region` name in its URL. */
+/** Revenue types, comma-separated; absent means every type. */
+const jenisParam = z
+  .string()
+  .max(200)
+  .regex(/^[a-z][a-z0-9_]{0,31}(,[a-z][a-z0-9_]{0,31})*$/, 'jenis must be a comma-separated list of revenue types');
+
+/** /map keeps `period`, `jenis` and the selected `region` name in its URL. */
 export const mapViewParamsSchema = z
   .object({
     period: periodParam.optional(),
     region: z.string().trim().min(1).max(200).optional(),
+    jenis: jenisParam.optional(),
   })
   .strict();
 
@@ -30,6 +37,7 @@ export const analyticsViewParamsSchema = z
       .optional(),
     rank: z.enum(['total', 'monthly_average', 'target_achievement', 'growth', 'surplus', 'deficit']).optional(),
     basis: z.enum(['gross', 'share', 'net']).optional(),
+    jenis: jenisParam.optional(),
   })
   .strict();
 

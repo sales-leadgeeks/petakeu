@@ -296,11 +296,6 @@ export async function submitUpload(
       throw new AppError('Unggahan belum siap diajukan untuk persetujuan', 409);
     }
 
-    const derivedPeriod = explicitPeriod ?? uploadPeriod(upload.summary);
-    if (derivedPeriod) {
-      await assertPeriodUnlockedWithClient(client, derivedPeriod);
-    }
-
     const existingResult = await client.query(
       `SELECT id::text, upload_id::text, period, status,
               submitted_by, submitted_at, reviewed_by, reviewed_at,
@@ -312,14 +307,21 @@ export async function submitUpload(
       [uploadId]
     );
 
+    const existing = existingResult.rows[0] as ApprovalRow | undefined;
+    const existingPeriod = existing ? fromDatabasePeriod(existing.period) : null;
+    // Confirmation already recorded the month it saved. The summary also counts
+    // rows that were unchanged or empty, so it can start earlier.
+    const derivedPeriod = explicitPeriod ?? existingPeriod ?? uploadPeriod(upload.summary);
+    if (derivedPeriod) {
+      await assertPeriodUnlockedWithClient(client, derivedPeriod);
+    }
+
     let workflowId: string;
-    if (existingResult.rows.length > 0) {
-      const existing = existingResult.rows[0] as ApprovalRow;
+    if (existing) {
       if (existing.status !== 'draft') {
         throw new AppError(`Transisi persetujuan dari status ${String(existing.status)} tidak valid`, 409);
       }
 
-      const existingPeriod = fromDatabasePeriod(existing.period);
       if (existingPeriod && derivedPeriod && existingPeriod !== derivedPeriod) {
         throw new AppError('Periode alur persetujuan tidak dapat diubah', 409);
       }

@@ -9,7 +9,7 @@ import {
 
 // The helpers are pure; stub the DB modules so importing the service never connects.
 vi.mock("../db/postgres", () => ({ getPgPool: vi.fn() }));
-vi.mock("../db/redis", () => ({ getCached: vi.fn(), invalidateCacheByPrefix: vi.fn() }));
+vi.mock("../db/redis", () => ({ getCached: vi.fn(), invalidateCaches: vi.fn() }));
 
 const ranking: RankingItem[] = [
   { regionId: "7301", regionName: "Kab. Selayar", target: 1100, realization: 1000, percentage: 90.91, yoy: 1.5, rank: 1 },

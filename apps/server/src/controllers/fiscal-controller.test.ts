@@ -28,7 +28,7 @@ vi.mock("../services/fiscal-service", async (importOriginal) => {
   };
 });
 vi.mock("../db/postgres", () => ({ getPgPool: vi.fn() }));
-vi.mock("../db/redis", () => ({ getCached: vi.fn(), invalidateCacheByPrefix: vi.fn() }));
+vi.mock("../db/redis", () => ({ getCached: vi.fn(), invalidateCaches: vi.fn() }));
 
 type TestUser = { sub: string; role?: string };
 type Handler = (req: never, res: never, next: never) => void;

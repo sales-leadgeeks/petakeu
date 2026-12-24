@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const query = vi.fn();
 const logAudit = vi.fn();
-const invalidateCacheByPrefix = vi.fn();
+const invalidateCaches = vi.fn();
 
 vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query }) }));
 vi.mock("../db/redis", () => ({
   getCached: vi.fn((_key: string, loader: () => Promise<unknown>) => loader()),
-  invalidateCacheByPrefix: (...args: unknown[]) => invalidateCacheByPrefix(...args),
+  invalidateCaches: () => invalidateCaches(),
 }));
 vi.mock("./audit-service", () => ({ logAudit: (...args: unknown[]) => logAudit(...args) }));
 
@@ -19,11 +19,11 @@ const audit = { endpoint: `/api/analytics/reporting-matrix/${REGION_ID}/2026-03/
 beforeEach(() => {
   query.mockReset();
   logAudit.mockReset();
-  invalidateCacheByPrefix.mockReset();
+  invalidateCaches.mockReset();
 });
 
 describe("upsertReportingNote", () => {
-  it("upserts by (region, month), invalidates the analytics cache and audits the change", async () => {
+  it("upserts by (region, month), retires cached answers and audits the change", async () => {
     query.mockResolvedValue({
       rows: [{ note: "Data tertunda", updated_by: "operator-1", updated_at: new Date("2026-04-01T00:00:00Z") }],
     });
@@ -35,7 +35,7 @@ describe("upsertReportingNote", () => {
     expect(sql).toContain("INSERT INTO reporting_matrix_notes");
     expect(sql).toContain("ON CONFLICT (region_id, period)");
     expect(values).toEqual([REGION_ID, "2026-03-01", "Data tertunda", "operator-1"]);
-    expect(invalidateCacheByPrefix).toHaveBeenCalledWith("analytics");
+    expect(invalidateCaches).toHaveBeenCalledOnce();
     expect(logAudit).toHaveBeenCalledWith(
       expect.objectContaining({
         event: "reporting_note",
@@ -55,7 +55,7 @@ describe("upsertReportingNote", () => {
       statusCode: 404,
     });
     expect(logAudit).not.toHaveBeenCalled();
-    expect(invalidateCacheByPrefix).not.toHaveBeenCalled();
+    expect(invalidateCaches).not.toHaveBeenCalled();
   });
 });
 
@@ -68,7 +68,7 @@ describe("deleteReportingNote", () => {
     const [sql, values] = query.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain("DELETE FROM reporting_matrix_notes");
     expect(values).toEqual([REGION_ID, "2026-03-01"]);
-    expect(invalidateCacheByPrefix).toHaveBeenCalledWith("analytics");
+    expect(invalidateCaches).toHaveBeenCalledOnce();
     expect(logAudit).toHaveBeenCalledWith(
       expect.objectContaining({
         event: "reporting_note",

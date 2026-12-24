@@ -23,7 +23,7 @@ vi.mock("../db/postgres", () => ({
 vi.mock("./approval-notification-service", () => ({ notifyApprovalTransition: vi.fn(), isSafeEmailAddress: () => true }));
 vi.mock("../db/redis", () => ({
   getCached: vi.fn(),
-  invalidateCacheByPrefix: vi.fn().mockResolvedValue(undefined),
+  invalidateCaches: vi.fn().mockResolvedValue(undefined),
 }));
 
 function workflowRow(overrides: Record<string, unknown> = {}) {

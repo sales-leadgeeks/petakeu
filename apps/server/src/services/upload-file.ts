@@ -1,5 +1,7 @@
 import ExcelJS from 'exceljs';
 
+import { UNCALCULATED_FORMULA } from './upload-amount';
+
 /** A cell as the spreadsheet stores it. Numbers and dates are never turned into text, which would lose their meaning. */
 export type CellValue = string | number | Date | null;
 
@@ -7,6 +9,12 @@ export interface UploadSheet {
   name: string;
   /** Rows and cells from the first one on, so index + 1 is the row number shown in Excel. */
   rows: CellValue[][];
+  /** Excel hides these from the person who made the file, so they are not imported. */
+  hidden?: boolean;
+  /** Merged cells by "row:column" (from 0): which area they belong to. Every cell shows the area's value. */
+  merged?: ReadonlyMap<string, string>;
+  /** Text files have no cells beyond the header; more values than titles mean a line was split wrongly. */
+  delimited?: boolean;
 }
 
 /** The file itself is unusable; trying again cannot help. */
@@ -40,10 +48,17 @@ function cellValue(value: ExcelJS.CellValue): CellValue {
     return cell.richText.map((part) => String((part as { text?: unknown }).text ?? '')).join('');
   }
   if ('error' in cell) return String(cell.error);
-  // A formula carries its last calculated result; without one Excel shows an empty cell.
-  if ('formula' in cell || 'sharedFormula' in cell || 'result' in cell) return cellValue((cell.result ?? null) as ExcelJS.CellValue);
   if ('text' in cell) return cellValue(cell.text as ExcelJS.CellValue);
   return null;
+}
+
+function readCell(cell: ExcelJS.Cell): CellValue {
+  const source = cell.isMerged ? cell.master : cell;
+  if (source.type !== ExcelJS.ValueType.Formula) return cellValue(source.value);
+  // `value` leaves out a result of 0, which is a figure like any other; `result` keeps it.
+  return source.result === undefined || source.result === null
+    ? UNCALCULATED_FORMULA
+    : cellValue(source.result as ExcelJS.CellValue);
 }
 
 async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
@@ -55,13 +70,17 @@ async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
   }
   return workbook.worksheets.map((sheet) => {
     const rows: CellValue[][] = [];
-    sheet.eachRow({ includeEmpty: true }, (row) => {
+    const merged = new Map<string, string>();
+    sheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
       const cells: CellValue[] = [];
-      // Cells inside a merged area return the value of the area.
-      for (let column = 1; column <= row.cellCount; column += 1) cells.push(cellValue(row.getCell(column).value));
+      for (let column = 1; column <= row.cellCount; column += 1) {
+        const cell = row.getCell(column);
+        if (cell.isMerged) merged.set(`${rowNumber - 1}:${column - 1}`, cell.master.address);
+        cells.push(readCell(cell));
+      }
       rows.push(cells);
     });
-    return { name: sheet.name, rows };
+    return { name: sheet.name, rows, merged, hidden: sheet.state !== undefined && sheet.state !== 'visible' };
   });
 }
 
@@ -103,7 +122,7 @@ export async function readUploadFile(buffer: Buffer): Promise<UploadSheet[]> {
     case 'xlsx':
       return readXlsx(buffer);
     case 'csv':
-      return [{ name: 'CSV', rows: parseCsv(buffer.toString('utf8')) }];
+      return [{ name: 'CSV', rows: parseCsv(buffer.toString('utf8')), delimited: true }];
     case 'xls':
       throw new UploadParseError(LEGACY_XLS_MESSAGE);
     default:

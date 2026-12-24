@@ -98,6 +98,11 @@ function supersededRule(rules: readonly FiscalRule[], input: FiscalRuleInput): F
     sameScope(rule, input) && rule.effectiveFrom < input.effectiveFrom && (rule.effectiveTo === null || rule.effectiveTo >= input.effectiveFrom)) ?? null;
 }
 
+/** A temporary rule leaves the later months of the one it interrupts; those must stay covered by it. */
+function continuesAfter(superseded: FiscalRule, input: FiscalRuleInput): boolean {
+  return input.effectiveTo !== null && (superseded.effectiveTo === null || superseded.effectiveTo > input.effectiveTo);
+}
+
 async function assertScopeExists(db: Queryable, input: FiscalRuleInput): Promise<void> {
   if (input.regionId) {
     const { rows } = await db.query('SELECT 1 FROM regions WHERE id = $1 AND level IN (1, 2)', [input.regionId]);
@@ -154,6 +159,7 @@ export async function previewRule(input: FiscalRuleInput): Promise<FiscalRulePre
 
   return {
     supersedes: superseded,
+    resumesFrom: superseded && continuesAfter(superseded, input) ? addMonths(input.effectiveTo!, 1) : null,
     estimate: {
       from,
       to,
@@ -185,12 +191,19 @@ export async function createRule(input: FiscalRuleInput, actorId: string): Promi
         [superseded.id, addMonths(input.effectiveFrom, -1), actorId, `Digantikan oleh versi ${version}`],
       );
     }
-    const inserted = await client.query<{ id: string }>(
-      `INSERT INTO fiscal_rules (revenue_type, region_id, rate, effective_from, effective_to, version, reason, created_by)
-       VALUES ($1, $2, $3, ($4 || '-01')::date, ($5 || '-01')::date, $6, $7, $8) RETURNING id::text`,
-      [input.revenueType, input.regionId, input.rate.toFixed(5), input.effectiveFrom, input.effectiveTo, version, input.reason, actorId],
-    );
-    const { rows } = await client.query(`SELECT ${RULE_COLUMNS} ${RULE_FROM} WHERE rule.id = $1`, [inserted.rows[0].id]);
+    const insert = async (rate: number, from: string, to: string | null, ruleVersion: number, reason: string): Promise<string> => {
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO fiscal_rules (revenue_type, region_id, rate, effective_from, effective_to, version, reason, created_by)
+         VALUES ($1, $2, $3, ($4 || '-01')::date, ($5 || '-01')::date, $6, $7, $8) RETURNING id::text`,
+        [input.revenueType, input.regionId, rate.toFixed(5), from, to, ruleVersion, reason, actorId],
+      );
+      return inserted.rows[0].id;
+    };
+    const id = await insert(input.rate, input.effectiveFrom, input.effectiveTo, version, input.reason);
+    if (superseded && continuesAfter(superseded, input)) {
+      await insert(superseded.rate, addMonths(input.effectiveTo!, 1), superseded.effectiveTo, version + 1, `Lanjutan versi ${superseded.version} setelah versi ${version} berakhir`);
+    }
+    const { rows } = await client.query(`SELECT ${RULE_COLUMNS} ${RULE_FROM} WHERE rule.id = $1`, [id]);
     await client.query('COMMIT');
     return { rule: rows[0] as FiscalRule, superseded };
   } catch (error) {

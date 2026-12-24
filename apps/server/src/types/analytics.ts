@@ -60,9 +60,10 @@ export interface AnalyticsRegionMetric {
   provinceName?: string;
   /** In the requested basis. */
   actual: number | null;
-  /** Gross revenue, which is what targets are compared with whatever the basis. */
   grossAmount: number | null;
   target: number | null;
+  /** Gross revenue of the months and types that have a target; variance and achievement compare this. */
+  targetedGross: number | null;
   variance: number | null;
   achievementPercentage: number | null;
   averageMonthly: number | null;
@@ -100,6 +101,8 @@ export interface AnalyticsProvinceComparison {
   target: number | null;
   variance: number | null;
   achievementPercentage: number | null;
+  /** Against the same month a year earlier. */
+  growthPercentage: number | null;
   expectedRegencies: number;
   reportedRegencies: number;
   coveragePercentage: number;
@@ -223,13 +226,22 @@ export interface AnalyticsRankingsResponse {
 
 export interface AnalyticsTargetVsActual {
   period: string;
-  /** Gross revenue of the regions that have a target; `kpis.grossTotal` is the total of all. */
+  /** Gross revenue of what has a target; `kpis.grossTotal` is the total of all. */
   totalActual: number | null;
   totalTarget: number | null;
   variance: number | null;
   achievementPercentage: number | null;
   /** Largest gross first; regions without a report last. */
   regions: AnalyticsRegionMetric[];
+}
+
+/** January up to the selected month, for the months and types that have a target. */
+export interface AnalyticsYearToDate {
+  from: string;
+  to: string;
+  totalActual: number | null;
+  totalTarget: number | null;
+  achievementPercentage: number | null;
 }
 
 export interface AnalyticsYoYRegion {
@@ -271,6 +283,7 @@ export interface AnalyticsOverviewKpis {
 export interface AnalyticsOverview {
   filters: AnalyticsOverviewParams;
   kpis: AnalyticsOverviewKpis;
+  yearToDate: AnalyticsYearToDate;
   monthlyTrend: AnalyticsMonthlyTrendPoint[];
   topRegions: AnalyticsRankedRegion[];
   bottomRegions: AnalyticsRankedRegion[];

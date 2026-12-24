@@ -1,6 +1,6 @@
 import { loadEnv } from '../config/env';
 import { getPgPool } from '../db/postgres';
-import { getCached, invalidateCacheByPrefix } from '../db/redis';
+import { getCached } from '../db/redis';
 import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { dbQueryDuration } from '../utils/metrics';
@@ -82,7 +82,7 @@ export async function listRegions(params: RegionListParams): Promise<Region[]> {
       logger.debug({ cacheKey, count: result.length }, 'Region list built from database');
       return result;
     },
-    { ttl: 600, keyPrefix: 'regions' } // 10 minute TTL for region list (rarely changes)
+    { ttl: 600 }
   );
 }
 
@@ -94,7 +94,7 @@ export async function getRegionSummary(
   const to = range.to ?? currentPeriod();
   const from = range.from ?? addMonths(to, -5);
   if (from > to) throw new AppError('Periode awal harus sebelum atau sama dengan periode akhir', 400);
-  const cacheKey = `summary:${regionId}:${from}:${to}:${filterKey(filter)}`;
+  const cacheKey = `regions:summary:${regionId}:${from}:${to}:${filterKey(filter)}`;
 
   return getCached<RegionSummary>(
     cacheKey,
@@ -153,17 +153,11 @@ export async function getRegionSummary(
       logger.debug({ cacheKey, regionId, trendPoints: trend.length }, 'Region summary built from database');
       return result;
     },
-    { ttl: loadEnv().regionSummaryCacheTtl, keyPrefix: 'petakeu:regions' }
+    { ttl: loadEnv().regionSummaryCacheTtl }
   );
-}
-
-export async function invalidateRegionCache(): Promise<void> {
-  await invalidateCacheByPrefix('regions');
-  logger.info('Region cache invalidated');
 }
 
 export const regionService = {
   listRegions,
   getRegionSummary,
-  invalidateRegionCache,
 };

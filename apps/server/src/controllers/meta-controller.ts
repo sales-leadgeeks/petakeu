@@ -3,11 +3,12 @@ import { Request, Response } from 'express';
 import { loadEnv } from '../config/env';
 import { freshnessService } from '../services/freshness-service';
 import { asyncHandler } from '../utils/async-handler';
+import { revenueFilter } from '../utils/revenue-request';
 import { performHealthChecks, type ComponentHealth, type HealthCheckResult } from '../utils/health';
 
 // Contains timestamps and an upload id only (no rupiah), so every role may read it.
-const getFreshness = asyncHandler(async (_req: Request, res: Response) => {
-  const data = await freshnessService.getFreshness();
+const getFreshness = asyncHandler(async (req: Request, res: Response) => {
+  const data = await freshnessService.getFreshness({ publishedOnly: revenueFilter(req).publishedOnly });
   res.json({ data });
 });
 

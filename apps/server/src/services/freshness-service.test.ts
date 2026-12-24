@@ -18,7 +18,7 @@ vi.mock("../db/postgres", () => ({
 vi.mock("../db/redis", () => ({
   getRedisClient: () => ({ get: redisGet, set: redisSet }),
   getCached: vi.fn(),
-  invalidateCacheByPrefix: vi.fn().mockResolvedValue(undefined),
+  invalidateCaches: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("node-cron", () => ({
@@ -27,11 +27,6 @@ vi.mock("node-cron", () => ({
   },
 }));
 
-vi.mock("../services/geo-service", () => ({ invalidateChoroplethCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("../services/region-service", () => ({ invalidateRegionCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("../services/fiscal-service", () => ({ invalidateFiscalCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("../services/defisitwatch-service", () => ({ invalidateDefisitwatchCache: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("../services/rankfin-service", () => ({ invalidateRankfinCache: vi.fn().mockResolvedValue(undefined) }));
 
 function mockDb(confirm: { id: string; confirmed_at: Date | null } | null, latestPayment: Date | null) {
   query.mockImplementation(async (sql: string) => {

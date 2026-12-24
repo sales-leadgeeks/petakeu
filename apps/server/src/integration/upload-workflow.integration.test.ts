@@ -1,9 +1,18 @@
+import { randomUUID } from "node:crypto";
+import { PassThrough } from "node:stream";
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const enqueueAlertEvaluation = vi.hoisted(() => vi.fn());
 vi.mock("../jobs/alert-evaluation-queue", async (original) => ({ ...(await original<object>()), enqueueAlertEvaluation }));
 
 import { getPgPool } from "../db/postgres";
+import { processUpload } from "../jobs/upload-worker";
+import { loadReportData } from "../reports/report-data";
+import { writeExcelReport } from "../reports/report-excel";
+import { REPORT_SECTIONS } from "../reports/report-sections";
+import { analyticsService } from "../services/analytics-service";
+import { submitUpload } from "../services/approval-service";
 import { createRule, endRule, listRules, previewRule } from "../services/fiscal-rule-service";
 import { clearScopeCache } from "../services/scope-service";
 import { readUploadFile } from "../services/upload-file";
@@ -13,12 +22,15 @@ import { buildUploadTemplate } from "../services/upload-template";
 import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
 import { admin, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workbook } from "../test-utils/revenue-fixtures";
 
+import type { Job } from "bullmq";
 import type { ScopeActor } from "../types/approval";
 import type { FiscalRuleInput } from "../types/fiscal-rule";
 
 const HEADER = ["Kode BPS", "Wilayah", "Periode", "Jenis", "Nominal", "Bagi Hasil", "Target", "Sumber"];
+/** Official names by code, so rows look like real ones; a code alone earns a warning. */
+const names = new Map<string, string>();
 const line = (code: string, period: string, gross: unknown, extra: { type?: string; share?: unknown; target?: unknown; source?: string } = {}) =>
-  [code, "", period, extra.type ?? "", gross, extra.share ?? "", extra.target ?? "", extra.source ?? "PAD"];
+  [code, names.get(code) ?? "", period, extra.type ?? "", gross, extra.share ?? "", extra.target ?? "", extra.source ?? "PAD"];
 const stage = async (rows: unknown[][], actor: ScopeActor = operator) => stageFile(await workbook([HEADER, ...rows]), actor);
 const payments = async () =>
   (await getPgPool().query(
@@ -36,6 +48,9 @@ describe("upload workflow", () => {
   let gate: IntegrationGate = { available: false };
   beforeAll(async () => {
     gate = await probeIntegrationInfrastructure();
+    if (!gate.available) return;
+    const { rows } = await getPgPool().query<{ code_bps: string; name: string }>("SELECT code_bps, name FROM regions WHERE level = 2");
+    for (const row of rows) names.set(row.code_bps, row.name);
   });
   beforeEach(async ({ skip }) => {
     if (!gate.available) skip(gate.reason);
@@ -151,6 +166,83 @@ describe("upload workflow", () => {
     expect(await payments()).toMatchObject([{ gross: 100 }, { gross: 100 }]);
   });
 
+  it("lets two people save the same figure at once without either overwriting the other unseen", async () => {
+    const [first, second] = [await stage([line("3319", "2026-01", 100)]), await stage([line("3319", "2026-01", 777)])];
+    const results = await Promise.allSettled([confirmUpload(first, operator), confirmUpload(second, admin)]);
+    expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { details: { code: "UPLOAD_OUTDATED" } } });
+    expect(await payments()).toHaveLength(1);
+  });
+
+  it("queues parallel edits and a confirmation instead of failing on a deadlock", async () => {
+    const uploadId = await stage([line("3319", "2026-01", 1), line("3320", "2026-01", 2), line("3321", "2026-01", 3)]);
+    const rows = await stagedRows(uploadId);
+    for (let round = 0; round < 5; round += 1) {
+      await Promise.all(rows.map((row) => updateUploadRow(uploadId, row.id, { grossAmount: round + 10 }, operator)));
+    }
+    const [edit, confirm] = await Promise.allSettled([updateUploadRow(uploadId, rows[0].id, { grossAmount: 50 }, operator), confirmUpload(uploadId, operator)]);
+    expect(confirm.status).toBe("fulfilled");
+    // Whoever came first: the edit counts, or it is refused because the data was saved.
+    if (edit.status === "rejected") expect(edit.reason).toMatchObject({ statusCode: 409 });
+    expect((await payments())[0].gross).toBe(edit.status === "fulfilled" ? 50 : 14);
+  });
+
+  it("closes rows for editing once saved, so a reviewer sees what will be published", async () => {
+    const uploadId = await stage([line("3319", "2026-01", 100)]);
+    const [row] = await stagedRows(uploadId);
+    await confirmUpload(uploadId, operator);
+    await expect(updateUploadRow(uploadId, row.id, { grossAmount: 999 }, admin)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await stagedRows(uploadId))[0].grossAmount).toBe(100);
+  });
+
+  it("submits the month that was saved, even when the file also held unchanged or empty months", async () => {
+    await importRows([HEADER, line("3319", "2026-01", 100)]);
+    const uploadId = await importRows([HEADER, line("3319", "2026-01", 100), line("3319", "2026-02", 200)]);
+    await expect(submitUpload(uploadId, { ...operator, role: "operator" })).resolves.toMatchObject({ period: "2026-02", status: "under_review" });
+  });
+
+  it("does not bring back an upload that is cancelled while its file is being read", async () => {
+    const uploadId = randomUUID();
+    await getPgPool().query(
+      "INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status, created_by) VALUES ($1::uuid, 'uji.xlsx', 'x', 1, $2, 'queued', $3)",
+      [uploadId, uploadId, operator.id]
+    );
+    const buffer = (await workbook([HEADER, line("3319", "2026-01", 100)])).toString("base64");
+    const job = { id: uploadId, get data() {
+      return { uploadId, buffer };
+    } } as unknown as Job;
+    const cancelled = (async () => {
+      for (;;) {
+        const { rows } = await getPgPool().query("SELECT status FROM uploads WHERE id = $1", [uploadId]);
+        if (rows[0].status !== "queued") return cancelUpload(uploadId, operator);
+      }
+    })();
+    await Promise.all([processUpload(job), cancelled.catch(() => undefined)]);
+    const { rows } = await getPgPool().query("SELECT status, cancelled_at IS NOT NULL AS was_cancelled FROM uploads WHERE id = $1", [uploadId]);
+    if (rows[0].was_cancelled) expect(rows[0].status).toBe("cancelled");
+  });
+
+  it("imports its own export without touching targets that were changed in between", async () => {
+    await importRows([HEADER, line("3319", "2026-01", 100, { target: 1000 })]);
+    await analyticsService.registerTarget({ regionId: await regionId("3319"), period: "2026-01", revenueType: "setoran", target: 5000 }, { ...admin, role: "admin" });
+    const target = async () => (await getPgPool().query("SELECT target::float8 FROM revenue_targets")).rows;
+
+    const stream = new PassThrough();
+    const chunks: Buffer[] = [];
+    stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+    await writeExcelReport(await loadReportData({ from: "2026-01", to: "2026-01", amountBasis: "gross", rankingCriterion: "total" }), REPORT_SECTIONS, stream);
+    const again = await stageFile(Buffer.concat(chunks));
+    expect(await stagedRows(again)).toMatchObject([{ unchanged: true, targetAmount: 5000, findings: [] }]);
+    await confirmUpload(again, operator);
+    expect(await target()).toEqual([{ target: 5000 }]);
+
+    // A different target is a change the operator must see first.
+    const other = await stage([line("3319", "2026-01", 100, { target: 1 })]);
+    expect(await codesOf(other)).toEqual([["target_overwrite"]]);
+    await expect(confirmUpload(other, operator)).rejects.toMatchObject({ statusCode: 409 });
+    expect(await target()).toEqual([{ target: 5000 }]);
+  });
+
   it("refuses a period locked after staging and leaves locked figures alone", async () => {
     const uploadId = await stage([line("3319", "2026-01", 100)]);
     await getPgPool().query("INSERT INTO fiscal_period_locks(period, locked_by) VALUES ('2026-01-01', 'it')");
@@ -253,6 +345,19 @@ describe("upload workflow", () => {
       await expect(endRule(national.id, "2026-05", "tidak dipakai", "it-admin")).rejects.toMatchObject({ statusCode: 409 });
       const open = (await listRules()).find((rule) => rule.regionId !== null && rule.effectiveTo === null)!;
       await expect(endRule(open.id, "2026-12", "Kembali ke nasional", "it-admin")).resolves.toMatchObject({ effectiveTo: "2026-12", endReason: "Kembali ke nasional" });
+    });
+
+    it("return to the interrupted rule after a temporary one", async () => {
+      const jateng = await regionId("33");
+      await createRule(input({ regionId: jateng, rate: 0.2, effectiveFrom: "2025-01" }), "it-admin");
+      const temporary = input({ regionId: jateng, rate: 0.1, effectiveFrom: "2026-01", effectiveTo: "2026-03" });
+      await expect(previewRule(temporary)).resolves.toMatchObject({ resumesFrom: "2026-04" });
+      await createRule(temporary, "it-admin");
+      await createRule(input({ rate: 0.12, effectiveFrom: "2026-02", effectiveTo: "2026-02" }), "it-admin");
+      await importRows([HEADER, ...["2025-12", "2026-02", "2026-04"].map((period) => line("3319", period, 1000)), line("5171", "2026-02", 1000), line("5171", "2026-03", 1000)]);
+      expect((await payments()).map((row) => [row.code, row.period, row.rate])).toEqual([
+        ["3319", "2025-12", 0.2], ["3319", "2026-02", 0.1], ["3319", "2026-04", 0.2], ["5171", "2026-02", 0.12], ["5171", "2026-03", 0.15]
+      ]);
     });
 
     it("preview the effect without changing anything", async () => {

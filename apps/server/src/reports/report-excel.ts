@@ -123,7 +123,7 @@ const SECTION_WRITERS: Record<ReportSection, (workbook: ExcelJS.stream.xlsx.Work
     ]);
     for (const region of data.regions) {
       writeRow(sheet, [
-        region.regionCode, region.regionName, region.gross ?? NOT_REPORTED, region.target ?? NO_TARGET,
+        region.regionCode, region.regionName, region.targetedGross ?? NOT_REPORTED, region.target ?? NO_TARGET,
         region.achievementPercentage ?? '–', region.variance ?? '–',
       ]);
     }

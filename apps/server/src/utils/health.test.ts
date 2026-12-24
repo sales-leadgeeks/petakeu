@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 import { getPgPool } from '../db/postgres';
-import { getRedisClient } from '../db/redis';
+import { connectedRedisClient } from '../db/redis';
 import { getUploadQueue } from '../jobs/upload-worker';
 import { getReportQueue } from '../jobs/report-worker';
 import { createApp } from '../server';
@@ -42,7 +42,7 @@ vi.mock('../db/redis', () => {
     ping: vi.fn(),
   };
   return {
-    getRedisClient: () => mockRedis,
+    connectedRedisClient: () => mockRedis,
   };
 });
 
@@ -81,7 +81,7 @@ describe('Health Probes Unit & Integration Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPgPool = getPgPool() as unknown as MockPool;
-    mockRedisClient = getRedisClient() as unknown as MockRedis;
+    mockRedisClient = connectedRedisClient() as unknown as MockRedis;
     mockUploadQueue = getUploadQueue() as unknown as MockQueue;
     mockReportQueue = getReportQueue() as unknown as MockQueue;
 

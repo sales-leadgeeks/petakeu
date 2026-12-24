@@ -268,7 +268,7 @@ const SECTION_WRITERS: Record<ReportSection, (pdf: ReportPdf, data: ReportData) 
         { header: 'Selisih', width: 0.16, align: 'right' },
       ],
       withTarget.map((region) => [
-        region.regionName, rupiah(region.gross), rupiah(region.target), percent(region.achievementPercentage), rupiah(region.variance, '–'),
+        region.regionName, rupiah(region.targetedGross), rupiah(region.target), percent(region.achievementPercentage), rupiah(region.variance, '–'),
       ]),
     );
     if (withTarget.length < data.regions.length) pdf.note(`${data.regions.length - withTarget.length} wilayah belum memiliki target.`);
