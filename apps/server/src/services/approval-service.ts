@@ -452,6 +452,40 @@ export async function approveWorkflow(
   return result;
 }
 
+/**
+ * Figures of this upload that a later, unpublished one has already replaced:
+ * visitors see them from now on, until that later upload is published as well.
+ */
+async function publishSupersededFigures(client: PoolClient, uploadId: string): Promise<void> {
+  // Nothing an even later upload has published since may be turned back.
+  const mine = (amount: string) => `
+    SELECT s.region_id, s.period, s.revenue_type, s.source_raw, s.gross_amount, s.share_amount, s.net_amount, s.target_amount
+      FROM staged_upload_rows s JOIN uploads u ON u.id = s.upload_id
+     WHERE s.upload_id = $1::uuid AND NOT s.excluded AND s.${amount} IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM staged_upload_rows later
+           JOIN uploads lu ON lu.id = later.upload_id AND lu.confirmed_at > u.confirmed_at
+           JOIN approval_workflows lw ON lw.upload_id = lu.id AND lw.status = 'published'
+          WHERE later.region_id = s.region_id AND later.period = s.period AND later.revenue_type = s.revenue_type
+            AND NOT later.excluded AND later.${amount} IS NOT NULL
+            ${amount === 'gross_amount' ? 'AND lower(later.source_raw) = lower(s.source_raw)' : ''})`;
+  await client.query(
+    `UPDATE payments p
+        SET published_gross_amount = m.gross_amount, published_share_amount = m.share_amount, published_net_amount = m.net_amount
+       FROM (${mine('gross_amount')}) m, approval_workflows w
+      WHERE p.region_id = m.region_id AND p.period = m.period AND p.revenue_type = m.revenue_type AND lower(p.source) = lower(m.source_raw)
+        AND w.upload_id = p.upload_id AND w.status <> 'published'`,
+    [uploadId],
+  );
+  await client.query(
+    `UPDATE revenue_targets t SET published_target = m.target_amount
+       FROM (${mine('target_amount')}) m, approval_workflows w
+      WHERE t.region_id = m.region_id AND t.period = m.period AND t.revenue_type = m.revenue_type
+        AND w.upload_id = t.upload_id AND w.status <> 'published'`,
+    [uploadId],
+  );
+}
+
 export async function publishWorkflow(
   identifier: string,
   actor: ApprovalActor
@@ -476,6 +510,7 @@ export async function publishWorkflow(
       [String(workflow.id), actor.id]
     );
 
+    await publishSupersededFigures(client, String(workflow.upload_id));
     await appendTransition(client, String(workflow.id), 'publish', 'approved', 'published', actor);
     return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
   });

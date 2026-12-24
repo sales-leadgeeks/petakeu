@@ -123,6 +123,7 @@ function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[]
     sourceRaw: (row.source_raw as string | null) ?? null,
     source: (row.source_raw as string | null) ?? null,
     revenueType: (row.revenue_type as string | null) ?? null,
+    revenueTypeRaw: (row.revenue_type_raw as string | null) || null,
     location: (row.location as string | null) ?? null,
     excluded: Boolean(row.excluded),
     unchanged: Boolean(row.unchanged),
@@ -172,10 +173,10 @@ export async function enqueueUpload(request: UploadRequest): Promise<UploadResul
   validateUpload(request);
   const pool = getPgPool();
   const hash = createHash('sha256').update(request.buffer).digest('hex');
-  // The same file again leads back to the upload in progress. One that failed or
-  // was cancelled does not count, so the file can be tried again.
+  // The same file again leads back to the upload in progress. One that is finished
+  // does not count: after a new fiscal rule, or to restore figures, it is uploaded again.
   const existing = await pool.query(
-    `SELECT id::text, status FROM uploads WHERE hash = $1 AND status NOT IN ('failed', 'cancelled')`,
+    `SELECT id::text, status FROM uploads WHERE hash = $1 AND status NOT IN ('failed', 'cancelled', 'persisted')`,
     [hash],
   );
   if (existing.rows.length > 0) {
@@ -227,6 +228,7 @@ const STAGED_ROW_COLUMNS = `
   region_id::text, region_level, region_code, region_name, province_region_id::text,
   period, revenue_type, gross_amount, share_amount, net_amount, target_amount,
   status, excluded, unchanged, input->>'location' AS location, input->>'regionInFile' AS region_in_file,
+  input->>'revenueTypeRaw' AS revenue_type_raw,
   error_count, warning_count, acknowledged_warning_ids, created_at, updated_at`;
 
 export async function getUploadRows(
@@ -439,11 +441,9 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
     if (rows.length === 0) throw new AppError('Semua baris diabaikan; tidak ada yang dapat disimpan', 409);
     const acknowledged = new Set([
       ...(input.acknowledgedWarningIds ?? []),
-      ...(input.acknowledgedFindingIds ?? []),
       ...rows.flatMap((row) => row.acknowledgedWarningIds),
     ]);
-    const acknowledgeAll = input.acknowledgeWarnings === true || input.overwriteConfirmed === true;
-    const unacknowledged = findings.filter((finding) => !acknowledgeAll && (!finding.id || !acknowledged.has(finding.id)));
+    const unacknowledged = findings.filter((finding) => !finding.id || !acknowledged.has(finding.id));
     if (unacknowledged.length > 0) {
       throw new AppError('Semua peringatan harus disetujui sebelum konfirmasi', 409, { findings: unacknowledged });
     }
@@ -477,21 +477,28 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
       [uploadId, actorId],
     );
     for (const { period } of periods) confirmedPeriods.add(period);
-    await client.query(
-      `INSERT INTO revenue_targets(region_id, period, revenue_type, target, created_by, updated_by)
-       SELECT DISTINCT region_id, period, revenue_type, target_amount, $2, $2
-         FROM staged_upload_rows
-        WHERE upload_id = $1 AND NOT excluded AND target_amount IS NOT NULL
-       ON CONFLICT(region_id, period, revenue_type) DO UPDATE SET target = EXCLUDED.target, updated_by = EXCLUDED.updated_by, updated_at = NOW()
-        WHERE revenue_targets.target IS DISTINCT FROM EXCLUDED.target`,
+    const { rows: targetPeriods } = await client.query<{ period: string }>(
+      `WITH saved AS (
+         INSERT INTO revenue_targets(region_id, period, revenue_type, target, created_by, updated_by, upload_id)
+         SELECT DISTINCT region_id, period, revenue_type, target_amount, $2, $2, $1::uuid
+           FROM staged_upload_rows
+          WHERE upload_id = $1::uuid AND NOT excluded AND target_amount IS NOT NULL
+         ON CONFLICT(region_id, period, revenue_type) DO UPDATE SET
+           published_target = (SELECT f.public_target FROM target_facts f
+                                WHERE (f.region_id, f.period, f.revenue_type) = (revenue_targets.region_id, revenue_targets.period, revenue_targets.revenue_type)),
+           target = EXCLUDED.target, upload_id = EXCLUDED.upload_id, updated_by = EXCLUDED.updated_by, updated_at = NOW()
+          WHERE revenue_targets.target IS DISTINCT FROM EXCLUDED.target
+         RETURNING period)
+       SELECT DISTINCT to_char(period, 'YYYY-MM') AS period FROM saved`,
       [uploadId, actorId],
     );
+    const savedPeriods = [...new Set([...periods, ...targetPeriods].map(({ period }) => period))];
     // From here on the data exists but is not approved. A workflow from the start
     // is what tells it apart from old data, which has none and counts as published.
-    if (periods.length > 0) {
+    if (savedPeriods.length > 0) {
       await client.query(
         `INSERT INTO approval_workflows(upload_id, period, status) VALUES ($1, ($2 || '-01')::date, 'draft') ON CONFLICT (upload_id) DO NOTHING`,
-        [uploadId, periods.length === 1 ? periods[0].period : null],
+        [uploadId, savedPeriods.length === 1 ? savedPeriods[0] : null],
       );
     }
     const updatedResult = await client.query(

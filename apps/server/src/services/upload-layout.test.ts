@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 
-import { MERGED_AMOUNT, UNCALCULATED_FORMULA } from "./upload-amount";
+import { AMBIGUOUS_AMOUNT, MERGED_AMOUNT, UNCALCULATED_FORMULA } from "./upload-amount";
 import { LEGACY_XLS_MESSAGE, UNKNOWN_FILE_MESSAGE, detectUploadKind, parseCsv, readUploadFile, type CellValue, type UploadSheet } from "./upload-file";
 import { normalizePeriod, parseUploadSheets } from "./upload-layout";
 
@@ -108,19 +108,16 @@ describe("one column per month", () => {
     expect(parse([["Sesuai Perda Nomor 5 Tahun 2023"], ["Realisasi Tahun 2026"], ["Dicetak 3 Februari 2027"], ...table])[0].periodRaw).toBe("2026-01");
   });
 
-  it("refuses two columns for the same month, such as target next to realisation", () => {
-    expect(() => parse([
-      ["Kabupaten", "Januari 2026", "Januari 2026"],
-      [null, "Target", "Realisasi"],
-      ["Kudus", 100, 90]
-    ])).toThrow(/lebih dari satu kolom/);
+  it("refuses two columns for the same month and the same kind of amount", () => {
+    expect(() => parse([["Kabupaten", "Januari 2026", "Januari 2026"], ["Kudus", 100, 90]])).toThrow(/lebih dari satu kolom/);
+    expect(() => parse([["Kabupaten", "Januari 2026", "Januari 2026"], [null, "Realisasi", "Realisasi"], ["Kudus", 100, 90]])).toThrow(/lebih dari satu kolom/);
   });
 });
 
 describe("one column per revenue type", () => {
   it("becomes one row per type", () => {
     const rows = parse([["Kabupaten", "Periode", "PKB", "BBNKB", "PBB-P2"], ["Kudus", "2026-01", 10, null, 30]]);
-    expect(rows.map((row) => [row.revenueTypeRaw, row.grossRaw, row.location])).toEqual([["PKB", 10, "Baris 2, kolom PKB"], ["PBB-P2", 30, "Baris 2, kolom PBB-P2"]]);
+    expect(rows.map((row) => [row.revenueTypeRaw, row.grossRaw, row.location])).toEqual([["pkb", 10, "Baris 2, kolom PKB"], ["pbb_p2", 30, "Baris 2, kolom PBB-P2"]]);
   });
 
   it("is refused next to an amount column, whose relation to the types is unknown", () => {
@@ -137,7 +134,7 @@ describe("amounts that need care", () => {
     ["a line below the heading", table(["Wilayah", "Periode", "Nominal"], [[null, null, "(Miliar Rp)"], ["Kudus", "2026-01", 1.5]]), 1_500_000_000]
   ])("are scaled when %s states the unit", (_place, rows, expected) => {
     const row = parse(rows).find((item) => item.regionRaw === "Kudus");
-    expect(row).toMatchObject({ grossRaw: expected, unit: expect.objectContaining({ factor: expect.any(Number) }) });
+    expect(row).toMatchObject({ grossRaw: expected, notices: [expect.objectContaining({ code: "amount_scaled" })] });
   });
 
   it("are not scaled by the word alone, and never when two units disagree", () => {
@@ -151,21 +148,152 @@ describe("amounts that need care", () => {
   });
 
   it("flags text lines that a decimal comma split into too many values", () => {
-    const [good, bad] = parseUploadSheets([{ name: "CSV", delimited: true, rows: [["wilayah", "periode", "nominal"], ["Kudus", "2026-01", "1500000"], ["Jepara", "2026-01", "1", "500", "000"]] }]);
+    const [good, bad] = parseUploadSheets([{ name: "CSV", delimiter: ",", rows: [["wilayah", "periode", "nominal"], ["Kudus", "2026-01", "1500000"], ["Jepara", "2026-01", "1", "500", "000"]] }]);
     expect(good.problem).toBeUndefined();
     expect(bad.problem).toMatch(/lebih banyak isian/);
   });
 
-  it("reads formulas that add up to zero, reports uncalculated ones, and does not multiply merged amounts", async () => {
+  const readBook = async (rows: unknown[][], change?: (sheet: ExcelJS.Worksheet) => void) => {
     const book = new ExcelJS.Workbook();
     const sheet = book.addWorksheet("2026");
-    sheet.addRow(["Kabupaten", "Jan", "Feb", "Mar"]);
-    sheet.addRow(["Kudus", { formula: "0+0", result: 0 }, { formula: "A1" }, 7]);
-    sheet.addRow(["Jepara", 900, null, null]);
-    sheet.mergeCells("B3:D3");
-    const rows = parseUploadSheets(await readUploadFile(Buffer.from(await book.xlsx.writeBuffer())));
-    expect(rows.filter((row) => row.regionRaw === "Kudus").map((row) => row.grossRaw)).toEqual([0, UNCALCULATED_FORMULA, 7]);
+    sheet.addRows(rows as never[]);
+    change?.(sheet);
+    return parseUploadSheets(await readUploadFile(Buffer.from(await book.xlsx.writeBuffer())));
+  };
+
+  it("reads formulas that add up to zero and does not multiply merged amounts", async () => {
+    const rows = await readBook(
+      [["Kabupaten", "Jan", "Feb", "Mar"], ["Kudus", { formula: "0+0", result: 0 }, 6, 7], ["Jepara", 900, null, null]],
+      (sheet) => sheet.mergeCells("B3:D3")
+    );
+    expect(rows.filter((row) => row.regionRaw === "Kudus").map((row) => row.grossRaw)).toEqual([0, 6, 7]);
     expect(rows.filter((row) => row.regionRaw === "Jepara").map((row) => row.grossRaw)).toEqual([MERGED_AMOUNT, MERGED_AMOUNT, MERGED_AMOUNT]);
+  });
+
+  it("tells formulas that show nothing from formulas nobody calculated", async () => {
+    const empty = { formula: 'IF(A1="","",1)' };
+    // Excel saved results in this file, so the ones without a result show an empty text.
+    const calculated = await readBook([["Wilayah", "Periode", "Nominal"], ["Kudus", "2026-01", { formula: "1+1", result: 2 }], ["Jepara", "2026-01", empty], [empty, empty, empty]]);
+    expect(calculated.map((row) => [row.regionRaw, row.grossRaw])).toEqual([["Kudus", 2], ["Jepara", null]]);
+    const untouched = await readBook([["Wilayah", "Periode", "Nominal"], ["Kudus", "2026-01", { formula: "1+1" }]]);
+    expect(untouched[0].grossRaw).toBe(UNCALCULATED_FORMULA);
+  });
+});
+
+describe("headings on two lines", () => {
+  const read = (rows: CellValue[][]) => parse(rows).map((row) => [row.regionRaw, normalizePeriod(row.periodRaw), row.revenueTypeRaw, row.targetRaw, row.grossRaw]);
+
+  it("keeps target and realisation of a month apart, with merged cells or without", () => {
+    const expected = [["Kudus", "2026-02", "", 100, 90], ["Kudus", "2026-03", "", 110, 95], ["Jepara", "2026-02", "", 50, null]];
+    const data: CellValue[][] = [["Kudus", 100, 90, 110, 95], ["Jepara", 50, null, null, "-"]];
+    // As a CSV export writes merged cells, and as Excel shows them.
+    expect(read([["TAHUN 2026"], ["Kab/Kota", "Februari", null, "Maret", null], [null, "Target", "Realisasi", "Target", "Realisasi"], ...data])).toEqual(expected);
+    expect(read([["TAHUN 2026"], ["Kab/Kota", "Februari", "Februari", "Maret", "Maret"], ["Kab/Kota", "Target", "Realisasi", "Target", "Realisasi"], ...data])).toEqual(expected);
+  });
+
+  it("reads months under a heading that says what they are", () => {
+    expect(read([["TAHUN 2026"], ["Kab/Kota", "Target", null, "Realisasi", null], [null, "Jan", "Feb", "Jan", "Feb"], ["Kudus", 1, 2, 3, 4]])).toEqual([
+      ["Kudus", "2026-01", "", 1, 3], ["Kudus", "2026-02", "", 2, 4]
+    ]);
+    expect(read([["No", "Kab/Kota", "Realisasi 2025", null, "Realisasi 2026", null], [null, null, "Nov", "Des", "Nov", "Des"], [1, "Kudus", 1, 2, 3, 4]])).toEqual([
+      ["Kudus", "2025-11", "", null, 1], ["Kudus", "2025-12", "", null, 2], ["Kudus", "2026-11", "", null, 3], ["Kudus", "2026-12", "", null, 4]
+    ]);
+    expect(read([[null, "PKB", null, "BBN-KB", null], ["Kab/Kota", "Jan 2026", "Feb 2026", "Jan 2026", "Feb 2026"], ["Kudus", 1, 2, 3, 4]])).toEqual([
+      ["Kudus", "2026-01", "pkb", null, 1], ["Kudus", "2026-02", "pkb", null, 2], ["Kudus", "2026-01", "bbnkb", null, 3], ["Kudus", "2026-02", "bbnkb", null, 4]
+    ]);
+  });
+
+  it("refuses figures below a heading that does not say what they are", () => {
+    expect(() => parse([["TAHUN 2026"], ["Kab/Kota", "Februari", null], ["Kudus", 100, 90]])).toThrow(/tidak berjudul/);
+  });
+});
+
+describe("what surrounds the figures", () => {
+  const month = (rows: CellValue[][]) => parse(rows).map((row) => row.periodRaw);
+  const table: CellValue[][] = [["Kab/Kota", "Jan"], ["Kudus", 1]];
+
+  it("prefers a year column over the title, and combines it with a month column", () => {
+    expect(month([["LAPORAN 2026"], ["Kab/Kota", "Tahun", "Jan"], ["Kudus", 2025, 1], ["Kudus", 2026, 2]])).toEqual(["2025-01", "2026-01"]);
+    expect(month([["Kab/Kota", "Tahun", "Bulan", "Nominal"], ["Kudus", 2026, "Februari", 1], ["Kudus", 2026, 3, 1]])).toEqual(["2026-02", "2026-03"]);
+    expect(month([["REALISASI TAHUN 2026"], ["Kab/Kota", "Bulan", "Nominal"], ["Kudus", "Februari", 1]])).toEqual(["2026-02"]);
+  });
+
+  it("does not take the year from a regulation, but does from a stated budget year next to one", () => {
+    expect(() => parse([["Sesuai UU No. 1/2022"], ...table])).toThrow(/tidak pasti/);
+    expect(month([["TA 2026"], ["Pergub 12/2024"], ...table])).toEqual(["2026-01"]);
+    expect(month([["REALISASI TAHUN 2026 PER 2026-12-31"], ...table])).toEqual(["2026-01"]);
+    expect(month([["Tahun 2026"], ["Dibandingkan dengan 2025"], ...table])).toEqual(["2026-01"]);
+  });
+
+  it("reads stacked tables with the title directly above each of them", () => {
+    const rows = parse([["PKB TAHUN 2025"], ...table, ["Jumlah", 1], [], ["BBNKB TAHUN 2026"], ...table, ["Catatan: sementara"], ["Kab/Kota", "Jan"], ["Jepara", 3]]);
+    expect(rows.map((row) => [row.regionRaw, row.periodRaw, row.typeHints?.[0]])).toEqual([
+      ["Kudus", "2025-01", "PKB TAHUN 2025"], ["Kudus", "2026-01", "BBNKB TAHUN 2026"], ["Jepara", "2026-01", "Catatan: sementara"]
+    ]);
+  });
+
+  it("takes the month of a table without one from its title or sheet name, and says so", () => {
+    const rows: CellValue[][] = [["Kab/Kota", "Realisasi"], ["Kudus", 5]];
+    expect(parse([["BULAN JANUARI 2026"], ...rows])[0]).toMatchObject({ periodRaw: "2026-01", notices: [{ code: "period_from_title" }] });
+    expect(parse([["TAHUN 2026"], ...rows], "Februari")[0].periodRaw).toBe("2026-02");
+    expect(() => parse([["JANUARI S.D. MARET 2026"], ...rows])).toThrow(/Bulan untuk data/);
+    expect(() => parse(rows)).toThrow(/Bulan untuk data/);
+  });
+
+  it("stores targets as targets, and refuses running totals", () => {
+    const targets = parse([["TARGET PENDAPATAN TAHUN 2026"], ...table]);
+    expect(targets[0]).toMatchObject({ grossRaw: null, targetRaw: 1, notices: [{ code: "read_as_target" }] });
+    expect(() => parse([["TARGET DAN REALISASI TAHUN 2026"], ...table])).toThrow(/yang mana/);
+    expect(() => parse([["REALISASI KUMULATIF TAHUN 2026"], ...table])).toThrow(/kumulatif/);
+    expect(parse([["REALISASI S.D. MARET 2026"], ...table])[0].notices).toMatchObject([{ code: "maybe_cumulative" }]);
+    expect(parse([["REALISASI JANUARI S.D. MARET 2026"], ...table])[0].notices).toBeUndefined();
+  });
+
+  it("skips footnotes and signatures in any column", () => {
+    const rows = parse([
+      ["Kab/Kota", "Periode", "Nominal"], ["Kudus", "2026-01", 1], ["Catatan: data sementara"], [], [null, "Mengetahui,"], ["Kepala Bapenda", null, "Semarang, 5 Februari"]
+    ]);
+    expect(rows.map((row) => row.regionRaw)).toEqual(["Kudus"]);
+  });
+
+  it("names columns and sheets with figures that were not imported", () => {
+    const [row] = parseUploadSheets([
+      { name: "PKB", rows: [["No", "Kab/Kota", "Periode", "Nominal", "Denda PKB", "Selisih", "Jumlah Kendaraan"], [1, "Kudus", "2026-01", 5, 1, 2, 300]] },
+      { name: "BBNKB", rows: [["Wilayah Kerja", "Uang Masuk"], ["Kudus", 7], ["Jepara", 8]] },
+      { name: "Petunjuk", rows: [["Isi lembar pertama"]] }
+    ]);
+    expect(row.notices).toEqual([
+      expect.objectContaining({ code: "column_ignored", message: expect.stringContaining('"Denda PKB", "Jumlah Kendaraan"') }),
+      expect.objectContaining({ code: "sheet_ignored", message: expect.stringContaining('"BBNKB"') })
+    ]);
+  });
+
+  it("uses a column called Jumlah when there is no better one", () => {
+    expect(amounts([["Kab/Kota", "Periode", "Jumlah"], ["Kudus", "2026-01", 5]])).toEqual([["", "Kudus", "2026-01", 5]]);
+  });
+});
+
+describe("units", () => {
+  const gross = (rows: CellValue[][]) => parse(rows)[0].grossRaw;
+
+  it.each<[string, number]>([
+    ["(dalam ribuan rupiah)", 1e3], ["(Rp.000)", 1e3], ["(dalam Rp 000,-)", 1e3], ["Dalam Rp1.000,-", 1e3], ["(x 1.000)", 1e3], ["(Rp Jt)", 1e6],
+    ["dalam jutaan rupiah", 1e6], ["Satuan: Juta Rupiah", 1e6], ["(Rp 000.000)", 1e6], ["(Rp M)", 1e9], ["(Rp miliar)", 1e9], ["(dalam Rp)", 1], ["Rp 1.500.000", 1], ["No. 000123", 1]
+  ])("%s multiplies by %d", (title, factor) => {
+    const table: CellValue[][] = [["Kab/Kota", "Periode", "Nominal"], ["Kudus", "2026-01", 5]];
+    expect(gross([[title], ...table])).toBe(5 * factor);
+    expect(gross([...table, ["Catatan: " + title]])).toBe(5 * factor);
+  });
+
+  it("in a heading belong to that column only", () => {
+    const [row] = parse([["Kab/Kota", "Periode", "Target (Rp juta)", "Nominal (Rp)"], ["Kudus", "2026-01", 6, 5_000_000]]);
+    expect(row).toMatchObject({ targetRaw: 6_000_000, grossRaw: 5_000_000, notices: [{ code: "amount_scaled", message: expect.stringContaining('Kolom "Target (Rp juta)"') }] });
+  });
+
+  it("make a single comma ambiguous unless the file shows what it means", () => {
+    const rows: CellValue[][] = [["Kab/Kota", "Periode", "Nominal (miliar rupiah)"], ["Kudus", "2026-01", "1,234"], ["Jepara", "2026-01", "0,125"], ["Demak", "2026-01", "1.234"]];
+    expect(parse(rows).map((row) => row.grossRaw)).toEqual([AMBIGUOUS_AMOUNT, 125_000_000, 1_234_000_000_000]);
+    expect(parseUploadSheets([{ name: "CSV", rows, delimiter: ";" }]).map((row) => row.grossRaw)).toEqual([1_234_000_000, 125_000_000, 1_234_000_000_000]);
   });
 });
 
@@ -184,7 +312,7 @@ describe("choosing the sheets", () => {
       { name: "PKB", rows: table("Kudus") },
       { name: "BPHTB", rows: table("Kudus") }
     ];
-    expect(parseUploadSheets(sheets).map((row) => [row.sheetName, row.location, row.rowNumber])).toEqual([["PKB", "Lembar PKB, baris 2", 1], ["BPHTB", "Lembar BPHTB, baris 2", 2]]);
+    expect(parseUploadSheets(sheets).map((row) => [row.typeHints, row.location, row.rowNumber])).toEqual([[["PKB"], "Lembar PKB, baris 2", 1], [["BPHTB"], "Lembar BPHTB, baris 2", 2]]);
   });
 
   it("explains what is missing", () => {
@@ -208,8 +336,13 @@ describe("file content", () => {
     await expect(readUploadFile(Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from("rusak")]))).rejects.toThrow(/rusak atau dilindungi/);
   });
 
+  it("finds the separator of a CSV below titles that do not contain it", () => {
+    expect(parseCsv('LAPORAN SETORAN\nTAHUN 2026\nwilayah,periode,nominal\nKudus,2026-01,"1,500"\nJepara,2026-01,20\n')).toMatchObject({ delimiter: ",", rows: { length: 5 } });
+    expect(parseCsv("wilayah;periode;nominal\nKudus;2026-01;1,5\nJepara;2026-01;2,5\n").delimiter).toBe(";");
+  });
+
   it("reads CSV from Indonesian Excel: semicolons, quotes, BOM and Windows line ends", () => {
-    expect(parseCsv('\uFEFFwilayah;periode;nominal\r\n"Kab. ""Kudus""; Jateng";2026-01;1.500,50\r\n')).toEqual([
+    expect(parseCsv('\uFEFFwilayah;periode;nominal\r\n"Kab. ""Kudus""; Jateng";2026-01;1.500,50\r\n').rows).toEqual([
       ["wilayah", "periode", "nominal"],
       ['Kab. "Kudus"; Jateng', "2026-01", "1.500,50"]
     ]);

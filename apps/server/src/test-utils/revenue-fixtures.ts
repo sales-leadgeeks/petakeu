@@ -36,8 +36,14 @@ export async function stagedRows(uploadId: string, actor: ScopeActor = admin) {
 
 export async function importRows(rows: unknown[][], actor: ScopeActor = operator): Promise<string> {
   const uploadId = await stageFile(await workbook(rows), actor);
-  await confirmUpload(uploadId, actor, { acknowledgeWarnings: true });
+  await confirmSeen(uploadId, actor);
   return uploadId;
+}
+
+/** Confirms like someone who read every warning. */
+export async function confirmSeen(uploadId: string, actor: ScopeActor = operator) {
+  const { rows } = await getPgPool().query<{ id: string }>("SELECT id::text FROM upload_validation_findings WHERE upload_id = $1", [uploadId]);
+  return confirmUpload(uploadId, actor, { acknowledgedWarningIds: rows.map((row) => row.id) });
 }
 
 /** Empties everything that holds revenue. Only ever run against a disposable test database. */
@@ -48,7 +54,7 @@ export async function resetRevenue(): Promise<void> {
     "TRUNCATE uploads, payments, approval_workflows, approval_workflow_events, staged_upload_rows, upload_validation_findings, revenue_targets, fiscal_period_locks, fiscal_alert_events, report_jobs CASCADE"
   );
   await pool.query("DELETE FROM fiscal_rules WHERE created_by <> 'system:migration'");
-  await pool.query("UPDATE fiscal_rules SET effective_to = NULL, ended_by = NULL, ended_at = NULL, end_reason = NULL");
+  await pool.query("UPDATE fiscal_rules SET voided = FALSE, effective_to = NULL, ended_by = NULL, ended_at = NULL, end_reason = NULL");
   await refreshRevenue();
 }
 

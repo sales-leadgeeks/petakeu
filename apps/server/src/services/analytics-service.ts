@@ -185,6 +185,7 @@ async function fetchTrend(filter: RevenueFilter, params: AnalyticsOverviewParams
     period: row.period,
     actual: toAmount(row.actual),
     target: toAmount(row.target),
+    targetedGross: toAmount(row.targeted_gross),
     variance: subtractAmounts(row.targeted_gross, row.target),
     reportedRegencies: Number(row.reported),
   }));
@@ -553,12 +554,13 @@ export async function getReportingMatrix(params: AnalyticsOverviewParams): Promi
   );
 }
 
-export async function getReportingMatrixDetail(regionId: string, period: string): Promise<ReportingMatrixDetail> {
+export async function getReportingMatrixDetail(regionId: string, period: string, filter: RevenueFilter = {}): Promise<ReportingMatrixDetail> {
+  const ofTypes = (column: string) => `($3::text[] IS NULL OR ${column} = ANY($3))`;
   const { rows } = await getPgPool().query<MatrixDetailRow>(
     `SELECT r.id::text AS region_id, r.name AS region_name, r.code_bps AS bps_code,
             p.id::text AS province_id, p.name AS province_name, $2::text AS period,
             revenue.gross_amount, revenue.share_amount, revenue.net_amount, revenue.is_published,
-            (SELECT SUM(t.target) FROM revenue_targets t WHERE t.region_id = r.id AND t.period = month.period) AS target_amount,
+            (SELECT SUM(t.target) FROM revenue_targets t WHERE t.region_id = r.id AND t.period = month.period AND ${ofTypes('t.revenue_type')}) AS target_amount,
             latest.upload_id::text AS upload_id, u.filename,
             user_display_name(COALESCE(u.created_by, latest.meta->>'importedBy')) AS imported_by,
             COALESCE(u.created_at, latest.updated_at) AS imported_at,
@@ -571,12 +573,12 @@ export async function getReportingMatrixDetail(regionId: string, period: string)
        LEFT JOIN LATERAL (
          SELECT SUM(m.gross_amount) AS gross_amount, SUM(m.share_amount) AS share_amount, SUM(m.net_amount) AS net_amount,
                 BOOL_AND(m.is_published) AS is_published
-           FROM mv_payments_with_cut m WHERE m.region_id = r.id AND m.period = month.period
+           FROM mv_payments_with_cut m WHERE m.region_id = r.id AND m.period = month.period AND ${ofTypes('m.revenue_type')}
        ) revenue ON TRUE
        LEFT JOIN LATERAL (
          SELECT pay.upload_id, pay.meta, pay.updated_at
            FROM payments pay
-          WHERE pay.region_id = r.id AND date_trunc('month', pay.period)::date = month.period
+          WHERE pay.region_id = r.id AND date_trunc('month', pay.period)::date = month.period AND ${ofTypes('pay.revenue_type')}
           ORDER BY pay.updated_at DESC LIMIT 1
        ) latest ON TRUE
        LEFT JOIN uploads u ON u.id = latest.upload_id
@@ -586,10 +588,10 @@ export async function getReportingMatrixDetail(regionId: string, period: string)
                                              'message', f.message, 'row', s.row_number) ORDER BY s.row_number, f.id) AS findings
            FROM staged_upload_rows s
            JOIN upload_validation_findings f ON f.staged_row_id = s.id AND f.revision = s.revision
-          WHERE s.upload_id = latest.upload_id AND s.region_id = r.id AND s.period = month.period
+          WHERE s.upload_id = latest.upload_id AND s.region_id = r.id AND s.period = month.period AND NOT s.excluded AND ${ofTypes('s.revenue_type')}
        ) findings ON TRUE
       WHERE r.id = $1::uuid AND r.level = 2`,
-    [regionId, period],
+    [regionId, period, filter.revenueTypes?.length ? filter.revenueTypes : null],
   );
 
   if (rows.length === 0) {
@@ -704,6 +706,8 @@ export async function registerTarget(input: RevenueTargetInput, actor: ScopeActo
         ON CONFLICT (region_id, period, revenue_type)
         DO UPDATE SET
           target = EXCLUDED.target,
+          upload_id = NULL,
+          published_target = NULL,
           updated_by = EXCLUDED.updated_by,
           updated_at = NOW()
         RETURNING *

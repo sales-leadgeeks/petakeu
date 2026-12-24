@@ -112,6 +112,8 @@ export interface AnalyticsMonthlyTrendPoint {
   period: string;
   actual: number | null;
   target: number | null;
+  /** Gross revenue of just what has a target; what the target should be compared with. */
+  targetedGross: number | null;
   variance: number | null;
   reportedRegencies: number;
 }

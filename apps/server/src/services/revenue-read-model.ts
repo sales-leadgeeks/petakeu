@@ -79,9 +79,9 @@ export function monthlyTargetSql(params: SqlParams, filter: RevenueFilter, range
   const types = filter.revenueTypes?.length ? ` AND t.revenue_type = ANY(${params.add(filter.revenueTypes)}::text[])` : '';
   return `(
     SELECT t.region_id, t.period, SUM(t.target) AS target, SUM(v.gross_amount) AS targeted_gross
-      FROM revenue_targets t
+      FROM (SELECT region_id, period, revenue_type, ${filter.publishedOnly ? 'public_target' : 'target'} AS target FROM target_facts) t
       LEFT JOIN ${typedRevenueSql(params, filter, ranges)} v USING (region_id, period, revenue_type)
-     WHERE (${ranges.map((range) => `t.period BETWEEN ${params.month(range.from)} AND ${params.month(range.to)}`).join(' OR ')})${types}
+     WHERE t.target IS NOT NULL AND (${ranges.map((range) => `t.period BETWEEN ${params.month(range.from)} AND ${params.month(range.to)}`).join(' OR ')})${types}
      GROUP BY t.region_id, t.period)`;
 }
 

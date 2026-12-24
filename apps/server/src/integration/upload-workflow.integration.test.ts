@@ -21,7 +21,7 @@ import { parseUploadSheets } from "../services/upload-layout";
 import { cancelUpload, confirmUpload, enqueueUpload, updateUploadRow } from "../services/upload-service";
 import { buildUploadTemplate } from "../services/upload-template";
 import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
-import { admin, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workbook } from "../test-utils/revenue-fixtures";
+import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workbook } from "../test-utils/revenue-fixtures";
 
 import type { Job } from "bullmq";
 import type { ScopeActor } from "../types/approval";
@@ -83,7 +83,7 @@ describe("upload workflow", () => {
   });
 
   it("saves several revenue types for one region and month, with targets per type", async () => {
-    await importRows([HEADER, line("3319", "2026-01", 100, { type: "PKB", target: 500 }), line("3319", "2026-01", 200, { type: "BPHTB", target: 700 }), line("3319", "2026-01", 300)]);
+    await importRows([HEADER, line("3319", "2026-01", 100, { type: "PKB", target: 500 }), line("3319", "2026-01", 200, { type: "BPHTB", target: 700 }), line("3319", "2026-01", 300, { type: "Setoran" })]);
     expect(await payments()).toMatchObject([{ type: "bphtb", gross: 200 }, { type: "pkb", gross: 100 }, { type: "setoran", gross: 300 }]);
     const { rows } = await getPgPool().query("SELECT revenue_type, target::float8 FROM revenue_targets ORDER BY revenue_type");
     expect(rows).toEqual([{ revenue_type: "bphtb", target: 700 }, { revenue_type: "pkb", target: 500 }]);
@@ -94,7 +94,7 @@ describe("upload workflow", () => {
     const second = await stage([line("3319", "2026-01", 250)]);
     expect(await codesOf(second)).toEqual([["duplicate_overwrite"]]);
     await expect(confirmUpload(second, operator)).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining("peringatan") });
-    await confirmUpload(second, operator, { acknowledgeWarnings: true });
+    await confirmSeen(second);
     expect(await payments()).toMatchObject([{ gross: 250 }]);
   });
 
@@ -108,6 +108,29 @@ describe("upload workflow", () => {
     expect(sheets.find((sheet) => sheet.name === "Daftar Wilayah")!.rows).toHaveLength(515);
     sheets[0].rows.push(["3319", "Kabupaten Kudus", "2026-01", "PKB", 10, null, null, 20, "PAD"]);
     expect(parseUploadSheets(sheets)).toMatchObject([{ codeBpsRaw: "3319", revenueTypeRaw: "PKB", grossRaw: 10, targetRaw: 20, sourceRaw: "PAD" }]);
+  });
+
+  it("clears an amount or name that the operator empties", async () => {
+    const uploadId = await stage([line("3319", "2026-01", 100, { target: 500 })]);
+    const [row] = await stagedRows(uploadId);
+    const cleared = await updateUploadRow(uploadId, row.id, { grossAmount: null, targetAmount: null }, operator);
+    expect(cleared).toMatchObject({ grossAmount: null, targetAmount: null });
+    expect(cleared.findings.map((finding) => finding.code)).toEqual(["missing_amount"]);
+  });
+
+  it("accepts a saved file again, to apply a new rule or restore figures", async () => {
+    const buffer = await workbook([HEADER, line("3319", "2026-01", 100)]);
+    const request = { filename: "a.xlsx", mimetype: "application/octet-stream", buffer, size: buffer.length, actorId: operator.id };
+    const first = await enqueueUpload(request);
+    await processUpload({ id: first.uploadId, data: { uploadId: first.uploadId, buffer: buffer.toString("base64") } } as unknown as Job);
+    await confirmSeen(first.uploadId);
+    await createRule({ revenueType: null, regionId: null, rate: 0.2, effectiveFrom: "2026-01", effectiveTo: null, reason: "Perda baru" }, "it-admin");
+    const again = await enqueueUpload(request);
+    expect(again).toMatchObject({ alreadyUploaded: false });
+    await processUpload({ id: again.uploadId, data: { uploadId: again.uploadId, buffer: buffer.toString("base64") } } as unknown as Job);
+    expect(await codesOf(again.uploadId)).toEqual([["duplicate_overwrite"]]);
+    await confirmSeen(again.uploadId);
+    expect(await payments()).toMatchObject([{ gross: 100, share: 20, rate: 0.2 }]);
   });
 
   it("lets a cancelled file be uploaded again but not the same file twice", async () => {
@@ -164,7 +187,7 @@ describe("upload workflow", () => {
     await expect(confirmUpload(mine, operator)).rejects.toMatchObject({ statusCode: 409, details: { code: "UPLOAD_OUTDATED", rows: 1 } });
     expect(await payments()).toMatchObject([{ gross: 777 }]);
     expect(await codesOf(mine)).toEqual([["duplicate_overwrite"], []]);
-    await confirmUpload(mine, operator, { acknowledgeWarnings: true });
+    await confirmSeen(mine);
     expect(await payments()).toMatchObject([{ gross: 100 }, { gross: 100 }]);
   });
 
@@ -328,7 +351,7 @@ describe("upload workflow", () => {
       await createRule(input({ rate: 0.3, revenueType: "pkb" }), "it-admin");
       await createRule(input({ rate: 0.1, regionId: await regionId("33") }), "it-admin");
       await createRule(input({ rate: 0.05, regionId: await regionId("3319") }), "it-admin");
-      await importRows([HEADER, line("3319", "2026-03", 1000, { type: "PKB" }), line("3320", "2026-03", 1000, { type: "PKB" }), line("5171", "2026-03", 1000, { type: "PKB" }), line("5171", "2026-03", 1000)]);
+      await importRows([HEADER, line("3319", "2026-03", 1000, { type: "PKB" }), line("3320", "2026-03", 1000, { type: "PKB" }), line("5171", "2026-03", 1000, { type: "PKB" }), line("5171", "2026-03", 1000, { type: "Setoran" })]);
       expect((await payments()).map((row) => row.share)).toEqual([50, 100, 300, 150]);
     });
 
@@ -340,6 +363,19 @@ describe("upload workflow", () => {
       await expect(endRule(national.id, "2026-05", "tidak dipakai", "it-admin")).rejects.toMatchObject({ statusCode: 409 });
       const open = (await listRules()).find((rule) => rule.regionId !== null && rule.effectiveTo === null)!;
       await expect(endRule(open.id, "2026-12", "Kembali ke nasional", "it-admin")).resolves.toMatchObject({ effectiveTo: "2026-12", endReason: "Kembali ke nasional" });
+    });
+
+    it("can be corrected in the month they start, keeping the mistake on record", async () => {
+      const kudus = await regionId("3319");
+      const wrong = await createRule(input({ regionId: kudus, rate: 0.5 }), "it-admin");
+      const { rule, superseded } = await createRule(input({ regionId: kudus, rate: 0.12 }), "it-admin");
+      expect(superseded).toMatchObject({ id: wrong.rule.id });
+      const versions = (await listRules()).filter((item) => item.regionId === kudus);
+      expect(versions.map((item) => [item.version, item.rate, item.voided]).sort()).toEqual([[1, 0.5, true], [2, 0.12, false]]);
+      await importRows([HEADER, line("3319", "2026-03", 1000)]);
+      expect(await payments()).toMatchObject([{ share: 120, rate: 0.12 }]);
+      await expect(endRule(wrong.rule.id, "2026-05", "sudah batal", "it-admin")).rejects.toMatchObject({ statusCode: 409 });
+      expect(rule.effectiveTo).toBeNull();
     });
 
     it("return to the interrupted rule after a temporary one", async () => {

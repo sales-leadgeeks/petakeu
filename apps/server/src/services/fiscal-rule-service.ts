@@ -16,7 +16,7 @@ type Queryable = Pick<Pool | PoolClient, 'query'>;
 
 const RULE_COLUMNS = `
   rule.id::text, rule.revenue_type AS "revenueType", type.name AS "revenueTypeName",
-  rule.region_id::text AS "regionId", region.name AS "regionName", region.level AS "regionLevel",
+  rule.voided, rule.region_id::text AS "regionId", region.name AS "regionName", region.level AS "regionLevel",
   rule.rate::float8 AS rate, to_char(rule.effective_from, 'YYYY-MM') AS "effectiveFrom",
   to_char(rule.effective_to, 'YYYY-MM') AS "effectiveTo", rule.version, rule.reason,
   user_display_name(rule.created_by) AS "createdBy", rule.created_at AS "createdAt",
@@ -62,6 +62,7 @@ export class FiscalRuleBook {
       (rule.regionId === target.regionId ? 4 : rule.regionId !== null ? 2 : 0) + (rule.revenueType !== null ? 1 : 0);
     let best: FiscalRule | null = null;
     for (const rule of this.rules) {
+      if (rule.voided) continue;
       if (rule.revenueType !== null && rule.revenueType !== target.revenueType) continue;
       if (rule.regionId !== null && rule.regionId !== target.regionId && rule.regionId !== target.provinceId) continue;
       if (rule.effectiveFrom > target.period || (rule.effectiveTo !== null && rule.effectiveTo < target.period)) continue;
@@ -92,10 +93,10 @@ function sameScope(rule: FiscalRule, input: FiscalRuleInput): boolean {
   return rule.revenueType === input.revenueType && rule.regionId === input.regionId;
 }
 
-/** The open-ended or later-ending rule that `input` would take over from. */
+/** The rule in force when `input` starts, which it would take over from. One that starts in the same month was a mistake. */
 function supersededRule(rules: readonly FiscalRule[], input: FiscalRuleInput): FiscalRule | null {
   return rules.find((rule) =>
-    sameScope(rule, input) && rule.effectiveFrom < input.effectiveFrom && (rule.effectiveTo === null || rule.effectiveTo >= input.effectiveFrom)) ?? null;
+    !rule.voided && sameScope(rule, input) && rule.effectiveFrom <= input.effectiveFrom && (rule.effectiveTo === null || rule.effectiveTo >= input.effectiveFrom)) ?? null;
 }
 
 /** A temporary rule leaves the later months of the one it interrupts; those must stay covered by it. */
@@ -186,9 +187,13 @@ export async function createRule(input: FiscalRuleInput, actorId: string): Promi
     const superseded = supersededRule(rules, input);
     const version = Math.max(0, ...rules.filter((rule) => sameScope(rule, input)).map((rule) => rule.version)) + 1;
     if (superseded) {
+      const voided = superseded.effectiveFrom === input.effectiveFrom;
       await client.query(
-        `UPDATE fiscal_rules SET effective_to = ($2 || '-01')::date, ended_by = $3, ended_at = NOW(), end_reason = $4 WHERE id = $1`,
-        [superseded.id, addMonths(input.effectiveFrom, -1), actorId, `Digantikan oleh versi ${version}`],
+        `UPDATE fiscal_rules
+            SET voided = $2, effective_to = CASE WHEN $2 THEN effective_to ELSE ($3 || '-01')::date END,
+                ended_by = $4, ended_at = NOW(), end_reason = $5
+          WHERE id = $1`,
+        [superseded.id, voided, addMonths(input.effectiveFrom, -1), actorId, `${voided ? 'Dibatalkan dan digantikan' : 'Digantikan'} oleh versi ${version}`],
       );
     }
     const insert = async (rate: number, from: string, to: string | null, ruleVersion: number, reason: string): Promise<string> => {
@@ -225,7 +230,7 @@ export async function endRule(ruleId: string, effectiveTo: string, reason: strin
   if (rule.regionId === null && rule.revenueType === null) {
     throw new AppError('Aturan nasional untuk semua jenis harus selalu ada. Buat versi baru untuk mengubahnya.', 409);
   }
-  if (rule.effectiveTo !== null) throw new AppError('Aturan ini sudah memiliki tanggal berakhir', 409);
+  if (rule.effectiveTo !== null || rule.voided) throw new AppError('Aturan ini sudah memiliki tanggal berakhir', 409);
   if (effectiveTo < rule.effectiveFrom) throw new AppError('Periode akhir harus sesudah atau sama dengan periode awal', 400);
   const updated = await pool.query(
     `UPDATE fiscal_rules SET effective_to = ($2 || '-01')::date, ended_by = $3, ended_at = NOW(), end_reason = $4

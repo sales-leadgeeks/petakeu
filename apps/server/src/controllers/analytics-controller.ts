@@ -6,6 +6,7 @@ import { analyticsService } from '../services/analytics-service';
 import { assertRegionsInScope, scopeActorFromUser } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
+import { revenueFilter } from '../utils/revenue-request';
 import { requestParam } from '../utils/request-param';
 import {
   normalizeAnalyticsOverviewQuery,
@@ -72,7 +73,7 @@ const getReportingMatrixDetail = asyncHandler(async (req: Request, res: Response
     if (error instanceof z.ZodError) throw validationError(error);
     throw error;
   }
-  const data = await analyticsService.getReportingMatrixDetail(regionId, parsed.period);
+  const data = await analyticsService.getReportingMatrixDetail(regionId, parsed.period, revenueFilter(req));
   res.json({ data });
 });
 

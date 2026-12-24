@@ -116,18 +116,20 @@ const getUploadRows = asyncHandler(async (req: Request, res: Response) => {
 
 const updateUploadRow = asyncHandler(async (req: Request, res: Response) => {
   const body = bodyObject(req);
+  // `null` clears a value; only a missing key leaves it as it is.
+  const field = <T>(...names: string[]) => names.map((name) => body[name]).find((value) => value !== undefined) as T | undefined;
   const patch: StagedRowPatch = {
-    province: body.province as string | null | undefined,
-    region: (body.region ?? body.regionName) as string | null | undefined,
-    codeBps: (body.codeBps ?? body.code_bps ?? body.regionCode) as string | null | undefined,
-    source: body.source as string | null | undefined,
-    revenueType: body.revenueType as string | null | undefined,
+    province: field('province'),
+    region: field('region', 'regionName'),
+    codeBps: field('codeBps', 'code_bps', 'regionCode'),
+    source: field('source'),
+    revenueType: field('revenueType'),
     excluded: typeof body.excluded === 'boolean' ? body.excluded : undefined,
-    period: body.period as string | null | undefined,
-    grossAmount: (body.grossAmount ?? body.gross_amount) as StagedRowPatch['grossAmount'],
-    shareAmount: (body.shareAmount ?? body.share_amount) as StagedRowPatch['shareAmount'],
-    netAmount: (body.netAmount ?? body.net_amount) as StagedRowPatch['netAmount'],
-    targetAmount: (body.targetAmount ?? body.target_amount) as StagedRowPatch['targetAmount'],
+    period: field('period'),
+    grossAmount: field('grossAmount', 'gross_amount'),
+    shareAmount: field('shareAmount', 'share_amount'),
+    netAmount: field('netAmount', 'net_amount'),
+    targetAmount: field('targetAmount', 'target_amount'),
     acknowledgedWarningIds: Array.isArray(body.acknowledgedWarningIds)
       ? body.acknowledgedWarningIds.map(String)
       : undefined,
@@ -144,16 +146,10 @@ const updateUploadRow = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const confirmUpload = asyncHandler(async (req: Request, res: Response) => {
-  const body = bodyObject(req) as ConfirmUploadInput;
-  const acknowledgedIds = Array.isArray(body.acknowledgedWarningIds)
-    ? body.acknowledgedWarningIds
-    : Array.isArray(body.acknowledgedFindingIds)
-      ? body.acknowledgedFindingIds
-      : undefined;
+  // Warnings are approved one by one: approving "all" would include ones nobody has read.
+  const { acknowledgedWarningIds } = bodyObject(req);
   const record = await uploadService.confirmUpload(requestParam(req, "id"), scopeActor(req), {
-    acknowledgedWarningIds: acknowledgedIds?.map(String),
-    acknowledgeWarnings: body.acknowledgeWarnings === true,
-    overwriteConfirmed: body.overwriteConfirmed === true,
+    acknowledgedWarningIds: Array.isArray(acknowledgedWarningIds) ? acknowledgedWarningIds.map(String) : undefined,
   });
   res.json({ data: record, persistedRows: record.validRowCount ?? 0 });
 });

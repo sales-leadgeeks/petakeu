@@ -19,6 +19,8 @@ export interface FiscalRule extends FiscalRuleInput {
   regionName: string | null;
   regionLevel: number | null;
   version: number;
+  /** Replaced in the month it started: it never applied to anything new. */
+  voided: boolean;
   createdBy: string;
   createdAt: string;
   endedBy: string | null;
@@ -27,7 +29,7 @@ export interface FiscalRule extends FiscalRuleInput {
 }
 
 export interface FiscalRulePreview {
-  /** The rule that ends the month before this one starts. */
+  /** The rule that ends the month before this one starts, or is void when it starts in the same month. */
   supersedes: FiscalRule | null;
   /** For a temporary rule: the month from which the superseded one applies again. */
   resumesFrom: string | null;

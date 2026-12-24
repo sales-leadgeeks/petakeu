@@ -16,7 +16,7 @@ import { geoService } from "../services/geo-service";
 import { rankfinService } from "../services/rankfin-service";
 import { regionService } from "../services/region-service";
 import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
-import { admin, importRows, operator, regionId, resetRevenue, stageFile, stagedRows } from "../test-utils/revenue-fixtures";
+import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows } from "../test-utils/revenue-fixtures";
 import { sumAmounts } from "../utils/money";
 
 import type { AnalyticsOverviewParams } from "../types/analytics";
@@ -51,6 +51,13 @@ async function excelOf(query: ReportQuery): Promise<{ buffer: Buffer; workbook: 
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as never);
   return { buffer, workbook };
+}
+
+async function publish(uploadId: string) {
+  await submitUpload(uploadId, { ...operator, role: "operator" });
+  await reviewWorkflow(uploadId, { ...admin, role: "admin" });
+  await approveWorkflow(uploadId, { ...admin, role: "admin" });
+  await publishWorkflow(uploadId, { ...admin, role: "admin" });
 }
 
 describe("revenue figures", () => {
@@ -167,7 +174,7 @@ describe("revenue figures", () => {
     expect(rows.every((row) => row.unchanged)).toBe(true);
 
     const { confirmUpload } = await import("../services/upload-service");
-    await confirmUpload(uploadId, operator, { acknowledgeWarnings: true });
+    await confirmSeen(uploadId);
     // Not even the link to the original upload moves, so nothing published is withdrawn.
     expect((await getPgPool().query("SELECT * FROM payments ORDER BY id")).rows).toEqual(before.rows);
   });
@@ -217,12 +224,6 @@ describe("revenue figures", () => {
       const { rows } = await getPgPool().query("SELECT public_gross_amount::float8 AS seen, gross_amount::float8 AS current FROM mv_payments_with_cut WHERE region_id = $1", [makassar]);
       return rows[0];
     };
-    const publish = async (uploadId: string) => {
-      await submitUpload(uploadId, { ...operator, role: "operator" });
-      await reviewWorkflow(uploadId, { ...admin, role: "admin" });
-      await approveWorkflow(uploadId, { ...admin, role: "admin" });
-      await publishWorkflow(uploadId, { ...admin, role: "admin" });
-    };
     const file = (gross: number) => [HEADER, ["7371", "Kota Makassar", PERIOD, "", gross, "", "", "PAD"]];
 
     await publish(await importRows(file(100)));
@@ -234,6 +235,42 @@ describe("revenue figures", () => {
 
     await publish(last);
     expect(await visible()).toEqual({ seen: 102, current: 102 });
+
+    // Publishing a file whose figure a later draft already replaced still counts.
+    const replaced = await importRows(file(103));
+    const draft = await importRows(file(104));
+    await publish(replaced);
+    expect(await visible()).toEqual({ seen: 103, current: 104 });
+    await publish(draft);
+    expect(await visible()).toEqual({ seen: 104, current: 104 });
+  });
+
+  it("do not go back when an older file is published after a newer one", async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    await resetRevenue();
+    const file = (gross: number, target: number) => [HEADER, ["7371", "Kota Makassar", PERIOD, "", gross, "", target, "PAD"]];
+    const older = await importRows(file(100, 1000));
+    const newer = await importRows(file(200, 2000));
+    await importRows(file(300, 3000));
+    await publish(newer);
+    await publish(older);
+    const { rows } = await getPgPool().query("SELECT p.public_gross_amount::float8 AS gross, t.public_target::float8 AS target FROM payment_facts p JOIN target_facts t USING (region_id)");
+    expect(rows).toEqual([{ gross: 200, target: 2000 }]);
+  });
+
+  it("hold back uploaded targets from visitors until they are published", async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    await resetRevenue();
+    const file = (target: number) => [HEADER, ["7371", "Kota Makassar", PERIOD, "", 100, "", target, "PAD"]];
+    const seenByVisitors = async () => (await fiscalService.getRanking(PERIOD, 5, { publishedOnly: true }))[0]?.percentage;
+    await publish(await importRows(file(200)));
+    expect(await seenByVisitors()).toBe(50);
+    // Only the target changes, so no payment is rewritten; it still needs approval.
+    const correction = await importRows(file(400));
+    expect((await fiscalService.getRanking(PERIOD, 5))[0].percentage).toBe(25);
+    expect(await seenByVisitors()).toBe(50);
+    await publish(correction);
+    expect(await seenByVisitors()).toBe(25);
   });
 
   it("compare targets only with revenue of the same month and type", async ({ skip }) => {

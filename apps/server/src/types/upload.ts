@@ -102,6 +102,8 @@ export interface StagedUploadRow {
   sourceRaw?: string | null;
   source?: string | null;
   revenueType?: string | null;
+  /** As the file or the operator put it; null when nobody said. */
+  revenueTypeRaw: string | null;
   /** Position in the file when one row holds several months. */
   location?: string | null;
   /** Left out by the operator; never saved. */
@@ -144,9 +146,6 @@ export interface StagedRowPatch {
 
 export interface ConfirmUploadInput {
   acknowledgedWarningIds?: string[];
-  acknowledgedFindingIds?: string[];
-  acknowledgeWarnings?: boolean;
-  overwriteConfirmed?: boolean;
 }
 
 export interface RegionAlias {

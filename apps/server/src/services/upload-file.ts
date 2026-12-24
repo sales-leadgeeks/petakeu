@@ -13,8 +13,8 @@ export interface UploadSheet {
   hidden?: boolean;
   /** Merged cells by "row:column" (from 0): which area they belong to. Every cell shows the area's value. */
   merged?: ReadonlyMap<string, string>;
-  /** Text files have no cells beyond the header; more values than titles mean a line was split wrongly. */
-  delimited?: boolean;
+  /** Of a text file. It has no cells beyond the header: more values than titles mean a line was split wrongly. */
+  delimiter?: string;
 }
 
 /** The file itself is unusable; trying again cannot help. */
@@ -52,13 +52,26 @@ function cellValue(value: ExcelJS.CellValue): CellValue {
   return null;
 }
 
-function readCell(cell: ExcelJS.Cell): CellValue {
+const hasNoResult = (cell: ExcelJS.Cell) => cell.result === undefined || cell.result === null;
+
+/** `calculated`: Excel stored results in this workbook, so a formula without one shows an empty text. */
+function readCell(cell: ExcelJS.Cell, calculated: boolean): CellValue {
   const source = cell.isMerged ? cell.master : cell;
   if (source.type !== ExcelJS.ValueType.Formula) return cellValue(source.value);
   // `value` leaves out a result of 0, which is a figure like any other; `result` keeps it.
-  return source.result === undefined || source.result === null
-    ? UNCALCULATED_FORMULA
-    : cellValue(source.result as ExcelJS.CellValue);
+  if (hasNoResult(source)) return calculated ? null : UNCALCULATED_FORMULA;
+  return cellValue(source.result as ExcelJS.CellValue);
+}
+
+/** Programs that write formulas without calculating them leave out every result; Excel leaves out none. */
+function isCalculated(workbook: ExcelJS.Workbook): boolean {
+  let calculated = false;
+  for (const sheet of workbook.worksheets) {
+    sheet.eachRow((row) => row.eachCell((cell) => {
+      calculated ||= cell.type === ExcelJS.ValueType.Formula && !hasNoResult(cell);
+    }));
+  }
+  return calculated;
 }
 
 async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
@@ -68,6 +81,7 @@ async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
   } catch {
     throw new UploadParseError('Berkas Excel rusak atau dilindungi kata sandi, sehingga tidak dapat dibaca.');
   }
+  const calculated = isCalculated(workbook);
   return workbook.worksheets.map((sheet) => {
     const rows: CellValue[][] = [];
     const merged = new Map<string, string>();
@@ -76,7 +90,7 @@ async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
       for (let column = 1; column <= row.cellCount; column += 1) {
         const cell = row.getCell(column);
         if (cell.isMerged) merged.set(`${rowNumber - 1}:${column - 1}`, cell.master.address);
-        cells.push(readCell(cell));
+        cells.push(readCell(cell, calculated));
       }
       rows.push(cells);
     });
@@ -84,12 +98,24 @@ async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
   });
 }
 
-/** RFC 4180 with the delimiter taken from the first line: Indonesian Excel writes ";" because "," is the decimal sign. */
-export function parseCsv(text: string): string[][] {
+/** The character that cuts most lines into the same number of cells. Titles above the table have none of them. */
+function findDelimiter(content: string): string {
+  const lines = content.split(/\r?\n/, 50).map((line) => line.replace(/"[^"]*"/g, ''));
+  const score = (candidate: string) => {
+    const counts = new Map<number, number>();
+    for (const line of lines) {
+      const cells = line.split(candidate).length;
+      if (cells > 1) counts.set(cells, (counts.get(cells) ?? 0) + 1);
+    }
+    return Math.max(0, ...[...counts].map(([cells, times]) => cells * times));
+  };
+  return [';', '\t', ','].reduce((best, candidate) => (score(candidate) > score(best) ? candidate : best));
+}
+
+/** RFC 4180. Indonesian Excel separates with ";" because "," is its decimal sign. */
+export function parseCsv(text: string): { rows: string[][]; delimiter: string } {
   const content = text.replace(/^\uFEFF/, '');
-  const firstLine = content.slice(0, content.search(/\r?\n|$/));
-  const count = (character: string) => firstLine.split(character).length;
-  const delimiter = [';', '\t', ','].reduce((best, candidate) => (count(candidate) > count(best) ? candidate : best));
+  const delimiter = findDelimiter(content);
 
   const rows: string[][] = [];
   let row: string[] = [];
@@ -114,7 +140,7 @@ export function parseCsv(text: string): string[][] {
     } else cell += character;
   }
   if (cell !== '' || row.length > 0) rows.push([...row, cell.replace(/\r$/, '')]);
-  return rows;
+  return { rows, delimiter };
 }
 
 export async function readUploadFile(buffer: Buffer): Promise<UploadSheet[]> {
@@ -122,7 +148,7 @@ export async function readUploadFile(buffer: Buffer): Promise<UploadSheet[]> {
     case 'xlsx':
       return readXlsx(buffer);
     case 'csv':
-      return [{ name: 'CSV', rows: parseCsv(buffer.toString('utf8')), delimited: true }];
+      return [{ name: 'CSV', ...parseCsv(buffer.toString('utf8')) }];
     case 'xls':
       throw new UploadParseError(LEGACY_XLS_MESSAGE);
     default:

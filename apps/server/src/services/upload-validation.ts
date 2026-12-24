@@ -4,8 +4,9 @@ import { currentPeriod } from '../utils/period';
 
 import { FiscalRuleBook, listRevenueTypes, ratePercent, shareOf } from './fiscal-rule-service';
 import { RegionDirectory, type DirectoryRegion } from './region-directory';
-import { MERGED_AMOUNT, UNCALCULATED_FORMULA, isBlankAmount, parseCurrency } from './upload-amount';
-import { normalizePeriod, type ParsedUploadRow } from './upload-layout';
+import { typeOfHeading, typesMentioned } from './revenue-type-names';
+import { AMBIGUOUS_AMOUNT, MERGED_AMOUNT, UNCALCULATED_FORMULA, isBlankAmount, parseCurrency } from './upload-amount';
+import { DEFAULT_SOURCE, normalizePeriod, type ParsedUploadRow } from './upload-layout';
 
 import type { PoolClient, Pool } from 'pg';
 
@@ -117,17 +118,8 @@ export async function loadValidationContext(db: Queryable, rows: readonly Parsed
 export function resolveRevenueType(value: string, types: readonly RevenueType[]): string | null {
   const key = normalizeAlias(value);
   if (!key) return DEFAULT_REVENUE_TYPE;
-  const aliases: Record<string, string> = { pbb: 'pbb_p2', pbbp2: 'pbb_p2', pajakkendaraanbermotor: 'pkb', beabaliknamakendaraanbermotor: 'bbnkb' };
-  const wanted = aliases[key] ?? key;
-  return types.find((type) => normalizeAlias(type.code) === normalizeAlias(wanted) || normalizeAlias(type.name) === key)?.code ?? null;
-}
-
-/** The one revenue type that a title such as "Realisasi PKB Tahun 2026" mentions; null when none or several. */
-function typeMentioned(title: string, types: readonly RevenueType[]): RevenueType | null {
-  const words = ` ${title.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
-  const mentioned = types.filter((type) =>
-    type.code !== DEFAULT_REVENUE_TYPE && [type.name, type.code].some((name) => words.includes(` ${name.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `)));
-  return mentioned.length === 1 ? mentioned[0] : null;
+  const wanted = typeOfHeading(value);
+  return types.find((type) => type.code === wanted || normalizeAlias(type.code) === key || normalizeAlias(type.name) === key)?.code ?? null;
 }
 
 const COLUMN_LABELS: Record<string, string> = {
@@ -145,6 +137,10 @@ function parseField(value: unknown, column: string, findings: UploadFinding[]): 
   }
   if (value === UNCALCULATED_FORMULA) {
     findings.push({ severity: 'error', code: 'uncalculated_formula', column, message: `${label} berupa rumus tanpa hasil. Buka berkas di Excel, simpan, lalu unggah lagi, atau isi nilainya di sini.` });
+    return null;
+  }
+  if (value === AMBIGUOUS_AMOUNT) {
+    findings.push({ severity: 'error', code: 'ambiguous_amount', column, message: `${label} dapat dibaca dengan dua cara, misalnya 1,234 sebagai 1.234 atau satu koma dua. Tulis nilai lengkapnya dalam rupiah.` });
     return null;
   }
   const parsed = parseCurrency(value);
@@ -181,9 +177,7 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
     findings.push({ severity, code, column, message, ...(details ? { details } : {}) });
 
   if (input.problem) add('error', 'malformed_row', 'gross_amount', input.problem);
-  if (input.unit) {
-    add('warning', 'amount_scaled', 'gross_amount', `Nominal dikalikan ${input.unit.factor.toLocaleString('id-ID')} karena berkas menyebut "${input.unit.label}"`);
-  }
+  for (const notice of input.notices ?? []) add('warning', notice.code, notice.column, notice.message);
 
   // ── Region ────────────────────────────────────────────────────────────────
   let province: DirectoryRegion | null = null;
@@ -238,17 +232,20 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
   const typeIsSource = input.revenueTypeRaw !== '' && input.revenueTypeRaw === input.sourceRaw;
   let resolvedType = resolveRevenueType(input.revenueTypeRaw, context.revenueTypes);
   if (!input.revenueTypeRaw) {
-    const mentioned = typeMentioned(`${input.sheetName ?? ''} ${input.titleText ?? ''}`, context.revenueTypes);
-    if (mentioned) {
-      resolvedType = mentioned.code;
-      add('warning', 'type_from_title', 'revenue_type', `Jenis ${mentioned.name} diambil dari judul atau nama lembar`);
+    // The nearest title that names a type decides: a table's own heading before the sheet's.
+    const mentioned = (input.typeHints ?? []).map(typesMentioned).find((codes) => codes.length > 0) ?? [];
+    const type = mentioned.length === 1 ? context.revenueTypes.find((candidate) => candidate.code === mentioned[0]) : undefined;
+    if (type) {
+      resolvedType = type.code;
+      add('warning', 'type_from_title', 'revenue_type', `Jenis ${type.name} diambil dari judul atau nama lembar`);
+    } else if (mentioned.length > 1) {
+      add('warning', 'type_unclear', 'revenue_type', 'Judul menyebut beberapa jenis penerimaan, sehingga nominal disimpan sebagai Setoran. Pilih jenisnya bila hanya untuk satu jenis');
     }
   }
   if (!resolvedType && !typeIsSource) {
     add('error', 'unknown_revenue_type', 'revenue_type', `Jenis penerimaan '${input.revenueTypeRaw}' tidak dikenal. Pilihan: ${context.revenueTypes.map((type) => type.name).join(', ')}.`);
   }
   const revenueType = resolvedType ?? DEFAULT_REVENUE_TYPE;
-  if (!input.sourceRaw) add('error', 'missing_source', 'source', 'Sumber wajib diisi');
 
   // ── Amounts ───────────────────────────────────────────────────────────────
   const grossAmount = parseField(input.grossRaw, 'gross_amount', findings);
@@ -283,7 +280,7 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
     }
   }
   // ── What is already stored ────────────────────────────────────────────────
-  let source = input.sourceRaw;
+  let source = input.sourceRaw || DEFAULT_SOURCE;
   let unchanged = false;
   if (region && period) {
     const key = paymentKey(region.id, period, revenueType);
@@ -311,8 +308,16 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
           `Data untuk wilayah, periode, jenis, dan sumber ini sudah ada dan akan ditimpa${same.published ? '. Publik tetap melihat angka lama sampai perubahan ini dipublikasikan' : ''}`,
           { existingGross: same.gross, newGross: grossAmount });
       }
-    } else if (stored.length > 0 && source) {
+    } else if (stored.length > 0) {
       add('warning', 'other_source_exists', 'source', `Sudah ada data dari sumber '${stored.map((payment) => payment.source).join("', '")}' untuk wilayah, periode, dan jenis yang sama; nilainya akan dijumlahkan`);
+    }
+    // "Setoran" without a type may well be the sum of the types, or the other way round.
+    const related = context.revenueTypes.filter((type) =>
+      (type.code === DEFAULT_REVENUE_TYPE) !== (revenueType === DEFAULT_REVENUE_TYPE) && context.existingPayments.has(paymentKey(region!.id, period, type.code)));
+    if (grossAmount !== null && related.length > 0 && stored.length === 0) {
+      add('warning', 'total_beside_types', 'revenue_type', revenueType === DEFAULT_REVENUE_TYPE
+        ? `Sudah ada data ${related.map((type) => type.name).join(', ')} untuk wilayah dan periode ini. Setoran tanpa jenis akan dijumlahkan dengannya, padahal mungkin sudah mencakupnya`
+        : 'Sudah ada data Setoran tanpa jenis untuk wilayah dan periode ini. Nilai jenis ini akan dijumlahkan dengannya, padahal mungkin sudah termasuk di dalamnya');
     }
   }
 
@@ -336,16 +341,54 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
   };
 }
 
+const TINY_AMOUNT = 1_000_000;
+const TINY_MIN_ROWS = 5;
+
+/** A month of regional revenue is never below a million rupiah everywhere; the file probably counts in thousands or millions. */
+function warnAboutTinyAmounts(rows: readonly ValidatedUploadRow[]): void {
+  const positive = rows.filter((row) => (row.grossAmount ?? 0) > 0);
+  if (positive.length < TINY_MIN_ROWS || positive.some((row) => row.grossAmount! >= TINY_AMOUNT)) return;
+  for (const row of positive) {
+    row.findings.push({
+      severity: 'warning',
+      code: 'amounts_tiny',
+      column: 'gross_amount',
+      message: 'Semua nominal di berkas ini di bawah Rp 1 juta. Bila berkasnya dalam ribuan atau jutaan rupiah, batalkan, tulis satuannya di atas tabel (misalnya "dalam jutaan rupiah"), lalu unggah lagi',
+    });
+  }
+}
+
 /** Validates every row, including against the others in the same file. */
 export function validateUploadRows(context: UploadValidationContext, inputs: readonly ParsedUploadRow[]): ValidatedUploadRow[] {
   const firstRow = new Map<string, ParsedUploadRow>();
   const firstTarget = new Map<string, ValidatedUploadRow>();
   const place = (input: ParsedUploadRow) => input.location ?? `baris ${input.rowNumber}`;
-  return inputs.map((input) => {
-    const row = validateUploadRow(context, input);
+  const rows = inputs.map((input) => validateUploadRow(context, input));
+  warnAboutTinyAmounts(rows);
+  const typed = new Map<string, Set<string>>();
+  for (const row of rows) {
+    if (!row.regionId || row.grossAmount === null || row.revenueType === DEFAULT_REVENUE_TYPE) continue;
+    const place = `${row.regionId}|${row.period}`;
+    typed.set(place, (typed.get(place) ?? new Set()).add(row.revenueType));
+  }
+  return rows.map((row) => {
+    const { input } = row;
     if (!row.regionId || !row.period) return row;
+    const types = typed.get(`${row.regionId}|${row.period}`);
+    if (types && row.revenueType === DEFAULT_REVENUE_TYPE && row.grossAmount !== null) {
+      const names = context.revenueTypes.filter((type) => types.has(type.code)).map((type) => type.name).join(', ');
+      row.findings.push({
+        severity: input.revenueTypeRaw ? 'warning' : 'error',
+        code: 'total_beside_types',
+        column: 'revenue_type',
+        message: input.revenueTypeRaw
+          ? `Berkas ini juga memuat ${names} untuk wilayah dan bulan yang sama; semuanya akan dijumlahkan`
+          : `Berkas ini juga memuat ${names} untuk wilayah dan bulan yang sama. Baris tanpa jenis ini tampak sebagai jumlahnya dan akan terhitung dua kali. Abaikan baris ini atau pilih jenisnya.`,
+      });
+    }
     const key = paymentKey(row.regionId, row.period, row.revenueType);
-    const first = firstRow.get(`${key}|${row.source}`);
+    const sourceKey = `${key}|${row.source.toLowerCase()}`;
+    const first = firstRow.get(sourceKey);
     if (first) {
       row.findings.push({
         severity: 'error',
@@ -353,7 +396,7 @@ export function validateUploadRows(context: UploadValidationContext, inputs: rea
         column: 'region',
         message: `${row.regionName} periode ${row.period} sudah ada di ${place(first)}. Hapus atau perbaiki salah satunya.`,
       });
-    } else firstRow.set(`${key}|${row.source}`, input);
+    } else firstRow.set(sourceKey, input);
 
     // A region has one target per month and type, whatever the number of sources.
     const target = firstTarget.get(key);
