@@ -104,3 +104,25 @@ jobs:
             apps/web/test-results
           if-no-files-found: warn
           retention-days: 14
+
+  fullstack-journey:
+    name: Full-stack journey (no mocks)
+    runs-on: ubuntu-24.04
+    needs: quality
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Install Chromium and system dependencies
+        run: pnpm --filter @petakeu/web exec playwright install --with-deps chromium
+      - name: Run the journey against the built app and real services
+        run: pnpm test:fullstack
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fullstack-journey-${{ github.run_id }}
+          path: .r4-evidence
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14

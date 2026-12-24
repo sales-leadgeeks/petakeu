@@ -36,8 +36,8 @@ services:
   minio:
     image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
     environment:
-      MINIO_ROOT_USER: admin
-      MINIO_ROOT_PASSWORD: password123
+      MINIO_ROOT_USER: petakeu-integration
+      MINIO_ROOT_PASSWORD: petakeu-integration-storage
     command: server /data
     ports:
       - "127.0.0.1::9000"

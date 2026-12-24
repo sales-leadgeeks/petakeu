@@ -1,125 +1,32 @@
 #!/usr/bin/env node
 
 /**
- * Run the real PostgreSQL/PostGIS, Redis, MinIO, and BullMQ integration gate
- * against a disposable Compose project. The project name and random host
- * ports prevent collisions with developer services; the finally block removes
- * the containers and volumes after every run.
+ * Run the real PostgreSQL/PostGIS, Redis, object storage and BullMQ
+ * integration gate against a disposable Compose project.
  */
 
-import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const composeFile = path.join(rootDir, "docker-compose.integration.yml");
-const runId = `${Date.now()}-${process.pid}`;
-const projectName = `petakeu-it-${runId}`;
-const evidenceDir = path.resolve(
-  process.env.INTEGRATION_EVIDENCE_DIR ?? path.join(".r4-evidence", `integration-${runId}`)
-);
+import { composeFile, createEvidence, rootDir, startStack } from "./lib/isolated-stack.mjs";
 
-await mkdir(evidenceDir, { recursive: true, mode: 0o700 });
-await chmod(evidenceDir, 0o700);
+const evidence = await createEvidence("integration");
+const { dir: evidenceDir, run: runCommand, writeJson } = evidence;
 
-function commandLabel(command, args) {
-  return [command, ...args].join(" ");
-}
-
-function runCommand(command, args, options = {}) {
-  const { capture = false, logFile, env = process.env } = options;
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd: rootDir,
-      env,
-      stdio: capture || logFile ? ["ignore", "pipe", "pipe"] : "inherit"
-    });
-    let stdout = "";
-    let stderr = "";
-    const append = (chunk, stream) => {
-      const text = chunk.toString();
-      if (stream === "stdout") stdout += text;
-      else stderr += text;
-    };
-    if (child.stdout) child.stdout.on("data", (chunk) => append(chunk, "stdout"));
-    if (child.stderr) child.stderr.on("data", (chunk) => append(chunk, "stderr"));
-    child.once("error", reject);
-    child.once("close", async (code, signal) => {
-      const output = `${stdout}${stderr}`;
-      if (logFile) {
-        await writeFile(path.join(evidenceDir, logFile), output, { mode: 0o600 });
-      }
-      if (code !== 0) {
-        reject(
-          new Error(`${commandLabel(command, args)} exited with ${signal ?? code}\n${output}`)
-        );
-        return;
-      }
-      resolve({ stdout, stderr, output });
-    });
-  });
-}
-
-function compose(args, options = {}) {
-  return runCommand(
-    "docker",
-    ["compose", "--project-name", projectName, "--file", composeFile, ...args],
-    options
-  );
-}
-
-async function composePort(service, containerPort) {
-  const result = await compose(["port", service, String(containerPort)], { capture: true });
-  const match = result.stdout.trim().match(/:(\d+)\s*$/m);
-  if (!match) {
-    throw new Error(`Unable to discover host port for ${service}:${containerPort}`);
-  }
-  return Number(match[1]);
-}
-
-async function writeJson(filename, value) {
-  await writeFile(path.join(evidenceDir, filename), `${JSON.stringify(value, null, 2)}\n`, {
-    mode: 0o600
-  });
-}
-
-let composeStarted = false;
+let stack;
 let exitCode = 0;
 
 try {
-  await compose(["up", "--detach", "--wait", "--wait-timeout", "120"], {
-    logFile: "compose-up.log"
-  });
-  composeStarted = true;
-
-  const [postgresPort, redisPort, minioPort] = await Promise.all([
-    composePort("postgres", 5432),
-    composePort("redis", 6379),
-    composePort("minio", 9000)
-  ]);
-  const integrationEnv = {
-    ...process.env,
-    NODE_ENV: "test",
-    OTEL_SDK_DISABLED: "true",
-    PETAKEU_INTEGRATION: "1",
-    AUTH_DISABLED: "false",
-    AUTH_SECRET: "petakeu-integration-secret-012345678901234567890",
-    DATABASE_URL: `postgresql://petakeu:petakeu-integration@127.0.0.1:${postgresPort}/petakeu`,
-    REDIS_URL: `redis://127.0.0.1:${redisPort}`,
-    STORAGE_ENDPOINT: `http://127.0.0.1:${minioPort}`,
-    STORAGE_ACCESS_KEY: "admin",
-    STORAGE_SECRET_KEY: "password123",
-    STORAGE_BUCKET: "uploads",
-    STORAGE_REPORTS_BUCKET: "reports"
-  };
+  stack = await startStack(evidence);
+  const { compose, projectName, ports } = stack;
+  const integrationEnv = { ...stack.env, NODE_ENV: "test", PETAKEU_INTEGRATION: "1" };
 
   await writeJson("run-manifest.json", {
     projectName,
     composeFile,
-    services: { postgresPort, redisPort, minioPort },
+    ports,
     migrationCommand: "pnpm --filter @petakeu/server migrate (twice)",
-    integrationCommand: "vitest lifecycle, upload-pipeline, report-generation, audit-export (serialized)"
+    integrationCommand: "vitest src/integration (serialized)"
   });
 
   await runCommand("pnpm", ["--filter", "@petakeu/server", "migrate"], {
@@ -176,10 +83,7 @@ try {
       "exec",
       "vitest",
       "run",
-      "src/integration/lifecycle.integration.test.ts",
-      "src/integration/upload-pipeline.integration.test.ts",
-      "src/integration/report-generation.integration.test.ts",
-      "src/integration/audit-export.integration.test.ts",
+      "src/integration/",
       "--no-file-parallelism",
       "--reporter=json",
       `--outputFile=${integrationReport}`
@@ -194,17 +98,8 @@ try {
   exitCode = 1;
   console.error(error instanceof Error ? error.message : String(error));
 } finally {
-  if (composeStarted) {
-    try {
-      await compose(["logs", "--no-color"], { logFile: "compose.log" });
-    } catch (error) {
-      console.error(
-        `Unable to capture Compose logs: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-  }
   try {
-    await compose(["down", "--volumes", "--remove-orphans"], { logFile: "compose-down.log" });
+    await stack?.stop();
   } catch (error) {
     exitCode = 1;
     console.error(

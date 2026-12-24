@@ -1,4 +1,5 @@
 import react from "@vitejs/plugin-react";
+import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 import type { Plugin, ViteDevServer, Connect } from "vite";
 import type { ServerResponse } from "node:http";
@@ -255,19 +256,20 @@ function devMockServerPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
-  server: {
-    port: 5175,
-    // Proxy disabled - using MSW for development
-    // proxy: {
-    //   "/api": "http://localhost:4000"
-    // }
-  },
-  plugins: [react(), devMockServerPlugin()],
-  test: {
-    globals: true,
-    environment: "jsdom",
-    setupFiles: "./src/test/setup.ts",
-    exclude: ["node_modules", "e2e"]
-  }
+export default defineConfig(({ mode }) => {
+  const env = { ...loadEnv(mode, process.cwd(), ""), ...process.env };
+  const useMsw = env.VITE_USE_MSW === "true";
+  const proxy = { "/api": env.PETAKEU_API_ORIGIN ?? "http://localhost:4000" };
+
+  return {
+    server: { port: 5175, proxy: useMsw ? undefined : proxy },
+    preview: { proxy },
+    plugins: [react(), useMsw && devMockServerPlugin()],
+    test: {
+      globals: true,
+      environment: "jsdom",
+      setupFiles: "./src/test/setup.ts",
+      exclude: ["node_modules", "e2e", "e2e-fullstack"]
+    }
+  };
 });
