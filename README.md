@@ -131,7 +131,7 @@ Pengunjung tanpa akun hanya dapat membuka peta publik tanpa nilai rupiah. Selain
 pnpm --filter @petakeu/server create-admin --email nama@instansi.go.id --name "Nama Lengkap"
 ```
 
-Selanjutnya, undang pengguna lain di `/admin/users`. `AUTH_DISABLED=true` mematikan sistem masuk, hanya untuk development lokal.
+Tambahkan `--reset-two-factor` bila admin kehilangan aplikasi autentikator dan kode pemulihannya. Selanjutnya, undang pengguna lain di `/admin/users`. `AUTH_DISABLED=true` mematikan sistem masuk, hanya untuk development lokal.
 
 ---
 

@@ -11,7 +11,7 @@ every visitor was treated as an administrator.
 ## Decision
 1. **Petakeu has accounts** (`users`). People join by invitation. The first administrator comes from the `create-admin`
    command, which prints a one-time link. There is no default password.
-2. **A sign-in is a database row** (`user_sessions`). The access token lives 10 minutes and names that row; the server
+2. **A sign-in is a database row** (`user_sessions`). The access token lives 15 minutes and names that row; the server
    reads the row and the account on every request, so a changed role, a disabled account or a sign-out takes effect at once.
    This costs one primary-key lookup per request.
 3. **The refresh token** is random, sits in an `HttpOnly`, `SameSite=Strict` cookie limited to `/api/auth`, is replaced each
@@ -28,8 +28,13 @@ every visitor was treated as an administrator.
    logs: the secret follows `#`. Anyone may ask for a reset link, so an address gets at most one mail per 15 minutes, and
    asking never cancels a link that was sent.
 7. **Other websites** cannot sign anyone in or out: `/api/auth` accepts only JSON from the app's own address.
-8. **Visitors** need no token. They have the role `public`, and only routes marked `allowVisitors` answer them.
-9. **Sign-in cannot be switched off in production.** `AUTH_DISABLED=true` is for development, and a missing `AUTH_SECRET`
+8. **A second factor** (codes from an authenticator app, RFC 6238) is optional for everyone, and compulsory for administrators
+   when `REQUIRE_ADMIN_TWO_FACTOR=true`; their sessions without one then stop counting. The secret is encrypted with a key
+   derived from `AUTH_SECRET`, and is stored only after the app has shown a correct code. Each code works once, five wrong ones
+   lock, and ten recovery codes replace a lost phone. Without those, another admin resets it, or `create-admin
+   --reset-two-factor` does for the last one.
+9. **Visitors** need no token. They have the role `public`, and only routes marked `allowVisitors` answer them.
+10. **Sign-in cannot be switched off in production.** `AUTH_DISABLED=true` is for development, and a missing `AUTH_SECRET`
    stops the server.
 
 ## Alternatives

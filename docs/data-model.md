@@ -232,14 +232,15 @@ Gross, share and net per region, month and revenue type, for all confirmed data 
 
 ### 6. Users, sessions and invitations
 
-Migration 022. Secrets are stored as hashes only.
+Migrations 022, 024 and 025. Passwords, tokens and codes are stored as hashes; the authenticator secret is encrypted.
 
 | Table | Holds |
 |-------|-------|
-| `users` | One row per person: `email` (lower case, unique), `name`, `role`, `password_hash`, `disabled_at` |
+| `users` | One row per person: `email` (lower case, unique), `name`, `role`, `password_hash`, `totp_secret`, `disabled_at` |
 | `user_sessions` | One row per signed-in browser, with `last_used_at`, `expires_at`, `revoked_at`, address and browser |
 | `refresh_tokens` | Hashes of the tokens a session has used; `used_at` marks spent ones |
 | `password_reset_tokens` | One-time links, valid one hour |
+| `user_recovery_codes` | Hashes of the ten codes that replace a lost authenticator app, each usable once |
 | `user_invites` | Open and answered invitations with role and `region_ids` (empty: all regions), valid seven days |
 | `login_attempts` | Failed sign-ins per hashed address, with or without an account |
 

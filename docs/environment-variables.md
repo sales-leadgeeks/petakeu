@@ -20,8 +20,10 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `STORAGE_ACCESS_KEY` | **Yes** (prod) | `admin` | MinIO/S3 access key |
 | `STORAGE_SECRET_KEY` | **Yes** (prod) | `password123` | MinIO/S3 secret key |
 | `STORAGE_REGION` | No | `us-east-1` | S3 region (required for AWS S3) |
-| `AUTH_SECRET` | **Yes** | — | Signs access tokens, at least 32 characters. The server does not start without it, unless `AUTH_DISABLED=true`. Changing it signs nobody out for longer than one renewal. Generate: `openssl rand -base64 48` |
+| `AUTH_SECRET` | **Yes** | — | Signs access tokens, at least 32 characters. The server does not start without it, unless `AUTH_DISABLED=true`. To replace it, move the old value to `AUTH_SECRET_PREVIOUS` and restart. Generate: `openssl rand -base64 48` |
+| `AUTH_SECRET_PREVIOUS` | No | — | The former `AUTH_SECRET`, accepted while you replace it. At start the server moves authenticator secrets to the new one; remove this variable after a day. Without this step, people with an authenticator app need a recovery code or a reset. If the old secret leaked, remove it right after the first start |
 | `AUTH_DISABLED` | No | `false` | `true` makes every request an administrator, for development without sign-in. Refused when `NODE_ENV=production` |
+| `REQUIRE_ADMIN_TWO_FACTOR` | No | `false` | `true` makes an authenticator app compulsory for administrators. Those without one connect it at their next sign-in |
 | `AUTH_ISSUER` | No | `petakeu` | JWT issuer claim |
 | `AUTH_AUDIENCE` | No | `petakeu-api` | JWT audience claim |
 | `PUBLIC_REQUIRES_PUBLISHED` | No | `true` | Visitors see only data whose upload was published. Set to `false` to show them all confirmed data |

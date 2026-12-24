@@ -3,6 +3,7 @@
 ## Unreleased
 ### Added
 - **Accounts**: sign-in, invitations, password reset, sessions per device, and user administration (`/admin/users`). The first administrator comes from the `create-admin` command.
+- **Two-factor sign-in** with an authenticator app and recovery codes, compulsory for administrators with `REQUIRE_ADMIN_TWO_FACTOR=true`.
 - **Official regions**: 38 provinces and 514 kabupaten/kota with BPS codes and real boundaries.
 - **Aturan bagi hasil** (`/admin/fiscal-rules`): the provincial share by revenue type, place and months, with an impact preview.
 - **Revenue types**: Setoran, PBB-P2, BPHTB, PKB and BBNKB in imports, targets, filters, analytics and exports.
@@ -14,6 +15,7 @@
 - Approvals, uploads, notes and the audit trail show names instead of ids. "Cakupan Wilayah" is now part of "Pengguna".
 - Every page, report and export reads the same figures. Regions without a report show "Belum lapor" instead of Rp 0 and are not ranked.
 - Visitors see only published data. Signed-in users see all confirmed data, marked "Belum dipublikasikan".
+- Imports read two-line headings, year columns, stacked tables and more unit spellings, and say which columns and sheets were left out. A warning is approved by itself, never together with ones nobody saw. A saved file can be uploaded again.
 - The upload template is an Excel file. Old `.xls` files are rejected with instructions.
 - API: `cut15Amount` is now `shareAmount`; `normalizedValue` and `sparkline` are gone from the choropleth; metrics that cannot be computed are `null`. See [ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md).
 
