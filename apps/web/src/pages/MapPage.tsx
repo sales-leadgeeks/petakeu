@@ -247,6 +247,7 @@ export function MapPage({
   const [view, setView] = useState<MapView>("peta");
   const { role } = useAdminAccess();
   const canUpload = hasMinimumRouteRole(role, "operator");
+  const canReport = hasMinimumRouteRole(role, "viewer");
   const tiles = getTileConfig(useIsDarkClass() ? "dark" : "light");
   const classificationLabel = CLASSIFICATION_LABELS[classification];
 
@@ -564,23 +565,27 @@ export function MapPage({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <SavedViewsMenu page="map" isPublic={isPublic} />
-          <button
-            type="button"
-            onClick={() => navigateWithCurrentQuery("/uploads")}
-            className="rounded-full bg-brand-primary hover:bg-brand-primary-active text-white px-5 py-2.5 text-sm font-semibold shadow-xs transition active:scale-95 flex items-center gap-2"
-          >
-            <UploadCloud className="h-4 w-4" />
-            <span>Unggah Excel Data</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigateWithCurrentQuery("/reports")}
-            aria-label="Buka halaman laporan untuk periode ini"
-            className="rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 px-5 py-2.5 text-sm font-semibold shadow-xs transition active:scale-95 flex items-center gap-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-          >
-            <FileText className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-            <span>Buat Laporan</span>
-          </button>
+          {canUpload && (
+            <button
+              type="button"
+              onClick={() => navigateWithCurrentQuery("/uploads")}
+              className="rounded-full bg-brand-primary hover:bg-brand-primary-active text-white px-5 py-2.5 text-sm font-semibold shadow-xs transition active:scale-95 flex items-center gap-2"
+            >
+              <UploadCloud className="h-4 w-4" />
+              <span>Unggah Excel Data</span>
+            </button>
+          )}
+          {canReport && (
+            <button
+              type="button"
+              onClick={() => navigateWithCurrentQuery("/reports")}
+              aria-label="Buka halaman laporan untuk periode ini"
+              className="rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 px-5 py-2.5 text-sm font-semibold shadow-xs transition active:scale-95 flex items-center gap-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              <FileText className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+              <span>Buat Laporan</span>
+            </button>
+          )}
         </div>
       </div>
 

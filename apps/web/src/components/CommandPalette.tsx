@@ -92,13 +92,14 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
 
-  // Reset query and selection each time the palette becomes visible
+  // Reset on open, not when the opening transition ends: anything typed before
+  // that would be wiped.
   useEffect(() => {
-    if (open && isVisible) {
+    if (open) {
       setQuery('');
       setSelectedIndex(0);
     }
-  }, [open, isVisible]);
+  }, [open]);
 
   const allItems = useMemo<ResultItem[]>(() => {
     const routeItems = (APP_ROUTES || []).filter((route) => canAccessRoute(role, route)).map((route: AppRouteDefinition) => ({

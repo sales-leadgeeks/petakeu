@@ -91,7 +91,7 @@ export function SegmentedToggle<V extends string>({
               size === "sm" ? "px-2.5 py-0.5 text-[10px]" : "min-h-9 px-3 py-1 text-xs",
               checked
                 ? "bg-white text-emerald-800 shadow-xs dark:bg-slate-950 dark:text-emerald-300"
-                : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
+                : "text-slate-600 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
             )}
           >
             {option.label}
