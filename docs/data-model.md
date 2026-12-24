@@ -232,7 +232,7 @@ Gross, share and net per region, month and revenue type, for all confirmed data 
 
 ### 6. Users, sessions and invitations
 
-Migrations 022, 024 and 025. Passwords, tokens and codes are stored as hashes; the authenticator secret is encrypted.
+Migrations 022, 024, 025 and 026. Passwords, tokens and codes are stored as hashes; the authenticator secret is encrypted.
 
 | Table | Holds |
 |-------|-------|
@@ -242,6 +242,7 @@ Migrations 022, 024 and 025. Passwords, tokens and codes are stored as hashes; t
 | `password_reset_tokens` | One-time links, valid one hour |
 | `user_recovery_codes` | Hashes of the ten codes that replace a lost authenticator app, each usable once |
 | `user_invites` | Open and answered invitations with role and `region_ids` (empty: all regions), valid seven days |
+| `user_identities` | Who a person is at the connected identity provider (`issuer`, `subject`) |
 | `login_attempts` | Failed sign-ins per hashed address, with or without an account |
 
 | Role | Permissions |

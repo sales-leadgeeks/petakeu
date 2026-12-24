@@ -24,6 +24,7 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `AUTH_SECRET_PREVIOUS` | No | — | The former `AUTH_SECRET`, accepted while you replace it. At start the server moves authenticator secrets to the new one; remove this variable after a day. Without this step, people with an authenticator app need a recovery code or a reset. If the old secret leaked, remove it right after the first start |
 | `AUTH_DISABLED` | No | `false` | `true` makes every request an administrator, for development without sign-in. Refused when `NODE_ENV=production` |
 | `REQUIRE_ADMIN_TWO_FACTOR` | No | `false` | `true` makes an authenticator app compulsory for administrators. Those without one connect it at their next sign-in |
+| `OIDC_*` | No | — | Sign-in through an identity provider, see [Single sign-on](single-sign-on.md) |
 | `AUTH_ISSUER` | No | `petakeu` | JWT issuer claim |
 | `AUTH_AUDIENCE` | No | `petakeu-api` | JWT audience claim |
 | `PUBLIC_REQUIRES_PUBLISHED` | No | `true` | Visitors see only data whose upload was published. Set to `false` to show them all confirmed data |

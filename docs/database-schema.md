@@ -558,7 +558,8 @@ ORDER BY month;
 | 023 | Void fiscal rules, repeated uploads of a saved file, targets published with their upload (`target_facts`) | Pending release |
 | 024 | Who made a password link; which refresh token replaced which | Pending release |
 | 025 | `users.totp_*`, `user_sessions.second_factor`, `user_recovery_codes` | Pending release |
-| 026+ | Optional historical boundary and payment partitioning work | Future |
+| 026 | `user_identities`; `user_sessions.ends_at` | Pending release |
+| 027+ | Optional historical boundary and payment partitioning work | Future |
 
 ---
 

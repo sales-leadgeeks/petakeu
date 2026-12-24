@@ -3,6 +3,7 @@
 ## Unreleased
 ### Added
 - **Accounts**: sign-in, invitations, password reset, sessions per device, and user administration (`/admin/users`). The first administrator comes from the `create-admin` command.
+- **Single sign-on** with the agency's identity provider (OpenID Connect), with roles and regions from its claims. See [Single sign-on](single-sign-on.md).
 - **Two-factor sign-in** with an authenticator app and recovery codes, compulsory for administrators with `REQUIRE_ADMIN_TWO_FACTOR=true`.
 - **Official regions**: 38 provinces and 514 kabupaten/kota with BPS codes and real boundaries.
 - **Aturan bagi hasil** (`/admin/fiscal-rules`): the provincial share by revenue type, place and months, with an impact preview.

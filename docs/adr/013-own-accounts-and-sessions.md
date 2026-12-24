@@ -33,15 +33,21 @@ every visitor was treated as an administrator.
    derived from `AUTH_SECRET`, and is stored only after the app has shown a correct code. Each code works once, five wrong ones
    lock, and ten recovery codes replace a lost phone. Without those, another admin resets it, or `create-admin
    --reset-two-factor` does for the last one.
-9. **Visitors** need no token. They have the role `public`, and only routes marked `allowVisitors` answer them.
-10. **Sign-in cannot be switched off in production.** `AUTH_DISABLED=true` is for development, and a missing `AUTH_SECRET`
+9. **One identity provider** may be connected with OpenID Connect (authorization code, PKCE, state, nonce, through the
+   certified `openid-client`). The provider returns people to `/login/sso` in the web app, which hands the answer to the API,
+   so its tokens never reach the browser and Petakeu starts its own session of at most 12 hours. People are recognised by the
+   provider's permanent id; an address connects to an existing account only when the provider vouches for it, and never to a
+   second person. New people become `viewer` unless an open invitation or a mapped claim says otherwise. SAML providers connect
+   through a broker. See [Single sign-on](../single-sign-on.md).
+10. **Visitors** need no token. They have the role `public`, and only routes marked `allowVisitors` answer them.
+11. **Sign-in cannot be switched off in production.** `AUTH_DISABLED=true` is for development, and a missing `AUTH_SECRET`
    stops the server.
 
 ## Alternatives
 - **Trust only the token, with a block list**: saves a lookup, but a role change would wait for expiry or need a second store.
 - **Argon2id**: slightly better against GPUs, but needs a native dependency on Node 22. The stored hash names its settings, so
   a later change can rehash at sign-in.
-- **A separate identity server** (Keycloak): one more critical service to run for small offices. OIDC sign-in remains possible.
+- **A separate identity server** (Keycloak): one more critical service to run for small offices. An existing one can be connected (9).
 
 ## Consequences
 - Tokens issued by other systems are no longer accepted, and the `regionIds` claim is gone. `user_region_scopes` decides alone.
