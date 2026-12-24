@@ -18,7 +18,7 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
-| 0.1 | CI green | doing | `01f60de`, `7fee094` | Playwright 1.66.1, pinned `ubuntu-24.04`, current action versions, Node 22 and 24. First run ([51662095057](https://github.com/sales-leadgeeks/petakeu/actions/runs/51662095057)): quality, audit and integration green, browser job 137 passed and 2 failed on a real accessibility defect, fixed in `d6fdfe0`; waiting for the next run |
+| 0.1 | CI green | done | `01f60de`, `7fee094`, `92ab7ae` | [Run 51663918972](https://github.com/sales-leadgeeks/petakeu/actions/runs/51663918972): all six jobs green, 0 skipped browser tests. A later flaky alert test was a mock bug, fixed in `92ab7ae` |
 | 0.2 | Object storage | done | `734db78` | `pnpm test:integration` passes against Silo pinned by digest: bucket creation, upload and presigned download |
 | 0.3 | Dependencies | done | `08b79a8` | `pnpm audit --prod`: 0 advisories at any severity (was 2 critical, 22 high) |
 | 0.4 | Full-stack E2E | done | `c052caa` | `pnpm test:fullstack`: 1 passed (15.8 s) from messy workbook to published figures, Excel and PDF, no mocks. CI job `fullstack-journey` |
@@ -28,7 +28,7 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
-| 1.1 | Real regions | todo | | |
+| 1.1 | Real regions | done | `58dde71`, `49cb475` | `regions.integration.test.ts`: 38 + 514 rows, valid geometry, no overlap above 1%, 10 landmarks in the right kabupaten/kota; upgrade from migration 019 keeps all 57 payments on their region. Median overlap with the official June 2026 boundaries: 0.95. 26 Papua codes await an official check (see below) |
 | 1.2 | One definition of amounts (F8) | todo | | |
 | 1.3 | Fiscal rules engine | todo | | |
 | 1.4 | Revenue types | todo | | |
@@ -109,6 +109,9 @@ Choices made where the mission left room. Newest last.
 | 2026-12-24 | Object storage: `pgsty/silo`, pinned by release and digest | It is the renamed, maintained continuation of the `pgsty/minio` image (which stopped in August 2026) and keeps the MinIO API, settings and on-disk format |
 | 2026-12-24 | CI and images on Node 24, tested on 22 as well | Node 22 is the oldest version the dependencies support; Node 24 has the longer support window |
 | 2026-12-24 | App images on `node:24-bookworm-slim` without Chromium | Nothing calls the visual report worker yet; Chromium returns with item 3.6 |
+| 2026-12-24 | Boundaries from HDX COD-AB through a pinned npm package, not the newer official BIG set | BIG's terms forbid commercial resale of the data, so it is not an open licence; COD-AB is CC BY 3.0 IGO. BIG was used only to measure accuracy |
+| 2026-12-24 | Removed the direct-save upload path and `UPLOAD_REQUIRE_CONFIRMATION` | It saved partial files without the preview and confirmation the PRD requires, and every import rule would have had to exist twice |
+| 2026-12-24 | Uploads may not contain province-level amounts | A province is the sum of its kabupaten/kota (item 4.2); a separate province row would be counted twice or nowhere |
 
 ## Differences from the mission text
 
@@ -123,3 +126,4 @@ Where the code did not match what MISSION.md describes.
 
 ## Blocked on a human
 - GitHub does not start workflows for pushes to this repository because it is a fork. The owner can enable them once under **Actions** on GitHub. Until then CI is started with `workflow_dispatch` after each push.
+- Check the 26 BPS codes that changed when Papua was split (92xx, 95xx, 96xx, 97xx in `apps/server/data/regions/codes.csv`) against <https://sig.bps.go.id/bridging-kode>, which this environment cannot reach. One of them (9202, Kabupaten Sorong) is confirmed by the BPS office's own address; the rest come from general knowledge of the BPS list. Correcting one is a one-line change that the next start applies.
