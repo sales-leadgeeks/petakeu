@@ -38,7 +38,7 @@ permissions:
 jobs:
   baseline:
     name: R4 baseline release gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment:
       name: staging
@@ -71,7 +71,7 @@ jobs:
       PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/staging-evidence/baseline/playwright-report/results.json
     steps:
       - name: Checkout release candidate
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
 
@@ -132,19 +132,8 @@ jobs:
             echo "PETAKEU_E2E_BASE_URL=$web_url"
           } >> "$GITHUB_ENV"
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 8.15.4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20.x
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up pnpm, Node.js and dependencies
+        uses: ./.github/actions/setup
 
       - name: Run baseline preflight
         id: preflight
@@ -259,7 +248,7 @@ jobs:
 
       - name: Upload baseline evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: staging-baseline-evidence-${{ github.run_id }}
           path: staging-evidence/baseline
@@ -270,7 +259,7 @@ jobs:
     name: R4 confirmation release gate
     if: ${{ inputs.phase == 'confirmation' && needs.baseline.result == 'success' }}
     needs: baseline
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment:
       name: staging
@@ -303,7 +292,7 @@ jobs:
       PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/staging-evidence/confirmation/playwright-report/results.json
     steps:
       - name: Checkout release candidate
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
 
@@ -362,19 +351,8 @@ jobs:
             echo "PETAKEU_E2E_BASE_URL=$web_url"
           } >> "$GITHUB_ENV"
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 8.15.4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20.x
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Set up pnpm, Node.js and dependencies
+        uses: ./.github/actions/setup
 
       - name: Run confirmation preflight
         id: preflight
@@ -488,7 +466,7 @@ jobs:
 
       - name: Upload confirmation evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: staging-confirmation-evidence-${{ github.run_id }}
           path: staging-evidence/confirmation
