@@ -73,6 +73,20 @@ export function AboutPage() {
           </p>
         </div>
       </div>
+
+      <section className="rounded-[24px] border border-slate-100 bg-white p-6 text-sm leading-relaxed text-slate-600 shadow-xs" aria-labelledby="sumber-data-title">
+        <h2 id="sumber-data-title" className="text-base font-bold text-slate-900 font-['Outfit']">Sumber batas wilayah</h2>
+        <p className="mt-2">
+          Batas 514 kabupaten/kota berasal dari{" "}
+          <a className="font-semibold text-emerald-700 underline" href="https://data.humdata.org/dataset/cod-ab-idn">
+            Indonesia – Subnational Administrative Boundaries (COD-AB)
+          </a>
+          , BPS dan OCHA, berlaku sejak 1 April 2020, dengan lisensi{" "}
+          <a className="font-semibold text-emerald-700 underline" href="https://creativecommons.org/licenses/by/3.0/igo/">CC BY 3.0 IGO</a>.
+          Batas telah disederhanakan dan disesuaikan dengan 38 provinsi. Batas pada peta bersifat ilustratif dan bukan
+          rujukan hukum.
+        </p>
+      </section>
     </div>
   );
 }

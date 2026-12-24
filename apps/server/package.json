@@ -10,8 +10,8 @@
     "lint": "ESLINT_USE_FLAT_CONFIG=false eslint \"src/**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "migrate": "ts-node src/db/migrate-cli.ts",
-    "seed:regions": "ts-node scripts/seed-regions.ts"
+    "migrate": "ts-node --transpile-only src/db/migrate-cli.ts",
+    "seed:regions": "ts-node --transpile-only src/db/seed-regions-cli.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

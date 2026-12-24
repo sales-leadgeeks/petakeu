@@ -35,7 +35,7 @@ import { hasMinimumRouteRole } from "../config/routes";
 import { useAdminAccess } from "../lib/auth";
 import { formatCurrency, formatCurrencyCompact } from "../lib/format";
 import { LEAGUE_TIER_LABELS, RISK_CATEGORY_LABELS } from "../lib/labels";
-import { getTileConfig } from "../lib/map-tiles";
+import { BOUNDARY_ATTRIBUTION_HTML, getTileConfig } from "../lib/map-tiles";
 
 import type { Feature, GeoJsonObject } from "geojson";
 import type { ChoroplethFeatureProperties, ChoroplethResponse } from "../types/geo";
@@ -809,6 +809,7 @@ export function MapPage({
                     <GeoJSON
                       key={`${period ?? ""}:${isPublic}:${classification}`}
                       data={featureCollection as unknown as GeoJsonObject}
+                      attribution={BOUNDARY_ATTRIBUTION_HTML}
                       style={(feature) => styleFor(feature?.properties as ChoroplethFeatureProperties | undefined)}
                       onEachFeature={handleEachFeature}
                       ref={(layer) => {

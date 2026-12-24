@@ -45,7 +45,8 @@ export async function listRegions(params: RegionListParams): Promise<Region[]> {
       const pool = getPgPool();
       const queryStart = Date.now();
 
-      const conditions: string[] = [];
+      // Provinces and kabupaten/kota are 552 rows; lower levels are only listed per parent.
+      const conditions: string[] = params.parent ? [] : ['level <= 2'];
       const values: (string | number)[] = [];
       let idx = 1;
 
@@ -68,7 +69,6 @@ export async function listRegions(params: RegionListParams): Promise<Region[]> {
         FROM regions
         ${where}
         ORDER BY name
-        LIMIT 500
       `;
 
       const { rows } = await pool.query(sql, values);

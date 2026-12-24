@@ -36,3 +36,7 @@ export function getTileConfig(theme: TileTheme): TileConfig {
     attribution: readEnv(`VITE_MAP_TILE_ATTRIBUTION${suffix}`) ?? fallback.attribution
   };
 }
+
+/** Credit required by the licence of the region boundaries (apps/server/data/regions/README.md). */
+export const BOUNDARY_ATTRIBUTION_HTML =
+  'Batas wilayah: <a href="https://data.humdata.org/dataset/cod-ab-idn">BPS (2020) via OCHA/HDX</a>, <a href="https://creativecommons.org/licenses/by/3.0/igo/">CC BY 3.0 IGO</a>';
