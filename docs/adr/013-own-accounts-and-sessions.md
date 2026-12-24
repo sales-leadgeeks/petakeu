@@ -15,15 +15,21 @@ every visitor was treated as an administrator.
    reads the row and the account on every request, so a changed role, a disabled account or a sign-out takes effect at once.
    This costs one primary-key lookup per request.
 3. **The refresh token** is random, sits in an `HttpOnly`, `SameSite=Strict` cookie limited to `/api/auth`, is replaced each
-   time it is used, and is stored only as a hash. A used one that returns after 10 seconds was copied, so the session ends.
-   Sessions end after 7 idle days, and after 30 days in any case.
-4. **The access token stays in memory** in the web app. Tabs renew it one at a time and follow each other's sign-in and
-   sign-out.
+   time it is used, and is stored only as a hash. Two holders of one token are found out when a used token returns after a
+   minute, or when both use what they got in exchange for the same token; the session then ends for both. Sessions end after
+   7 idle days, and after 30 days in any case. A password change ends them all and gives the browser in use a new one.
+4. **The access token stays in memory** in the web app. Requests about the session run one at a time across tabs, and tabs
+   follow each other's sign-in and sign-out. A request is never repeated under someone else's identity.
 5. **Passwords** are hashed with scrypt (N=65536, r=8, p=2), need 12 characters, and may not be common or the person's own
    name. No forced rotation or symbol rules. Five wrong attempts lock an address for one minute, doubling up to 15 minutes.
-   Unknown addresses behave exactly the same.
-6. **Visitors** need no token. They have the role `public`, and only routes marked `allowVisitors` answer them.
-7. **Sign-in cannot be switched off in production.** `AUTH_DISABLED=true` is for development, and a missing `AUTH_SECRET`
+   Unknown addresses behave exactly the same. A browser that signed in to an address before has its own count (a signed device
+   cookie), so strangers cannot lock the owner out.
+6. **Links** for invitations and resets work once, only while the administrator who made them still is one, and stay out of
+   logs: the secret follows `#`. Anyone may ask for a reset link, so an address gets at most one mail per 15 minutes, and
+   asking never cancels a link that was sent.
+7. **Other websites** cannot sign anyone in or out: `/api/auth` accepts only JSON from the app's own address.
+8. **Visitors** need no token. They have the role `public`, and only routes marked `allowVisitors` answer them.
+9. **Sign-in cannot be switched off in production.** `AUTH_DISABLED=true` is for development, and a missing `AUTH_SECRET`
    stops the server.
 
 ## Alternatives

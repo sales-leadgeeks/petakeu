@@ -556,7 +556,8 @@ ORDER BY month;
 |---------|-------------|--------|
 | 022 | Accounts, sessions, password resets, invitations and sign-in attempts | Pending release |
 | 023 | Void fiscal rules, repeated uploads of a saved file, targets published with their upload (`target_facts`) | Pending release |
-| 024+ | Optional historical boundary and payment partitioning work | Future |
+| 024 | Who made a password link; which refresh token replaced which | Pending release |
+| 025+ | Optional historical boundary and payment partitioning work | Future |
 
 ---
 
