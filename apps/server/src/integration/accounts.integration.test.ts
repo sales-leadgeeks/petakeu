@@ -37,7 +37,8 @@ async function cleanUp() {
   await pool.query('DELETE FROM login_attempts');
 }
 
-describe('accounts and sessions', () => {
+// Password checks are slow on purpose, and the lockout tests need many of them.
+describe('accounts and sessions', { timeout: 30_000 }, () => {
   let gate: IntegrationGate = { available: false };
 
   beforeAll(async () => {

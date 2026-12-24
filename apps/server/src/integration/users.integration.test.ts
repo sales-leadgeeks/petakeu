@@ -22,7 +22,7 @@ async function cleanUp() {
   await pool.query('DELETE FROM user_invites WHERE email LIKE $1', [`%@${DOMAIN}`]);
 }
 
-describe('user administration', () => {
+describe('user administration', { timeout: 30_000 }, () => {
   let gate: IntegrationGate = { available: false };
   let app: AppServer;
   let admin: Browser;
