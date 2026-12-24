@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { setAuthForTests } from "../../../lib/auth";
 import { renderWithProviders } from "../../../test/render";
 import { Topbar } from "../Topbar";
 
@@ -14,7 +15,7 @@ vi.mock("../../../hooks/useAnalytics", () => ({
   useMonthOverview: () => ({ data: undefined, isSuccess: false, isPlaceholderData: false })
 }));
 
-function renderTopbar(overrides: { role?: UserRole | null; onOpenCommandPalette?: () => void } = {}) {
+function renderTopbar(overrides: { role?: UserRole | null; onOpenCommandPalette?: () => void; initialEntries?: string[] } = {}) {
   return renderWithProviders(
     <Topbar
       period="2026-10"
@@ -26,7 +27,8 @@ function renderTopbar(overrides: { role?: UserRole | null; onOpenCommandPalette?
       onOpenCommandPalette={overrides.onOpenCommandPalette ?? (() => undefined)}
       theme="light"
       onToggleTheme={() => undefined}
-    />
+    />,
+    { initialEntries: overrides.initialEntries }
   );
 }
 
@@ -59,12 +61,23 @@ describe("Topbar", () => {
   });
 
   it.each([
-    ["public", "Publik"],
     ["viewer", "Pengamat"],
     ["operator", "Operator"],
     ["admin", "Admin"]
-  ] as const)("labels the %s role as %s", (role, label) => {
+  ] as const)("shows who is signed in, with the %s role as %s", async (role, label) => {
+    setAuthForTests(role, { name: "Siti Rahma" });
     renderTopbar({ role });
-    expect(screen.getByText(`Peran: ${label}`)).toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: "Menu akun Siti Rahma" });
+    expect(trigger).toHaveTextContent("SR");
+    expect(trigger).toHaveTextContent(label);
+    await userEvent.click(trigger);
+    expect(screen.getByRole("menuitem", { name: "Profil & keamanan" })).toHaveAttribute("href", "/profile");
+    expect(screen.getByRole("menuitem", { name: "Keluar" })).toBeInTheDocument();
+  });
+
+  it("offers visitors a sign-in link that leads back here", () => {
+    setAuthForTests("public");
+    renderTopbar({ role: "public", initialEntries: ["/about?period=2026-10"] });
+    expect(screen.getByRole("link", { name: "Masuk" })).toHaveAttribute("href", "/login?next=%2Fabout%3Fperiod%3D2026-10");
   });
 });

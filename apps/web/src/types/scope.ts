@@ -8,6 +8,8 @@ export interface ScopeRegion {
 /** `GET /api/me` — identity plus the effective region scope. */
 export interface MeResponse {
   sub: string;
+  email: string;
+  name: string;
   role: string;
   scope: {
     /** True for admins and for users without any scope rows. */
@@ -17,17 +19,4 @@ export interface MeResponse {
     /** Topmost regions of the scope, for display. */
     regions: ScopeRegion[];
   };
-}
-
-/** One row of `GET /api/admin/region-scopes`. */
-export interface RegionScopeUser {
-  userSub: string;
-  scoped: boolean;
-  lastSeenAt: string | null;
-  regions: ScopeRegion[];
-}
-
-export interface RegionScopeDetail {
-  userSub: string;
-  regions: ScopeRegion[];
 }

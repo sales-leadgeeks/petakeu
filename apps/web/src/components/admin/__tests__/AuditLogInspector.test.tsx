@@ -6,6 +6,7 @@ import { AuditLogInspector, auditExportFilename } from "../AuditLogInspector";
 import { useAuditLogs } from "../../../hooks/useAuditLogs";
 import { renderWithProviders } from "../../../test/render";
 
+vi.mock("../../../hooks/useUsers", () => ({ useUsers: () => ({ data: [{ id: "admin-1", name: "Dewi Lestari", email: "admin@contoh.go.id" }] }) }));
 vi.mock("../../../hooks/useAuditLogs", () => ({
   useAuditLogs: vi.fn()
 }));
@@ -24,6 +25,7 @@ describe("AuditLogInspector", () => {
             event: "report.requested",
             request_id: "request-1",
             user_id: "admin-1",
+            user_name: "Dewi Lestari",
             action: "export",
             resource: "report",
             resource_id: "report-1",
@@ -48,7 +50,7 @@ describe("AuditLogInspector", () => {
     renderWithProviders(<AuditLogInspector />);
 
     expect(screen.getByText("report.requested")).toBeInTheDocument();
-    expect(screen.getByText("admin-1")).toBeInTheDocument();
+    expect(screen.getByText("Dewi Lestari", { selector: "td *" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Peristiwa"), { target: { value: "upload.created" } });
     fireEvent.click(screen.getByRole("button", { name: "Terapkan filter" }));

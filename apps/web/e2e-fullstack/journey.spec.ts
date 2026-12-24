@@ -1,4 +1,4 @@
-import { buildWorkbook, ExcelJS, expect, openAs, test } from "./support";
+import { acceptInvitation, buildWorkbook, ExcelJS, expect, firstAdminLink, invite, openVisitor, signOutAndIn, test } from "./support";
 
 import type { Page } from "@playwright/test";
 
@@ -42,8 +42,8 @@ async function exportReport(page: Page, format: "pdf" | "excel") {
 }
 
 test("a messy workbook travels from upload to published figures and exports", async ({ browser }) => {
-  const admin = await openAs(browser, "admin");
-  const visitor = await openAs(browser, "public");
+  const admin = await acceptInvitation(browser, firstAdminLink("admin@contoh.go.id", "Dewi Lestari"), "Dewi Lestari");
+  const visitor = await openVisitor(browser);
 
   await test.step("an admin sets the provincial share of PKB to 30%", async () => {
     await admin.goto("/admin/fiscal-rules");
@@ -58,7 +58,10 @@ test("a messy workbook travels from upload to published figures and exports", as
     await expect(admin.getByTestId("fiscal-rule-row").filter({ hasText: "PKB" })).toContainText("30%");
   });
 
-  const operator = await openAs(browser, "operator");
+  const operatorLink = await invite(admin, {
+    name: "Budi Santoso", email: "operator@contoh.go.id", role: "Operator", regions: ["Sulawesi Selatan", "Jawa Tengah"]
+  });
+  const operator = await acceptInvitation(browser, operatorLink, "Budi Santoso");
   await test.step("upload and correct the rejected rows", async () => {
     await operator.goto("/uploads");
     await operator.locator('input[type="file"]').setInputFiles({
@@ -100,6 +103,7 @@ test("a messy workbook travels from upload to published figures and exports", as
   await test.step("review, approve and publish", async () => {
     await admin.goto("/admin/approvals");
     const row = approvalRow(admin);
+    await expect(row).toContainText("diunggah oleh Budi Santoso");
     await expect(row).toHaveAttribute("data-status", "under_review");
 
     await row.getByRole("button", { name: "Tinjau" }).click();
@@ -113,7 +117,9 @@ test("a messy workbook travels from upload to published figures and exports", as
     await expect(row).toHaveAttribute("data-status", "published");
   });
 
-  const viewer = await openAs(browser, "viewer");
+  const viewerLink = await invite(admin, { name: "Siti Rahma", email: "pengamat@contoh.go.id", role: "Pengamat", regions: [] });
+  const viewer = await acceptInvitation(browser, viewerLink, "Siti Rahma");
+  await signOutAndIn(viewer, "Siti Rahma", "pengamat@contoh.go.id");
   await test.step("the same total shows on the map and in analytics", async () => {
     await viewer.goto(`/map?period=${PERIOD}`);
     await expect(viewer.locator(".leaflet-interactive").first()).toBeVisible();
@@ -151,6 +157,15 @@ test("a messy workbook travels from upload to published figures and exports", as
     const pdf = await exportReport(viewer, "pdf");
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(pdf.length).toBeGreaterThan(2_000);
+  });
+
+  await test.step("the audit trail names who did what", async () => {
+    await admin.goto("/admin/audit");
+    const trail = admin.getByTestId("audit-log-inspector");
+    await trail.getByLabel("Pengguna").selectOption({ label: "Budi Santoso (operator@contoh.go.id)" });
+    await trail.getByRole("button", { name: "Terapkan filter" }).click();
+    await expect(trail.getByRole("cell", { name: /^Budi Santoso/ }).first()).toBeVisible();
+    await expect(trail.getByRole("cell", { name: /^Dewi Lestari/ })).toHaveCount(0);
   });
 
   await test.step("a public visitor sees the map without amounts", async () => {

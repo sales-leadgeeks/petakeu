@@ -4,6 +4,7 @@ export interface AuditLogItem {
   event: string;
   request_id: string | null;
   user_id: string | null;
+  user_name: string | null;
   action: string;
   resource: string | null;
   resource_id: string | null;

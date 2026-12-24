@@ -2,16 +2,12 @@ import { describe, expect, it } from "vitest";
 import { getResponse } from "msw";
 
 import { handlers } from "../handlers";
+import { mockAuthorization } from "../identity";
 
 const ORIGIN = window.location.origin;
 
-function token(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
-
-const adminAuth = { Authorization: `Bearer ${token({ sub: "admin-e2e", role: "admin" })}` };
-const scopedAuth = { Authorization: `Bearer ${token({ sub: "operator-jatim", role: "operator" })}` };
+const adminAuth = { Authorization: mockAuthorization({ sub: "admin-e2e", role: "admin" }) };
+const scopedAuth = { Authorization: mockAuthorization({ sub: "operator-jatim", role: "operator" }) };
 
 async function call(path: string, init?: RequestInit) {
   const response = await getResponse(handlers, new Request(`${ORIGIN}${path}`, init));
@@ -29,29 +25,23 @@ describe("MSW region-scope handlers", () => {
     expect(body.data.scope.regions.map((region) => region.name)).toEqual(["Jawa Timur"]);
   });
 
-  it("admin endpoints are admin-only", async () => {
-    expect((await call("/api/admin/region-scopes", { headers: scopedAuth })).status).toBe(403);
+  it("user administration is admin-only", async () => {
+    expect((await call("/api/users", { headers: scopedAuth })).status).toBe(403);
     expect(
-      (await call("/api/admin/region-scopes/operator-demo", { method: "PUT", headers: scopedAuth, body: JSON.stringify({ regionIds: [] }) })).status
+      (await call("/api/users/operator-demo/regions", { method: "PUT", headers: scopedAuth, body: JSON.stringify({ regionIds: [] }) })).status
     ).toBe(403);
   });
 
-  it("PUT flips a user from unscoped to scoped in the list", async () => {
-    const before = (await (await call("/api/admin/region-scopes", { headers: adminAuth })).json()) as {
-      data: Array<{ userSub: string; scoped: boolean }>;
-    };
-    expect(before.data.find((user) => user.userSub === "operator-demo")?.scoped).toBe(false);
-
-    const put = await call("/api/v1/admin/region-scopes/operator-demo", {
+  it("changed regions show up in the list and in the account's own scope", async () => {
+    const put = await call("/api/v1/users/operator-demo/regions", {
       method: "PUT",
       headers: { ...adminAuth, "Content-Type": "application/json" },
       body: JSON.stringify({ regionIds: ["prov-32"] })
     });
     expect(put.status).toBe(200);
-
-    const after = (await (await call("/api/admin/region-scopes", { headers: adminAuth })).json()) as {
-      data: Array<{ userSub: string; scoped: boolean; regions: Array<{ name: string }> }>;
-    };
-    expect(after.data.find((user) => user.userSub === "operator-demo")).toMatchObject({ scoped: true, regions: [{ name: "Jawa Barat" }] });
+    const list = (await (await call("/api/users", { headers: adminAuth })).json()) as { data: Array<{ id: string; regions: Array<{ name: string }> }> };
+    expect(list.data.find((user) => user.id === "operator-demo")).toMatchObject({ regions: [{ name: "Jawa Barat" }] });
+    const me = (await (await call("/api/me", { headers: { Authorization: mockAuthorization({ sub: "operator-demo", role: "operator" }) } })).json()) as { data: { scope: { unrestricted: boolean } } };
+    expect(me.data.scope.unrestricted).toBe(false);
   });
 });

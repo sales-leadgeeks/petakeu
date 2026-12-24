@@ -6,7 +6,7 @@ import { apiClient } from "../../api/client";
 import { hasMinimumRouteRole } from "../../config/routes";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { reportingDetailQueryKey } from "../../hooks/useReportingNote";
-import { useAdminAccess } from "../../lib/auth";
+import { useAuth } from "../../lib/auth";
 import { REPORTING_STATUS_LABELS, UNPUBLISHED_LABEL } from "../../lib/labels";
 import { Button } from "../ui/button";
 import { QueryState, queryStateProps } from "../ui/QueryState";
@@ -18,7 +18,7 @@ import { ReportingNotePanel } from "./ReportingNotePanel";
 import type { SelectedReportingCell } from "./ReportingMatrixTable";
 
 export function ReportingDetailDrawer({ selection, onClose }: { selection: SelectedReportingCell | null; onClose: () => void }) {
-  const { role } = useAdminAccess();
+  const { role } = useAuth();
   const detailQuery = useQuery({
     queryKey: reportingDetailQueryKey(selection?.regionId, selection?.period),
     queryFn: () => apiClient.getReportingMatrixDetail(selection?.regionId as string, selection?.period as string),

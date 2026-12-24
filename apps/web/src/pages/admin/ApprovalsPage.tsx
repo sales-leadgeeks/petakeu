@@ -357,6 +357,7 @@ export function ApprovalsPage() {
                         {item.upload.filename ?? item.uploadId}
                         <span className="block text-[10px] font-medium text-slate-500">
                           {item.upload.rowCount === null ? "—" : `${item.upload.rowCount} baris`}
+                          {item.upload.createdBy && ` · diunggah oleh ${item.upload.createdBy}`}
                         </span>
                       </th>
                       <td className="px-4 py-3">{item.period ? formatPeriod(item.period) : "—"}</td>
@@ -366,7 +367,7 @@ export function ApprovalsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        {item.submittedBy ?? "—"}
+                        {item.submittedByName ?? "—"}
                         <span className="block text-[10px] text-slate-500">{formatDateTime(item.submittedAt)}</span>
                       </td>
                       <td className="px-4 py-3">

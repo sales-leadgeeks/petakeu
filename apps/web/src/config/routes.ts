@@ -5,19 +5,19 @@ import {
   FileText,
   Info,
   Map as MapIcon,
-  MapPinned,
   Percent,
   ShieldCheck,
   Tags,
   Target,
   UploadCloud,
+  UsersRound,
   type LucideIcon
 } from "lucide-react";
 
 import type { UserRole } from "../lib/auth";
 
 /** Stable page identifiers used by the sidebar, route guards, and page titles. */
-export type AppRouteKey = "map" | "analytics" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "region-scopes" | "region-aliases";
+export type AppRouteKey = "map" | "analytics" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "users" | "region-aliases";
 
 export interface AppRouteDefinition {
   key: AppRouteKey;
@@ -126,11 +126,11 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     minimumRole: "admin"
   },
   {
-    key: "region-scopes",
-    path: "/admin/region-scopes",
-    label: "Cakupan Wilayah",
-    title: "Cakupan Wilayah Operator",
-    icon: MapPinned,
+    key: "users",
+    path: "/admin/users",
+    label: "Pengguna",
+    title: "Pengguna, Peran & Wilayah Kerja",
+    icon: UsersRound,
     section: "tools",
     minimumRole: "admin"
   },
@@ -144,6 +144,13 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     minimumRole: "admin"
   }
 ] as const;
+
+/** Reached from the account menu, not from the navigation. */
+export const PROFILE_ROUTE = {
+  path: "/profile",
+  label: "Profil & keamanan",
+  minimumRole: "viewer"
+} as const;
 
 const ROLE_LEVEL: Readonly<Record<UserRole, number>> = Object.freeze({
   public: 0,
@@ -160,18 +167,12 @@ export function getRouteByPath(pathname: string): AppRouteDefinition | undefined
   return APP_ROUTES.find((route) => route.path === pathname);
 }
 
-/**
- * Missing role means the host has not supplied a JWT yet. Public UI builds
- * still render the non-admin shell so MSW/local previews remain usable; once a
- * role is known, this check follows the same hierarchy as the API middleware.
- * Admin surfaces always require an explicit admin role.
- */
+/** Same hierarchy as the API. A null role is not known yet and opens public pages only. */
 export function hasMinimumRouteRole(role: UserRole | null, minimumRole: UserRole): boolean {
   if (minimumRole === "public") return true;
-  if (role === null) return minimumRole !== "admin";
-  return ROLE_LEVEL[role] >= ROLE_LEVEL[minimumRole];
+  return role !== null && ROLE_LEVEL[role] >= ROLE_LEVEL[minimumRole];
 }
 
-export function canAccessRoute(role: UserRole | null, route: AppRouteDefinition): boolean {
+export function canAccessRoute(role: UserRole | null, route: Pick<AppRouteDefinition, "minimumRole">): boolean {
   return hasMinimumRouteRole(role, route.minimumRole);
 }

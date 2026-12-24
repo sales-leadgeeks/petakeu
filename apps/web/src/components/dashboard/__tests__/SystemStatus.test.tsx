@@ -3,18 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSystemHealth } from "../../../hooks/useSystemHealth";
-import { useAdminAccess } from "../../../lib/auth";
+import { setAuthForTests } from "../../../lib/auth";
 import { SystemStatus, describeSystemHealth } from "../SystemStatus";
 
 import type { SystemHealth } from "../../../types/meta";
 
 const config = vi.hoisted(() => ({ appConfig: { publicMode: false, scenario: "normal" } }));
 vi.mock("../../../config/app", () => config);
-vi.mock("../../../lib/auth", () => ({ useAdminAccess: vi.fn() }));
 vi.mock("../../../hooks/useSystemHealth", () => ({ useSystemHealth: vi.fn() }));
 
 const mockedHealth = vi.mocked(useSystemHealth);
-const mockedAccess = vi.mocked(useAdminAccess);
 
 function health(status: SystemHealth["status"], checks: SystemHealth["checks"] = {}): SystemHealth {
   return { status, checks, timestamp: "2026-11-01T08:00:00.000Z", uptime: 10 };
@@ -27,7 +25,7 @@ function setHealth(data: SystemHealth | undefined) {
 describe("SystemStatus", () => {
   beforeEach(() => {
     config.appConfig.publicMode = false;
-    mockedAccess.mockReturnValue({ token: "t", role: "viewer", isAdmin: false });
+    setAuthForTests("viewer");
     mockedHealth.mockReset();
   });
 
@@ -76,14 +74,14 @@ describe("SystemStatus", () => {
     expect(mockedHealth).toHaveBeenLastCalledWith({ enabled: true });
     unmount();
 
-    mockedAccess.mockReturnValue({ token: null, role: "public", isAdmin: false });
+    setAuthForTests("public");
     const second = render(<SystemStatus onShowDetails={() => undefined} />);
     expect(mockedHealth).toHaveBeenLastCalledWith({ enabled: false });
     // Stale cached data is ignored while disabled.
     expect(screen.getByRole("status")).toHaveTextContent("Status tidak diketahui");
     second.unmount();
 
-    mockedAccess.mockReturnValue({ token: "t", role: "admin", isAdmin: true });
+    setAuthForTests("admin");
     config.appConfig.publicMode = true;
     render(<SystemStatus onShowDetails={() => undefined} />);
     expect(mockedHealth).toHaveBeenLastCalledWith({ enabled: false });

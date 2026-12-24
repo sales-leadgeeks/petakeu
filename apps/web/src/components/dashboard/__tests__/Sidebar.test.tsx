@@ -9,7 +9,6 @@ import { describe, expect, it, vi } from "vitest";
 import { Sidebar, type SidebarItem } from "../Sidebar";
 
 vi.mock("../../../config/app", () => ({ appConfig: { publicMode: false, scenario: "normal" } }));
-vi.mock("../../../lib/auth", () => ({ useAdminAccess: () => ({ token: "t", role: "viewer", isAdmin: false }) }));
 vi.mock("../../../hooks/useSystemHealth", () => ({
   useSystemHealth: () => ({
     data: { status: "healthy", checks: { database: { status: "healthy", latencyMs: 4 } }, timestamp: null, uptime: null }

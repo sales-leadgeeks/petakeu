@@ -1,12 +1,13 @@
 import * as Select from "@radix-ui/react-select";
 import classNames from "clsx";
-import { ChevronDown, Menu, Search, Calendar, ShieldCheck, Sun, Moon, Monitor, Lock } from "lucide-react";
+import { ChevronDown, Menu, Search, Calendar, Sun, Moon, Monitor, Lock } from "lucide-react";
 
 import { formatPeriod } from "../analytics/analytics-utils";
 import { usePeriodLocks } from "../../hooks/useApprovals";
 import { PERIOD_LOCK_LABELS } from "../../lib/labels";
 
 import { DataFreshness } from "./DataFreshness";
+import { UserMenu } from "./UserMenu";
 
 import type { ThemeMode } from "../../hooks/useTheme";
 import type { UserRole } from "../../lib/auth";
@@ -43,9 +44,9 @@ export function Topbar({
   const themeLabel = theme === "dark" ? "Tema Gelap" : theme === "light" ? "Tema Terang" : "Tema Sistem";
 
   return (
-    <header className="sticky top-0 z-30 flex h-20 w-full items-center justify-between border-b border-slate-100 bg-white/90 px-3 backdrop-blur-md sm:px-6 transition-colors dark:border-slate-800 dark:bg-slate-900/90">
+    <header className="sticky top-0 z-30 flex h-20 w-full items-center justify-between border-b border-slate-100 bg-white/90 px-2 backdrop-blur-md sm:px-6 transition-colors dark:border-slate-800 dark:bg-slate-900/90">
       {/* Left: Mobile Toggle & Regional Search Bar */}
-      <div className="flex items-center gap-2 flex-1 max-w-md sm:gap-4">
+      <div className="flex items-center gap-1.5 flex-1 max-w-md sm:gap-4">
         <button
           type="button"
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
@@ -85,8 +86,8 @@ export function Topbar({
         </div>
       </div>
 
-      {/* Right: Period Select, Theme Toggle & User Profile */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      {/* Right: Period Select, Theme Toggle & Account Menu */}
+      <div className="flex items-center gap-1.5 sm:gap-3">
         {/* Period Selector */}
         <PeriodSelect value={period} onValueChange={onPeriodChange} options={periods} />
         {periodLocked && (
@@ -116,30 +117,10 @@ export function Topbar({
           </button>
         )}
 
-        {/* User Profile Chip */}
-        <div className="flex items-center gap-3 pl-2 border-l border-slate-100 dark:border-slate-800">
-          <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-emerald-700 border-2 border-white shadow-xs flex items-center justify-center text-white dark:border-slate-700 dark:bg-emerald-800">
-            <ShieldCheck className="h-5 w-5 text-emerald-200" aria-hidden="true" />
-          </div>
-          <div className="hidden md:flex flex-col text-left">
-            <span className="text-xs font-bold text-slate-900 leading-tight dark:text-slate-100">Peran: {roleLabel(role)}</span>
-            <span className="text-[11px] text-slate-400 font-medium dark:text-slate-500">Akses data sesuai peran</span>
-          </div>
-        </div>
+        <UserMenu />
       </div>
     </header>
   );
-}
-
-const ROLE_LABELS: Record<UserRole, string> = {
-  public: "Publik",
-  viewer: "Pengamat",
-  operator: "Operator",
-  admin: "Admin"
-};
-
-function roleLabel(role: UserRole | null | undefined): string {
-  return role ? ROLE_LABELS[role] ?? role : "Tamu";
 }
 
 interface PeriodSelectProps {
@@ -152,10 +133,10 @@ function PeriodSelect({ value, options, onValueChange }: PeriodSelectProps) {
   return (
     <Select.Root value={value ?? ""} onValueChange={onValueChange} disabled={options.length === 0}>
       <Select.Trigger
-        className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-xs transition hover:border-emerald-500 hover:text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
+        className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 text-xs sm:gap-2 sm:px-3.5 font-bold text-slate-700 shadow-xs transition hover:border-emerald-500 hover:text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400"
         aria-label="Pilih periode"
       >
-        <Calendar className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+        <Calendar className="hidden h-3.5 w-3.5 text-emerald-600 sm:block dark:text-emerald-400" />
         <Select.Value placeholder="Belum ada data" />
         <Select.Icon>
           <ChevronDown className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />

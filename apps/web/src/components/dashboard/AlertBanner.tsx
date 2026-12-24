@@ -4,7 +4,7 @@ import { AlertTriangle, X } from "lucide-react";
 
 import { hasMinimumRouteRole } from "../../config/routes";
 import { useRecentAlerts } from "../../hooks/useRecentAlerts";
-import { useAdminAccess } from "../../lib/auth";
+import { useAuth } from "../../lib/auth";
 import { formatDate } from "../../lib/format";
 
 import type { RecentAlert } from "../../types/fiscal";
@@ -51,7 +51,7 @@ export function selectUnseenRedAlerts(alerts: readonly RecentAlert[] | undefined
  * role). "Tutup" remembers the newest alert seen, so only later alerts reappear.
  */
 export function AlertBanner({ isPublic }: { isPublic: boolean }) {
-  const { role } = useAdminAccess();
+  const { role } = useAuth();
   const allowed = !isPublic && role !== "public" && hasMinimumRouteRole(role, "viewer");
   const alertsQuery = useRecentAlerts({ enabled: allowed });
   const [seenAt, setSeenAt] = useState<string | null>(() => readSeenAt());

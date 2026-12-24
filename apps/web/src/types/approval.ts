@@ -6,6 +6,7 @@ export interface ApprovalWorkflow {
   period?: string | null;
   status: ApprovalStatus;
   submittedBy?: string | null;
+  submittedByName?: string | null;
   submittedAt?: string | null;
   reviewedBy?: string | null;
   reviewedAt?: string | null;
@@ -22,6 +23,7 @@ export interface ApprovalWorkflow {
 export interface ApprovalWorkflowListItem extends ApprovalWorkflow {
   upload: {
     filename: string | null;
+    /** Name of the uploader. */
     createdBy: string | null;
     rowCount: number | null;
     confirmedAt: string | null;

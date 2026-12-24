@@ -4,18 +4,12 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CommandPalette } from "../CommandPalette";
-import { useAdminAccess, type UserRole } from "../../lib/auth";
+import { setAuthForTests, type UserRole } from "../../lib/auth";
 import { __resetFocusTrapStackForTests } from "../../hooks/useFocusTrap";
 
 vi.mock("../../hooks/useRegions", () => ({
   useRegions: () => ({ data: [] })
 }));
-
-vi.mock("../../lib/auth", () => ({
-  useAdminAccess: vi.fn()
-}));
-
-const mockedUseAdminAccess = vi.mocked(useAdminAccess);
 
 const PAGE_LABELS = {
   map: "Peta Panas",
@@ -27,7 +21,7 @@ const PAGE_LABELS = {
   builder: "Penyusun Laporan",
   approvals: "Persetujuan",
   targets: "Target Pendapatan",
-  scopes: "Cakupan Wilayah"
+  users: "Pengguna"
 } as const;
 
 const ACTION_LABELS = {
@@ -36,9 +30,7 @@ const ACTION_LABELS = {
   analytics: "Lihat Analitik"
 } as const;
 
-function setRole(role: UserRole | null) {
-  mockedUseAdminAccess.mockReturnValue({ token: null, role, isAdmin: role === "admin" });
-}
+const setRole = (role: UserRole) => setAuthForTests(role);
 
 async function renderAndSearch(query: string) {
   const user = userEvent.setup();
@@ -83,7 +75,7 @@ describe("CommandPalette role filtering", () => {
     expect(has(PAGE_LABELS.upload)).toBe(false);
     expect(has(ACTION_LABELS.template)).toBe(false);
     expect(has(PAGE_LABELS.audit)).toBe(false);
-    expect(has(PAGE_LABELS.scopes)).toBe(false);
+    expect(has(PAGE_LABELS.users)).toBe(false);
   });
 
   it("shows every page and quick action for admin", async () => {

@@ -14,10 +14,6 @@ import { QUANTILE_RANGES, makeChoropleth } from "./map-test-fixtures";
 import type { ComponentProps, ReactNode } from "react";
 import type { AnalyticsOverview } from "../../types/analytics";
 
-vi.mock("../../lib/auth", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../lib/auth")>();
-  return { ...actual, useAdminAccess: () => ({ role: "viewer", isAdmin: false }) };
-});
 
 const overview = vi.hoisted(() => ({ current: undefined as AnalyticsOverview | undefined }));
 vi.mock("../../hooks/useAnalytics", () => ({

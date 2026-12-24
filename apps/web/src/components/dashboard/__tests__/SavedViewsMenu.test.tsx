@@ -11,7 +11,6 @@ const views = [
   { id: "v1", page: "map", name: "Tampilan A", params: {}, createdAt: "", updatedAt: "" }
 ];
 
-vi.mock("../../../lib/auth", () => ({ useAdminAccess: () => ({ role: "viewer" }) }));
 vi.mock("../../../hooks/useSavedViews", () => ({
   useSavedViews: () => ({ data: views, isLoading: false, isError: false, isSuccess: true }),
   useCreateSavedView: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false }),

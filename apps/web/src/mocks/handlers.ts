@@ -3,7 +3,11 @@ import { http, HttpResponse } from "msw";
 import { SAVED_VIEW_NAME_MAX_LENGTH, SAVED_VIEW_PARAM_KEYS } from "../lib/saved-views";
 
 import { allRegions, getScenarioDataset } from "./data/scenarios";
+import { authHandlers } from "./auth-handlers";
 import { fiscalRuleHandlers } from "./fiscal-rule-handlers";
+import { actorOf, type MockActor } from "./identity";
+import { mockRegionRef, scopesStore } from "./scopes";
+import { userHandlers } from "./user-handlers";
 import { reportTemplateHandlers } from "./report-template-handlers";
 import {
   buildAnalyticsOverview,
@@ -132,6 +136,7 @@ interface UploadItem {
   filename: string;
   /** Decoded token `sub` of the uploader (mirrors `uploads.created_by`). */
   createdBy?: string;
+  createdByName?: string;
   status: "queued" | "processing" | "parsing" | "awaiting_confirmation" | "parsed" | "persisted" | "cancelled" | "failed";
   errorCount: number;
   createdAt: string;
@@ -196,6 +201,7 @@ interface MockApprovalWorkflow {
   period: string | null;
   status: MockApprovalStatus;
   submittedBy: string | null;
+  submittedByName?: string | null;
   submittedAt: string | null;
   reviewedBy: string | null;
   reviewedAt: string | null;
@@ -235,7 +241,7 @@ function seedApprovals(): MockApprovalWorkflow[] {
       publishedAt: null,
       createdAt,
       updatedAt: createdAt,
-      upload: { filename: "laporan-jatim-2024-08.xlsx", createdBy: "operator-demo", rowCount: 38, confirmedAt: createdAt }
+      upload: { filename: "laporan-jatim-2024-08.xlsx", createdBy: "Budi Santoso", rowCount: 38, confirmedAt: createdAt }
     }
   ];
 }
@@ -249,29 +255,7 @@ function nowIso() {
   return new Date().toISOString();
 }
 
-interface MockActor {
-  sub: string;
-  role: "public" | "viewer" | "operator" | "admin";
-}
-
-/**
- * MSW mode only decodes the bearer token (no signature check). Without a token
- * it mirrors the server's AUTH_DISABLED dev identity so local previews keep working.
- */
-function mockActor(req: RestRequest): MockActor {
-  const header = req.headers.get("authorization") ?? "";
-  const token = /^Bearer\s+(.+)$/i.exec(header)?.[1];
-  const payloadPart = token?.split(".")[1];
-  if (!payloadPart) return { sub: "dev-user", role: "admin" };
-  try {
-    const normalized = payloadPart.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payloadPart.length / 4) * 4, "=");
-    const payload = JSON.parse(atob(normalized)) as { sub?: unknown; role?: unknown };
-    const role = payload.role === "viewer" || payload.role === "operator" || payload.role === "admin" ? payload.role : "public";
-    return { sub: typeof payload.sub === "string" && payload.sub ? payload.sub : "anonymous", role };
-  } catch {
-    return { sub: "anonymous", role: "public" };
-  }
-}
+const mockActor = (req: RestRequest) => actorOf(req.headers);
 
 function canSeeReportJob(actor: MockActor, job: ReportJobItem) {
   return actor.role === "admin" || job.requestedBy === actor.sub;
@@ -298,10 +282,6 @@ function lockedPeriodResponse(res: LegacyResponse, ctx: RestContext, periods: st
 // Region scopes (mirrors server Step 5.3: DB rows by `sub`, no rows = unrestricted)
 // ---------------------------------------------------------------------------
 
-/** In-memory `user_region_scopes`, keyed by decoded token `sub`. Seeded with one scoped operator for demos/e2e. */
-const scopesStore = new Map<string, string[]>([["operator-jatim", ["prov-35"]]]);
-const scopeLastSeen = new Map<string, string>();
-
 function mockExpandScope(regionIds: string[]): Set<string> {
   const expanded = new Set(regionIds);
   for (const region of allRegions) {
@@ -314,11 +294,6 @@ function mockScope(actor: MockActor): { unrestricted: boolean; regionIds: Set<st
   const rows = scopesStore.get(actor.sub) ?? [];
   if (actor.role === "admin" || rows.length === 0) return { unrestricted: true, regionIds: new Set() };
   return { unrestricted: false, regionIds: mockExpandScope(rows) };
-}
-
-function mockRegionRef(regionId: string) {
-  const region = allRegions.find((item) => item.id === regionId);
-  return { regionId, name: region?.name ?? regionId, level: region?.level === "province" ? 1 : 2 };
 }
 
 function mockRowRegionId(regionCode: string, provinceName: string): string | null {
@@ -517,12 +492,12 @@ const handlePostUploads: ResponseResolver<RestRequest, RestContext> = async (req
       ]
     : undefined;
 
-  const uploader = mockActor(req).sub;
-  scopeLastSeen.set(uploader, nowIso());
+  const uploader = mockActor(req);
   uploadsStore.unshift({
     id: uploadId,
     filename: file.name,
-    createdBy: uploader,
+    createdBy: uploader.sub,
+    createdByName: uploader.name,
     status: "queued",
     errorCount: errors?.length ?? 0,
     createdAt: nowIso(),
@@ -575,6 +550,7 @@ function toUploadRecord(upload: UploadItem) {
     createdAt: upload.createdAt,
     updatedAt: upload.createdAt,
     createdBy: upload.createdBy ?? null,
+    createdByName: upload.createdByName ?? null,
     fileUrl: upload.objectUrl,
     errorCount: upload.errorCount,
     errors: upload.errors,
@@ -608,6 +584,7 @@ const handleGetAuditLogs: ResponseResolver<RestRequest, RestContext> = (_req, re
           event: "upload.created",
           request_id: "req-mock-1",
           user_id: "dev-user",
+          user_name: "Pengembang",
           action: "upload",
           resource: "upload",
           resource_id: "upload-1",
@@ -789,8 +766,7 @@ const handlePostRegionAliases: ResponseResolver<RestRequest, RestContext> = asyn
 };
 
 const handlePatchRegionAlias: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
-  const forbidden = forbiddenUnlessAdmin(req, res, ctx);
-  if (forbidden) return forbidden;
+  if (mockActor(req).role !== "admin") return forbidden(res, ctx);
   const item = aliasesStore.find((candidate) => candidate.aliasId === String(req.params.aliasId));
   if (!item) return res(ctx.status(404), ctx.json({ error: "Alias wilayah tidak ditemukan" }));
   const body = (await req.json()) as { alias?: unknown; regionId?: unknown; active?: unknown };
@@ -807,8 +783,7 @@ const handlePatchRegionAlias: ResponseResolver<RestRequest, RestContext> = async
 };
 
 const handleDeleteRegionAlias: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  const forbidden = forbiddenUnlessAdmin(req, res, ctx);
-  if (forbidden) return forbidden;
+  if (mockActor(req).role !== "admin") return forbidden(res, ctx);
   const item = aliasesStore.find((candidate) => candidate.aliasId === String(req.params.aliasId));
   if (!item) return res(ctx.status(404), ctx.json({ error: "Alias wilayah tidak ditemukan" }));
   item.active = false;
@@ -844,57 +819,13 @@ const handleGetMe: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) 
     ctx.json({
       data: {
         sub: actor.sub,
+        email: actor.email,
+        name: actor.name,
         role: actor.role,
         scope: { unrestricted: scope.unrestricted, regionIds: [...scope.regionIds], regions: assigned.map(mockRegionRef) }
       }
     })
   );
-};
-
-function forbiddenUnlessAdmin(req: RestRequest, res: LegacyResponse, ctx: RestContext) {
-  return mockActor(req).role === "admin" ? null : res(ctx.status(403), ctx.json({ error: "Peran Anda tidak memiliki izin untuk tindakan ini" }));
-}
-
-const handleListRegionScopes: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  const forbidden = forbiddenUnlessAdmin(req, res, ctx);
-  if (forbidden) return forbidden;
-  // Same heuristic as the server: scope rows ∪ upload creators (∪ audit activity).
-  const subs = new Set<string>([
-    ...scopesStore.keys(),
-    ...uploadsStore.map((upload) => upload.createdBy).filter((sub): sub is string => Boolean(sub)),
-    ...approvalsStore.map((workflow) => workflow.upload.createdBy).filter((sub): sub is string => Boolean(sub))
-  ]);
-  const data = [...subs].sort().map((userSub) => {
-    const regions = (scopesStore.get(userSub) ?? []).map(mockRegionRef);
-    return { userSub, scoped: regions.length > 0, lastSeenAt: scopeLastSeen.get(userSub) ?? null, regions };
-  });
-  return res(ctx.status(200), ctx.json({ data }));
-};
-
-const handleGetRegionScopes: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  const forbidden = forbiddenUnlessAdmin(req, res, ctx);
-  if (forbidden) return forbidden;
-  const { userSub } = req.params as { userSub: string };
-  return res(ctx.status(200), ctx.json({ data: { userSub, regions: (scopesStore.get(userSub) ?? []).map(mockRegionRef) } }));
-};
-
-const handlePutRegionScopes: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
-  const forbidden = forbiddenUnlessAdmin(req, res, ctx);
-  if (forbidden) return forbidden;
-  const { userSub } = req.params as { userSub: string };
-  const body = (await req.json().catch(() => ({}))) as { regionIds?: unknown };
-  const regionIds = body.regionIds;
-  if (!Array.isArray(regionIds) || regionIds.length > 200 || !regionIds.every((id) => typeof id === "string")) {
-    return res(ctx.status(400), ctx.json({ error: "Permintaan cakupan wilayah tidak valid" }));
-  }
-  const unknown = regionIds.filter((id) => !allRegions.some((region) => region.id === id));
-  if (unknown.length > 0) {
-    return res(ctx.status(400), ctx.json({ error: "Wilayah tidak ditemukan", details: { regionIds: unknown } }));
-  }
-  const unique = [...new Set(regionIds as string[])];
-  if (unique.length === 0) scopesStore.delete(userSub);
-  else scopesStore.set(userSub, unique);
-  return res(ctx.status(200), ctx.json({ data: { userSub, regions: unique.map(mockRegionRef) } }));
 };
 
 const NOTE_PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -1259,14 +1190,14 @@ const handleSubmitApproval: ResponseResolver<RestRequest, RestContext> = async (
       updatedAt: now,
       upload: {
         filename: upload?.filename ?? null,
-        createdBy: actor.sub,
+        createdBy: actor.name,
         rowCount: stagedRowsStore.get(uploadId)?.length ?? null,
         confirmedAt: now
       }
     };
     approvalsStore.unshift(workflow);
   }
-  Object.assign(workflow, { status: "under_review", period, submittedBy: actor.sub, submittedAt: now, updatedAt: now });
+  Object.assign(workflow, { status: "under_review", period, submittedBy: actor.sub, submittedByName: actor.name, submittedAt: now, updatedAt: now });
   return res(ctx.status(200), ctx.json({ data: workflow }));
 };
 
@@ -1357,6 +1288,8 @@ const approvalHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
 export const handlers = [
   ...approvalHandlers,
   ...reportTemplateHandlers,
+  ...authHandlers,
+  ...userHandlers,
   ...fiscalRuleHandlers,
   // Regions
   rest.get("/api/regions", handleGetRegions),
@@ -1420,12 +1353,6 @@ export const handlers = [
   // Saved views (per user)
   rest.get("/api/me", handleGetMe),
   rest.get("/api/v1/me", handleGetMe),
-  rest.get("/api/admin/region-scopes", handleListRegionScopes),
-  rest.get("/api/v1/admin/region-scopes", handleListRegionScopes),
-  rest.get("/api/admin/region-scopes/:userSub", handleGetRegionScopes),
-  rest.get("/api/v1/admin/region-scopes/:userSub", handleGetRegionScopes),
-  rest.put("/api/admin/region-scopes/:userSub", handlePutRegionScopes),
-  rest.put("/api/v1/admin/region-scopes/:userSub", handlePutRegionScopes),
   rest.get("/api/saved-views", handleGetSavedViews),
   rest.get("/api/v1/saved-views", handleGetSavedViews),
   rest.post("/api/saved-views", handlePostSavedView),

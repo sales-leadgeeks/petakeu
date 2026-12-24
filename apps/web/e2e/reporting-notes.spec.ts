@@ -1,28 +1,15 @@
-import { test, expect, type Page } from "./fixtures";
+import { test, expect, type Page, mockAuthorization, signInAs } from "./fixtures";
 
 /**
- * Reporting-matrix cell notes (MSW mode). The mock layer only decodes the
- * token, so a locally minted unsigned JWT carries the role. MSW state
- * (`notesStore`) lives in the page, so the note flow stays on one page load.
+ * Reporting-matrix cell notes (MSW mode). MSW state (`notesStore`) lives in the page, so the note flow stays on one page load.
  */
-function unsignedJwt(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
-
-async function useToken(page: Page, claims: Record<string, unknown>) {
-  await page.addInitScript((token) => {
-    window.localStorage.setItem("petakeu.access_token", token);
-  }, unsignedJwt(claims));
-}
-
 function firstCellButton(page: Page) {
   return page.getByRole("button", { name: /^Lihat detail / }).first();
 }
 
 test.describe("Catatan matriks pelaporan", () => {
   test("operator saves a note, reopens the cell and sees it with the indicator", async ({ page }) => {
-    await useToken(page, { sub: "operator-e2e", role: "operator" });
+    await signInAs(page, { sub: "operator-e2e", role: "operator" });
     await page.goto("/analytics");
 
     const cell = firstCellButton(page);
@@ -52,7 +39,7 @@ test.describe("Catatan matriks pelaporan", () => {
   });
 
   test("viewer sees the note panel read-only without a textarea", async ({ page }) => {
-    await useToken(page, { sub: "viewer-e2e", role: "viewer" });
+    await signInAs(page, { sub: "viewer-e2e", role: "viewer" });
     await page.goto("/analytics");
 
     await expect(firstCellButton(page)).toBeVisible({ timeout: 30_000 });
@@ -63,15 +50,14 @@ test.describe("Catatan matriks pelaporan", () => {
     await expect(drawer.locator("textarea")).toHaveCount(0);
     await expect(drawer.getByRole("button", { name: "Simpan" })).toHaveCount(0);
 
-    const status = await page.evaluate(async () => {
-      const token = window.localStorage.getItem("petakeu.access_token");
+    const status = await page.evaluate(async (authorization) => {
       const response = await fetch("/api/analytics/reporting-matrix/any-region/2024-01/note", {
         method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json", Authorization: authorization },
         body: JSON.stringify({ note: "x" })
       });
       return response.status;
-    });
+    }, mockAuthorization({ sub: "viewer-e2e", role: "viewer" }));
     expect(status).toBe(403);
   });
 });

@@ -1,24 +1,12 @@
-import { test, expect, type Page } from "./fixtures";
+import { test, expect, type Page, signInAs } from "./fixtures";
 
 /**
  * In-app IRF alert banner on /map (MSW mode). The mock layer seeds one red
- * alert event dated "today" and only decodes the token, so a locally minted
- * unsigned JWT carries the role (see accessibility-release.spec.ts).
+ * alert event dated "today".
  */
-function unsignedJwt(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
-
-async function useToken(page: Page, claims: Record<string, unknown>) {
-  await page.addInitScript((token) => {
-    window.localStorage.setItem("petakeu.access_token", token);
-  }, unsignedJwt(claims));
-}
-
 test.describe("Banner peringatan Merah", () => {
   test("viewer sees the seeded red region; Tutup hides it and a reload keeps it hidden", async ({ page }) => {
-    await useToken(page, { sub: "viewer-e2e", role: "viewer" });
+    await signInAs(page, { sub: "viewer-e2e", role: "viewer" });
     await page.goto("/map");
 
     const banner = page.getByTestId("alert-banner");
@@ -40,7 +28,7 @@ test.describe("Banner peringatan Merah", () => {
   });
 
   test("the public role never sees the banner", async ({ page }) => {
-    await useToken(page, { sub: "public-e2e", role: "public" });
+    await signInAs(page, { sub: "public-e2e", role: "public" });
     let alertRequests = 0;
     page.on("request", (request) => {
       if (request.url().includes("/defisitwatch/alerts")) alertRequests += 1;

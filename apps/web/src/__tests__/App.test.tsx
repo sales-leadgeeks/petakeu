@@ -1,13 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 
 import App from "../App";
+import { setAuthForTests } from "../lib/auth";
 import { ToastProvider } from "../hooks/useToast";
 
-vi.mock("../lib/auth", () => ({ useAdminAccess: () => ({ role: "admin" }) }));
 vi.mock("../hooks/usePeriods", () => ({
   usePeriods: () => ({ data: ["2026-08"], isSuccess: true, isError: false, status: "success", refetch: vi.fn() })
 }));
@@ -35,6 +35,8 @@ vi.mock("../pages/MapRoute", () => ({ MapRoute: () => <LocationProbe /> }));
 vi.mock("../pages/admin/ApprovalsPage", () => ({ ApprovalsPage: () => <LocationProbe /> }));
 
 describe("App navigation", () => {
+  beforeEach(() => setAuthForTests("admin"));
+
   it("drops page-local params when navigating from /admin/approvals to /map, keeping period and public", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

@@ -29,31 +29,40 @@ export const test = base.extend<{ offlineAssets: void }>({
   ]
 });
 
-function unsignedJwt(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
+type Role = "public" | "viewer" | "operator" | "admin";
 
 /**
- * Mocked runs only decode the token, so an unsigned one is enough. Against a
- * live site (`PETAKEU_RUN_LIVE_E2E=1`) the real `PETAKEU_<ROLE>_TOKEN` is required.
+ * Starts the page as someone who has signed in before. The mocks take any
+ * identity. A live site (`PETAKEU_RUN_LIVE_E2E=1`) needs a real account, from
+ * `PETAKEU_<ROLE>_EMAIL` and `PETAKEU_<ROLE>_PASSWORD`.
  */
-function tokenFor(role: string): string {
-  if (process.env.PETAKEU_RUN_LIVE_E2E !== "1") return unsignedJwt({ sub: `${role}-e2e`, role });
-  const name = `PETAKEU_${role.toUpperCase()}_TOKEN`;
-  const token = process.env[name];
-  if (!token) throw new Error(`${name} is required for live runs`);
-  return token;
+export async function signInAs(page: Page, who: Role | { sub: string; role: Role }) {
+  const claims = typeof who === "string" ? { sub: `${who}-e2e`, role: who } : who;
+  if (process.env.PETAKEU_RUN_LIVE_E2E !== "1") {
+    await page.addInitScript(
+      (session) => window.localStorage.setItem("petakeu.mock-session", session),
+      JSON.stringify({ email: `${claims.role}@contoh.go.id`, name: "Akun Contoh", ...claims })
+    );
+    return;
+  }
+  if (claims.role === "public") return;
+  const variable = (field: string) => {
+    const name = `PETAKEU_${claims.role.toUpperCase()}_${field}`;
+    const value = process.env[name];
+    if (!value) throw new Error(`${name} is required for live runs`);
+    return value;
+  };
+  const response = await page.request.post("/api/auth/login", { data: { email: variable("EMAIL"), password: variable("PASSWORD") } });
+  expect(response.ok(), "live sign-in").toBe(true);
 }
 
-export async function signInAs(page: Page, role: "public" | "viewer" | "operator" | "admin") {
-  await page.addInitScript((token) => {
-    window.localStorage.setItem("petakeu.access_token", token);
-  }, tokenFor(role));
+/** Authorization header for calling a mocked endpoint directly from a page. */
+export function mockAuthorization(claims: { sub: string; role: Role }): string {
+  return `Bearer mock.${Buffer.from(encodeURIComponent(JSON.stringify(claims))).toString("base64")}.unsigned`;
 }
 
 /** Makes a mocked endpoint group answer 500 until `clearMockFailure` is called. */
-export async function failMock(page: Page, name: "choropleth") {
+export async function failMock(page: Page, name: "choropleth" | "session") {
   await page.addInitScript((value) => window.sessionStorage.setItem("petakeu.mock-fail", value), name);
 }
 

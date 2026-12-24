@@ -141,6 +141,7 @@ export interface UploadRecord {
   approval?: UploadApprovalRef | null;
   /** JWT `sub` of the uploader (`uploads.created_by`); absent on APIs that do not emit it. */
   createdBy?: string | null;
+  createdByName?: string | null;
 }
 
 export interface UploadCreated {

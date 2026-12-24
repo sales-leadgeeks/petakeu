@@ -1,29 +1,16 @@
-import { test, expect, type Page } from "./fixtures";
+import { test, expect, type Page, signInAs } from "./fixtures";
 
 /**
- * Approvals & period locks (MSW mode). The mock layer only decodes the token,
- * so a locally minted unsigned JWT carries the role (see
- * accessibility-release.spec.ts for the storage key). MSW state lives in the
- * page, so every step after the first load navigates client-side.
+ * Approvals & period locks (MSW mode). MSW state lives in the page, so every
+ * step after the first load navigates client-side.
  */
-function unsignedJwt(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
-
-async function useToken(page: Page, claims: Record<string, unknown>) {
-  await page.addInitScript((token) => {
-    window.localStorage.setItem("petakeu.access_token", token);
-  }, unsignedJwt(claims));
-}
-
 function approvalRow(page: Page, filename: string) {
   return page.getByTestId("approval-row").filter({ hasText: filename });
 }
 
 test.describe("Persetujuan & kunci periode", () => {
   test("admin moves a workflow from Draft to Dipublikasikan", async ({ page }) => {
-    await useToken(page, { sub: "admin-e2e", role: "admin" });
+    await signInAs(page, { sub: "admin-e2e", role: "admin" });
     await page.goto("/admin/approvals");
     await expect(page.getByRole("heading", { name: "Persetujuan unggahan" })).toBeVisible();
 
@@ -57,7 +44,7 @@ test.describe("Persetujuan & kunci periode", () => {
   });
 
   test("locking a period shows Terkunci in the Topbar and blocks confirming an upload for that month", async ({ page }) => {
-    await useToken(page, { sub: "admin-e2e", role: "admin" });
+    await signInAs(page, { sub: "admin-e2e", role: "admin" });
     await page.goto("/admin/approvals");
     await expect(page.getByRole("heading", { name: "Kunci periode" })).toBeVisible();
     await expect(page.getByText("Belum ada periode terkunci.")).toBeVisible();
@@ -116,7 +103,7 @@ test.describe("Persetujuan & kunci periode", () => {
   });
 
   test("a viewer gets the forbidden page on /admin/approvals", async ({ page }) => {
-    await useToken(page, { sub: "viewer-e2e", role: "viewer" });
+    await signInAs(page, { sub: "viewer-e2e", role: "viewer" });
     await page.goto("/admin/approvals");
     await expect(page.getByRole("heading", { name: "Anda tidak memiliki akses ke halaman ini" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Persetujuan unggahan" })).toHaveCount(0);

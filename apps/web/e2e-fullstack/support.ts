@@ -1,8 +1,8 @@
-import { createHmac } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-import { expect, test as base, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 
 import type ExcelJSNamespace from "exceljs";
 
@@ -10,30 +10,66 @@ import type ExcelJSNamespace from "exceljs";
 const serverRequire = createRequire(path.resolve(process.cwd(), "../server/package.json"));
 export const ExcelJS = serverRequire("exceljs") as typeof ExcelJSNamespace;
 
-export type Role = "public" | "viewer" | "operator" | "admin";
+export { expect, test } from "@playwright/test";
 
-function signToken(role: Role): string {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret) throw new Error("AUTH_SECRET is required; run this through `pnpm test:fullstack`");
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const now = Math.floor(Date.now() / 1000);
-  const body = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: `${role}-journey`, role, iat: now, exp: now + 3600 })}`;
-  return `${body}.${createHmac("sha256", secret).update(body).digest("base64url")}`;
-}
+const PASSWORD = "kuda batu tangga";
 
-export const test = base;
-export { expect };
-
-/** Opens a page signed in as `role`; map tiles come from nowhere so runs stay offline. */
-export async function openAs(browser: Browser, role: Role): Promise<Page> {
+/** A separate browser profile. Map tiles and fonts come from nowhere so runs stay offline. */
+export async function openVisitor(browser: Browser): Promise<Page> {
   const context = await browser.newContext({ acceptDownloads: true });
   await context.route(/tile\.openstreetmap\.org|basemaps\.cartocdn\.com|fonts\.(googleapis|gstatic)\.com/, (route) =>
     route.fulfill({ status: 204, body: "" })
   );
-  await context.addInitScript((token) => {
-    window.localStorage.setItem("petakeu.access_token", token);
-  }, signToken(role));
   return context.newPage();
+}
+
+/** Runs the command an installer runs, and returns the link it prints. */
+export function firstAdminLink(email: string, name: string): string {
+  const output = execFileSync(process.execPath, ["dist/cli/create-admin.js", "--email", email, "--name", name], {
+    cwd: path.resolve(process.cwd(), "../server"),
+    encoding: "utf8"
+  });
+  const link = /https?:\/\/\S+#token=\S+/.exec(output)?.[0];
+  if (!link) throw new Error(`No link in: ${output}`);
+  return link;
+}
+
+/** Opens an invitation in a fresh browser and turns it into a signed-in account. */
+export async function acceptInvitation(browser: Browser, link: string, name: string): Promise<Page> {
+  const page = await openVisitor(browser);
+  const { pathname, hash } = new URL(link);
+  await page.goto(`${pathname}${hash}`);
+  await expect(page.getByLabel("Nama lengkap")).toHaveValue(name);
+  await page.getByLabel("Kata sandi", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Buat akun dan masuk" }).click();
+  await expect(page.getByRole("button", { name: `Menu akun ${name}` })).toBeVisible();
+  return page;
+}
+
+/** Invites someone on the users page; there is no mail server here, so the admin gets the link. */
+export async function invite(admin: Page, person: { name: string; email: string; role: "Pengamat" | "Operator"; regions: string[] }): Promise<string> {
+  await admin.goto("/admin/users");
+  await admin.getByRole("button", { name: "Undang pengguna" }).click();
+  const panel = admin.getByRole("dialog", { name: "Undang pengguna" });
+  await panel.getByLabel("Nama lengkap").fill(person.name);
+  await panel.getByLabel("Email").fill(person.email);
+  await panel.getByRole("radio", { name: new RegExp(`^${person.role}`) }).check();
+  if (person.regions.length === 0) await panel.getByRole("radio", { name: "Semua wilayah" }).check();
+  for (const region of person.regions) await panel.getByRole("checkbox", { name: region, exact: true }).check();
+  await panel.getByRole("button", { name: "Kirim undangan" }).click();
+  const link = await admin.getByRole("dialog", { name: "Undangan siap dibagikan" }).getByLabel("Tautan").inputValue();
+  await admin.getByRole("button", { name: "Tutup panel" }).click();
+  return link;
+}
+
+export async function signOutAndIn(page: Page, name: string, email: string): Promise<void> {
+  await page.getByRole("button", { name: `Menu akun ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Keluar" }).click();
+  await page.getByRole("link", { name: "Masuk" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Kata sandi", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Masuk", exact: true }).click();
+  await expect(page.getByRole("button", { name: `Menu akun ${name}` })).toBeVisible();
 }
 
 export async function buildWorkbook(rows: unknown[][]): Promise<Buffer> {

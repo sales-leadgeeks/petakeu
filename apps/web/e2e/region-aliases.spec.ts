@@ -1,23 +1,12 @@
-import { test, expect, type Page } from "./fixtures";
+import { test, expect, type Page, signInAs } from "./fixtures";
 
 /**
  * Admin region-alias page (MSW mode). The MSW `aliasesStore` is seeded with
  * "Surabaya" and "Kodya Bandung" (active) and "Ujung Pandang" (inactive).
  */
-function unsignedJwt(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
-
-async function useToken(page: Page, claims: Record<string, unknown>) {
-  await page.addInitScript((token) => {
-    window.localStorage.setItem("petakeu.access_token", token);
-  }, unsignedJwt(claims));
-}
-
 test.describe("Alias wilayah", () => {
   test("admin sees the sidebar entry and lists, renames, deactivates and reactivates aliases", async ({ page }) => {
-    await useToken(page, { sub: "admin-e2e", role: "admin" });
+    await signInAs(page, { sub: "admin-e2e", role: "admin" });
     await page.goto("/map");
     const sidebar = page.getByTestId("desktop-sidebar-wrapper");
     await sidebar.getByRole("button", { name: "Alias Wilayah" }).click();
@@ -50,7 +39,7 @@ test.describe("Alias wilayah", () => {
   });
 
   test("an operator does not see the sidebar entry and gets the forbidden page on /admin/region-aliases", async ({ page }) => {
-    await useToken(page, { sub: "operator-jatim", role: "operator" });
+    await signInAs(page, { sub: "operator-jatim", role: "operator" });
     await page.goto("/admin/region-aliases");
     await expect(page.getByRole("heading", { name: "Anda tidak memiliki akses ke halaman ini" })).toBeVisible();
     await expect(page.getByTestId("desktop-sidebar-wrapper").getByRole("button", { name: "Alias Wilayah" })).toHaveCount(0);

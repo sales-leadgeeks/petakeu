@@ -5,7 +5,7 @@ import { Bookmark, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { QueryState, queryStateProps } from "../ui/QueryState";
 import { hasMinimumRouteRole } from "../../config/routes";
-import { useAdminAccess } from "../../lib/auth";
+import { useAuth } from "../../lib/auth";
 import { useCreateSavedView, useDeleteSavedView, useSavedViews } from "../../hooks/useSavedViews";
 import {
   SAVED_VIEW_NAME_MAX_LENGTH,
@@ -29,7 +29,7 @@ function errorMessage(error: unknown, fallback: string): string {
  * the public role; the API scopes every call to the caller's own views.
  */
 export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPublic: boolean }) {
-  const { role } = useAdminAccess();
+  const { role } = useAuth();
   const allowed = !isPublic && role !== "public" && hasMinimumRouteRole(role, "viewer");
   const location = useLocation();
   const navigate = useNavigate();

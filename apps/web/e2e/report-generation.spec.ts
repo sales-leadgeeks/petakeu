@@ -1,4 +1,4 @@
-import { test, expect, Page } from "./fixtures";
+import { test, expect, Page, mockAuthorization, signInAs } from "./fixtures";
 
 /**
  * E2E Test Suite: Tier 3 - Report Generation Job Enqueueing & Download
@@ -381,19 +381,11 @@ test.describe("Tier 3: Report Generation Job Enqueueing & Download", () => {
 
 
 // ----------------------------------------------------------------------------
-// "Laporan saya" on /reports (MSW mode; the mock only decodes the token)
+// "Laporan saya" on /reports (MSW mode)
 // ----------------------------------------------------------------------------
-function unsignedJwt(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
-
 test.describe("Laporan saya (/reports)", () => {
   test("viewer submits a report, sees it complete with a working Unduh link, and polling stops", async ({ page }) => {
-    const token = unsignedJwt({ sub: "viewer-e2e", role: "viewer" });
-    await page.addInitScript((value) => {
-      window.localStorage.setItem("petakeu.access_token", value);
-    }, token);
+    await signInAs(page, "viewer");
 
     const reportListRequests: number[] = [];
     page.on("request", (request) => {
@@ -407,14 +399,16 @@ test.describe("Laporan saya (/reports)", () => {
     await expect(page.getByRole("heading", { name: "Laporan saya" })).toBeVisible();
     await expect(page.getByText("Belum ada laporan yang Anda minta.")).toBeVisible();
 
-    // A job created by someone else (no token = dev admin identity) stays invisible.
-    await page.evaluate(async () => {
-      await fetch("/api/reports/export", {
+    // A job created by someone else stays invisible.
+    const created = await page.evaluate(async (authorization) => {
+      const response = await fetch("/api/reports/export", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Authorization: authorization },
         body: JSON.stringify({ period: "2025-08", regionIds: ["3301"], format: "excel" })
       });
-    });
+      return response.status;
+    }, mockAuthorization({ sub: "someone-else", role: "admin" }));
+    expect(created).toBeLessThan(300);
 
     // ProvinceMultiSelect: a searchable listbox of checkbox options.
     const provinceList = page.getByRole("listbox", { name: "Pilih provinsi untuk laporan" });

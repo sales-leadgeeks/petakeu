@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 
 import { APP_ROUTES, canAccessRoute, getRouteByPath, type AppRouteDefinition } from "../config/routes";
-import { useAdminAccess } from "../lib/auth";
+import { useAuth } from "../lib/auth";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useRegions } from "../hooks/useRegions";
 
@@ -41,7 +41,7 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const [isRendered, setIsRendered] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
-  const { role } = useAdminAccess();
+  const { role } = useAuth();
   const regionsQuery = useRegions({ level: "regency" });
   const regencies = useMemo(() => regionsQuery.data ?? [], [regionsQuery.data]);
   

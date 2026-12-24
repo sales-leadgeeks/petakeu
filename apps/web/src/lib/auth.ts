@@ -1,82 +1,163 @@
-import * as React from "react";
+import { useSyncExternalStore } from "react";
+
+import { buildUrl } from "../config/api";
 
 export type UserRole = "public" | "viewer" | "operator" | "admin";
 
+export interface SignedInUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Exclude<UserRole, "public">;
+}
+
+/** Answer of every endpoint that signs someone in. The refresh token is in an HttpOnly cookie. */
+export interface SignedInSession {
+  accessToken: string;
+  /** Seconds. */
+  expiresIn: number;
+  user: SignedInUser;
+}
+
 export interface AuthState {
-  token: string | null;
+  /** `unreachable`: the server could not be asked who this is. */
+  status: "loading" | "signed-in" | "visitor" | "unreachable";
+  user: SignedInUser | null;
+  /** Null until known; `public` for visitors. */
   role: UserRole | null;
+  /** True when a session ended by itself, not by signing out. */
+  expired: boolean;
+  /** Changes whenever someone else takes over this tab. Nothing may be carried across. */
+  epoch: number;
 }
 
-// The backend expects a Bearer JWT. The app currently has no login/session
-// endpoint, so these keys are the small adapter boundary for an integrating
-// shell to provide the token without coupling the UI to a storage vendor.
-const ACCESS_TOKEN_KEYS = ["petakeu.access_token", "petakeu_access_token", "access_token"] as const;
-const ROLES: readonly UserRole[] = ["public", "viewer", "operator", "admin"];
+/**
+ * The access token lives only in this module, so scripts from elsewhere cannot
+ * read it from storage. It is renewed with the refresh cookie when it runs out.
+ */
+let accessToken: { value: string; expiresAt: number } | null = null;
+let state: AuthState = { status: "loading", user: null, role: null, expired: false, epoch: 0 };
+let renewal: Promise<void> | null = null;
+const listeners = new Set<() => void>();
 
-function readStorage(storage: Storage, key: string): string | null {
+/** Renew this long before the end, so that a request does not arrive with a dead token. */
+const RENEW_BEFORE_MS = 30_000;
+const CHANNEL = "petakeu-session";
+const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
+
+function update(next: Omit<AuthState, "epoch">) {
+  const settledBefore = state.status === "signed-in" || state.status === "visitor";
+  const changed = settledBefore && (state.user?.id !== next.user?.id || state.role !== next.role);
+  state = { ...next, epoch: changed ? state.epoch + 1 : state.epoch };
+  for (const listener of listeners) listener();
+}
+
+function applySession(session: SignedInSession) {
+  accessToken = { value: session.accessToken, expiresAt: Date.now() + session.expiresIn * 1000 };
+  update({ status: "signed-in", user: session.user, role: session.user.role, expired: false });
+}
+
+function forgetSession(expired: boolean) {
+  accessToken = null;
+  update({ status: "visitor", user: null, role: "public", expired });
+}
+
+/** Called with the answer of a sign-in. Other tabs follow. */
+export function signedIn(session: SignedInSession) {
+  applySession(session);
+  channel?.postMessage(session.user.id);
+}
+
+/** Called after signing out. Other tabs follow. */
+export function signedOut() {
+  forgetSession(false);
+  channel?.postMessage(null);
+}
+
+/** After a change of the own name. */
+export function userChanged(user: SignedInUser) {
+  update({ status: "signed-in", user, role: user.role, expired: false });
+}
+
+if (channel) {
+  channel.onmessage = (event: MessageEvent<string | null>) => {
+    if (event.data === (state.user?.id ?? null)) return;
+    if (event.data === null) forgetSession(false);
+    else void renewSession().catch(() => undefined);
+  };
+}
+
+/** One tab at a time: each renewal replaces the cookie the next one needs. */
+async function oneTabAtATime(work: () => Promise<void>): Promise<void> {
+  await (navigator.locks ? navigator.locks.request(CHANNEL, work) : work());
+}
+
+async function requestSession(): Promise<void> {
   try {
-    return storage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-export function getAccessToken(): string | null {
-  if (typeof window === "undefined") return null;
-
-  for (const storage of [window.sessionStorage, window.localStorage]) {
-    for (const key of ACCESS_TOKEN_KEYS) {
-      const value = readStorage(storage, key);
-      if (value) return value;
+    const response = await fetch(buildUrl("/auth/refresh"), { method: "POST", credentials: "include" });
+    if (!response.ok) throw new Error(`Pembaruan sesi gagal (status ${response.status})`);
+    const { data } = (await response.json()) as { data: SignedInSession | null };
+    if (data) applySession(data);
+    else forgetSession(state.status === "signed-in");
+  } catch (error) {
+    // Not proof that the session ended: keep it, or say that the server is away.
+    if (state.status !== "signed-in" && state.status !== "visitor") {
+      update({ status: "unreachable", user: null, role: null, expired: false });
     }
-  }
-
-  return null;
-}
-
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
-  const payloadPart = token.split(".")[1];
-  if (!payloadPart) return null;
-
-  try {
-    const normalized = payloadPart.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payloadPart.length / 4) * 4, "=");
-    return JSON.parse(window.atob(normalized)) as Record<string, unknown>;
-  } catch {
-    return null;
+    throw error;
   }
 }
 
-export function getUserRole(token = getAccessToken()): UserRole | null {
-  if (!token || typeof window === "undefined") return null;
-
-  const payload = decodeJwtPayload(token);
-  const role = payload?.role;
-  return typeof role === "string" && ROLES.includes(role as UserRole) ? (role as UserRole) : null;
+/** Finds out who this browser belongs to, or renews the access token. Runs once at a time. */
+export function renewSession(): Promise<void> {
+  renewal ??= oneTabAtATime(requestSession).finally(() => {
+    renewal = null;
+  });
+  return renewal;
 }
 
-export function readAuthState(): AuthState {
-  const token = getAccessToken();
-  return { token, role: getUserRole(token) };
+/** For a request the server answered with 401: a different token to try, or null. */
+export async function replaceRejectedToken(rejected: string): Promise<string | null> {
+  // Another request may have renewed it already.
+  if (accessToken?.value === rejected) await renewSession();
+  return accessToken && accessToken.value !== rejected ? accessToken.value : null;
 }
 
-export function isAdminUser(): boolean {
-  return readAuthState().role === "admin";
+/** A usable access token, or null for visitors. */
+export async function getAccessToken(): Promise<string | null> {
+  const unknown = state.status === "loading" || state.status === "unreachable";
+  const runningOut = accessToken !== null && accessToken.expiresAt - RENEW_BEFORE_MS < Date.now();
+  if (unknown || runningOut) await renewSession();
+  return accessToken?.value ?? null;
 }
 
-export function useAdminAccess() {
-  // Kept as a hook-shaped adapter so navigation re-evaluates when a host app
-  // changes the token in another tab. The API remains the final RBAC gate.
-  const [authState, setAuthState] = React.useState<AuthState>(() => readAuthState());
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
-  React.useEffect(() => {
-    const refresh = () => setAuthState(readAuthState());
-    window.addEventListener("storage", refresh);
-    window.addEventListener("petakeu-auth-changed", refresh);
-    return () => {
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("petakeu-auth-changed", refresh);
-    };
-  }, []);
+export function getAuthState(): AuthState {
+  return state;
+}
 
-  return { ...authState, isAdmin: authState.role === "admin" };
+/** Runs before anything renders for the new person. */
+export function onIdentityChange(callback: () => void) {
+  let epoch = state.epoch;
+  return subscribe(() => {
+    if (state.epoch === epoch) return;
+    epoch = state.epoch;
+    callback();
+  });
+}
+
+export function useAuth(): AuthState {
+  return useSyncExternalStore(subscribe, getAuthState);
+}
+
+/** Test helper: acts as `role` without a server. */
+export function setAuthForTests(role: UserRole, user: Partial<SignedInUser> = {}) {
+  accessToken = role === "public" ? null : { value: "test-token", expiresAt: Number.POSITIVE_INFINITY };
+  const account = role === "public" ? null : { id: `${role}-test`, email: `${role}@contoh.go.id`, name: "Akun Uji", role, ...user };
+  state = { status: account ? "signed-in" : "visitor", user: account, role, expired: false, epoch: state.epoch };
+  for (const listener of listeners) listener();
 }

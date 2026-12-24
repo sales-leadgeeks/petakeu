@@ -1,5 +1,8 @@
 import { http, HttpResponse } from "msw";
 
+import { actorOf } from "./identity";
+
+import type { UserRole } from "../lib/auth";
 import type { ReportSection, ReportTemplate, ReportTemplateBranding, ReportTemplateInput } from "../types/report-template";
 
 /**
@@ -7,9 +10,7 @@ import type { ReportSection, ReportTemplate, ReportTemplateBranding, ReportTempl
  * Names are unique case-insensitively (mirrors `report_templates_name_lower_idx`); a clash answers 409.
  */
 
-type MockRole = "public" | "viewer" | "operator" | "admin";
-
-const ROLE_LEVEL: Record<MockRole, number> = { public: 0, viewer: 1, operator: 2, admin: 3 };
+const ROLE_LEVEL: Record<UserRole, number> = { public: 0, viewer: 1, operator: 2, admin: 3 };
 
 const DEFAULT_BRANDING: ReportTemplateBranding = {
   instansiName: "",
@@ -45,21 +46,7 @@ export function __resetReportTemplatesForTests() {
   templates = seedTemplates();
 }
 
-function actorFrom(request: Request): { sub: string; role: MockRole } {
-  const header = request.headers.get("authorization") ?? "";
-  const token = /^Bearer\s+(.+)$/i.exec(header)?.[1];
-  const payloadPart = token?.split(".")[1];
-  // No token: mirrors the server's AUTH_DISABLED dev identity, as the other mock handlers do.
-  if (!payloadPart) return { sub: "dev-user", role: "admin" };
-  try {
-    const normalized = payloadPart.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payloadPart.length / 4) * 4, "=");
-    const payload = JSON.parse(atob(normalized)) as { sub?: unknown; role?: unknown };
-    const role: MockRole = payload.role === "viewer" || payload.role === "operator" || payload.role === "admin" ? payload.role : "public";
-    return { sub: typeof payload.sub === "string" && payload.sub ? payload.sub : "anonymous", role };
-  } catch {
-    return { sub: "anonymous", role: "public" };
-  }
-}
+const actorFrom = (request: Request) => actorOf(request.headers);
 
 function forbidden() {
   return HttpResponse.json({ error: "Forbidden" }, { status: 403 });

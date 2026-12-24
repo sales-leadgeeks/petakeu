@@ -1,5 +1,5 @@
 import { buildUrl } from "../config/api";
-import { getAccessToken } from "../lib/auth";
+import { getAccessToken, replaceRejectedToken } from "../lib/auth";
 
 import type {
   ApprovalListParams,
@@ -13,10 +13,13 @@ import type { FiscalRule, FiscalRuleInput, FiscalRulePreview } from "../types/fi
 import type { ChoroplethResponse } from "../types/geo";
 import type { DataFreshness, SystemHealth, SystemHealthCheck } from "../types/meta";
 import type { SavedView, SavedViewInput, SavedViewPage } from "../types/saved-view";
-import type { MeResponse, RegionScopeDetail, RegionScopeUser } from "../types/scope";
+import type { MeResponse } from "../types/scope";
 import type { Region } from "../types/region";
 import type { ReportTemplate, ReportTemplateInput } from "../types/report-template";
 import type { ReportJob, ReportJobListParams, ReportRequest } from "../types/report";
+import type { SignedInSession, SignedInUser } from "../lib/auth";
+import type { InviteInput, LinkDelivery, ManagedUser, OpenInvite } from "../types/user";
+import type { AuthOptions, InvitePreview, UserSession } from "../types/account";
 import type { RevenueType } from "../types/revenue";
 import type {
   AnalyticsOverview,
@@ -107,16 +110,22 @@ async function responseError(response: Response): Promise<ApiHttpError> {
   return createApiHttpError(response.status, payload);
 }
 
-export async function fetchWithTimeout(
-  input: RequestInfo | URL,
-  init?: RequestOptions
-): Promise<Response> {
-  const { timeout = DEFAULT_API_TIMEOUT_MS, signal: callerSignal, ...restInit } = init ?? {};
+/**
+ * Sends the request as the signed-in user. When the server no longer accepts the
+ * access token, renews it and tries once more.
+ */
+export async function fetchWithTimeout(input: string | URL, init: RequestOptions = {}): Promise<Response> {
+  const token = await getAccessToken();
+  const response = await send(input, init, token);
+  if (response.status !== 401 || !token) return response;
+  const renewed = await replaceRejectedToken(token);
+  return renewed ? send(input, init, renewed) : response;
+}
+
+async function send(input: string | URL, init: RequestOptions, token: string | null): Promise<Response> {
+  const { timeout = DEFAULT_API_TIMEOUT_MS, signal: callerSignal, ...restInit } = init;
   const headers = new Headers(restInit.headers);
-  const token = getAccessToken();
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
+  if (token) headers.set("Authorization", `Bearer ${token}`);
 
   const controller = new AbortController();
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -162,12 +171,30 @@ export async function fetchWithTimeout(
   }
 }
 
-async function fetchJson<T>(input: RequestInfo | URL, init?: RequestOptions): Promise<T> {
+async function fetchJson<T>(input: string | URL, init?: RequestOptions): Promise<T> {
   const response = await fetchWithTimeout(input, init);
   if (!response.ok) {
     throw await responseError(response);
   }
   return response.json() as Promise<T>;
+}
+
+/** For the account endpoints, which work with the session cookie and may answer without a body. */
+async function sendAccountRequest(method: string, path: string, body: unknown, signedIn: boolean): Promise<Response> {
+  const init: RequestOptions = {
+    method,
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  };
+  const response = signedIn ? await fetchWithTimeout(buildUrl(path), init) : await send(buildUrl(path), init, null);
+  if (!response.ok) throw await responseError(response);
+  return response;
+}
+
+async function accountJson<T>(method: string, path: string, body?: unknown, signedIn = false): Promise<T> {
+  const response = await sendAccountRequest(method, path, body, signedIn);
+  return ((await response.json()) as { data: T }).data;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -576,33 +603,75 @@ export const apiClient = {
     }
   },
   /** The caller's identity and effective region scope (any authenticated role). */
+  getAuthOptions() {
+    return accountJson<AuthOptions>("GET", "/auth/options");
+  },
+  login(input: { email: string; password: string }) {
+    return accountJson<SignedInSession>("POST", "/auth/login", input);
+  },
+  async logout() {
+    await sendAccountRequest("POST", "/auth/logout", undefined, false);
+  },
+  /** Ends every session of the account, this one included. */
+  async logoutEverywhere() {
+    await sendAccountRequest("POST", "/auth/logout-all", undefined, true);
+  },
+  async forgotPassword(email: string) {
+    await sendAccountRequest("POST", "/auth/forgot-password", { email }, false);
+  },
+  async resetPassword(input: { token: string; password: string }) {
+    await sendAccountRequest("POST", "/auth/reset-password", input, false);
+  },
+  async changePassword(input: { currentPassword: string; newPassword: string }) {
+    await sendAccountRequest("POST", "/auth/change-password", input, true);
+  },
+  getInvite(token: string) {
+    return accountJson<InvitePreview>("POST", "/auth/invite", { token });
+  },
+  acceptInvite(input: { token: string; name: string; password: string }) {
+    return accountJson<SignedInSession>("POST", "/auth/accept-invite", input);
+  },
+  listSessions() {
+    return accountJson<UserSession[]>("GET", "/auth/sessions", undefined, true);
+  },
+  async endSession(id: string) {
+    await sendAccountRequest("DELETE", `/auth/sessions/${encodeURIComponent(id)}`, undefined, true);
+  },
+  updateName(name: string) {
+    return accountJson<SignedInUser>("PATCH", "/me", { name }, true);
+  },
   getMe(options?: RequestOptions) {
     const url = buildUrl("/me");
     return fetchJson<{ data: MeResponse }>(url, options).then((res) => res.data);
   },
-  /** Known users with their region scope (admin). */
-  listRegionScopes(options?: RequestOptions) {
-    const url = buildUrl("/admin/region-scopes");
-    return fetchJson<{ data: RegionScopeUser[] }>(url, options).then((res) => res.data ?? []);
+  listUsers() {
+    return accountJson<ManagedUser[]>("GET", "/users", undefined, true);
   },
-  /** Assigned regions of one user (admin). */
-  getRegionScopes(userSub: string, options?: RequestOptions) {
-    const url = buildUrl(`/admin/region-scopes/${encodeURIComponent(userSub)}`);
-    return fetchJson<{ data: RegionScopeDetail }>(url, options).then((res) => res.data);
+  listInvites() {
+    return accountJson<OpenInvite[]>("GET", "/users/invites", undefined, true);
   },
-  /** Replace a user's scope set (admin); an empty list makes the user unscoped again. */
-  replaceRegionScopes(userSub: string, regionIds: string[], options?: RequestOptions) {
-    const url = buildUrl(`/admin/region-scopes/${encodeURIComponent(userSub)}`);
-    const headers = new Headers(options?.headers);
-    if (!headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
-    return fetchJson<{ data: RegionScopeDetail }>(url, {
-      ...options,
-      method: "PUT",
-      headers,
-      body: JSON.stringify({ regionIds })
-    }).then((res) => res.data);
+  inviteUser(input: InviteInput) {
+    return accountJson<LinkDelivery>("POST", "/users/invites", input, true);
+  },
+  /** Makes a new link; the earlier one stops working. */
+  renewInvite(id: string) {
+    return accountJson<LinkDelivery>("POST", `/users/invites/${encodeURIComponent(id)}/renew`, undefined, true);
+  },
+  async cancelInvite(id: string) {
+    await sendAccountRequest("DELETE", `/users/invites/${encodeURIComponent(id)}`, undefined, true);
+  },
+  updateUser({ id, ...changes }: { id: string; role?: SignedInUser["role"]; name?: string; disabled?: boolean }) {
+    return accountJson<ManagedUser>("PATCH", `/users/${encodeURIComponent(id)}`, changes, true);
+  },
+  /** An empty list means all regions. */
+  setUserRegions({ id, regionIds }: { id: string; regionIds: string[] }) {
+    return accountJson<ManagedUser>("PUT", `/users/${encodeURIComponent(id)}/regions`, { regionIds }, true);
+  },
+  resetUserPassword(id: string) {
+    return accountJson<LinkDelivery>("POST", `/users/${encodeURIComponent(id)}/reset-password`, undefined, true);
+  },
+  endUserSessions(id: string) {
+    return accountJson<{ ended: number }>("POST", `/users/${encodeURIComponent(id)}/end-sessions`, undefined, true);
   },
   listAuditLogs(params: AuditLogQuery, options?: RequestOptions) {
     const url = buildUrl("/audit-logs", { ...params });

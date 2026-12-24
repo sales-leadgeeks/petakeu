@@ -3,17 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setAuthForTests } from "../../../lib/auth";
 import { renderWithProviders } from "../../../test/render";
 import { UploadHistory, filterUploads, uploadPeriodLabel } from "../UploadHistory";
 
-import type { UserRole } from "../../../lib/auth";
 import type { UploadRecord } from "../../../types/upload";
 
-let role: UserRole | null = "operator";
-vi.mock("../../../lib/auth", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../../lib/auth")>()),
-  useAdminAccess: () => ({ role, isAdmin: role === "admin", token: null })
-}));
 
 let uploadsState: { data?: UploadRecord[]; isLoading: boolean; isError: boolean; error?: unknown } = { data: [], isLoading: false, isError: false };
 const useUploadsArgs = vi.fn();
@@ -46,12 +41,12 @@ const uploads: UploadRecord[] = [
     uploadId: "up-1",
     filename: "laporan-januari.xlsx",
     status: "awaiting_confirmation",
-    createdBy: "user-sub-42",
+    createdByName: "Budi Santoso",
     summary: { totalRows: 3, validRows: 3, totalAmount: 10, periodRange: { from: "2026-01-01", to: "2026-03-01" } },
     approval: { workflowId: "wf-1", status: "under_review" }
   }),
   upload({ uploadId: "up-2", filename: "rekap-gagal.csv", status: "failed", approval: null }),
-  upload({ uploadId: "up-3", filename: "final.xlsx", status: "persisted", createdBy: "user-sub-7" })
+  upload({ uploadId: "up-3", filename: "final.xlsx", status: "persisted", createdByName: "Agus Wijaya" })
 ];
 
 function LocationProbe() {
@@ -72,24 +67,24 @@ function renderHistory(initialEntry = "/uploads?tab=riwayat", onOpenUpload = vi.
 
 describe("UploadHistory", () => {
   beforeEach(() => {
-    role = "operator";
+    setAuthForTests("operator");
     uploadsState = { data: uploads, isLoading: false, isError: false };
     useUploadsArgs.mockReset();
     refetch.mockReset();
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("lists uploads with status, uploader id, period and approval labels", () => {
+  it("lists uploads with status, uploader name, period and approval labels", () => {
     renderHistory();
     expect(useUploadsArgs).toHaveBeenLastCalledWith({ enabled: true });
     const rows = screen.getAllByTestId("upload-history-row");
     expect(rows).toHaveLength(3);
     expect(within(rows[0]).getByTestId("upload-history-status")).toHaveTextContent("Menunggu konfirmasi");
-    expect(within(rows[0]).getByTestId("upload-history-created-by")).toHaveTextContent("user-sub-42");
+    expect(within(rows[0]).getByTestId("upload-history-created-by")).toHaveTextContent("Budi Santoso");
     expect(within(rows[0]).getByTestId("upload-history-period")).toHaveTextContent(/Jan 2026 – Mar 2026/);
     expect(within(rows[0]).getByTestId("upload-history-approval")).toHaveTextContent("Dalam Tinjauan");
     expect(within(rows[1]).getByTestId("upload-history-approval")).toHaveTextContent("Belum diajukan");
-    expect(screen.getByRole("columnheader", { name: "ID pengunggah" })).toHaveAttribute("title", "ID akun pengunggah (bukan nama tampilan)");
+    expect(screen.getByRole("columnheader", { name: "Pengunggah" })).toBeInTheDocument();
   });
 
   it("shows — when createdBy, periodRange and approval are absent", () => {
@@ -121,12 +116,12 @@ describe("UploadHistory", () => {
     expect(screen.getAllByTestId("upload-history-row")).toHaveLength(3);
   });
 
-  it("searches by filename, upload id or uploader id via ?q=", async () => {
+  it("searches by filename, upload id or uploader name via ?q=", async () => {
     renderHistory();
-    await userEvent.type(screen.getByLabelText("Cari berkas"), "sub-7");
+    await userEvent.type(screen.getByLabelText("Cari berkas"), "agus");
     expect(screen.getAllByTestId("upload-history-row")).toHaveLength(1);
     expect(screen.getByText("final.xlsx")).toBeInTheDocument();
-    expect(new URLSearchParams(screen.getByTestId("location").textContent ?? "").get("q")).toBe("sub-7");
+    expect(new URLSearchParams(screen.getByTestId("location").textContent ?? "").get("q")).toBe("agus");
   });
 
   it("shows a filter-specific empty state when nothing matches", () => {
@@ -157,7 +152,7 @@ describe("UploadHistory", () => {
   });
 
   it("is hidden from viewers and does not fetch", () => {
-    role = "viewer";
+    setAuthForTests("viewer");
     renderHistory();
     expect(screen.getByTestId("upload-history-forbidden")).toBeInTheDocument();
     expect(useUploadsArgs).toHaveBeenLastCalledWith({ enabled: false });

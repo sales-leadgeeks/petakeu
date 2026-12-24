@@ -12,6 +12,7 @@ import {
 
 import { useAuditLogs } from "../../hooks/useAuditLogs";
 import { apiClient } from "../../api/client";
+import { useUsers } from "../../hooks/useUsers";
 import { useToast } from "../../hooks/useToast";
 import { formatDateTime } from "../../lib/format";
 import { useUrlFilters, type UrlFilterSpec } from "../../lib/url-filters";
@@ -135,7 +136,7 @@ function AuditLogRow({ item }: { item: AuditLogItem }) {
         </div>
       </td>
       <td className="min-w-36 px-4 py-4">
-        <div className="font-mono text-xs text-slate-700">{item.user_id ?? "Sistem / anonim"}</div>
+        <div className="text-xs font-semibold text-slate-800" title={item.user_id ?? undefined}>{item.user_name ?? "Tanpa akun"}</div>
         {item.ip_address && <div className="mt-1 text-xs text-slate-400">{item.ip_address}</div>}
       </td>
       <td className="min-w-44 px-4 py-4">
@@ -167,6 +168,7 @@ function AuditLogRow({ item }: { item: AuditLogItem }) {
 }
 
 export function AuditLogInspector() {
+  const users = useUsers();
   const { addToast } = useToast();
   const [urlFilters, setUrlFilters] = useUrlFilters(AUDIT_FILTER_SPEC);
   const page = urlFilters.page;
@@ -338,14 +340,21 @@ export function AuditLogInspector() {
             />
           </label>
           <label className="text-xs font-bold text-slate-600" htmlFor="audit-user-id">
-            ID Pengguna
-            <input
+            Pengguna
+            <select
               id="audit-user-id"
               value={draftFilters.userId}
               onChange={(event) => updateFilter("userId", event.target.value)}
-              placeholder="UUID atau sub JWT"
               className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-            />
+            >
+              <option value="">Semua pengguna</option>
+              {draftFilters.userId && !users.data?.some((user) => user.id === draftFilters.userId) && (
+                <option value={draftFilters.userId}>{draftFilters.userId}</option>
+              )}
+              {users.data?.map((user) => (
+                <option key={user.id} value={user.id}>{user.name} ({user.email})</option>
+              ))}
+            </select>
           </label>
           <label className="text-xs font-bold text-slate-600" htmlFor="audit-from">
             Dari waktu

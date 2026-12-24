@@ -4,6 +4,7 @@
  * Raw enum values (API/status identifiers) must never be rendered directly;
  * look them up here instead so each enum has exactly one label map.
  */
+import type { UserRole } from "./auth";
 import type { ApprovalStatus } from "../types/approval";
 import type { AnalyticsAmountBasis, AnalyticsRankingCriterion, ReportingStatus } from "../types/analytics";
 import type { LeagueItem, RiskCategory } from "../types/fiscal";
@@ -101,4 +102,11 @@ export const UPLOAD_PHASE_LABELS: Record<UploadPhase, string> = {
   done: "Tersimpan",
   failed: "Gagal diproses",
   cancelled: "Dibatalkan"
+};
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  public: "Publik",
+  viewer: "Pengamat",
+  operator: "Operator",
+  admin: "Admin"
 };

@@ -1,28 +1,17 @@
-import { test, expect, type Page } from "./fixtures";
+import { test, expect, type Page, mockAuthorization, signInAs } from "./fixtures";
 
 /**
- * Saved views (MSW mode, `savedViewsStore` keyed by the decoded token `sub`).
+ * Saved views (MSW mode, `savedViewsStore` keyed by account).
  * MSW state lives in the page, so after the first load every step navigates
  * client-side (sidebar links and the menu itself).
  */
-function unsignedJwt(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
-
-async function useToken(page: Page, claims: Record<string, unknown>) {
-  await page.addInitScript((token) => {
-    window.localStorage.setItem("petakeu.access_token", token);
-  }, unsignedJwt(claims));
-}
-
 function menu(page: Page) {
   return page.getByTestId("saved-views-menu");
 }
 
 test.describe("Tampilan tersimpan", () => {
   test("viewer saves an analytics view, loads it from /map and deletes it", async ({ page }) => {
-    await useToken(page, { sub: "viewer-e2e", role: "viewer" });
+    await signInAs(page, { sub: "viewer-e2e", role: "viewer" });
     await page.goto("/analytics?from=2025-01&to=2025-06&rank=growth");
 
     // First load may compile the lazy analytics chunk on a cold dev server.
@@ -62,34 +51,30 @@ test.describe("Tampilan tersimpan", () => {
   });
 
   test("another user's view is not listed and cannot be deleted", async ({ page }) => {
-    await useToken(page, { sub: "viewer-a", role: "viewer" });
+    await signInAs(page, { sub: "viewer-a", role: "viewer" });
     await page.goto("/analytics");
     await expect(menu(page)).toBeVisible({ timeout: 30_000 });
 
-    const result = await page.evaluate(async () => {
-      const bearer = (sub: string) => {
-        const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-        return `Bearer ${encode({ alg: "none" })}.${encode({ sub, role: "viewer" })}.`;
-      };
+    const result = await page.evaluate(async ({ a, b }) => {
       const created = await fetch("/api/saved-views", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: bearer("viewer-b") },
+        headers: { "Content-Type": "application/json", Authorization: b },
         body: JSON.stringify({ page: "map", name: "Milik B", params: { period: "2025-06" } })
       }).then((response) => response.json() as Promise<{ data: { id: string } }>);
-      const listA = await fetch("/api/saved-views", { headers: { Authorization: bearer("viewer-a") } }).then(
+      const listA = await fetch("/api/saved-views", { headers: { Authorization: a } }).then(
         (response) => response.json() as Promise<{ data: unknown[] }>
       );
       const deleteAsA = await fetch(`/api/saved-views/${created.data.id}`, {
         method: "DELETE",
-        headers: { Authorization: bearer("viewer-a") }
+        headers: { Authorization: a }
       });
       const tooLong = await fetch("/api/saved-views", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: bearer("viewer-a") },
+        headers: { "Content-Type": "application/json", Authorization: a },
         body: JSON.stringify({ page: "map", name: "x".repeat(81), params: {} })
       });
       return { listA: listA.data.length, deleteAsA: deleteAsA.status, tooLong: tooLong.status };
-    });
+    }, { a: mockAuthorization({ sub: "viewer-a", role: "viewer" }), b: mockAuthorization({ sub: "viewer-b", role: "viewer" }) });
 
     expect(result).toEqual({ listA: 0, deleteAsA: 404, tooLong: 400 });
   });

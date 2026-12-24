@@ -2,18 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getResponse } from "msw";
 
 import { handlers } from "../handlers";
+import { mockAuthorization } from "../identity";
 import { __resetReportTemplatesForTests } from "../report-template-handlers";
 
 const ORIGIN = window.location.origin;
 
-function token(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
-
-const adminAuth = { Authorization: `Bearer ${token({ sub: "admin-e2e", role: "admin" })}`, "Content-Type": "application/json" };
-const operatorAuth = { Authorization: `Bearer ${token({ sub: "operator-1", role: "operator" })}`, "Content-Type": "application/json" };
-const viewerAuth = { Authorization: `Bearer ${token({ sub: "viewer-1", role: "viewer" })}` };
+const adminAuth = { Authorization: mockAuthorization({ sub: "admin-e2e", role: "admin" }), "Content-Type": "application/json" };
+const operatorAuth = { Authorization: mockAuthorization({ sub: "operator-1", role: "operator" }), "Content-Type": "application/json" };
+const viewerAuth = { Authorization: mockAuthorization({ sub: "viewer-1", role: "viewer" }) };
 
 async function call(path: string, init?: RequestInit) {
   const response = await getResponse(handlers, new Request(`${ORIGIN}${path}`, init));

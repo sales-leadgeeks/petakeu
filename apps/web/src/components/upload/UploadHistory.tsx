@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { useUploads } from "../../hooks/useUploads";
 import { formatPeriod } from "../analytics/analytics-utils";
 import { hasMinimumRouteRole } from "../../config/routes";
-import { useAdminAccess } from "../../lib/auth";
+import { useAuth } from "../../lib/auth";
 import { formatDateTime, formatNumber } from "../../lib/format";
 import { APPROVAL_STATUS_LABELS, UPLOAD_STATUS_LABELS } from "../../lib/labels";
 import { useUrlFilters } from "../../lib/url-filters";
@@ -25,8 +25,6 @@ const HISTORY_FILTER_SPEC = {
   status: { default: "", parse: (raw: string) => (STATUS_KEYS.includes(raw as UploadStatus) ? raw : null) },
   q: { default: "" }
 };
-
-const CREATED_BY_TITLE = "ID akun pengunggah (bukan nama tampilan)";
 
 export function uploadPeriodLabel(upload: UploadRecord): string {
   const range = upload.summary?.periodRange;
@@ -54,7 +52,7 @@ export function filterUploads(uploads: UploadRecord[], status: string, query: st
   return uploads.filter((upload) => {
     if (statusLabel && UPLOAD_STATUS_LABELS[upload.status] !== statusLabel) return false;
     if (!needle) return true;
-    return [upload.filename, upload.uploadId, upload.createdBy ?? ""].some((value) => value.toLowerCase().includes(needle));
+    return [upload.filename, upload.uploadId, upload.createdByName ?? ""].some((value) => value.toLowerCase().includes(needle));
   });
 }
 
@@ -64,7 +62,7 @@ export interface UploadHistoryProps {
 }
 
 export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
-  const { role } = useAdminAccess();
+  const { role } = useAuth();
   const allowed = hasMinimumRouteRole(role, "operator");
   const uploadsQuery = useUploads({ enabled: allowed });
   const [filters, setFilters] = useUrlFilters(HISTORY_FILTER_SPEC);
@@ -134,7 +132,7 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
                 <tr>
                   <th scope="col" className="px-3 py-3">Berkas</th>
                   <th scope="col" className="px-3 py-3">Status</th>
-                  <th scope="col" className="px-3 py-3" title={CREATED_BY_TITLE}>ID pengunggah</th>
+                  <th scope="col" className="px-3 py-3">Pengunggah</th>
                   <th scope="col" className="px-3 py-3">Periode</th>
                   <th scope="col" className="px-3 py-3">Persetujuan</th>
                   <th scope="col" className="px-3 py-3">Dibuat</th>
@@ -158,7 +156,7 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
                       <p className="font-mono text-[10px] text-slate-400">{upload.uploadId}</p>
                     </td>
                     <td className="px-3 py-3" data-testid="upload-history-status">{UPLOAD_STATUS_LABELS[upload.status] ?? "—"}</td>
-                    <td className="px-3 py-3 font-mono text-[11px]" title={CREATED_BY_TITLE} data-testid="upload-history-created-by">{upload.createdBy ?? "—"}</td>
+                    <td className="px-3 py-3" data-testid="upload-history-created-by">{upload.createdByName ?? "—"}</td>
                     <td className="px-3 py-3" data-testid="upload-history-period">{uploadPeriodLabel(upload)}</td>
                     <td className="px-3 py-3" data-testid="upload-history-approval">{uploadApprovalLabel(upload)}</td>
                     <td className="px-3 py-3 tabular-nums">{uploadCreatedLabel(upload)}</td>
@@ -182,8 +180,8 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
                 <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-slate-700">
                   <dt className="font-bold text-slate-500">Status</dt>
                   <dd>{UPLOAD_STATUS_LABELS[upload.status] ?? "—"}</dd>
-                  <dt className="font-bold text-slate-500" title={CREATED_BY_TITLE}>ID pengunggah</dt>
-                  <dd className="break-all font-mono text-[11px]">{upload.createdBy ?? "—"}</dd>
+                  <dt className="font-bold text-slate-500">Pengunggah</dt>
+                  <dd className="break-words">{upload.createdByName ?? "—"}</dd>
                   <dt className="font-bold text-slate-500">Periode</dt>
                   <dd>{uploadPeriodLabel(upload)}</dd>
                   <dt className="font-bold text-slate-500">Persetujuan</dt>

@@ -2,16 +2,12 @@ import { describe, expect, it } from "vitest";
 import { getResponse } from "msw";
 
 import { handlers } from "../handlers";
+import { mockAuthorization } from "../identity";
 
 const ORIGIN = window.location.origin;
 
-function token(claims: Record<string, unknown>): string {
-  const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-  return `${encode({ alg: "none", typ: "JWT" })}.${encode(claims)}.`;
-}
-
-const adminAuth = { Authorization: `Bearer ${token({ sub: "admin-e2e", role: "admin" })}`, "Content-Type": "application/json" };
-const operatorAuth = { Authorization: `Bearer ${token({ sub: "operator-demo", role: "operator" })}`, "Content-Type": "application/json" };
+const adminAuth = { Authorization: mockAuthorization({ sub: "admin-e2e", role: "admin" }), "Content-Type": "application/json" };
+const operatorAuth = { Authorization: mockAuthorization({ sub: "operator-demo", role: "operator" }), "Content-Type": "application/json" };
 
 type AliasBody = { data: { aliasId: string; alias: string; active: boolean } };
 type AliasListBody = { data: Array<{ aliasId: string; alias: string; active: boolean }> };

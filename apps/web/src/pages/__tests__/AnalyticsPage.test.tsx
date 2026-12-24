@@ -17,7 +17,6 @@ vi.mock("../../hooks/useAnalytics", () => ({
   }
 }));
 vi.mock("../../hooks/useRegions", () => ({ useRegions: () => ({ data: [] }) }));
-vi.mock("../../lib/auth", () => ({ useAdminAccess: () => ({ role: "viewer" }) }));
 vi.mock("../../components/dashboard/SavedViewsMenu", () => ({ SavedViewsMenu: () => null }));
 vi.mock("../../hooks/useRevenueTypes", () => ({ useRevenueTypes: () => ({ data: [{ code: "pkb", name: "PKB" }] }) }));
 vi.mock("../../api/client", () => ({

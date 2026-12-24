@@ -19,7 +19,7 @@ import { hasMinimumRouteRole } from "../config/routes";
 import { useMonthOverview } from "../hooks/useAnalytics";
 import { useLeague, useWatchlist } from "../hooks/useMapPanels";
 import { useRegions } from "../hooks/useRegions";
-import { useAdminAccess } from "../lib/auth";
+import { useAuth } from "../lib/auth";
 
 import type { LegendItem } from "../components/dashboard/LegendCard";
 import type { ClassificationMethod } from "../lib/classify";
@@ -75,7 +75,7 @@ export function MapPage({
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const { role } = useAdminAccess();
+  const { role } = useAuth();
   const canUpload = hasMinimumRouteRole(role, "operator");
   const canReport = hasMinimumRouteRole(role, "viewer");
 

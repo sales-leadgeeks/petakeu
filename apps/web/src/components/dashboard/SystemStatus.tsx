@@ -4,7 +4,7 @@ import { Activity } from "lucide-react";
 import { appConfig } from "../../config/app";
 import { hasMinimumRouteRole } from "../../config/routes";
 import { useSystemHealth } from "../../hooks/useSystemHealth";
-import { useAdminAccess } from "../../lib/auth";
+import { useAuth } from "../../lib/auth";
 
 import type { SystemHealth, SystemHealthCheck, SystemHealthStatus } from "../../types/meta";
 
@@ -55,7 +55,7 @@ interface SystemStatusProps {
 
 /** Live `GET /meta/health` indicator; only queried for viewer+ outside public mode. */
 export function SystemStatus({ onShowDetails, compact = false }: SystemStatusProps) {
-  const { role } = useAdminAccess();
+  const { role } = useAuth();
   const enabled = !appConfig.publicMode && hasMinimumRouteRole(role, "viewer");
   const healthQuery = useSystemHealth({ enabled });
   const health = enabled ? healthQuery.data : undefined;

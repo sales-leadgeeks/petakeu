@@ -10,7 +10,6 @@ import {
 describe("API error handling", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    localStorage.clear();
   });
 
   it("keeps HTTP status, message, and server details for JSON errors", async () => {
@@ -82,12 +81,9 @@ describe("ApiTimeoutError", () => {
 describe("fetchWithTimeout & apiClient timeout/abort resilience", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    localStorage.clear();
   });
 
   it("executes successful fetch requests and attaches auth token when present", async () => {
-    localStorage.setItem("access_token", "jwt-test-token");
-
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ data: [{ id: "reg-1", name: "Aceh", code: "11", level: "province" }], meta: { page: 1, pageSize: 20, total: 1, totalPages: 1 } }), {
         status: 200,
@@ -102,7 +98,7 @@ describe("fetchWithTimeout & apiClient timeout/abort resilience", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const [, init] = fetchSpy.mock.calls[0];
     const headers = init?.headers as Headers;
-    expect(headers.get("Authorization")).toBe("Bearer jwt-test-token");
+    expect(headers.get("Authorization")).toBe("Bearer test-token");
   });
 
   it("throws ApiTimeoutError when request duration exceeds timeout", async () => {
@@ -302,7 +298,6 @@ describe("fetchWithTimeout & apiClient timeout/abort resilience", () => {
 describe("map data endpoints", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    localStorage.clear();
   });
 
   function mockJson(body: unknown) {
@@ -357,7 +352,6 @@ describe("map data endpoints", () => {
 describe("system health", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    localStorage.clear();
   });
 
   const healthy = {
@@ -419,7 +413,6 @@ describe("system health", () => {
 describe("report templates", () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    localStorage.clear();
   });
 
   it("creates a template with POST /report-templates and unwraps { data }", async () => {

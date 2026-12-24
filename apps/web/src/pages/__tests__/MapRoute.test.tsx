@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLocation, useSearchParams } from "react-router-dom";
 
+import { setAuthForTests } from "../../lib/auth";
 import { classIndexFor, jenksBreaks } from "../../lib/classify";
 import { formatCurrency } from "../../lib/format";
 import { renderWithProviders } from "../../test/render";
@@ -14,7 +15,6 @@ import type { ChoroplethResponse } from "../../types/geo";
 import type { ReactNode } from "react";
 
 const getChoropleth = vi.fn<(period: string, options?: { publicMode?: boolean; revenueTypes?: string[] }) => Promise<ChoroplethResponse>>();
-let authRole: "public" | "viewer" | "operator" | "admin" = "viewer";
 
 vi.mock("../../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/client")>();
@@ -24,10 +24,6 @@ vi.mock("../../api/client", async (importOriginal) => {
   };
 });
 
-vi.mock("../../lib/auth", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../lib/auth")>();
-  return { ...actual, useAdminAccess: () => ({ role: authRole, isAdmin: authRole === "admin" }) };
-});
 
 vi.mock("../../hooks/useAnalytics", () => ({
   useMonthOverview: () => ({ data: undefined, isError: false, isPlaceholderData: false, refetch: vi.fn() })
@@ -115,7 +111,7 @@ const fetchSpy = vi.fn();
 
 describe("MapRoute", () => {
   beforeEach(() => {
-    authRole = "viewer";
+    setAuthForTests("viewer");
     getChoropleth.mockReset();
     onRetry.mockReset();
     fetchSpy.mockReset();
@@ -161,7 +157,7 @@ describe("MapRoute", () => {
       expect(screen.getByRole("combobox", { name: "Pilih periode" })).toHaveFocus();
       unmount();
 
-      authRole = "operator";
+      setAuthForTests("operator");
       renderRoute();
       const operatorEmpty = await screen.findByTestId("map-empty");
       await user.click(within(operatorEmpty).getByRole("button", { name: "Unggah data" }));

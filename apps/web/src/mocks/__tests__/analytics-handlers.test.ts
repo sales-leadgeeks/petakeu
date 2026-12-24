@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getResponse } from "msw";
 
 import { handlers } from "../handlers";
+import { mockAuthorization } from "../identity";
 import { resetTargetsStore } from "../data/revenue";
 import { getScenarioDataset } from "../data/scenarios";
 
@@ -11,8 +12,12 @@ import type { ChoroplethResponse } from "../../types/geo";
 const ORIGIN = window.location.origin;
 const PERIOD = "2025-08";
 
-async function call(path: string, init?: RequestInit) {
-  const response = await getResponse(handlers, new Request(`${ORIGIN}${path}`, init));
+const adminAuth = mockAuthorization({ sub: "admin-1", role: "admin" });
+
+/** As an admin unless the headers say otherwise. */
+async function call(path: string, init: RequestInit = {}) {
+  const headers = { Authorization: adminAuth, ...(init.headers as Record<string, string> | undefined) };
+  const response = await getResponse(handlers, new Request(`${ORIGIN}${path}`, { ...init, headers }));
   if (!response) throw new Error(`No MSW handler for ${path}`);
   return response;
 }
@@ -138,25 +143,25 @@ describe("MSW analytics handlers", () => {
       await call(`/api/approvals/periods/${lockPeriod}/unlock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     }
 
-    const viewerToken = `x.${btoa(JSON.stringify({ sub: "viewer-1", role: "viewer" }))}.y`;
+    const viewerAuth = mockAuthorization({ sub: "viewer-1", role: "viewer" });
     const forbidden = await call("/api/analytics/targets", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${viewerToken}` },
+      headers: { "Content-Type": "application/json", Authorization: viewerAuth },
       body: JSON.stringify({ regionId: "city-bandung", period: PERIOD, target: 1 })
     });
     expect(forbidden.status).toBe(403);
   });
 
   it.each(["/api/defisitwatch/alerts", "/api/v1/defisitwatch/alerts"])("serves %s to viewers with the seeded red alert", async (path) => {
-    const viewerToken = `x.${btoa(JSON.stringify({ sub: "viewer-1", role: "viewer" }))}.y`;
-    const response = await call(`${path}?limit=50`, { headers: { Authorization: `Bearer ${viewerToken}` } });
+    const viewerAuth = mockAuthorization({ sub: "viewer-1", role: "viewer" });
+    const response = await call(`${path}?limit=50`, { headers: { Authorization: viewerAuth } });
     expect(response.status).toBe(200);
     const body = (await response.json()) as { data: Array<{ category: string; regionName: string; createdAt: string }> };
     expect(body.data.some((item) => item.category === "red")).toBe(true);
     expect(body.data[0]?.createdAt.slice(0, 10)).toBe(new Date().toISOString().slice(0, 10));
 
-    const publicToken = `x.${btoa(JSON.stringify({ sub: "anon", role: "public" }))}.y`;
-    const denied = await call(path, { headers: { Authorization: `Bearer ${publicToken}` } });
+    const publicAuth = mockAuthorization({ sub: "anon", role: "public" });
+    const denied = await call(path, { headers: { Authorization: publicAuth } });
     expect(denied.status).toBe(403);
   });
 });

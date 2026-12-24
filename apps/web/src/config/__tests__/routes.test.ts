@@ -15,7 +15,7 @@ describe("application route registry", () => {
       "/admin/approvals",
       "/admin/targets",
       "/admin/fiscal-rules",
-      "/admin/region-scopes",
+      "/admin/users",
       "/admin/region-aliases"
     ]);
   });
@@ -33,8 +33,8 @@ describe("application route registry", () => {
     expect(audit && canAccessRoute("admin", audit)).toBe(true);
   });
 
-  it("keeps the region-scopes admin page admin-only in the tools section", () => {
-    const scopes = getRouteByPath("/admin/region-scopes");
+  it("keeps the users page admin-only in the tools section", () => {
+    const scopes = getRouteByPath("/admin/users");
     expect(scopes?.section).toBe("tools");
     expect(scopes && canAccessRoute("operator", scopes)).toBe(false);
     expect(scopes && canAccessRoute(null, scopes)).toBe(false);

@@ -3,18 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setAuthForTests } from "../../lib/auth";
 import { ApiHttpError, apiClient } from "../../api/client";
 import { renderWithProviders } from "../../test/render";
 import { UploadPage } from "../UploadPage";
 
-import type { UserRole } from "../../lib/auth";
 import type { StagedUploadRow, UploadRecord, UploadRowsPage, UploadStatus } from "../../types/upload";
 
-let role: UserRole | null = "operator";
-vi.mock("../../lib/auth", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../lib/auth")>()),
-  useAdminAccess: () => ({ role, isAdmin: role === "admin", token: null })
-}));
 
 vi.mock("../../hooks/useRevenueTypes", () => ({ useRevenueTypes: () => ({ data: [{ code: "setoran", name: "Setoran" }, { code: "pkb", name: "PKB" }] }) }));
 vi.mock("../../hooks/useMe", () => ({ useMe: () => ({ data: undefined }) }));
@@ -129,7 +124,7 @@ function activeStep(): string {
 
 describe("UploadPage phases (stepper, label and progress agree)", () => {
   beforeEach(() => {
-    role = "operator";
+    setAuthForTests("operator");
     mockMatchMedia(true);
     setUpload(null);
     uploadsState = stub<UploadRecord[]>([]);
@@ -195,7 +190,7 @@ describe("UploadPage phases (stepper, label and progress agree)", () => {
 
 describe("UploadPage review layout and invalid rows", () => {
   beforeEach(() => {
-    role = "operator";
+    setAuthForTests("operator");
     setUpload("awaiting_confirmation", allRows);
   });
   afterEach(() => {
@@ -250,7 +245,7 @@ describe("UploadPage review layout and invalid rows", () => {
 
 describe("UploadPage row decisions", () => {
   beforeEach(() => {
-    role = "operator";
+    setAuthForTests("operator");
     mockMatchMedia(true);
   });
   afterEach(() => {
@@ -330,7 +325,7 @@ describe("UploadPage row decisions", () => {
 
 describe("UploadPage history tab", () => {
   beforeEach(() => {
-    role = "operator";
+    setAuthForTests("operator");
     mockMatchMedia(true);
     setUpload(null);
     uploadsState = stub<UploadRecord[]>([record("failed", { uploadId: "up-7", filename: "lama.csv" })]);
@@ -371,7 +366,7 @@ describe("UploadPage history tab", () => {
   });
 
   it("hides the tabs from viewers and ignores ?tab=riwayat", () => {
-    role = "viewer";
+    setAuthForTests("viewer");
     renderPage("/uploads?tab=riwayat");
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     expect(screen.getByText("Tarik berkas Excel / CSV ke area ini")).toBeInTheDocument();

@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import classNames from "clsx";
 
+import { useAuth } from "../../lib/auth";
+
 import { SystemStatus } from "./SystemStatus";
 
 export interface SidebarItem {
@@ -26,6 +28,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChange }: SidebarProps) {
+  const { user } = useAuth();
   const analysisItems = items.filter((item) => item.section === "analysis" || !item.section);
   const toolItems = items.filter((item) => item.section === "tools");
 
@@ -150,8 +153,8 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
           </nav>
         </div>
 
-        {/* Live system status (GET /meta/health) */}
-        {collapsed ? (
+        {/* Live system status (GET /meta/health); the API does not tell visitors. */}
+        {!user ? null : collapsed ? (
           <SystemStatus compact onShowDetails={() => onSelect("about")} />
         ) : (
           <div className="relative overflow-hidden rounded-2xl bg-brand-primary p-4 text-white shadow-md space-y-3 mt-4 dark:ring-1 dark:ring-emerald-900">

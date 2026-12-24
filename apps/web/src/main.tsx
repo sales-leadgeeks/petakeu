@@ -4,12 +4,16 @@ import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import App from "./App";
+import { onIdentityChange, renewSession } from "./lib/auth";
 import { ToastProvider } from "./hooks/useToast";
 import "./styles/theme.css";
 import "./styles/global.css";
 import "leaflet/dist/leaflet.css";
 
 const queryClient = new QueryClient();
+
+// Nothing one person loaded may be shown to the next.
+onIdentityChange(() => queryClient.clear());
 
 async function enableMocking() {
   // Unregister existing service workers to avoid version conflicts
@@ -48,6 +52,9 @@ async function bootstrap() {
   } else {
     await disableMocking();
   }
+
+  // Failures show up on the page that needs the answer.
+  renewSession().catch(() => undefined);
 
   const rootElement = document.getElementById("root") as HTMLElement;
 

@@ -23,7 +23,7 @@ import { ApiHttpError, apiClient } from "../api/client";
 import { formatPeriod } from "../components/analytics/analytics-utils";
 import { formatNumber } from "../lib/format";
 import { hasMinimumRouteRole } from "../config/routes";
-import { useAdminAccess } from "../lib/auth";
+import { useAuth } from "../lib/auth";
 import { APPROVAL_STATUS_LABELS, UPLOAD_PHASE_LABELS } from "../lib/labels";
 import { collectInvalidRows } from "../lib/upload-errors";
 import { useUrlFilters } from "../lib/url-filters";
@@ -181,7 +181,7 @@ export function UploadPage() {
   const uploadQuery = useUpload(uploadId);
   const status = uploadQuery.data?.status ?? null;
   const approval = uploadQuery.data?.approval;
-  const { role } = useAdminAccess();
+  const { role } = useAuth();
   const canSubmitApproval = hasMinimumRouteRole(role, "operator");
   const canViewHistory = hasMinimumRouteRole(role, "operator");
   const activeTab: UploadTab = canViewHistory ? filters.tab : "unggah";
