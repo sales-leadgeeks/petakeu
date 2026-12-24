@@ -7,6 +7,7 @@ export interface ManagedUser {
   name: string;
   role: SignedInUser["role"];
   disabled: boolean;
+  twoFactor: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   activeSessions: number;

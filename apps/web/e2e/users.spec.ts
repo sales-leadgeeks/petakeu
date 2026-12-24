@@ -78,4 +78,15 @@ test.describe("Pengguna", () => {
     await confirmButton.click();
     await expect(page.getByTestId("upload-confirm-error")).toHaveText("Anda tidak memiliki akses untuk wilayah: Cilacap");
   });
+
+  test("an admin resets the second step for someone who lost their phone", async ({ page }) => {
+    await signInAs(page, { sub: "admin-demo", role: "admin" });
+    await page.goto("/admin/users");
+    const row = page.getByTestId("user-row").filter({ hasText: "Rudi Hartono" });
+    await expect(row).toContainText("Dua langkah");
+    await row.getByRole("button", { name: "Kelola Rudi Hartono" }).click();
+    await page.getByRole("dialog", { name: "Rudi Hartono" }).getByRole("button", { name: "Atur ulang dua langkah" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Atur ulang" }).click();
+    await expect(row).not.toContainText("Dua langkah");
+  });
 });

@@ -10,12 +10,13 @@ import type { InviteInput, ManagedUser, OpenInvite } from "../types/user";
 type StoredUser = Omit<ManagedUser, "regions">;
 
 const seedUsers = (): StoredUser[] =>
-  [...MOCK_ACCOUNTS, { sub: "operator-jatim", role: "operator" as const, email: "jatim@contoh.go.id", name: "Agus Wijaya" }].map((account, index) => ({
+  [...MOCK_ACCOUNTS, { sub: "operator-jatim", role: "operator" as const, email: "jatim@contoh.go.id", name: "Agus Wijaya", secondFactor: undefined }].map((account, index) => ({
     id: account.sub,
     email: account.email,
     name: account.name,
     role: account.role as StoredUser["role"],
     disabled: false,
+    twoFactor: account.secondFactor === "on",
     lastLoginAt: `2026-12-${20 + index}T02:15:00.000Z`,
     createdAt: "2026-01-05T01:00:00.000Z",
     activeSessions: 1
@@ -103,5 +104,11 @@ export const userHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     const ended = users.find((user) => user.id === params.id)?.activeSessions ?? 0;
     users = users.map((user) => (user.id === params.id ? { ...user, activeSessions: 0 } : user));
     return HttpResponse.json({ data: { ended } });
+  }),
+  http.post<{ id: string }>(`${prefix}/users/:id/reset-two-factor`, ({ request, params }) => {
+    const refused = refuse(request);
+    if (refused) return refused;
+    users = users.map((user) => (user.id === params.id ? { ...user, twoFactor: false, activeSessions: 0 } : user));
+    return new HttpResponse(null, { status: 204 });
   })
 ]);

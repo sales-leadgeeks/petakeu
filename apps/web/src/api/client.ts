@@ -17,9 +17,9 @@ import type { MeResponse } from "../types/scope";
 import type { Region } from "../types/region";
 import type { ReportTemplate, ReportTemplateInput } from "../types/report-template";
 import type { ReportJob, ReportJobListParams, ReportRequest } from "../types/report";
-import type { SignedInSession, SignedInUser } from "../lib/auth";
+import type { SignInResult, SignedInSession, SignedInUser } from "../lib/auth";
 import type { InviteInput, LinkDelivery, ManagedUser, OpenInvite } from "../types/user";
-import type { AuthOptions, InvitePreview, UserSession } from "../types/account";
+import type { AuthOptions, InvitePreview, UserSession, TwoFactorSetup, TwoFactorStatus } from "../types/account";
 import type { RevenueType } from "../types/revenue";
 import type {
   AnalyticsOverview,
@@ -78,6 +78,12 @@ export class ApiHttpError extends Error {
     this.status = status;
     this.details = details;
     Object.setPrototypeOf(this, ApiHttpError.prototype);
+  }
+
+  /** The machine-readable reason, when the server gave one. */
+  get code(): string | undefined {
+    const details = this.details as { code?: unknown } | null | undefined;
+    return typeof details?.code === "string" ? details.code : undefined;
   }
 }
 
@@ -612,7 +618,26 @@ export const apiClient = {
     return accountJson<AuthOptions>("GET", "/auth/options");
   },
   login(input: { email: string; password: string }) {
-    return accountJson<SignedInSession>("POST", "/auth/login", input);
+    return accountJson<SignInResult>("POST", "/auth/login", input);
+  },
+  /** `recoveryCodes` when this sign-in connected an app. */
+  verifySecondFactor(input: { challenge: string; code: string }) {
+    return accountJson<SignedInSession & { recoveryCodes?: string[] }>("POST", "/auth/second-factor", input);
+  },
+  getTwoFactor() {
+    return accountJson<TwoFactorStatus>("GET", "/auth/two-factor", undefined, true);
+  },
+  setUpTwoFactor(password: string) {
+    return accountJson<TwoFactorSetup>("POST", "/auth/two-factor/setup", { password }, true);
+  },
+  enableTwoFactor(input: { token: string; code: string }) {
+    return accountJson<{ recoveryCodes: string[] }>("POST", "/auth/two-factor/enable", input, true);
+  },
+  renewRecoveryCodes(code: string) {
+    return accountJson<{ recoveryCodes: string[] }>("POST", "/auth/two-factor/recovery-codes", { code }, true);
+  },
+  async disableTwoFactor(code: string) {
+    await sendAccountRequest("POST", "/auth/two-factor/disable", { code }, true);
   },
   async logout() {
     await sendAccountRequest("POST", "/auth/logout", undefined, false);
@@ -635,7 +660,7 @@ export const apiClient = {
     return accountJson<InvitePreview>("POST", "/auth/invite", { token });
   },
   acceptInvite(input: { token: string; name: string; password: string }) {
-    return accountJson<SignedInSession>("POST", "/auth/accept-invite", input);
+    return accountJson<SignInResult>("POST", "/auth/accept-invite", input);
   },
   listSessions() {
     return accountJson<UserSession[]>("GET", "/auth/sessions", undefined, true);
@@ -675,6 +700,10 @@ export const apiClient = {
   },
   resetUserPassword(id: string) {
     return accountJson<LinkDelivery>("POST", `/users/${encodeURIComponent(id)}/reset-password`, undefined, true);
+  },
+  /** For someone who lost their authenticator app; also ends their sessions. */
+  async resetUserTwoFactor(id: string) {
+    await sendAccountRequest("POST", `/users/${encodeURIComponent(id)}/reset-two-factor`, undefined, true);
   },
   endUserSessions(id: string) {
     return accountJson<{ ended: number }>("POST", `/users/${encodeURIComponent(id)}/end-sessions`, undefined, true);

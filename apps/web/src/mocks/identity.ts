@@ -5,6 +5,8 @@ export interface MockActor {
   role: UserRole;
   email: string;
   name: string;
+  /** Signing in asks for `MOCK_CODE`: from an app that is connected, or to connect one. */
+  secondFactor?: "on" | "setup";
 }
 
 export const MOCK_PASSWORD = "kata sandi contoh";
@@ -13,8 +15,11 @@ export const MOCK_PASSWORD = "kata sandi contoh";
 export const MOCK_ACCOUNTS: readonly MockActor[] = [
   { sub: "admin-demo", role: "admin", email: "admin@contoh.go.id", name: "Dewi Lestari" },
   { sub: "operator-demo", role: "operator", email: "operator@contoh.go.id", name: "Budi Santoso" },
-  { sub: "viewer-demo", role: "viewer", email: "pengamat@contoh.go.id", name: "Siti Rahma" }
+  { sub: "viewer-demo", role: "viewer", email: "pengamat@contoh.go.id", name: "Siti Rahma" },
+  { sub: "bendahara-demo", role: "viewer", email: "bendahara@contoh.go.id", name: "Rudi Hartono", secondFactor: "on" },
+  { sub: "admin-baru-demo", role: "admin", email: "admin.baru@contoh.go.id", name: "Maya Putri", secondFactor: "setup" }
 ];
+export const MOCK_CODE = "123456";
 
 const VISITOR: MockActor = { sub: "anonymous", role: "public", email: "", name: "" };
 const DEVELOPER: MockActor = { sub: "dev-user", role: "admin", email: "dev@localhost.invalid", name: "Pengembang" };

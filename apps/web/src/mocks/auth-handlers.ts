@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
 
-import { MOCK_ACCOUNTS, MOCK_PASSWORD, actorOf, mockSession, sessionFor, storeMockSession } from "./identity";
+import { MOCK_ACCOUNTS, MOCK_CODE, MOCK_PASSWORD, actorOf, mockSession, sessionFor, storeMockSession } from "./identity";
 
 import type { UserSession } from "../types/account";
 
@@ -22,6 +22,13 @@ const failures = new Map<string, number>();
 const fail = (status: number, error: string, code: string) => HttpResponse.json({ error, details: { code } }, { status });
 const done = () => new HttpResponse(null, { status: 204 });
 const linkInvalid = () => fail(410, "Tautan ini tidak berlaku lagi. Minta tautan baru", "LINK_INVALID");
+const wrongCode = (status: number) => fail(status, "Kode salah atau sudah dipakai", "WRONG_CODE");
+const SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+const uriFor = (email: string) => `otpauth://totp/Petakeu:${encodeURIComponent(email)}?secret=${SECRET}&issuer=Petakeu&algorithm=SHA1&digits=6&period=30`;
+const RECOVERY_CODES = Array.from({ length: 10 }, (_, index) => `abcd-efgh-ijkl-${String(index + 22)}mn`);
+/** Null while the account has no second factor. */
+let recoveryCodesLeft: number | null = null;
+const acceptsCode = (code: string) => code.trim() === MOCK_CODE || RECOVERY_CODES.includes(code.trim().toLowerCase());
 const weak = (password: string) => (password.length < 12 ? fail(422, "Kata sandi minimal 12 karakter", "WEAK_PASSWORD") : null);
 const INVITED = { sub: "invited-demo", role: "operator" as const, email: "undangan@contoh.go.id", name: "Rina Wulandari" };
 
@@ -43,9 +50,46 @@ export const authHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
       return fail(401, "Email atau kata sandi salah", "WRONG_CREDENTIALS");
     }
     failures.delete(address);
+    if (account.secondFactor) {
+      return HttpResponse.json({
+        data: { twoFactor: { challenge: account.sub, ...(account.secondFactor === "setup" ? { setup: { secret: SECRET, uri: uriFor(address) } } : {}) } }
+      });
+    }
     sessions = seedSessions();
     storeMockSession(account);
     return HttpResponse.json({ data: sessionFor(account) });
+  }),
+  http.post<never, { challenge: string; code: string }>(`${prefix}/auth/second-factor`, async ({ request }) => {
+    const { challenge, code } = await request.json();
+    const account = MOCK_ACCOUNTS.find((item) => item.sub === challenge);
+    if (!account) return fail(401, "Waktu untuk memasukkan kode habis. Masuk kembali dari awal", "CHALLENGE_ENDED");
+    if (!acceptsCode(code)) return wrongCode(401);
+    sessions = seedSessions();
+    recoveryCodesLeft = 10;
+    storeMockSession(account);
+    return HttpResponse.json({ data: { ...sessionFor(account), ...(account.secondFactor === "setup" ? { recoveryCodes: RECOVERY_CODES } : {}) } });
+  }),
+  http.get(`${prefix}/auth/two-factor`, () =>
+    HttpResponse.json({ data: { enabled: recoveryCodesLeft !== null, available: true, required: false, recoveryCodesLeft: recoveryCodesLeft ?? 0 } })
+  ),
+  http.post<never, { password: string }>(`${prefix}/auth/two-factor/setup`, async ({ request }) => {
+    if ((await request.json()).password !== MOCK_PASSWORD) return fail(422, "Kata sandi saat ini salah", "WRONG_CREDENTIALS");
+    return HttpResponse.json({ data: { secret: SECRET, uri: uriFor(mockSession().email), token: "setup" } });
+  }),
+  http.post<never, { code: string }>(`${prefix}/auth/two-factor/enable`, async ({ request }) => {
+    if ((await request.json()).code !== MOCK_CODE) return wrongCode(422);
+    recoveryCodesLeft = 10;
+    return HttpResponse.json({ data: { recoveryCodes: RECOVERY_CODES } });
+  }),
+  http.post<never, { code: string }>(`${prefix}/auth/two-factor/recovery-codes`, async ({ request }) => {
+    if (!acceptsCode((await request.json()).code)) return wrongCode(422);
+    recoveryCodesLeft = 10;
+    return HttpResponse.json({ data: { recoveryCodes: RECOVERY_CODES } });
+  }),
+  http.post<never, { code: string }>(`${prefix}/auth/two-factor/disable`, async ({ request }) => {
+    if (!acceptsCode((await request.json()).code)) return wrongCode(422);
+    recoveryCodesLeft = null;
+    return done();
   }),
   http.post(`${prefix}/auth/logout`, () => {
     storeMockSession(null);

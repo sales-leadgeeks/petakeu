@@ -4,17 +4,19 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { ApiHttpError, apiClient } from "../../api/client";
 import { Notice, PASSWORD_HINT, PasswordField, TextField, primaryButtonClass, secondaryButtonClass } from "../../components/ui/form";
-import { signIn } from "../../lib/auth";
+import { signIn, type TwoFactorStep } from "../../lib/auth";
 import { ROLE_LABELS } from "../../lib/labels";
 import { linkToken } from "../../lib/return-path";
 
 import { AuthLayout } from "./AuthLayout";
+import { SecondFactorStep } from "./SecondFactorStep";
 
 export function AcceptInvitePage() {
   const token = linkToken(useLocation().hash);
   const navigate = useNavigate();
   const [name, setName] = useState<string | null>(null);
   const [password, setPassword] = useState("");
+  const [step, setStep] = useState<TwoFactorStep["twoFactor"] | null>(null);
   const invite = useQuery({
     queryKey: ["invite", token],
     queryFn: () => apiClient.getInvite(token!),
@@ -23,8 +25,13 @@ export function AcceptInvitePage() {
   });
   const accept = useMutation({
     mutationFn: (input: { token: string; name: string; password: string }) => signIn(() => apiClient.acceptInvite(input)),
-    onSuccess: () => navigate("/map", { replace: true })
+    onSuccess: (result) => ("twoFactor" in result ? setStep(result.twoFactor) : navigate("/map", { replace: true }))
   });
+
+  if (step) {
+    // The account exists now. Without a code, signing in goes on where this stopped.
+    return <SecondFactorStep step={step} onDone={() => navigate("/map", { replace: true })} onCancel={() => navigate("/login", { replace: true })} />;
+  }
 
   if (!token || (invite.error instanceof ApiHttpError && invite.error.status === 410)) {
     return (

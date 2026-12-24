@@ -19,6 +19,13 @@ export interface SignedInSession {
   user: SignedInUser;
 }
 
+/** The password was right, but a code has to follow. `setup` when an app must be connected first. */
+export interface TwoFactorStep {
+  twoFactor: { challenge: string; setup?: { secret: string; uri: string } };
+}
+
+export type SignInResult = SignedInSession | TwoFactorStep;
+
 export interface AuthState {
   /** `unreachable`: the server could not be asked who this is. */
   status: "loading" | "signed-in" | "visitor" | "unreachable";
@@ -63,13 +70,15 @@ function forgetSession(expired: boolean) {
   update({ status: "visitor", user: null, role: "public", expired });
 }
 
-/** Signs in with the request `work` sends. Other tabs follow. */
-export function signIn(work: () => Promise<SignedInSession>): Promise<SignedInSession> {
+/** Signs in with the request `work` sends, unless the answer asks for a code first. Other tabs follow. */
+export function signIn<Result extends SignInResult>(work: () => Promise<Result>): Promise<Result> {
   return exclusively(async () => {
-    const session = await work();
-    applySession(session);
-    channel?.postMessage(session.user.id);
-    return session;
+    const result = await work();
+    if ("accessToken" in result) {
+      applySession(result);
+      channel?.postMessage(result.user.id);
+    }
+    return result;
   });
 }
 

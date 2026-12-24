@@ -114,6 +114,7 @@ export function UsersPage() {
                     <th scope="row" className={`${cellClass} font-normal`}>
                       <span className="font-semibold text-slate-900 dark:text-slate-100">{user.name}</span>
                       {user.disabled && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Nonaktif</span>}
+                      {user.twoFactor && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-300">Dua langkah</span>}
                       <span className="block break-all text-xs text-slate-500 dark:text-slate-400">{user.email}</span>
                       <span className="mt-1 block text-xs text-slate-700 md:hidden dark:text-slate-300">{ROLE_LABELS[user.role]} · {regionSummary(user.role, user.regions)}</span>
                     </th>
@@ -260,7 +261,7 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
   const { addToast } = useToast();
   const [role, setRole] = useState(user.role);
   const [access, setAccess] = useState<RegionAccess>(user.regions.length === 0 ? null : user.regions);
-  const [confirming, setConfirming] = useState<"disable" | "sessions" | null>(null);
+  const [confirming, setConfirming] = useState<"disable" | "sessions" | "two-factor" | null>(null);
   const save = useUserMutation(async () => {
     const regionsChanged = ids(access).sort().join() !== ids(user.regions).sort().join();
     // Regions first: a new operator must not work without limits for a moment.
@@ -270,9 +271,10 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
   const setDisabled = useUserMutation((disabled: boolean) => apiClient.updateUser({ id: user.id, disabled }));
   const reset = useUserMutation(() => apiClient.resetUserPassword(user.id));
   const endSessions = useUserMutation(() => apiClient.endUserSessions(user.id));
+  const resetTwoFactor = useUserMutation(() => apiClient.resetUserTwoFactor(user.id));
   const ownAccount = user.id === me?.id;
   const regionsMissing = role !== "admin" && access !== null && access.length === 0;
-  const failure = save.error ?? setDisabled.error ?? reset.error ?? endSessions.error;
+  const failure = save.error ?? setDisabled.error ?? reset.error ?? endSessions.error ?? resetTwoFactor.error;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -307,6 +309,9 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
             <button type="button" disabled={user.activeSessions === 0} onClick={() => setConfirming("sessions")} className={smallButtonClass}>
               Akhiri {user.activeSessions} sesi
             </button>
+            {user.twoFactor && !ownAccount && (
+              <button type="button" onClick={() => setConfirming("two-factor")} className={smallButtonClass}>Atur ulang dua langkah</button>
+            )}
             {!ownAccount && (
               <button type="button" disabled={setDisabled.isPending} onClick={() => (user.disabled ? setDisabled.mutate(false) : setConfirming("disable"))} className={smallButtonClass}>
                 {user.disabled ? "Aktifkan kembali" : "Nonaktifkan akun"}
@@ -322,6 +327,15 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
         confirmLabel="Nonaktifkan"
         pending={setDisabled.isPending}
         onConfirm={() => setDisabled.mutate(true, { onSettled: () => setConfirming(null) })}
+        onCancel={() => setConfirming(null)}
+      />
+      <ConfirmDialog
+        open={confirming === "two-factor"}
+        title={`Atur ulang autentikasi dua langkah ${user.name}?`}
+        description="Untuk pengguna yang kehilangan aplikasi autentikator dan kode pemulihannya. Pastikan permintaan benar dari orangnya. Semua sesinya berakhir, dan ia dapat masuk hanya dengan kata sandi sampai mengaktifkannya lagi."
+        confirmLabel="Atur ulang"
+        pending={resetTwoFactor.isPending}
+        onConfirm={() => resetTwoFactor.mutate(undefined, { onSettled: () => setConfirming(null) })}
         onCancel={() => setConfirming(null)}
       />
       <ConfirmDialog

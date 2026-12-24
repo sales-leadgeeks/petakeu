@@ -76,6 +76,68 @@ test.describe("Masuk dan keluar", () => {
   });
 });
 
+test.describe("Autentikasi dua langkah", () => {
+  test("asks for a code after the password, and keeps the address people were going to", async ({ page }) => {
+    await startAsVisitor(page);
+    await page.goto("/analytics");
+    await logIn(page, "bendahara@contoh.go.id");
+    await expect(page.getByRole("heading", { name: "Masukkan kode" })).toBeVisible();
+    await expect(page.getByLabel("Kode verifikasi")).toBeFocused();
+    await page.keyboard.type("000000");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("alert")).toHaveText("Kode salah atau sudah dipakai");
+    await page.getByLabel("Kode verifikasi").fill("123456");
+    await page.getByRole("button", { name: "Verifikasi" }).click();
+    await expect(page).toHaveURL(/\/analytics/);
+    await expect(page.getByRole("button", { name: "Menu akun Rudi Hartono" })).toBeVisible();
+  });
+
+  test("connects an app when it is required, and shows the recovery codes before going on", async ({ page }) => {
+    await startAsVisitor(page);
+    await page.goto("/login");
+    await logIn(page, "admin.baru@contoh.go.id");
+    await expect(page.getByRole("img", { name: "Kode QR untuk aplikasi autentikator" })).toBeVisible();
+    await expect(page.getByTestId("totp-secret")).toContainText("JBSW Y3DP");
+    await page.getByLabel("Kode verifikasi").fill("123456");
+    await page.getByRole("button", { name: "Verifikasi" }).click();
+
+    await expect(page.getByRole("list", { name: "Kode pemulihan" }).getByRole("listitem")).toHaveCount(10);
+    const next = page.getByRole("button", { name: "Lanjut ke Petakeu" });
+    await expect(next).toBeDisabled();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Unduh" }).click();
+    expect((await download).suggestedFilename()).toBe("petakeu-kode-pemulihan.txt");
+    await page.getByLabel("Saya sudah menyimpan kode ini").check();
+    await next.click();
+    await expect(page.getByRole("button", { name: "Menu akun Maya Putri" })).toBeVisible();
+  });
+
+  test("can be switched on and off on the profile page", async ({ page }) => {
+    await signInAs(page, "viewer");
+    await page.goto("/profile");
+    const card = page.getByRole("region", { name: "Autentikasi dua langkah" });
+    await card.getByRole("button", { name: "Aktifkan" }).click();
+    await card.getByLabel("Kata sandi Anda").fill("bukan ini");
+    await card.getByRole("button", { name: "Lanjut" }).click();
+    await expect(card.getByRole("alert")).toHaveText("Kata sandi saat ini salah");
+    await card.getByLabel("Kata sandi Anda").fill(PASSWORD);
+    await card.getByRole("button", { name: "Lanjut" }).click();
+    await card.getByLabel("Kode verifikasi").fill("123456");
+    await card.getByRole("button", { name: "Aktifkan" }).click();
+    await card.getByLabel("Saya sudah menyimpan kode ini").check();
+    await card.getByRole("button", { name: "Selesai" }).click();
+    await expect(card).toContainText("Sisa kode pemulihan: 10");
+
+    await card.getByRole("button", { name: "Matikan" }).click();
+    await card.getByLabel("Kode verifikasi").fill("000000");
+    await card.getByRole("button", { name: "Matikan" }).click();
+    await expect(card.getByRole("alert")).toHaveText("Kode salah atau sudah dipakai");
+    await card.getByLabel("Kode verifikasi").fill("123456");
+    await card.getByRole("button", { name: "Matikan" }).click();
+    await expect(card.getByRole("button", { name: "Aktifkan" })).toBeVisible();
+  });
+});
+
 test.describe("Tautan email", () => {
   test("a forgotten password is replaced through the mailed link", async ({ page }) => {
     await startAsVisitor(page);

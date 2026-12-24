@@ -13,6 +13,21 @@ export interface InvitePreview {
   expiresAt: string;
 }
 
+export interface TwoFactorStatus {
+  enabled: boolean;
+  /** False for accounts that sign in through an identity provider. */
+  available: boolean;
+  required: boolean;
+  recoveryCodesLeft: number;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  uri: string;
+  /** Goes back with the first code. */
+  token: string;
+}
+
 export interface UserSession {
   id: string;
   createdAt: string;
