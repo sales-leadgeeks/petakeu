@@ -12,6 +12,7 @@ import {
   type AuditLogItem,
 } from '../services/audit-service';
 import { asyncHandler } from '../utils/async-handler';
+import { waitForZipInput } from '../utils/xlsx-stream';
 
 /** Excel's hard limit on the number of characters in one cell. */
 export const EXCEL_MAX_CELL_CHARS = 32_767;
@@ -197,6 +198,8 @@ const exportAuditLogsXlsx = asyncHandler(async (req: Request, res: Response) => 
         // backpressure check below sees real buffer state (an in-memory or
         // cached iterator would otherwise never leave the microtask queue).
         await nextMacrotask();
+        if (isGone()) break;
+        await waitForZipInput(worksheet, closed);
         if (isGone()) break;
         if (needsDrain(res)) {
           await Promise.race([
