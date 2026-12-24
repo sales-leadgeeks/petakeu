@@ -172,7 +172,7 @@ The original MVP, analytics, and enterprise milestones are implemented. R4 close
 - [x] **Frontend workflow:** accessible staged-upload review/correction and interactive analytics matrix/detail controls.
 - [ ] **Release verification (staging acceptance pending):** use the checked-in runbook and protected workflow to apply migrations `007_staged_ingestion.sql` and `008_report_filters.sql`, run the live PostgreSQL/Redis/MinIO/BullMQ suites, and retain rollback/backup/restore evidence.
 
-The staged confirmation behavior is controlled by `UPLOAD_REQUIRE_CONFIRMATION=true`; enable it after the first-party frontend is deployed and the staging acceptance suite passes.
+Every upload is staged and needs confirmation. The earlier direct-save mode and its `UPLOAD_REQUIRE_CONFIRMATION` switch were removed.
 
 ## 9. Next Milestone — R5 Workflow & Accessibility Release
 

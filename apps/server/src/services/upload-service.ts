@@ -9,6 +9,7 @@ import { dbPeriod } from '../utils/db-period';
 import { uploadsTotal } from '../utils/metrics';
 
 import {
+  loadValidationContext,
   normalizeAlias,
   validateUploadRow,
   type ParsedUploadRow,
@@ -295,7 +296,9 @@ function rowToValidationInput(row: Record<string, unknown>, patch: StagedRowPatc
   const rawValues = parseJson<Record<string, unknown>>(row.raw_values, {});
   const provinceRaw = patch.province === undefined ? String(row.province_raw ?? '') : String(patch.province ?? '');
   const regionRaw = patch.region === undefined ? String(row.region_raw ?? '') : String(patch.region ?? '');
-  const codeBpsRaw = patch.codeBps === undefined ? String(row.code_bps_raw ?? '') : String(patch.codeBps ?? '');
+  // Correcting the name replaces the code from the file, which would otherwise win.
+  const regionChanged = patch.region !== undefined && String(patch.region ?? '') !== String(row.region_raw ?? '');
+  const codeBpsRaw = patch.codeBps !== undefined ? String(patch.codeBps ?? '') : regionChanged ? '' : String(row.code_bps_raw ?? '');
   const sourceRaw = patch.source === undefined ? String(row.source_raw ?? '') : String(patch.source ?? '');
   const periodRaw = patch.period === undefined ? dbPeriod(row.period) ?? '' : String(patch.period ?? '');
   const grossRaw = patch.grossAmount === undefined ? row.gross_amount : patch.grossAmount;
@@ -393,7 +396,7 @@ export async function updateUploadRow(
       await assertRegionsInScope(actor, [String(row.region_id)], client);
     }
     const input = rowToValidationInput(row, patch);
-    const validated = await validateUploadRow(client, input);
+    const validated = validateUploadRow(await loadValidationContext(client, [input]), input);
     // The patched region must resolve and be inside the scope.
     if (!scope.unrestricted) {
       if (!validated.regionId) {

@@ -151,7 +151,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
     expect(response.body.error).toMatch(/Peran Anda tidak memiliki izin/i);
   });
 
-  it('queues an Excel upload and persists payments, the materialized view, and invalidated cache state', async () => {
+  it('stages an Excel upload and, once confirmed, persists payments, the materialized view, and invalidated cache state', async () => {
     const pool = getPgPool();
     const regionResult = await pool.query(`
       SELECT id::text AS id, code_bps, name
@@ -188,13 +188,23 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
     expect(enqueue.body.status).toBe('queued');
     uploadId = enqueue.body.uploadId;
 
-    const finalUpload = await waitFor<HttpResult<UploadDetailsResponse>>(
+    const stagedUpload = await waitFor<HttpResult<UploadDetailsResponse>>(
       () => requestJson<UploadDetailsResponse>(appServer!.baseUrl, `/api/uploads/${uploadId}`, {
         headers: { Authorization: authHeader('operator') },
       }),
-      (result) => result.status === 200 && ['persisted', 'failed'].includes(result.body.data?.status),
-      { label: `upload ${uploadId} to reach a terminal status` },
+      (result) => result.status === 200 && ['awaiting_confirmation', 'failed'].includes(result.body.data?.status),
+      { label: `upload ${uploadId} to be staged` },
     );
+    expect(stagedUpload.body.data.status).toBe('awaiting_confirmation');
+    // Nothing reaches the figures before someone confirms.
+    expect((await pool.query('SELECT 1 FROM payments WHERE source = $1', [source])).rows).toHaveLength(0);
+
+    const finalUpload = await requestJson<UploadDetailsResponse>(appServer!.baseUrl, `/api/uploads/${uploadId}/confirm`, {
+      method: 'POST',
+      headers: { Authorization: authHeader('operator'), 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    expect(finalUpload.status).toBe(200);
 
     expect(finalUpload.body.data.status).toBe('persisted');
     expect(finalUpload.body.data.summary).toMatchObject({

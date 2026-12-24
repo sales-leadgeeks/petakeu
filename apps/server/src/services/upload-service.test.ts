@@ -38,7 +38,7 @@ vi.mock("./freshness-service", () => ({ recordMvRefresh }));
 vi.mock("./audit-service", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("./upload-validation", async () => {
   const actual = await vi.importActual<typeof import("./upload-validation")>("./upload-validation");
-  return { ...actual, validateUploadRow: vi.fn() };
+  return { ...actual, validateUploadRow: vi.fn(), loadValidationContext: vi.fn().mockResolvedValue({}) };
 });
 
 const admin: ScopeActor = { id: "admin-1", role: "admin" };
@@ -450,7 +450,7 @@ describe("updateUploadRow region scope", () => {
   }
 
   function validated(regionId: string | null) {
-    vi.mocked(validateUploadRow).mockResolvedValue({
+    vi.mocked(validateUploadRow).mockReturnValue({
       regionId,
       regionLevel: regionId ? 2 : null,
       regionCode: null,

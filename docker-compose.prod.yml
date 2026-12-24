@@ -85,7 +85,6 @@ services:
       AUTH_DISABLED: ${AUTH_DISABLED:-false}
       AUTH_ISSUER: ${AUTH_ISSUER:-petakeu}
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-petakeu-api}
-      UPLOAD_REQUIRE_CONFIRMATION: ${UPLOAD_REQUIRE_CONFIRMATION:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       CORS_ORIGIN: ${CORS_ORIGIN}
     depends_on:

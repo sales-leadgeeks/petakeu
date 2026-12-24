@@ -79,7 +79,7 @@ try {
     if (result.status === "rejected") throw result.reason;
   }
 
-  const env = { ...stack.env, PORT: String(apiPort), UPLOAD_REQUIRE_CONFIRMATION: "true" };
+  const env = { ...stack.env, PORT: String(apiPort) };
   await evidence.run("pnpm", ["--filter", "@petakeu/server", "migrate"], { env, logFile: "migrate.log" });
   await evidence.run("pnpm", ["--filter", "@petakeu/server", "seed:regions"], { env, logFile: "seed.log" });
 

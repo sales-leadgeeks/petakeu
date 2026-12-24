@@ -13,7 +13,6 @@ import {
 
 import type { Job } from "bullmq";
 
-const previousSetting = process.env.UPLOAD_REQUIRE_CONFIRMATION;
 
 describe("staging an upload", () => {
   let gate: IntegrationGate = { available: false };
@@ -21,11 +20,9 @@ describe("staging an upload", () => {
 
   beforeAll(async () => {
     gate = await probeIntegrationInfrastructure();
-    process.env.UPLOAD_REQUIRE_CONFIRMATION = "true";
   });
 
   afterAll(async () => {
-    process.env.UPLOAD_REQUIRE_CONFIRMATION = previousSetting;
     await closeIntegrationClients();
   });
 

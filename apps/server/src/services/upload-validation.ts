@@ -1,3 +1,5 @@
+import { RegionDirectory, type DirectoryRegion } from './region-directory';
+
 export const PERIOD_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const CURRENCY_TOLERANCE_RATIO = 0.0001; // 0.01%
 
@@ -214,84 +216,35 @@ function addFinding(
   findings.push({ severity, code, column, message, details });
 }
 
-interface RegionRow {
-  id: string;
-  code_bps: string;
-  name: string;
-  level: number;
-  parent_id: string | null;
+/** Everything outside the row itself that decides whether it is valid. */
+export interface UploadValidationContext {
+  directory: RegionDirectory;
+  lockedPeriods: ReadonlySet<string>;
+  /** `paymentKey()` of the payments already stored for the periods in the file. */
+  existingPayments: ReadonlySet<string>;
 }
 
-async function resolveRegionByCode(db: Db, code: string): Promise<RegionRow | null> {
-  const result = await db.query(
-    `SELECT id::text, code_bps, name, level, parent_id::text
-       FROM regions
-      WHERE code_bps = $1
-      LIMIT 1`,
-    [code],
-  );
-  return (result.rows[0] as unknown as RegionRow | undefined) ?? null;
+export function paymentKey(regionId: string, period: string, source: string): string {
+  return `${regionId}|${period}|${source}`;
 }
 
-async function resolveRegionByName(
-  db: Db,
-  value: string,
-  level?: number,
-  parentId?: string | null,
-): Promise<RegionRow[]> {
-  const normalized = normalizeAlias(value);
-  if (!normalized) return [];
-  const values: unknown[] = [normalized];
-  const conditions = [
-    `(regexp_replace(lower(name), '[^[:alnum:]]', '', 'g') = $1
-      OR EXISTS (
-        SELECT 1 FROM region_aliases a
-         WHERE a.region_id = regions.id
-           AND a.active
-           AND a.normalized_alias = $1
-      ))`,
-  ];
-  if (level !== undefined) {
-    values.push(level);
-    conditions.push(`level = $${values.length}`);
-  }
-  if (parentId) {
-    values.push(parentId);
-    conditions.push(`parent_id = $${values.length}`);
-  }
-  const result = await db.query(
-    `SELECT id::text, code_bps, name, level, parent_id::text
-       FROM regions
-      WHERE ${conditions.join(' AND ')}
-      ORDER BY id
-      LIMIT 10`,
-    values,
+export async function loadValidationContext(db: Db, rows: readonly ParsedUploadRow[]): Promise<UploadValidationContext> {
+  const periods = [...new Set(rows.map((row) => normalizePeriod(row.periodRaw)).filter((period): period is string => period !== null && PERIOD_REGEX.test(period)))];
+  const directory = await RegionDirectory.load(db);
+  const locks = await db.query(
+    `SELECT to_char(period, 'YYYY-MM') AS period FROM fiscal_period_locks WHERE to_char(period, 'YYYY-MM') = ANY($1::text[])`,
+    [periods],
   );
-  return result.rows as unknown as RegionRow[];
-}
-
-async function regionExistsInScope(db: Db, regionId: string, provinceId: string | null): Promise<boolean> {
-  if (!provinceId) return true;
-  const result = await db.query(
-    `WITH RECURSIVE ancestors AS (
-       SELECT id, parent_id FROM regions WHERE id = $1
-       UNION ALL
-       SELECT r.id, r.parent_id FROM regions r JOIN ancestors a ON a.parent_id = r.id
-     )
-     SELECT EXISTS(SELECT 1 FROM ancestors WHERE id = $2) AS exists`,
-    [regionId, provinceId],
+  const payments = await db.query(
+    `SELECT region_id::text AS "regionId", to_char(period, 'YYYY-MM') AS period, source
+       FROM payments WHERE to_char(period, 'YYYY-MM') = ANY($1::text[])`,
+    [periods],
   );
-  return Boolean(result.rows[0]?.exists);
-}
-
-async function isLocked(db: Db, period: string): Promise<boolean> {
-  const result = await db.query(
-    `SELECT EXISTS(
-       SELECT 1 FROM fiscal_period_locks WHERE period = ($1 || '-01')::date
-     ) AS locked`,
-    [period],
-  );
-  return Boolean(result.rows[0]?.locked);
+  return {
+    directory,
+    lockedPeriods: new Set(locks.rows.map((row) => String(row.period))),
+    existingPayments: new Set(payments.rows.map((row) => paymentKey(String(row.regionId), String(row.period), String(row.source)))),
+  };
 }
 
 function parseField(
@@ -311,7 +264,8 @@ function parseField(
   return parsed;
 }
 
-export async function validateUploadRow(db: Db, input: ParsedUploadRow): Promise<ValidatedUploadRow> {
+export function validateUploadRow(context: UploadValidationContext, input: ParsedUploadRow): ValidatedUploadRow {
+  const { directory } = context;
   const findings: UploadFinding[] = [];
   const normalizedPeriod = normalizePeriod(input.periodRaw);
   const period = normalizedPeriod && PERIOD_REGEX.test(normalizedPeriod) ? normalizedPeriod : null;
@@ -361,9 +315,9 @@ export async function validateUploadRow(db: Db, input: ParsedUploadRow): Promise
     addFinding(findings, 'error', 'missing_source', 'source', 'Sumber wajib diisi');
   }
 
-  let provinceRegion: RegionRow | null = null;
+  let provinceRegion: DirectoryRegion | null = null;
   if (input.provinceRaw) {
-    const provinces = await resolveRegionByName(db, input.provinceRaw, 1);
+    const provinces = directory.findByName(input.provinceRaw, { level: 1 });
     if (provinces.length === 0) {
       addFinding(findings, 'error', 'unknown_province', 'province', `Provinsi '${input.provinceRaw}' tidak ditemukan`);
     } else if (provinces.length > 1) {
@@ -373,58 +327,64 @@ export async function validateUploadRow(db: Db, input: ParsedUploadRow): Promise
     }
   }
 
-  let region: RegionRow | null = null;
+  let region: DirectoryRegion | null = null;
   if (input.codeBpsRaw) {
-    region = await resolveRegionByCode(db, input.codeBpsRaw);
+    region = directory.findByCode(input.codeBpsRaw);
     if (!region) {
       addFinding(findings, 'error', 'unknown_region', 'code_bps', `Wilayah dengan kode BPS '${input.codeBpsRaw}' tidak ditemukan`);
+    } else if (input.regionRaw && !directory.findByName(input.regionRaw).some((candidate) => candidate.id === region?.id)) {
+      // BPS and Kemendagri give the same digits to different places, so a code
+      // alone is not proof of which region the operator meant.
+      addFinding(
+        findings,
+        'error',
+        'code_name_mismatch',
+        'code_bps',
+        `Kode ${input.codeBpsRaw} adalah ${region.name}, bukan '${input.regionRaw}'. Perbaiki kode atau nama wilayah.`,
+        { code: region.code, codeName: region.name, name: input.regionRaw },
+      );
     }
   }
 
   if (!region && input.regionRaw) {
-    const candidates = await resolveRegionByName(db, input.regionRaw, undefined, provinceRegion?.id);
-    if (candidates.length === 0) {
+    const candidates = directory.findByName(input.regionRaw, { provinceId: provinceRegion?.id });
+    // Without "Kota"/"Kabupaten", a province and a city can share a name; rows describe kabupaten/kota.
+    const regencies = candidates.filter((candidate) => candidate.level === 2);
+    const matches = regencies.length > 0 ? regencies : candidates;
+    if (matches.length === 0) {
       addFinding(findings, 'error', 'unknown_region', 'region', `Wilayah '${input.regionRaw}' tidak ditemukan`);
-    } else if (candidates.length > 1) {
-      addFinding(findings, 'error', 'ambiguous_region', 'region', `Wilayah '${input.regionRaw}' tidak unik`);
+    } else if (matches.length > 1) {
+      addFinding(findings, 'error', 'ambiguous_region', 'region', `Wilayah '${input.regionRaw}' tidak unik: ${matches.map((match) => match.name).join(' atau ')}?`);
     } else {
-      region = candidates[0];
+      region = matches[0];
     }
   }
 
-  if (!region && !input.regionRaw && provinceRegion) region = provinceRegion;
-  if (region && provinceRegion && !(await regionExistsInScope(db, region.id, provinceRegion.id))) {
-    addFinding(findings, 'error', 'province_region_mismatch', 'province', 'Wilayah tidak berada di provinsi yang dipilih');
+  if (!region && !input.regionRaw && !input.codeBpsRaw) region = provinceRegion;
+  if (region?.level === 1) {
+    // A province's figure is the sum of its kabupaten/kota; a separate row would be counted nowhere or twice.
+    addFinding(findings, 'error', 'province_level_row', 'region', `${region.name} adalah provinsi. Isi setoran per kabupaten/kota.`);
   }
-  if (region && provinceRegion && region.id === provinceRegion.id && region.level !== 1) {
-    addFinding(findings, 'error', 'province_region_mismatch', 'province', 'Wilayah dan provinsi tidak konsisten');
+  if (region && provinceRegion && !directory.isWithin(region.id, provinceRegion.id)) {
+    addFinding(findings, 'error', 'province_region_mismatch', 'province', `${region.name} tidak berada di provinsi ${provinceRegion.name}`);
   }
 
-  if (period && await isLocked(db, period)) {
+  if (period && context.lockedPeriods.has(period)) {
     addFinding(findings, 'error', 'locked_period', 'period', `Periode ${period} telah dikunci oleh admin`);
   }
 
-  let duplicate = false;
-  if (region && period) {
-    const result = await db.query(
-      `SELECT EXISTS(
-         SELECT 1 FROM payments WHERE region_id = $1 AND period = ($2 || '-01')::date AND source = $3
-       ) AS exists`,
-      [region.id, period, input.sourceRaw],
-    );
-    duplicate = Boolean(result.rows[0]?.exists);
-    if (duplicate) {
-      addFinding(findings, 'warning', 'duplicate_overwrite', 'region', 'Data untuk wilayah, periode, dan sumber sudah ada dan akan ditimpa');
-    }
+  const duplicate = Boolean(region && period && context.existingPayments.has(paymentKey(region.id, period, input.sourceRaw)));
+  if (duplicate) {
+    addFinding(findings, 'warning', 'duplicate_overwrite', 'region', 'Data untuk wilayah, periode, dan sumber sudah ada dan akan ditimpa');
   }
 
-  const provinceRegionId = provinceRegion?.id ?? (region?.level === 1 ? region.id : region?.parent_id ?? null);
+  const provinceRegionId = provinceRegion?.id ?? (region?.level === 1 ? region.id : region?.parentId ?? null);
   return {
     input,
     provinceRegionId,
     regionId: region?.id ?? null,
     regionLevel: region?.level ?? null,
-    regionCode: region?.code_bps ?? null,
+    regionCode: region?.code ?? null,
     regionName: region?.name ?? null,
     period,
     grossAmount,
