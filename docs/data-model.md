@@ -230,26 +230,27 @@ Gross, share and net per region, month and revenue type, for all confirmed data 
 
 ---
 
-### 6. User & Role (JWT contract)
+### 6. Users, sessions and invitations
 
-Authentication is currently claim-based; there is no `users` table in the
-database migrations. The API validates a JWT `sub` claim and one role from the
-following hierarchy:
+Migration 022. Secrets are stored as hashes only.
 
-| Role | Description | Permissions |
-|------|-------------|-------------|
-| `admin` | Pemprov Administrator | Approval, publish, period locks, audit access, and system administration |
-| `operator` | BPKAD/Bappeda Staff | Uploads, target registration, approval submission/review, and reports |
-| `viewer` | Read-only stakeholder | Analytics, choropleth, summaries, and reports |
-| `public` | Restricted public view | Aggregated classes without raw currency values where public mode is enabled |
+| Table | Holds |
+|-------|-------|
+| `users` | One row per person: `email` (lower case, unique), `name`, `role`, `password_hash`, `disabled_at` |
+| `user_sessions` | One row per signed-in browser, with `last_used_at`, `expires_at`, `revoked_at`, address and browser |
+| `refresh_tokens` | Hashes of the tokens a session has used; `used_at` marks spent ones |
+| `password_reset_tokens` | One-time links, valid one hour |
+| `user_invites` | Open and answered invitations with role and `region_ids` (empty: all regions), valid seven days |
+| `login_attempts` | Failed sign-ins per hashed address, with or without an account |
 
-`AUTH_DISABLED=true` injects a development-only admin identity and must not be
-used in production.
+| Role | Permissions |
+|------|-------------|
+| `admin` | Approval, publishing, period locks, targets, fiscal rules, accounts and audit |
+| `operator` | Uploads, corrections, targets, approval submission and review |
+| `viewer` | All figures, analytics and reports |
+| `public` | Visitors without an account: published classes without rupiah |
 
-Optional claim `regionIds?: string[]` (region UUIDs, not BPS codes). A present
-claim that is not an array of UUID strings is rejected with 401. The claim can
-only narrow a scope stored in `user_region_scopes`; on its own it grants nothing
-(see Region Scope below).
+`user_display_name(id)` turns the actor ids stored in other tables into names.
 
 ---
 
@@ -284,7 +285,7 @@ the actor, role, notes, metadata, and timestamp in the append-only event table.
 **Personal data — `approval_workflow_events.metadata.submitterEmail`:** on
 `submit` events the metadata JSONB carries the submitter's e-mail address.
 
-- *Source:* the JWT `email` claim at submit time. The claim is unverified
+- *Source:* the submitter's account at submit time. The claim is unverified
   client input, so it is validated with `isSafeEmailAddress` (single plain
   address, at most 254 characters, no CR/LF) before it is stored and again
   before it is used as a `to:` address.
@@ -345,14 +346,13 @@ matching rows are exported (`truncated = true` when more exist).
 
 | Field | Type | Constraints | Description |
 |-------|------|-------------|-------------|
-| `user_sub` | `TEXT` | PK part | JWT subject |
+| `user_sub` | `TEXT` | PK part | `users.id` as text |
 | `region_id` | `UUID` | PK part, `FK → regions.id ON DELETE RESTRICT` | Allowed province or regency |
 | `created_by` | `TEXT` | `NOT NULL` | Admin who assigned the row |
 | `created_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Assignment time |
 
 Effective scope: admin → unrestricted; user with zero rows → unrestricted;
-otherwise expand(rows) ∩ expand(claim) when a `regionIds` claim is present,
-where expand adds every descendant region via `regions.parent_id`.
+otherwise the rows with every region below them (`regions.parent_id`).
 
 ---
 
@@ -585,10 +585,8 @@ interface ApprovalReviewInput {
 // POST   /api/saved-views   (viewer+) body { page, name, params } -> 201; 409 on duplicate name
 // DELETE /api/saved-views/:id   (viewer+) -> 204; 404 when not the owner
 // GET    /api/me   (any authenticated role)
-//   -> { data: { sub, role, scope: { unrestricted, regionIds, regions: { regionId, name, level }[] } } }
-// GET    /api/admin/region-scopes            (admin) -> { data: { userSub, scoped, lastSeenAt, regions }[] }
-// GET    /api/admin/region-scopes/:userSub   (admin) -> { data: { userSub, regions } }
-// PUT    /api/admin/region-scopes/:userSub   (admin) body { regionIds: string[] } (0-200 UUIDs; [] clears)
+//   -> { data: { sub, email, name, role, scope: { unrestricted, regionIds, regions: { regionId, name, level }[] } } }
+// PUT    /api/users/:id/regions   (admin) body { regionIds: string[] } ([] means all regions)
 // GET    /api/meta/freshness   (any authenticated role, incl. public)
 //   -> { data: { dataAsOf: string | null; mvRefreshedAt: string | null; lastUploadId: string | null } }
 // GET    /api/meta/health   (viewer+) -> { data: SystemHealth } (200 or 503; details stripped)
@@ -640,8 +638,6 @@ interface ApprovalReviewInput {
 | Fiscal lock | month-normalized period; locked periods reject protected writes |
 | Staged upload | blocking errors prevent confirmation; warnings require acknowledgement; row revisions are optimistic-locked |
 | Region alias | normalized alias is unique within level/parent scope while active |
-| JWT role | role must be one of `public`, `viewer`, `operator`, `admin` |
-| JWT `regionIds` | when present, an array of UUID strings |
 | Reporting note | 1-2000 characters, one per region/month |
 | Saved view | name 1-80 characters, unique per user/page; page `map` or `analytics` |
 | Region scope | 0-200 region UUIDs per user; `ON DELETE RESTRICT` on regions |
@@ -661,7 +657,7 @@ interface ApprovalReviewInput {
 | 1.5 (pending release) | Persisted report-builder filters (`008_report_filters.sql`) |
 | 1.6 (pending release) | `report_jobs.requested_by` (`010`), `fiscal_alert_events` (`011`), `reporting_matrix_notes` (`012`), `saved_views` (`013`), `user_region_scopes` (`014`) |
 | 1.7 (pending release) | `report_templates` ownership columns and unique name index (`019`) |
-| 1.8 (pending release) | Official regions (`020`); revenue types, fiscal rules and one definition of revenue (`021`) |
+| 1.8 (pending release) | Official regions (`020`); revenue types, fiscal rules and one definition of revenue (`021`); accounts, sessions and invitations (`022`) |
 | 2.0 (future) | Historical boundary changes table and optional payment partitioning |
 
 ---

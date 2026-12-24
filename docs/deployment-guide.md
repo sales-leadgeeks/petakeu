@@ -40,7 +40,7 @@ Pada startup, server melakukan langkah berikut secara berurutan (lihat `src/inde
 Graceful shutdown menangani `SIGTERM`/`SIGINT`: menutup workers BullMQ, koneksi PostgreSQL, dan Redis sebelum proses berakhir.
 
 > [!IMPORTANT]
-> Pastikan `AUTH_DISABLED=false` tidak di-set di production. Set `AUTH_SECRET` ke string acak minimal 32 karakter: `openssl rand -base64 32`
+> Server tidak mau berjalan tanpa `AUTH_SECRET` (minimal 32 karakter, `openssl rand -base64 48`), dan menolak `AUTH_DISABLED=true` di production. Set juga `APP_PUBLIC_URL` ke alamat aplikasi web. Buat admin pertama dengan `node dist/cli/create-admin.js --email … --name …` di dalam container API.
 
 ## R4 Staging Release Verification
 
@@ -133,6 +133,7 @@ STORAGE_ACCESS_KEY=your-access-key
 STORAGE_SECRET_KEY=your-secret-key
 STORAGE_REGION=us-east-1
 AUTH_SECRET=your-32-char-secret-from-openssl
+APP_PUBLIC_URL=https://petakeu.go.id
 CORS_ORIGIN=https://petakeu.go.id
 LOG_LEVEL=info
 ```

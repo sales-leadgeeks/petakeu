@@ -26,48 +26,26 @@ Comprehensive security guide for Petakeu covering authentication, authorization,
 
 ## Authentication
 
-### JWT Implementation ✅ Implemented
+### Accounts and sessions
 
-**Status:** Implemented — `src/middleware/auth.ts` menggunakan library `jsonwebtoken` untuk memverifikasi token Bearer.
+See [ADR-013](adr/013-own-accounts-and-sessions.md) for the reasons.
 
-**Development mode:** Set `AUTH_DISABLED=true` untuk bypass auth (default di dev). Semua request diberikan user `dev-user` dengan role `admin`. Jika `AUTH_SECRET` kosong di luar production, fallback yang sama berlaku dan peringatan dicatat satu kali per proses.
-
-**Production mode:** Set `AUTH_SECRET` ke secret JWT yang kuat (min 32 karakter). `AUTH_DISABLED` harus `false` atau tidak di-set. Server menolak start (`NODE_ENV=production`) bila `AUTH_SECRET` kosong atau kurang dari 32 karakter, kecuali `AUTH_DISABLED=true` di-set eksplisit (dicatat sebagai error).
-
-```typescript
-// Token Structure
-interface JWTPayload {
-  sub: string;           // User ID
-  email?: string;        // User email
-  role?: string;         // 'admin' | 'operator' | 'viewer'
-  iat?: number;          // Issued at
-  exp?: number;          // Expires at
-}
-```
-
-**Generate token untuk testing:**
-```bash
-node -e "
-const jwt = require('jsonwebtoken');
-const token = jwt.sign(
-  { sub: 'user-001', email: 'admin@petakeu.go.id', role: 'admin' },
-  process.env.AUTH_SECRET,
-  { expiresIn: '8h' }
-);
-console.log(token);
-"
-```
-
-**Token Flow:**
-```
-1. User → SSO (SAML/OIDC) → Identity Provider
-2. IdP → Callback → Backend validates SAML/OIDC response
-3. Backend → Issues JWT (15 min access, 7 day refresh)
-4. Client → Stores tokens (HttpOnly cookie + memory)
-5. Requests → Authorization: Bearer <access_token>
-6. Middleware (src/middleware/auth.ts) → Validates JWT, extracts claims
-7. requireRole() → Checks role claim per endpoint
-```
+- **First administrator**: `pnpm --filter @petakeu/server create-admin --email nama@instansi.go.id --name "Nama Lengkap"`
+  (in the production image: `node dist/cli/create-admin.js …`). It prints a one-time link to choose a password. For an existing
+  account the same command makes it an administrator again and prints a reset link.
+- **Everyone else** is invited at `/admin/users`, with a role and regions. Without a mail server, or when sending fails, the
+  administrator gets the link to pass on.
+- **Requests** carry `Authorization: Bearer <access token>` (10 minutes). `requireAuth` reads the session and the account from
+  the database, so changes apply to the next request. `allowVisitors` marks the few routes that also answer people without an
+  account, as role `public`.
+- **Renewal** uses the `petakeu_refresh` cookie (`HttpOnly`, `SameSite=Strict`, path `/api/auth`, `Secure` when `APP_PUBLIC_URL` is
+  https). Each use replaces it. A reused one ends the session.
+- **Ending access**: people end their sessions at `/profile`; administrators end sessions, disable accounts and make reset links
+  at `/admin/users`. Disabling also cancels the invitations that person sent. The last administrator cannot be removed.
+- **Start-up checks**: the server refuses to start without an `AUTH_SECRET` of 32 characters, and with `AUTH_DISABLED=true` in
+  production.
+- **Audit**: sign-ins, failures, resets, invitations and every account change are in the audit trail. Passwords, links and the
+  addresses of failed attempts are not.
 
 ### SSO Integration (Pemprov)
 

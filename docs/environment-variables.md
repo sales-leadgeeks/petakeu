@@ -20,8 +20,8 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `STORAGE_ACCESS_KEY` | **Yes** (prod) | `admin` | MinIO/S3 access key |
 | `STORAGE_SECRET_KEY` | **Yes** (prod) | `password123` | MinIO/S3 secret key |
 | `STORAGE_REGION` | No | `us-east-1` | S3 region (required for AWS S3) |
-| `AUTH_SECRET` | **Yes** (prod) | — | JWT signing secret (min 32 chars). Startup fails when `NODE_ENV=production` and it is missing/shorter than 32 chars, unless `AUTH_DISABLED=true`. Outside production a missing secret falls back to `dev-user`/admin and warns once. Generate: `openssl rand -base64 32` |
-| `AUTH_DISABLED` | No | `true` | Set to `true` to bypass JWT auth entirely (dev only). Must be `false` in production; if `true` in production the server starts but logs an error once. A missing `AUTH_SECRET` no longer implies this flag. |
+| `AUTH_SECRET` | **Yes** | — | Signs access tokens, at least 32 characters. The server does not start without it, unless `AUTH_DISABLED=true`. Changing it signs nobody out for longer than one renewal. Generate: `openssl rand -base64 48` |
+| `AUTH_DISABLED` | No | `false` | `true` makes every request an administrator, for development without sign-in. Refused when `NODE_ENV=production` |
 | `AUTH_ISSUER` | No | `petakeu` | JWT issuer claim |
 | `AUTH_AUDIENCE` | No | `petakeu-api` | JWT audience claim |
 | `PUBLIC_REQUIRES_PUBLISHED` | No | `true` | Visitors see only data whose upload was published. Set to `false` to show them all confirmed data |
@@ -42,11 +42,11 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `REPORT_EMAIL_SUBJECT` | No | `Petakeu Executive Revenue Summary` | Subject prefix for automated report emails |
 | `APPROVAL_NOTIFY_TO` | No | — | Comma/space-separated reviewer/approver addresses for approval "submitted" e-mails. Unset: submission e-mails are skipped and logged once. No fallback to `REPORT_EMAIL_TO`. Submitter e-mails (review notes, approved, published) require the JWT `email` claim; the address is stored in the submit event `metadata.submitterEmail` (personal data). |
 | `APPROVAL_EMAIL_FROM` | No | `REPORT_EMAIL_FROM`, then `EMAIL_FROM` | Sender address for approval notification e-mails (also needs `SMTP_HOST`) |
-| `APP_PUBLIC_URL` | No | — | Optional public base URL used for links in approval e-mails |
+| `APP_PUBLIC_URL` | **Yes** (prod) | `http://localhost:5173` | Address of the web app, used in e-mailed links. With `https://` the session cookie is `Secure` |
 | `ALERTS_ENABLED` | No | `true` | Set to `false` to disable IRF alert evaluation entirely (kill switch; no queries run). Evaluation runs via the `alert-evaluation` BullMQ queue after each MV refresh cron and after an upload is confirmed. |
 | `ALERTS_MIN_COVERAGE` | No | `0.8` | Minimum share (0-1) of regencies that must have reported for a period before alerts are evaluated. Below it the run is skipped and logged at warn. Lower it if provinces are uploaded one at a time. |
 | `EMAIL_TO` | No | — | Recipient(s) of the IRF alert digest (comma-separated). There is no default recipient: without `EMAIL_TO` (or without `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`) alerts are recorded as pending and sent in one digest once email is configured. |
-| `EMAIL_FROM` | No | `noreply@petakeu.jatim.go.id` | Sender address for the IRF alert digest |
+| `EMAIL_FROM` | No | — | Sender of account e-mails (invitations, password resets) and of the IRF alert digest (there: `noreply@petakeu.jatim.go.id` when unset). Falls back to `REPORT_EMAIL_FROM`, then `APPROVAL_EMAIL_FROM`. Without it or `SMTP_HOST`, administrators hand links over themselves |
 | `EMAIL_TEMPLATE` | No | `https://defisitwatch.jatim.go.id/detail/{regionId}` | Per-region link in the alert digest; `{regionId}` is replaced with the region UUID |
 | `WHATSAPP_ENABLED` / `WHATSAPP_API_KEY` / `WHATSAPP_PHONE_NUMBER` | No | — | WhatsApp alert channel (placeholder that only logs, once per run, when `WHATSAPP_ENABLED=true` and an API key is set) |
 
@@ -87,7 +87,7 @@ The following are set automatically in the development Docker Compose:
 | `api` | `STORAGE_ENDPOINT` | `http://minio:9000` |
 | `api` | `STORAGE_ACCESS_KEY` | `admin` |
 | `api` | `STORAGE_SECRET_KEY` | `password123` |
-| `api` | `AUTH_DISABLED` | `true` |
+| `api` | `AUTH_DISABLED` | No | `false` | `true` makes every request an administrator, for development without sign-in. Refused when `NODE_ENV=production` |
 | `web` | `VITE_API_BASE_URL` | `http://api:4000/api` |
 
 ---

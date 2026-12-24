@@ -553,7 +553,8 @@ ORDER BY month;
 
 | Version | Description | Status |
 |---------|-------------|--------|
-| 022+ | Optional historical boundary and payment partitioning work | Future |
+| 022 | Accounts, sessions, password resets, invitations and sign-in attempts | Pending release |
+| 023+ | Optional historical boundary and payment partitioning work | Future |
 
 ---
 

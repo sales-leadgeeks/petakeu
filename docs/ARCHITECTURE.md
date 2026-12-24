@@ -145,8 +145,9 @@ Application routes are mounted under `/api`:
 | `/api/meta` | [`meta.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/meta.ts) | `GET /freshness` (any authenticated role, including `public`): `{ dataAsOf, mvRefreshedAt, lastUploadId }`; contains no rupiah values. `GET /health` (`viewer+`): system status envelope `{ data: SystemHealth }` (200 or 503) with component details stripped. |
 | `/api/report-templates` | [`report-templates.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/report-templates.ts) | Shared report-template library: `GET /` and `GET /:id` (`operator+`); `POST /`, `PUT /:id`, `DELETE /:id` (`admin`, audited). Names are unique case-insensitively (409 on conflict); rows record `created_by`/`updated_by`. |
 | `/api/saved-views` | [`saved-views.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/saved-views.ts) | Per-user saved views (`viewer+`): `GET /?page=map\|analytics` (own views), `POST /` (409 on duplicate name), `DELETE /:id` (404 when not the owner). |
-| `/api/me` | [`me.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/me.ts) | `GET /` (any authenticated role): `sub`, `role`, and the caller's effective region scope. |
-| `/api/admin/region-scopes` | [`region-scopes.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/region-scopes.ts) | Region-scope administration (`admin`): `GET /` (known users and scope status), `GET /:userSub`, `PUT /:userSub` (replace the set; audited). |
+| `/api/me` | [`me.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/me.ts) | `GET /` (signed in): id, name, e-mail, role and region scope. `PATCH /`: own name. |
+| `/api/auth` | [`auth.ts`](../apps/server/src/routes/v1/auth.ts) | Sign-in, renewal, sign-out, password reset and change, invitations, own sessions. |
+| `/api/users` | [`users.ts`](../apps/server/src/routes/v1/users.ts) | Accounts (`admin`, audited): list, invite, change role and regions, disable, reset link, end sessions. |
 
 ---
 
@@ -386,40 +387,25 @@ Application telemetry is exposed without coupling the API to a vendor-specific b
 
 ## 10. Authentication & Authorization
 
-Authentication is based on **JWT (JSON Web Tokens)** transmitted via the `Authorization: Bearer <token>` header.
+Petakeu issues its own tokens for accounts in `users` ([ADR-013](adr/013-own-accounts-and-sessions.md)). `requireAuth` verifies the
+bearer token, then reads its session and account from the database. `requireRole` compares roles. `allowVisitors` marks routes
+that also answer people without an account, with role `public` and without rupiah.
 
-### Middleware Control Flow
-
-```
-Request → requireAuth → Is AUTH_DISABLED=true? ──Yes──> Assign Dev User (Role: Admin) → Next()
-                              │
-                              No
-                              ▼
-                    Validate JWT Signature
-                              │
-                    Valid? ───┼──Yes──> req.user = payload ──> requireRole(role)? ──> Next()
-                              │
-                             No
-                              ▼
-                     Return HTTP 401 / 403
-```
-
-*   **Dev Mode**: Setting `AUTH_DISABLED=true` injects a synthetic admin user (`sub: 'dev-user'`, `role: 'admin'`) for local sandbox testing.
+*   **Development**: `AUTH_DISABLED=true` makes everyone the administrator `dev-user`. Production refuses it.
 *   **Role Enforcement**: The hierarchy is `public` → `viewer` → `operator` → `admin`. Analytics reads require `viewer+`, target registration and approval submission/review require `operator+`, and approval/publish/period-lock actions require `admin`.
 *   **Report ownership**: `GET /api/reports` and `GET /api/reports/:id` return only the caller's own jobs (`report_jobs.requested_by = sub`) for non-admins; admins see all, and legacy (`NULL`) and scheduled (`system:scheduler`) jobs are admin-only.
 
 ### Region Scoping
 
-Operator accounts can be restricted to regions through the `user_region_scopes` table (migration 014, keyed by JWT `sub`), which is the single source of truth and is managed by admins at `/admin/region-scopes` (`GET`/`PUT /api/admin/region-scopes[/:userSub]`, audited as `region_scope`). Admins and users with no rows are unrestricted. When rows exist, the effective scope is the rows expanded to all descendant regions via `regions.parent_id`, intersected with the expanded optional JWT `regionIds` claim (region UUIDs), so a claim can only narrow and never grant; the result is cached in-process for 30 s per user and invalidated on `PUT`. Enforcement is server-side and fail-closed for scoped users (`scope-service.ts`): upload list/get/rows hide out-of-scope uploads (404), confirm checks every staged row's region (403 `REGION_SCOPE` with the region names; zero staged rows is also denied), row edits require the new region to be in scope, cancel is limited to the creator or an admin, approval submit/review and the approval list filter by scope, target registration, reporting-matrix note writes and region-alias writes check the target region, and the upload worker's direct-persist path fails the upload with a `REGION_OUT_OF_SCOPE` finding. `GET /api/me` returns `{ data: { sub, role, scope: { unrestricted, regionIds, regions: [{ regionId, name, level }] } } }`, which the upload page uses to tell operators which regions they may upload for (or that they are not yet restricted).
+Operator accounts can be restricted to regions through the `user_region_scopes` table (migration 014, keyed by account id), which is the single source of truth and is managed by admins at `/admin/users` (`PUT /api/users/:id/regions`, audited as `user.set_regions`). Admins and users with no rows are unrestricted. When rows exist, the effective scope is the rows expanded to all descendant regions via `regions.parent_id`; the result is cached in-process for 30 s per user and invalidated on a change. Enforcement is server-side and fail-closed for scoped users (`scope-service.ts`): upload list/get/rows hide out-of-scope uploads (404), confirm checks every staged row's region (403 `REGION_SCOPE` with the region names; zero staged rows is also denied), row edits require the new region to be in scope, cancel is limited to the creator or an admin, approval submit/review and the approval list filter by scope, target registration, reporting-matrix note writes and region-alias writes check the target region, and the upload worker's direct-persist path fails the upload with a `REGION_OUT_OF_SCOPE` finding. `GET /api/me` returns `{ data: { sub, role, scope: { unrestricted, regionIds, regions: [{ regionId, name, level }] } } }`, which the upload page uses to tell operators which regions they may upload for (or that they are not yet restricted).
 
 Known limitations (by decision):
 
-*   Operators with no scope rows remain unrestricted; the admin page flags them as "Belum dibatasi" and `/api/me` reports `unrestricted: true` to the operator.
+*   Operators with no scope rows remain unrestricted; the users page counts them and `/api/me` reports `unrestricted: true` to the operator.
 *   `POST /api/uploads` cannot be scoped before rows are parsed; the confirm path and the worker's direct-persist path enforce scope afterwards.
 *   The worker's direct-persist scope check resolves the uploader from `uploads.created_by`; an upload whose `created_by` is `NULL` is treated as unrestricted.
 *   Scheduled reports have no actor and are unscoped; report export and analytics reads are not region-scoped (scoping covers writes to region data).
 *   `AUTH_DISABLED=true` bypasses scoping entirely (the injected dev user is an admin).
-*   The admin "known users" list is a heuristic over `user_region_scopes`, `uploads.created_by`, and upload-related `audit_logs` rows; a user who has never acted appears only after their `sub` is entered manually.
 
 ---
 

@@ -2,12 +2,16 @@
 
 ## Unreleased
 ### Added
+- **Accounts**: sign-in, invitations, password reset, sessions per device, and user administration (`/admin/users`). The first administrator comes from the `create-admin` command.
 - **Official regions**: 38 provinces and 514 kabupaten/kota with BPS codes and real boundaries.
 - **Aturan bagi hasil** (`/admin/fiscal-rules`): the provincial share by revenue type, place and months, with an impact preview.
 - **Revenue types**: Setoran, PBB-P2, BPHTB, PKB and BBNKB in imports, targets, filters, analytics and exports.
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Changed
+- **Breaking:** tokens from other issuers are no longer accepted, the server does not start without `AUTH_SECRET`, and `AUTH_DISABLED=true` is refused in production. See [ADR-013](adr/013-own-accounts-and-sessions.md).
+- Visitors without an account can open `/map` and `/about`; everything else asks them to sign in.
+- Approvals, uploads, notes and the audit trail show names instead of ids. "Cakupan Wilayah" is now part of "Pengguna".
 - Every page, report and export reads the same figures. Regions without a report show "Belum lapor" instead of Rp 0 and are not ranked.
 - Visitors see only published data. Signed-in users see all confirmed data, marked "Belum dipublikasikan".
 - The upload template is an Excel file. Old `.xls` files are rejected with instructions.

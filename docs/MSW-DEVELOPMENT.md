@@ -164,3 +164,9 @@ Ketika backend sudah siap:
 **Status**: ✅ **MSW AKTIF & BERJALAN**  
 **URL**: http://localhost:5175  
 **Last Updated**: 21 Oktober 2025
+
+## Signing in against the mocks
+
+Without a stored session the mocks act like a server with `AUTH_DISABLED=true`: you are an administrator. To try sign-in, choose
+"Keluar" or open `/login`, then use `admin@contoh.go.id`, `operator@contoh.go.id` or `pengamat@contoh.go.id` with the password
+`kata sandi contoh`. The links `/accept-invite#token=invite-ok` and `/reset-password#token=reset-ok` work; other tokens are refused.

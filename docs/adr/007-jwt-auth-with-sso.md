@@ -1,7 +1,7 @@
 # ADR-007: JWT Authentication with SSO Integration
 
 ## Status
-Proposed
+Superseded by [ADR-013](013-own-accounts-and-sessions.md)
 
 ## Context
 Petakeu requires authentication and authorization for:

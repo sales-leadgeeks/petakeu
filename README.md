@@ -124,9 +124,14 @@ Seluruh endpoint aplikasi berada di bawah `base_url: /api`. Endpoint operasional
 | `/api/analytics/targets` | `GET` / `POST` | Baca target pendapatan (`viewer+`) atau daftarkan target (`operator+`) |
 | `/api/approvals/...` | `GET` / `POST` | Submit, review, approve, publish workflow dan lock/unlock periode fiskal |
 
-Endpoint API yang membaca data memerlukan JWT Bearer sesuai role. Hierarki role
-adalah `public` → `viewer` → `operator` → `admin`; `AUTH_DISABLED=true` hanya
-untuk development lokal.
+Pengunjung tanpa akun hanya dapat membuka peta publik tanpa nilai rupiah. Selain itu perlu masuk; hierarki peran adalah
+`viewer` → `operator` → `admin`. Admin pertama dibuat dengan perintah:
+
+```bash
+pnpm --filter @petakeu/server create-admin --email nama@instansi.go.id --name "Nama Lengkap"
+```
+
+Selanjutnya, undang pengguna lain di `/admin/users`. `AUTH_DISABLED=true` mematikan sistem masuk, hanya untuk development lokal.
 
 ---
 
