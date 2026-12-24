@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * In-app IRF alert banner on /map (MSW mode). The mock layer seeds one red

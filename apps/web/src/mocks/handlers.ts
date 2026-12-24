@@ -550,6 +550,9 @@ const handleGetFreshness: ResponseResolver<RestRequest, RestContext> = (req, res
 };
 
 const handleGetChoropleth: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  if (window.sessionStorage.getItem("petakeu.mock-fail") === "choropleth") {
+    return res(ctx.status(500), ctx.json({ error: "Terjadi kesalahan pada server" }));
+  }
   const scenarioKey = getScenarioKey(req);
   const dataset = getScenarioDataset(scenarioKey);
   const period = req.url.searchParams.get("period") ?? dataset.defaultPeriod;

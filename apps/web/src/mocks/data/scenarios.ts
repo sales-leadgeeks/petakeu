@@ -89,6 +89,8 @@ function createScenario(key: string): ScenarioDataset {
         defaultPeriod: PERIODS[PERIODS.length - 1]
       };
     }
+    case "empty":
+      return { key: "empty", payments: [], defaultPeriod: PERIODS[PERIODS.length - 1] };
     case "normal":
     default: {
       const records = buildRecords(baseSeries);

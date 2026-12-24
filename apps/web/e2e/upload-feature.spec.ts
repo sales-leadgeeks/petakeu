@@ -1,8 +1,7 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, SCREENSHOT_DIR } from "./fixtures";
 import path from "path";
 import fs from "fs";
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "e2e-screenshots");
 
 test.describe("Upload Feature & File Processing", () => {
   test.beforeEach(async ({ page }) => {

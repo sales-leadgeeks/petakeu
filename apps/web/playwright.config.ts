@@ -4,10 +4,15 @@ const externalBaseURL = process.env.PETAKEU_E2E_BASE_URL ?? process.env.PLAYWRIG
 const baseURL = externalBaseURL ?? "http://localhost:5175";
 const outputDir = process.env.PLAYWRIGHT_OUTPUT_DIR ?? "test-results";
 const reportDir = process.env.PLAYWRIGHT_REPORT_DIR ?? "playwright-report";
+// Use a browser that is already on the machine instead of the one Playwright downloads.
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined;
+// `security-contracts` talks to a deployed API with real tokens; the staging workflow runs it.
+const runLiveContracts = process.env.PETAKEU_RUN_LIVE_E2E === "1";
 const jsonOutputFile = process.env.PLAYWRIGHT_JSON_OUTPUT_FILE ?? `${reportDir}/results.json`;
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: runLiveContracts ? [] : /security-contracts\.spec\.ts/,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,
@@ -20,13 +25,15 @@ export default defineConfig({
   ],
   use: {
     baseURL,
+    launchOptions: { executablePath },
     trace: process.env.CI ? "retain-on-failure" : "on-first-retry",
-    screenshot: "only-on-failure",
-    video: "retain-on-failure"
+    screenshot: "only-on-failure"
   },
   projects: [
     {
       name: "chromium-desktop",
+      // The navigation drawer only exists below the desktop breakpoint.
+      grepInvert: /@drawer/,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1440, height: 900 }

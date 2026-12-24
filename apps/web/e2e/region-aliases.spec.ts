@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * Admin region-alias page (MSW mode). The MSW `aliasesStore` is seeded with

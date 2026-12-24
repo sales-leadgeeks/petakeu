@@ -1,7 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, SCREENSHOT_DIR } from "./fixtures";
 import path from "path";
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "e2e-screenshots");
 
 test.describe("Reports Summary & About Documentation Features", () => {
   test("should render Reports Summary with API-driven metric cards", async ({ page }, testInfo) => {

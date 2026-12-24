@@ -1,13 +1,12 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, SCREENSHOT_DIR } from "./fixtures";
 import path from "path";
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "e2e-screenshots");
 
 /**
  * E2E Test Suite: Tier 4 - Real-World Scenarios & Workload Workflows
  * 
  * Features & Specifications:
- * 1. Real-world map interaction and choropleth period filter navigation workflow.
+ * 1. (Map interaction and period switching live in map-dashboard.spec.ts.)
  * 2. Multi-region summary comparison and regional financial analytics UI flow.
  * 3. Integrated end-to-end report export workflow (UI interaction to job enqueueing & download polling).
  * 4. Payment data upload, cache invalidation, and real-time map summary refresh workflow.
@@ -16,40 +15,6 @@ const SCREENSHOT_DIR = path.resolve(process.cwd(), "e2e-screenshots");
 
 test.describe("Tier 4: Real-World Application Workflows & Scenarios", () => {
   
-  // --------------------------------------------------------------------------
-  // Scenario 1: Real-World Map Dashboard Interaction & Choropleth Filter Navigation
-  // --------------------------------------------------------------------------
-  // Hardcoded-map assertions; superseded by .plans/map-real-data.md (API-driven /map). Rewrite against MSW scenario data.
-  test.fixme("4.1: Real-world Map Dashboard interaction: period selection, choropleth layer rendering, and region info panel inspection", async ({ page }, testInfo) => {
-    await page.goto("/");
-    await page.waitForLoadState("networkidle");
-
-    // Wait for simulated map loading
-    await page.waitForTimeout(1000);
-
-    // Verify main page elements (Map container, header title, legend)
-    await expect(page.getByText("Skala Kuantil Pendapatan").first()).toBeVisible();
-
-    // Select period "2024-Q2" via Radix Select dropdown
-    const periodTrigger = page.getByRole("combobox", { name: "Pilih periode" });
-    if (await periodTrigger.isVisible()) {
-      await periodTrigger.click();
-      await page.waitForTimeout(300);
-      const option = page.getByText("2024-Q2").last();
-      if (await option.isVisible()) {
-        await option.click();
-        await page.waitForTimeout(1000);
-      }
-    }
-
-    // Verify region info panel or selected region card displays
-    await expect(page.getByText("Wilayah Dipilih").first()).toBeVisible();
-
-    // Capture screenshot of interactive map dashboard
-    const screenshotPath = path.join(SCREENSHOT_DIR, `16-real-world-map-interaction-${testInfo.project.name}.png`);
-    await page.screenshot({ path: screenshotPath, fullPage: true });
-  });
-
   // --------------------------------------------------------------------------
   // Scenario 2: Multi-Region Summary Comparison & Regional Financial Analytics
   // --------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 
 /**
  * E2E Test Suite for Requirement R1: Future Period Warning Flag (forecast=false)

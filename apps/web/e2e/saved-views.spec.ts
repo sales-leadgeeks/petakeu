@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 
 /**
  * Saved views (MSW mode, `savedViewsStore` keyed by the decoded token `sub`).

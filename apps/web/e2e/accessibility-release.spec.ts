@@ -1,14 +1,12 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+import { expect, type Locator, type Page, signInAs, test } from "./fixtures";
 
 /**
  * R5 release gates for the routed shell.
  *
- * These checks intentionally exercise the browser-facing contracts only. Live
- * API/RBAC tests remain in their existing opt-in specs; the admin route below
- * is skipped unless a real admin JWT is supplied by the test environment.
+ * These checks exercise the browser-facing contracts only.
  */
-
-const adminToken = process.env.PETAKEU_ADMIN_TOKEN;
 
 const primaryRoutes = [
   { path: "/map", label: "Peta Panas" },
@@ -26,16 +24,6 @@ function visibleNavControl(page: Page, label: string): Locator {
   // The desktop and mobile shells both render navigation. Selecting visible
   // controls keeps this deterministic at all three configured viewports.
   return page.locator("a:visible, button:visible").filter({ hasText: label }).first();
-}
-
-async function installAdminToken(page: Page) {
-  test.skip(
-    !adminToken,
-    "Admin route checks require PETAKEU_ADMIN_TOKEN (a real JWT) and are infrastructure/auth gated"
-  );
-  await page.addInitScript((token) => {
-    window.localStorage.setItem("petakeu.access_token", token);
-  }, adminToken!);
 }
 
 async function waitForRouteShell(page: Page, path: string) {
@@ -161,13 +149,9 @@ test.describe("R5 routed shell and responsive release gates", () => {
     );
   });
 
-  test("mobile navigation drawer opens, closes with Escape, and restores trigger focus", async ({
+  test("@drawer mobile navigation drawer opens, closes with Escape, and restores trigger focus", async ({
     page
-  }, testInfo) => {
-    test.skip(
-      testInfo.project.name === "chromium-desktop",
-      "Drawer contract is covered by tablet and mobile projects"
-    );
+  }) => {
     await waitForRouteShell(page, "/map");
 
     const menu = page.getByRole("button", { name: "Buka navigasi" });
@@ -186,12 +170,10 @@ test.describe("R5 routed shell and responsive release gates", () => {
     await expect(menu).toBeFocused();
   });
 
-  test("admin audit route remains role and infrastructure gated", async ({ page }) => {
-    await installAdminToken(page);
+  test("admin audit route opens for an admin", async ({ page }) => {
+    await signInAs(page, "admin");
     await waitForRouteShell(page, "/admin/audit");
 
-    // The API can be unavailable in local/browser-only runs. In that case the
-    // page-level error state is still the correct authenticated shell result.
     await expect(page.locator("main").first()).toContainText(/audit|log|akses|koneksi/i);
   });
 });
@@ -201,42 +183,7 @@ test.describe("R5 serious/critical accessibility gate", () => {
     test(`${route.path} has no serious or critical axe violations`, async ({ page }) => {
       await waitForRouteShell(page, route.path);
 
-      // @axe-core/playwright is intentionally optional in this repository. The
-      // test skips with an explicit reason until CI installs the dependency; it
-      // never substitutes a partial homemade accessibility scan.
-      let axeModule: {
-        AxeBuilder?: new (options: { page: Page }) => {
-          withTags: (tags: string[]) => {
-            analyze: () => Promise<{
-              violations: Array<{
-                id: string;
-                impact: string | null;
-                description: string;
-                nodes: unknown[];
-              }>;
-            }>;
-          };
-        };
-      };
-      try {
-        const loadModule = new Function("specifier", "return import(specifier)") as (
-          specifier: string
-        ) => Promise<typeof axeModule>;
-        axeModule = await loadModule("@axe-core/playwright");
-      } catch {
-        test.skip(
-          true,
-          "Axe scan skipped: @axe-core/playwright is not installed; add it to the web devDependencies in the CI accessibility job"
-        );
-        return;
-      }
-
-      if (!axeModule.AxeBuilder) {
-        test.skip(true, "Axe scan skipped: @axe-core/playwright did not expose AxeBuilder");
-        return;
-      }
-
-      const results = await new axeModule.AxeBuilder({ page })
+      const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa"])
         .analyze();
       const severeViolations = results.violations.filter(

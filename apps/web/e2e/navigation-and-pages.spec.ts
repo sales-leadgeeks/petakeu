@@ -1,7 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, SCREENSHOT_DIR } from "./fixtures";
 import path from "path";
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "e2e-screenshots");
 
 test.describe("Navigation and Page Layout Visual Tests", () => {
   test("should load Map Page by default and capture screenshot", async ({ page }, testInfo) => {

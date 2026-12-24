@@ -1,15 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, signInAs, test, type Page } from "./fixtures";
 
 /**
  * Browser release-hardening coverage for the shell that is mounted by the
  * current Vite app.
- *
- * Optional environment variables:
- * - PETAKEU_RBAC_PUBLIC_UI_URL / PETAKEU_RBAC_PRIVILEGED_UI_URL: role-aware UI URLs
  */
-
-const publicUiUrl = process.env.PETAKEU_RBAC_PUBLIC_UI_URL;
-const privilegedUiUrl = process.env.PETAKEU_RBAC_PRIVILEGED_UI_URL;
 
 async function uploadControlCount(page: Page) {
   const uploadButtons = await page.getByRole("button", { name: /unggah|upload/i }).count();
@@ -43,30 +37,28 @@ test.describe("release-hardening browser contracts", () => {
     await expect(page.getByText("Q1", { exact: true }).first()).toBeVisible();
   });
 
-  // Hardcoded-map assertions; superseded by .plans/map-real-data.md (API-driven /map). Rewrite against MSW scenario data.
-  test.fixme("selects a region feature and renders its detail surface", async ({ page }) => {
-    await page.goto("/");
+  test("selects a region and keeps it in the URL", async ({ page }) => {
+    await signInAs(page, "viewer");
+    await page.goto("/map?period=2025-08");
 
-    await page.getByRole("button", { name: "Bali", exact: true }).click();
-    await expect(page.getByText("Wilayah Dipilih", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Bali", exact: true })).toBeVisible();
-    await expect(page.getByText("Total Realisasi Anggaran", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /Denpasar/ }).first().click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("region")).toMatch(/Denpasar/);
+    await expect(page.getByRole("heading", { level: 2, name: /Denpasar/ })).toBeVisible();
   });
 
-  // Hardcoded-map assertions; superseded by .plans/map-real-data.md (API-driven /map). Rewrite against MSW scenario data.
-  test.fixme("command-palette region URLs stay on the map and preserve the selected period", async ({ page }) => {
-    await page.goto("/map?period=2024-Q2");
-    await page.getByRole("button", { name: /Cari Wilayah \/ Provinsi/i }).click();
+  test("picking a region in the command palette stays on the map and keeps the period", async ({ page }) => {
+    await signInAs(page, "viewer");
+    await page.goto("/map?period=2025-07");
+    await page.getByRole("button", { name: /Cari Wilayah \/ Provinsi/ }).click();
 
-    const input = page.getByPlaceholder("Ketik perintah atau cari...");
-    await input.fill("DI Yogyakarta");
-    await page.getByRole("dialog").getByRole("button", { name: "DI Yogyakarta", exact: true }).click();
+    await page.getByPlaceholder("Ketik perintah atau cari...").fill("Surabaya");
+    await page.getByRole("dialog").getByRole("button", { name: /Surabaya/ }).first().click();
 
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/map");
+    await expect.poll(() => new URL(page.url()).searchParams.get("region")).toMatch(/Surabaya/);
     const url = new URL(page.url());
-    expect(url.searchParams.get("region")).toBe("DI Yogyakarta");
-    expect(url.searchParams.get("period")).toBe("2024-Q2");
-    await expect(page.getByRole("heading", { name: "DI Yogyakarta", exact: true })).toBeVisible();
+    expect(url.pathname).toBe("/map");
+    expect(url.searchParams.get("period")).toBe("2025-07");
+    await expect(page.getByRole("heading", { level: 2, name: /Surabaya/ })).toBeVisible();
   });
 
   test("downloads the existing CSV template through the browser download contract", async ({ page }) => {
@@ -83,20 +75,23 @@ test.describe("release-hardening browser contracts", () => {
     expect(download.suggestedFilename()).toBe("template_laporan_petakeu.csv");
   });
 
-  test("distinguishes public and privileged UI surfaces when role-aware URLs are configured", async ({ page }) => {
-    test.skip(
-      !publicUiUrl || !privilegedUiUrl,
-      "PETAKEU_RBAC_PUBLIC_UI_URL and PETAKEU_RBAC_PRIVILEGED_UI_URL are required for role-aware UI coverage"
-    );
+  test("hides amounts and uploads from the public role and shows them to an operator", async ({ browser }) => {
+    const main = async (role: "public" | "operator") => {
+      const page = await (await browser.newContext()).newPage();
+      await signInAs(page, role);
+      await page.goto("/map");
+      await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
+      return page;
+    };
 
-    await page.goto(publicUiUrl!);
-    const publicText = await page.locator("body").innerText();
-    expect(publicText).not.toMatch(/Rp\s*\d[\d.]*/i);
-    expect(await uploadControlCount(page)).toBe(0);
+    const publicPage = await main("public");
+    expect(await publicPage.locator("body").innerText()).not.toMatch(/Rp\s*\d/i);
+    expect(await uploadControlCount(publicPage)).toBe(0);
 
-    await page.goto(privilegedUiUrl!);
-    const privilegedText = await page.locator("body").innerText();
-    expect(privilegedText).toMatch(/Rp\s*\d[\d.]*/i);
-    expect(await uploadControlCount(page)).toBeGreaterThan(0);
+    const operatorPage = await main("operator");
+    await expect(operatorPage.locator("main")).toContainText(/Rp\s*\d/);
+    expect(await uploadControlCount(operatorPage)).toBeGreaterThan(0);
+    await publicPage.context().close();
+    await operatorPage.context().close();
   });
 });
