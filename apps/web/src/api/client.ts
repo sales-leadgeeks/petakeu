@@ -1,5 +1,5 @@
 import { buildUrl } from "../config/api";
-import { getAccessToken, replaceRejectedToken } from "../lib/auth";
+import { getCredentials, replaceRejected } from "../lib/auth";
 
 import type {
   ApprovalListParams,
@@ -115,11 +115,11 @@ async function responseError(response: Response): Promise<ApiHttpError> {
  * access token, renews it and tries once more.
  */
 export async function fetchWithTimeout(input: string | URL, init: RequestOptions = {}): Promise<Response> {
-  const token = await getAccessToken();
-  const response = await send(input, init, token);
-  if (response.status !== 401 || !token) return response;
-  const renewed = await replaceRejectedToken(token);
-  return renewed ? send(input, init, renewed) : response;
+  const credentials = await getCredentials();
+  const response = await send(input, init, credentials.token);
+  if (response.status !== 401 || !credentials.token) return response;
+  const renewed = await replaceRejected(credentials);
+  return renewed ? send(input, init, renewed.token) : response;
 }
 
 async function send(input: string | URL, init: RequestOptions, token: string | null): Promise<Response> {
@@ -179,20 +179,25 @@ async function fetchJson<T>(input: string | URL, init?: RequestOptions): Promise
   return response.json() as Promise<T>;
 }
 
-/** For the account endpoints, which work with the session cookie and may answer without a body. */
-async function sendAccountRequest(method: string, path: string, body: unknown, signedIn: boolean): Promise<Response> {
+/**
+ * For endpoints around accounts, which may answer without a body. `signedIn` is a
+ * token already at hand, for requests sent while the session is held still by
+ * `signIn` or `signOut`: fetching one there would wait for itself.
+ */
+async function sendAccountRequest(method: string, path: string, body: unknown, signedIn: boolean | string): Promise<Response> {
   const init: RequestOptions = {
     method,
     credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body)
   };
-  const response = signedIn ? await fetchWithTimeout(buildUrl(path), init) : await send(buildUrl(path), init, null);
+  const url = buildUrl(path);
+  const response = signedIn === true ? await fetchWithTimeout(url, init) : await send(url, init, signedIn || null);
   if (!response.ok) throw await responseError(response);
   return response;
 }
 
-async function accountJson<T>(method: string, path: string, body?: unknown, signedIn = false): Promise<T> {
+async function accountJson<T>(method: string, path: string, body?: unknown, signedIn: boolean | string = false): Promise<T> {
   const response = await sendAccountRequest(method, path, body, signedIn);
   return ((await response.json()) as { data: T }).data;
 }
@@ -613,8 +618,8 @@ export const apiClient = {
     await sendAccountRequest("POST", "/auth/logout", undefined, false);
   },
   /** Ends every session of the account, this one included. */
-  async logoutEverywhere() {
-    await sendAccountRequest("POST", "/auth/logout-all", undefined, true);
+  async logoutEverywhere(token: string) {
+    await sendAccountRequest("POST", "/auth/logout-all", undefined, token);
   },
   async forgotPassword(email: string) {
     await sendAccountRequest("POST", "/auth/forgot-password", { email }, false);
@@ -622,8 +627,9 @@ export const apiClient = {
   async resetPassword(input: { token: string; password: string }) {
     await sendAccountRequest("POST", "/auth/reset-password", input, false);
   },
-  async changePassword(input: { currentPassword: string; newPassword: string }) {
-    await sendAccountRequest("POST", "/auth/change-password", input, true);
+  /** Ends every session of the account and gives this browser a new one. */
+  changePassword(input: { currentPassword: string; newPassword: string }, token: string) {
+    return accountJson<SignedInSession>("POST", "/auth/change-password", input, token);
   },
   getInvite(token: string) {
     return accountJson<InvitePreview>("POST", "/auth/invite", { token });

@@ -11,6 +11,8 @@ describe("return path after signing in", () => {
     ["//jahat.example/x", "/map"],
     ["/\\jahat.example/x", "/map"],
     ["javascript:alert(1)", "/map"],
+    ["//", "/map"],
+    ["/.//jahat.example/x", "/map"],
     ["/login?next=%2Flogin", "/map"]
   ])("%s leads to %s", (next, expected) => expect(safeReturnPath(next)).toBe(expected));
 

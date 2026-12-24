@@ -42,6 +42,7 @@ const listeners = new Set<() => void>();
 
 /** Renew this long before the end, so that a request does not arrive with a dead token. */
 const RENEW_BEFORE_MS = 30_000;
+const RENEW_TIMEOUT_MS = 10_000;
 const CHANNEL = "petakeu-session";
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
 
@@ -62,21 +63,28 @@ function forgetSession(expired: boolean) {
   update({ status: "visitor", user: null, role: "public", expired });
 }
 
-/** Called with the answer of a sign-in. Other tabs follow. */
-export function signedIn(session: SignedInSession) {
-  applySession(session);
-  channel?.postMessage(session.user.id);
+/** Signs in with the request `work` sends. Other tabs follow. */
+export function signIn(work: () => Promise<SignedInSession>): Promise<SignedInSession> {
+  return exclusively(async () => {
+    const session = await work();
+    applySession(session);
+    channel?.postMessage(session.user.id);
+    return session;
+  });
 }
 
-/** Called after signing out. Other tabs follow. */
-export function signedOut() {
-  forgetSession(false);
-  channel?.postMessage(null);
+/** Signs out with the request `work` sends. Other tabs follow. */
+export function signOut(work: () => Promise<void>): Promise<void> {
+  return exclusively(async () => {
+    await work();
+    forgetSession(false);
+    channel?.postMessage(null);
+  });
 }
 
-/** After a change of the own name. */
+/** After a change of the own name. An answer for whoever used this tab before is ignored. */
 export function userChanged(user: SignedInUser) {
-  update({ status: "signed-in", user, role: user.role, expired: false });
+  if (state.user?.id === user.id) update({ status: "signed-in", user, role: user.role, expired: false });
 }
 
 if (channel) {
@@ -87,14 +95,28 @@ if (channel) {
   };
 }
 
-/** One tab at a time: each renewal replaces the cookie the next one needs. */
-async function oneTabAtATime(work: () => Promise<void>): Promise<void> {
-  await (navigator.locks ? navigator.locks.request(CHANNEL, work) : work());
+let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * One request about the session cookie at a time, in all tabs together. Each
+ * replaces the cookie, so a slow renewal could otherwise undo a sign-in.
+ * Browsers without the Locks API (pages without https) keep order per tab.
+ */
+function exclusively<T>(work: () => Promise<T>): Promise<T> {
+  if (navigator.locks) return navigator.locks.request(CHANNEL, work) as Promise<T>;
+  const result = queue.then(work, work);
+  queue = result.catch(() => undefined);
+  return result;
 }
 
 async function requestSession(): Promise<void> {
   try {
-    const response = await fetch(buildUrl("/auth/refresh"), { method: "POST", credentials: "include" });
+    const response = await fetch(buildUrl("/auth/refresh"), {
+      method: "POST",
+      credentials: "include",
+      // Other tabs wait for this one.
+      signal: AbortSignal.timeout(RENEW_TIMEOUT_MS)
+    });
     if (!response.ok) throw new Error(`Pembaruan sesi gagal (status ${response.status})`);
     const { data } = (await response.json()) as { data: SignedInSession | null };
     if (data) applySession(data);
@@ -110,25 +132,32 @@ async function requestSession(): Promise<void> {
 
 /** Finds out who this browser belongs to, or renews the access token. Runs once at a time. */
 export function renewSession(): Promise<void> {
-  renewal ??= oneTabAtATime(requestSession).finally(() => {
+  renewal ??= exclusively(requestSession).finally(() => {
     renewal = null;
   });
   return renewal;
 }
 
-/** For a request the server answered with 401: a different token to try, or null. */
-export async function replaceRejectedToken(rejected: string): Promise<string | null> {
-  // Another request may have renewed it already.
-  if (accessToken?.value === rejected) await renewSession();
-  return accessToken && accessToken.value !== rejected ? accessToken.value : null;
+/** Whoever a request is sent for, and the proof. */
+export interface Credentials {
+  userId: string | null;
+  token: string | null;
 }
 
-/** A usable access token, or null for visitors. */
-export async function getAccessToken(): Promise<string | null> {
+/** For a request the server answered with 401: a fresh token of the same person, or null. */
+export async function replaceRejected({ userId, token }: Credentials): Promise<Credentials | null> {
+  // Another request may have renewed it already.
+  if (accessToken?.value === token) await renewSession();
+  // Someone else may have signed in meanwhile; this request is not theirs to send.
+  return accessToken && accessToken.value !== token && state.user?.id === userId ? { userId, token: accessToken.value } : null;
+}
+
+/** What to send requests with; without a token for visitors. */
+export async function getCredentials(): Promise<Credentials> {
   const unknown = state.status === "loading" || state.status === "unreachable";
   const runningOut = accessToken !== null && accessToken.expiresAt - RENEW_BEFORE_MS < Date.now();
   if (unknown || runningOut) await renewSession();
-  return accessToken?.value ?? null;
+  return { userId: state.user?.id ?? null, token: accessToken?.value ?? null };
 }
 
 function subscribe(listener: () => void) {

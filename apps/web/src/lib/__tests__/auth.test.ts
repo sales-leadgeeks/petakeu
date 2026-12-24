@@ -30,6 +30,9 @@ class FakeChannel {
 
 describe("session store", () => {
   let auth: AuthModule;
+  /** The token that the next request would carry. */
+  const token = async () => (await auth.getCredentials()).token;
+  const signIn = (value: SignedInSession) => auth.signIn(async () => value);
   let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
   beforeEach(async () => {
@@ -49,7 +52,7 @@ describe("session store", () => {
   it("asks the server once who this is, however many requests wait for it", async () => {
     fetchMock.mockImplementation(async () => answer(session("t-1")));
     expect(auth.getAuthState()).toMatchObject({ status: "loading", role: null });
-    expect(await Promise.all([auth.getAccessToken(), auth.getAccessToken(), auth.getAccessToken()])).toEqual(["t-1", "t-1", "t-1"]);
+    expect(await Promise.all([token(), token(), token()])).toEqual(["t-1", "t-1", "t-1"]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(auth.getAuthState()).toMatchObject({ status: "signed-in", role: "viewer", epoch: 0 });
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("t-1");
@@ -57,16 +60,16 @@ describe("session store", () => {
 
   it("treats no session as a visitor, without calling it an expired one", async () => {
     fetchMock.mockResolvedValue(answer(null));
-    expect(await auth.getAccessToken()).toBeNull();
+    expect(await token()).toBeNull();
     expect(auth.getAuthState()).toMatchObject({ status: "visitor", role: "public", expired: false });
   });
 
   it("does not mistake an unreachable server for a signed-out person, and tries again", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await expect(auth.getAccessToken()).rejects.toThrow("Failed to fetch");
+    await expect(token()).rejects.toThrow("Failed to fetch");
     expect(auth.getAuthState()).toMatchObject({ status: "unreachable", role: null });
     fetchMock.mockResolvedValueOnce(answer(session("t-1")));
-    expect(await auth.getAccessToken()).toBe("t-1");
+    expect(await token()).toBe("t-1");
     fetchMock.mockResolvedValueOnce(new Response("", { status: 502 }));
     await expect(auth.renewSession()).rejects.toThrow();
     expect(auth.getAuthState()).toMatchObject({ status: "signed-in", role: "viewer" });
@@ -75,37 +78,70 @@ describe("session store", () => {
   it("renews a token shortly before it runs out", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     fetchMock.mockImplementationOnce(async () => answer(session("t-1"))).mockImplementationOnce(async () => answer(session("t-2")));
-    expect(await auth.getAccessToken()).toBe("t-1");
+    expect(await token()).toBe("t-1");
     vi.setSystemTime(Date.now() + 560_000);
-    expect(await auth.getAccessToken()).toBe("t-1");
+    expect(await token()).toBe("t-1");
     vi.setSystemTime(Date.now() + 20_000);
-    expect(await auth.getAccessToken()).toBe("t-2");
+    expect(await token()).toBe("t-2");
     expect(auth.getAuthState().epoch).toBe(0);
   });
 
   it("renews a rejected token once for all requests that carried it", async () => {
-    auth.signedIn(session("t-1"));
+    const fresh = { userId: "u-1", token: "t-2" };
+    await signIn(session("t-1"));
     fetchMock.mockImplementation(async () => answer(session("t-2")));
-    expect(await Promise.all([auth.replaceRejectedToken("t-1"), auth.replaceRejectedToken("t-1")])).toEqual(["t-2", "t-2"]);
-    expect(await auth.replaceRejectedToken("t-1")).toBe("t-2");
+    expect(await Promise.all([auth.replaceRejected({ userId: "u-1", token: "t-1" }), auth.replaceRejected({ userId: "u-1", token: "t-1" })])).toEqual([fresh, fresh]);
+    expect(await auth.replaceRejected({ userId: "u-1", token: "t-1" })).toEqual(fresh);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("reports a session that ended by itself, and starts afresh for the next person", async () => {
     const forget = vi.fn();
     auth.onIdentityChange(forget);
-    auth.signedIn(session("t-1"));
+    await signIn(session("t-1"));
     fetchMock.mockResolvedValueOnce(answer(null));
-    expect(await auth.replaceRejectedToken("t-1")).toBeNull();
+    expect(await auth.replaceRejected({ userId: "u-1", token: "t-1" })).toBeNull();
     expect(auth.getAuthState()).toMatchObject({ status: "visitor", expired: true });
     expect(forget).toHaveBeenCalledTimes(1);
-    auth.signedIn(session("t-9", { id: "u-2", role: "admin" }));
+    await signIn(session("t-9", { id: "u-2", role: "admin" }));
     expect(auth.getAuthState()).toMatchObject({ role: "admin", expired: false });
     expect(forget).toHaveBeenCalledTimes(2);
   });
 
+  it("does not send one person's request again as someone else", async () => {
+    await signIn(session("t-1"));
+    fetchMock.mockResolvedValueOnce(answer(session("t-2", { id: "u-2" })));
+    expect(await auth.replaceRejected({ userId: "u-1", token: "t-1" })).toBeNull();
+    auth.userChanged({ ...session("t-1").user, name: "Nama Orang Lain" });
+    expect(auth.getAuthState().user).toMatchObject({ id: "u-2", name: "Siti" });
+  });
+
+  it("lets a slow renewal finish before signing in, so that it cannot undo it", async () => {
+    let answerRenewal: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answerRenewal = resolve)));
+    const renewal = auth.renewSession();
+    const login = vi.fn(async () => session("t-9", { id: "u-9" }));
+    const signingIn = auth.signIn(login);
+    await Promise.resolve();
+    expect(login).not.toHaveBeenCalled();
+    answerRenewal(answer(null));
+    await Promise.all([renewal, signingIn]);
+    expect(auth.getAuthState()).toMatchObject({ status: "signed-in", user: { id: "u-9" } });
+  });
+
+  it("gives up on a renewal that never ends", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort(new DOMException("", "TimeoutError")));
+    fetchMock.mockImplementation(async (_input, init) => {
+      init?.signal?.throwIfAborted();
+      return answer(null);
+    });
+    await expect(auth.renewSession()).rejects.toThrow();
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    expect(auth.getAuthState().status).toBe("unreachable");
+  });
+
   it("follows other tabs: signing out, and someone else signing in", async () => {
-    auth.signedIn(session("t-1"));
+    await signIn(session("t-1"));
     const otherTab = new FakeChannel();
     fetchMock.mockResolvedValueOnce(answer(session("t-2", { id: "u-2", name: "Budi" })));
     otherTab.postMessage("u-2");

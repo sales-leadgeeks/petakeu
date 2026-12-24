@@ -8,7 +8,7 @@ import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { Notice, PASSWORD_HINT, PasswordField, TextField, primaryButtonClass, secondaryButtonClass } from "../components/ui/form";
 import { useMe } from "../hooks/useMe";
 import { useToast } from "../hooks/useToast";
-import { signedOut, useAuth, userChanged } from "../lib/auth";
+import { getCredentials, signIn, signOut, useAuth, userChanged } from "../lib/auth";
 import { formatDateTime } from "../lib/format";
 import { ROLE_LABELS } from "../lib/labels";
 import { describeDevice } from "../lib/user-agent";
@@ -88,7 +88,10 @@ function PasswordCard() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const change = useMutation({
-    mutationFn: apiClient.changePassword,
+    mutationFn: async (input: { currentPassword: string; newPassword: string }) => {
+      const { token } = await getCredentials();
+      return signIn(() => apiClient.changePassword(input, token ?? ""));
+    },
     onSuccess: () => {
       setCurrentPassword("");
       setNewPassword("");
@@ -130,12 +133,14 @@ function SessionsCard() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["sessions"] })
   });
   const endAll = useMutation({
-    mutationFn: apiClient.logoutEverywhere,
-    onError: () => setConfirmAll(false),
-    onSuccess: () => {
-      navigate("/login", { replace: true });
-      signedOut();
-    }
+    mutationFn: async () => {
+      const { token } = await getCredentials();
+      await signOut(async () => {
+        await apiClient.logoutEverywhere(token ?? "");
+        navigate("/login", { replace: true });
+      });
+    },
+    onError: () => setConfirmAll(false)
   });
 
   return (

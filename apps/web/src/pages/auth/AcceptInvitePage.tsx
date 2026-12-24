@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { ApiHttpError, apiClient } from "../../api/client";
 import { Notice, PASSWORD_HINT, PasswordField, TextField, primaryButtonClass, secondaryButtonClass } from "../../components/ui/form";
-import { signedIn } from "../../lib/auth";
+import { signIn } from "../../lib/auth";
 import { ROLE_LABELS } from "../../lib/labels";
 import { linkToken } from "../../lib/return-path";
 
@@ -22,11 +22,8 @@ export function AcceptInvitePage() {
     retry: false
   });
   const accept = useMutation({
-    mutationFn: apiClient.acceptInvite,
-    onSuccess: (session) => {
-      navigate("/map", { replace: true });
-      signedIn(session);
-    }
+    mutationFn: (input: { token: string; name: string; password: string }) => signIn(() => apiClient.acceptInvite(input)),
+    onSuccess: () => navigate("/map", { replace: true })
   });
 
   if (!token || (invite.error instanceof ApiHttpError && invite.error.status === 410)) {

@@ -80,7 +80,7 @@ export const authHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     const { currentPassword, newPassword } = await request.json();
     if (currentPassword !== MOCK_PASSWORD) return fail(422, "Kata sandi saat ini salah", "WRONG_CREDENTIALS");
     sessions = sessions.filter((session) => session.current);
-    return weak(newPassword) ?? done();
+    return weak(newPassword) ?? HttpResponse.json({ data: sessionFor(mockSession()) });
   }),
   http.get(`${prefix}/auth/sessions`, () => HttpResponse.json({ data: sessions })),
   http.delete<{ id: string }>(`${prefix}/auth/sessions/:id`, ({ params }) => {

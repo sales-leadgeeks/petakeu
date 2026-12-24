@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { ApiHttpError, apiClient } from "../../api/client";
 import { Notice, PASSWORD_HINT, PasswordField, primaryButtonClass } from "../../components/ui/form";
-import { signedOut } from "../../lib/auth";
+import { signOut } from "../../lib/auth";
 import { linkToken } from "../../lib/return-path";
 
 import { AuthLayout } from "./AuthLayout";
@@ -14,12 +14,9 @@ export function ResetPasswordPage() {
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const reset = useMutation({
-    mutationFn: apiClient.resetPassword,
-    onSuccess: () => {
-      // The server ended every session of the account, perhaps the one in this browser.
-      signedOut();
-      navigate("/login?reset=1", { replace: true });
-    }
+    // The server ends every session of the account, perhaps the one in this browser.
+    mutationFn: (input: { token: string; password: string }) => signOut(() => apiClient.resetPassword(input)),
+    onSuccess: () => navigate("/login?reset=1", { replace: true })
   });
   const linkInvalid = !token || (reset.error instanceof ApiHttpError && reset.error.status === 410);
 

@@ -4,7 +4,7 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 
 import { apiClient } from "../../api/client";
 import { Notice, PasswordField, TextField, primaryButtonClass } from "../../components/ui/form";
-import { signedIn, useAuth } from "../../lib/auth";
+import { signIn, useAuth } from "../../lib/auth";
 import { safeReturnPath } from "../../lib/return-path";
 
 import { AuthLayout } from "./AuthLayout";
@@ -14,7 +14,7 @@ export function LoginPage() {
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const login = useMutation({ mutationFn: apiClient.login, onSuccess: signedIn });
+  const login = useMutation({ mutationFn: (input: { email: string; password: string }) => signIn(() => apiClient.login(input)) });
 
   if (status === "signed-in") return <Navigate to={safeReturnPath(searchParams.get("next"))} replace />;
 
