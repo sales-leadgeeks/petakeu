@@ -1239,7 +1239,8 @@ const alertsStore: MockRecentAlert[] = (() => {
       category: "red",
       irf: 60,
       reasons: ["Setoran turun >50% dibanding rata-rata"],
-      createdAt: nowIso()
+      // Start of today: a reload must not make the same alert look new again.
+      createdAt: new Date(new Date().setHours(0, 0, 0, 0)).toISOString()
     }
   ];
 })();

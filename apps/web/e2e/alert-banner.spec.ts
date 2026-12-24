@@ -32,7 +32,9 @@ test.describe("Banner peringatan Merah", () => {
     await expect(banner).toBeHidden();
     expect(await page.evaluate(() => window.localStorage.getItem("petakeu.alerts.seen_at"))).not.toBeNull();
 
+    const alerts = page.waitForResponse(/\/defisitwatch\/alerts/);
     await page.reload();
+    await alerts;
     await expect(page.getByRole("heading", { name: "Dasbor Intelijen Fiskal Daerah" })).toBeVisible();
     await expect(page.getByTestId("alert-banner")).toHaveCount(0);
   });
