@@ -29,12 +29,12 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
 | 1.1 | Real regions | done | `58dde71`, `49cb475` | `regions.integration.test.ts`: 38 + 514 rows, valid geometry, no overlap above 1%, 10 landmarks in the right kabupaten/kota; upgrade from migration 019 keeps all 57 payments on their region. Median overlap with the official June 2026 boundaries: 0.95. 26 Papua codes await an official check (see below) |
-| 1.2 | One definition of amounts (F8) | todo | | |
-| 1.3 | Fiscal rules engine | todo | | |
-| 1.4 | Revenue types | todo | | |
-| 1.5 | Missing data | todo | | |
-| 1.6 | Import fidelity | todo | | |
-| 1.7 | Publishing visibility (F7) | todo | | |
+| 1.2 | One definition of amounts (F8) | done | `82d4c94`, `83974be` | `revenue-consistency.integration.test.ts`: choropleth, `/rank`, overview, matrix, region summary, Excel and PDF totals equal to the sen for three filters, with amounts that floating point cannot add |
+| 1.3 | Fiscal rules engine | done | `61e03f0`, `1e3d3cc` | Integration tests: 15% default, versioning, specificity, overlap rejected (409), temporary rule returns to the interrupted one, preview changes nothing. `pnpm test:fullstack`: an admin sets PKB to 30% on `/admin/fiscal-rules` and the map shows Rp 150 jt of Rp 500 jt |
+| 1.4 | Revenue types | done | `82d4c94`, `cc83cd8`, `1e3d3cc` | Five types in import, keys, targets, filters, analytics and exports; the old template still imports (`upload-layout.test.ts`); the type filter follows from map to analytics and reports (`e2e/revenue-model.spec.ts`) |
+| 1.5 | Missing data | done | `82d4c94`, `1e3d3cc` | Unreported regions are `null`, unranked and unscored; a reported 0 stays a 0. Tested on every surface in `revenue-consistency` and in `e2e/revenue-model.spec.ts` |
+| 1.6 | Import fidelity | done | `cc83cd8`, `83974be` | Nine PRD rules, titles, subtotals, merged cells, formulas, units, Indonesian numbers, dashes, month and type columns, several sheets, duplicates, `.xls` rejected with instructions. Own export of all payments imports back with 0 differences. 500 rows staged in well under 3 s (asserted) |
+| 1.7 | Publishing visibility (F7) | done | `82d4c94`, `83974be`, `1e3d3cc` | Integration: nothing is public before `published`; a correction keeps the last published figure visible. Full-stack: a visitor sees an empty map before publication and the data after |
 
 ## Phase 2: identity and security
 
@@ -67,7 +67,7 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
-| 4.1 | Split `MapPage.tsx` | todo | | |
+| 4.1 | Split `MapPage.tsx` | done | `1e3d3cc` | `MapPage.tsx` is 237 lines; done early because item 1.x changed every part of it. `e2e/map-dashboard.spec.ts` passes |
 | 4.2 | Drill-down | todo | | |
 | 4.3 | Comparison | todo | | |
 | 4.4 | Anomaly flags | todo | | |
@@ -112,6 +112,11 @@ Choices made where the mission left room. Newest last.
 | 2026-12-24 | Boundaries from HDX COD-AB through a pinned npm package, not the newer official BIG set | BIG's terms forbid commercial resale of the data, so it is not an open licence; COD-AB is CC BY 3.0 IGO. BIG was used only to measure accuracy |
 | 2026-12-24 | Removed the direct-save upload path and `UPLOAD_REQUIRE_CONFIRMATION` | It saved partial files without the preview and confirmation the PRD requires, and every import rule would have had to exist twice |
 | 2026-12-24 | Uploads may not contain province-level amounts | A province is the sum of its kabupaten/kota (item 4.2); a separate province row would be counted twice or nowhere |
+| 2026-12-24 | Fiscal rules: place outranks type | A kabupaten/kota or province rule for all types beats a national rule for one type, because regional agreements are the exception to the national default |
+| 2026-12-24 | Targets are compared with gross revenue of the same region, month and type | Revenue without a target would otherwise raise the achievement; comparing by type also matches how targets are set |
+| 2026-12-24 | Overwriting a published figure makes the new one unpublished; visitors keep the previous published figure | The alternative was to show visitors "Belum lapor" for a region that did report |
+| 2026-12-24 | Files that count in thousands or millions are scaled, with a warning on every row | Rejecting them would send operators back to edit every amount by hand, which causes more errors than an acknowledged conversion |
+| 2026-12-24 | Removed the choropleth and region-summary "caching" browser specs | They asserted Redis behaviour against the mock API. The server integration suite tests the real cache |
 
 ## Differences from the mission text
 
@@ -123,6 +128,7 @@ Where the code did not match what MISSION.md describes.
 - The security overrides in `pnpm-workspace.yaml` were never applied: pnpm 8 reads them only from `package.json`.
 - Eight browser tests were parked as `fixme` or skipped, so the browser job could not have passed its own no-skips check.
 - A confirmed upload has no approval workflow until someone submits it. Item 1.7 must not treat such uploads as legacy data, or unpublished figures would be public.
+- Item 4.1 asks to split `MapPage.tsx` without behaviour change. It was split together with the 1.x data changes; the dead arrow buttons on the KPI cards were removed at the same time.
 
 ## Blocked on a human
 - GitHub does not start workflows for pushes to this repository because it is a fork. The owner can enable them once under **Actions** on GitHub. Until then CI is started with `workflow_dispatch` after each push.
