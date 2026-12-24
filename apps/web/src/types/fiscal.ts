@@ -8,12 +8,15 @@ export interface LeagueItem {
   badges: string[];
 }
 
+export type RiskCategory = "red" | "orange" | "green" | "unreported";
+
 /** DefisitWatch entry (`GET /defisitwatch/watchlist?periode=`). No rupiah. */
 export interface WatchlistItem {
   regionId: string;
   regionName: string;
-  irf: number;
-  category: "red" | "orange" | "green";
+  /** Null for a region that did not report: missing data is not a risk score. */
+  irf: number | null;
+  category: RiskCategory;
   topReason: string;
 }
 
@@ -29,38 +32,4 @@ export interface RecentAlert {
   reasons: string[];
   /** ISO timestamp */
   createdAt: string;
-}
-
-/** FiscalView ranking entry (`GET /rank?jenis=&period=&top=`). Rupiah amounts. */
-export interface FiscalRankingItem {
-  regionId: string;
-  regionName: string;
-  target: number;
-  realization: number;
-  percentage: number;
-  yoy: number;
-  rank: number;
-}
-
-/** Surplus/deficit per region (`GET /surplus-defisit?periode=`). Rupiah amounts. */
-export interface SurplusDeficitItem {
-  regionId: string;
-  regionName: string;
-  surplus: number;
-  deficit: number;
-  ytd: number;
-}
-
-/** DefisitWatch explanation for one region (`GET /defisitwatch/daerah/:id/penjelasan?periode=`). */
-export interface RegionRiskDetail {
-  regionId: string;
-  regionName: string;
-  irf: number;
-  category: "red" | "orange" | "green";
-  reasons: string[];
-  projection: {
-    target: number[];
-    realization: number[];
-    kas: number[];
-  };
 }

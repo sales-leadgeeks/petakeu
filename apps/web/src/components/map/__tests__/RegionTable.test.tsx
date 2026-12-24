@@ -12,7 +12,7 @@ function feature(regionId: string, name: string, value: number | undefined, clas
     type: "Feature",
     id: regionId,
     geometry: null,
-    properties: { regionId, name, value, classIndex, classLabel: `Kelas ${classIndex + 1}`, centroid: [0, 0] }
+    properties: { regionId, code: regionId, name, reported: true, value, classIndex, classLabel: `Kelas ${classIndex + 1}`, centroid: [0, 0] }
   };
 }
 
@@ -45,6 +45,22 @@ function setup(overrides: Partial<RegionTableProps> = {}) {
 const names = () => screen.getAllByTestId("region-row").map((row) => row.querySelector("td")?.textContent);
 
 describe("RegionTable", () => {
+  it("keeps regions without a report apart from low values and marks unpublished data", () => {
+    const [bandung, surabaya] = features;
+    setup({
+      features: [
+        { ...bandung, properties: { ...bandung.properties, reported: false, value: null, classIndex: null, classLabel: "Belum lapor" } },
+        { ...surabaya, properties: { ...surabaya.properties, value: 0, isPublished: false } }
+      ],
+      legend: [...legend, { classIndex: null, color: "#cbd5e1", label: "Belum lapor" }]
+    });
+    const [first, second] = screen.getAllByTestId("region-row");
+    expect(first).toHaveTextContent("Belum lapor");
+    expect(first).not.toHaveTextContent("Rp");
+    expect(second).toHaveTextContent("Rp 0");
+    expect(second).toHaveTextContent("Belum dipublikasikan");
+  });
+
   it("renders a captioned table with region, province, amount and class", () => {
     setup();
     const table = screen.getByRole("grid");

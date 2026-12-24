@@ -40,8 +40,8 @@ test.describe("Navigation and Page Layout Visual Tests", () => {
     await reportsBtn.click();
 
     // Verify Metrics and Charts are present
-    await expect(page.getByText("Total Wilayah")).toBeVisible();
-    await expect(page.getByText("Total Nominal")).toBeVisible();
+    await expect(page.getByText("Wilayah Melapor")).toBeVisible();
+    await expect(page.getByText("Total Bruto", { exact: true })).toBeVisible();
 
     // Take screenshot of Reports Page
     const screenshotPath = path.join(SCREENSHOT_DIR, `03-reports-page-${testInfo.project.name}.png`);

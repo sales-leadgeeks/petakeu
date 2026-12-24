@@ -1,9 +1,18 @@
 import { formatPeriod } from "../analytics/analytics-utils";
 import { REPORT_STATUS_LABELS, type ReportDisplayStatus } from "../../lib/labels";
 
-import type { ReportJob, ReportRankingCriterion, ReportRequest } from "../../types/report";
+import type { ReportJob, ReportRankingCriterion, ReportRequest, ReportType } from "../../types/report";
 
 export type ReportJobDisplayStatus = ReportDisplayStatus;
+
+export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
+  full: "Lengkap",
+  "executive-summary": "Ringkasan eksekutif",
+  rankings: "Peringkat",
+  "monthly-breakdown": "Rincian bulanan",
+  "target-achievement": "Pencapaian target",
+  "missing-data": "Wilayah belum lapor"
+};
 
 export { REPORT_STATUS_LABELS };
 
@@ -22,14 +31,6 @@ export function reportPeriodLabel(job: Pick<ReportJob, "period" | "periodFrom" |
   const to = job.periodTo ?? job.period;
   return from && to && from !== to ? `${formatPeriod(from)} – ${formatPeriod(to)}` : formatPeriod(to ?? from);
 }
-
-const REPORT_TYPE_FROM_SERVER: Record<string, ReportRequest["reportType"]> = {
-  "executive-summary": "executive_summary",
-  executive_summary: "executive_summary",
-  "missing-data": "missing_data_audit",
-  missing_data_audit: "missing_data_audit",
-  full: "full"
-};
 
 const RANKING_FROM_SERVER: Record<string, ReportRankingCriterion> = {
   average_monthly: "monthly_average",
@@ -51,7 +52,8 @@ export function reportRequestFromJob(job: ReportJob): ReportRequest {
     regionIds: [...job.regionIds],
     provinceIds: job.provinceIds?.length ? [...job.provinceIds] : undefined,
     format: job.format,
-    reportType: job.reportType ? REPORT_TYPE_FROM_SERVER[job.reportType] : undefined,
+    reportType: job.reportType,
+    revenueTypes: job.revenueTypes?.length ? [...job.revenueTypes] : undefined,
     ranking: job.rankingCriterion ? RANKING_FROM_SERVER[job.rankingCriterion] : undefined,
     amountBasis: job.amountBasis
   };

@@ -29,10 +29,9 @@ test.describe("Upload Feature & File Processing", () => {
     });
 
     // Verify toast success & summary box appear (.first() handles any duplicate toast notifications)
-    await expect(page.getByText("Unggah berhasil diproses.").first()).toBeVisible();
-    await expect(page.getByText("Validasi Berkas Berhasil").first()).toBeVisible();
+    await expect(page.getByText("Berkas diterima dan sedang diperiksa.").first()).toBeVisible();
     // Row count comes from the staged-rows API (MSW stages one row for this CSV), never a hardcoded figure.
-    await expect(page.getByTestId("upload-validation-summary")).toHaveText("Validasi Berkas Berhasil (1 baris)");
+    await expect(page.getByTestId("upload-validation-summary")).toHaveText("Tidak ada kesalahan (1 baris)", { timeout: 15_000 });
 
     // Take screenshot of Upload Success & Summary
     const screenshotPath = path.join(SCREENSHOT_DIR, `09-upload-success-summary-${testInfo.project.name}.png`);
@@ -67,7 +66,7 @@ test.describe("Upload Feature & File Processing", () => {
     });
 
     // Verify Toast error notification (.first() handles any duplicate toast notifications)
-    await expect(page.getByText("File tidak valid. Gunakan template Excel atau CSV.").first()).toBeVisible();
+    await expect(page.getByText("Berkas tidak didukung. Gunakan Excel (.xlsx) atau CSV.").first()).toBeVisible();
 
     // Take screenshot of Invalid File Toast Error
     const screenshotPath = path.join(SCREENSHOT_DIR, `11-upload-invalid-file-error-${testInfo.project.name}.png`);

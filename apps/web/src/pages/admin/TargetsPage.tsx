@@ -9,9 +9,11 @@ import { Rupiah } from "../../components/ui/Rupiah";
 import { usePeriodLocks } from "../../hooks/useApprovals";
 import { usePeriods } from "../../hooks/usePeriods";
 import { useRegions } from "../../hooks/useRegions";
+import { useRevenueTypes } from "../../hooks/useRevenueTypes";
 import { useRegisterTarget, useTargets } from "../../hooks/useTargets";
 import { useToast } from "../../hooks/useToast";
 import { useUrlFilters, type UrlFilterSpec } from "../../lib/url-filters";
+import { DEFAULT_REVENUE_TYPE } from "../../types/revenue";
 
 import type { Region } from "../../types/region";
 
@@ -21,11 +23,13 @@ export const LOCKED_TARGET_MESSAGE = "Periode terkunci; target tidak dapat diuba
 const REGION_PAGE_SIZE = 1000;
 
 // Key tp avoids clashing with the global period param owned by App.tsx.
-type TargetFilters = { tp: string; prov: string };
+type TargetFilters = { tp: string; prov: string; tj: string };
 
 const TARGET_FILTER_SPEC: UrlFilterSpec<TargetFilters> = {
   tp: { default: "", parse: (raw) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : null) },
-  prov: { default: "" }
+  prov: { default: "" },
+  // A target belongs to one revenue type, so unlike the app-wide `jenis` filter this always names one.
+  tj: { default: DEFAULT_REVENUE_TYPE }
 };
 
 function currentMonth(): string {
@@ -49,11 +53,13 @@ function parseTargetInput(value: string): number | null {
 function TargetRow({
   region,
   period,
+  revenueType,
   currentTarget,
   locked
 }: {
   region: Region;
   period: string;
+  revenueType: string;
   currentTarget: number | undefined;
   locked: boolean;
 }) {
@@ -64,7 +70,7 @@ function TargetRow({
   const { addToast } = useToast();
 
   // Sync the draft when the stored target changes (e.g. after a save refetch).
-  // Rows are keyed by region + period, so a period change remounts the row.
+  // Rows are keyed by region, period and type, so changing either remounts the row.
   useEffect(() => {
     setDraft(currentTarget === undefined ? "" : String(currentTarget));
   }, [currentTarget]);
@@ -85,7 +91,7 @@ function TargetRow({
   const confirmSave = () => {
     if (parsed === null) return;
     registerTarget.mutate(
-      { regionId: region.id, period, target: parsed },
+      { regionId: region.id, period, revenueType, target: parsed },
       {
         onSuccess: () => {
           addToast("success", `Target ${region.name} tersimpan.`);
@@ -171,7 +177,7 @@ function TargetRow({
 
 export function TargetsPage() {
   const periodsQuery = usePeriods();
-  const [{ tp, prov }, setFilters] = useUrlFilters(TARGET_FILTER_SPEC);
+  const [{ tp, prov, tj: revenueType }, setFilters] = useUrlFilters(TARGET_FILTER_SPEC);
 
   // Default (not written to the URL) to the newest month with data, else the current month.
   let defaultPeriod = "";
@@ -179,6 +185,7 @@ export function TargetsPage() {
   else if (periodsQuery.isError || (periodsQuery.isSuccess && !periodsQuery.data?.length)) defaultPeriod = currentMonth();
   const period = tp || defaultPeriod;
 
+  const { data: revenueTypes = [] } = useRevenueTypes();
   const provincesQuery = useRegions({ level: "province", pageSize: REGION_PAGE_SIZE });
   const provinces = useMemo(
     () => [...(provincesQuery.data ?? [])].sort((left, right) => left.name.localeCompare(right.name, "id")),
@@ -201,16 +208,16 @@ export function TargetsPage() {
   );
 
   const targetsQuery = useTargets(
-    { period: period || undefined, provinceIds: provinceId ? [provinceId] : undefined },
+    { period: period || undefined, provinceIds: provinceId ? [provinceId] : undefined, revenueTypes: [revenueType] },
     { enabled: Boolean(period && provinceId) }
   );
   const targetByRegion = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of targetsQuery.data ?? []) {
-      if (item.period === period) map.set(item.regionId, item.target);
+      if (item.period === period && item.revenueType === revenueType) map.set(item.regionId, item.target);
     }
     return map;
-  }, [targetsQuery.data, period]);
+  }, [targetsQuery.data, period, revenueType]);
 
   const locksQuery = usePeriodLocks();
   const locked = Boolean(period && locksQuery.data?.some((lock) => lock.period.slice(0, 7) === period));
@@ -228,12 +235,12 @@ export function TargetsPage() {
           <div>
             <h1 id="targets-title" className="text-xl font-bold text-slate-900">Target pendapatan</h1>
             <p className="text-xs text-slate-500">
-              Isi target bulanan per kabupaten/kota. Target dipakai pada perbandingan target vs realisasi di Analitik.
+              Isi target bruto per kabupaten/kota, bulan, dan jenis. Target dibandingkan dengan realisasi jenis yang sama.
             </p>
           </div>
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <label className="block text-xs font-bold text-slate-700">
             Periode
             <input
@@ -255,6 +262,20 @@ export function TargetsPage() {
               {provinces.map((province) => (
                 <option key={province.id} value={province.id}>
                   {province.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-xs font-bold text-slate-700">
+            Jenis penerimaan
+            <select
+              value={revenueType}
+              onChange={(event) => setFilters({ tj: event.target.value })}
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500"
+            >
+              {revenueTypes.map((type) => (
+                <option key={type.code} value={type.code}>
+                  {type.name}
                 </option>
               ))}
             </select>
@@ -294,9 +315,10 @@ export function TargetsPage() {
                 <tbody className="divide-y divide-slate-200/60 text-slate-700">
                   {regencies.map((region) => (
                     <TargetRow
-                      key={`${region.id}-${period}`}
+                      key={`${region.id}-${period}-${revenueType}`}
                       region={region}
                       period={period}
+                      revenueType={revenueType}
                       currentTarget={targetByRegion.get(region.id)}
                       locked={locked}
                     />
@@ -306,7 +328,7 @@ export function TargetsPage() {
             </div>
           </QueryState>
         </div>
-        <p className="mt-3 text-[11px] text-slate-500">Impor target dari Excel belum tersedia; isi target per baris.</p>
+        <p className="mt-3 text-[11px] text-slate-500">Target juga dapat diisi lewat kolom “target” pada berkas unggahan.</p>
       </section>
     </div>
   );

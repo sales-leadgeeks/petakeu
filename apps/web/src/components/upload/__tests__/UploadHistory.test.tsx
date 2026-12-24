@@ -51,7 +51,7 @@ const uploads: UploadRecord[] = [
     approval: { workflowId: "wf-1", status: "under_review" }
   }),
   upload({ uploadId: "up-2", filename: "rekap-gagal.csv", status: "failed", approval: null }),
-  upload({ uploadId: "up-3", filename: "final.xlsx", status: "confirmed", createdBy: "user-sub-7" })
+  upload({ uploadId: "up-3", filename: "final.xlsx", status: "persisted", createdBy: "user-sub-7" })
 ];
 
 function LocationProbe() {
@@ -180,6 +180,6 @@ describe("history helpers", () => {
 
   it("filters by status label and case-insensitive query", () => {
     expect(filterUploads(uploads, "", "LAPORAN").map((item) => item.uploadId)).toEqual(["up-1"]);
-    expect(filterUploads(uploads, "confirmed", "").map((item) => item.uploadId)).toEqual(["up-3"]);
+    expect(filterUploads(uploads, "persisted", "").map((item) => item.uploadId)).toEqual(["up-3"]);
   });
 });

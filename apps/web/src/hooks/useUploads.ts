@@ -53,7 +53,7 @@ export function useUploadRows(uploadId: string | null, page = 1, pageSize = 25, 
  * for rendering/pagination; this query is the authoritative aggregate used
  * by the confirmation workflow.
  */
-export function useAllUploadRows(uploadId: string | null, pageSize = 25, pollEmpty = true) {
+export function useAllUploadRows(uploadId: string | null, pollEmpty = true, pageSize = 200) {
   return useQuery({
     queryKey: ["upload-rows-all", uploadId, pageSize],
     queryFn: async () => {

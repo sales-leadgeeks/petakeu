@@ -28,8 +28,8 @@ test.describe("Tier 4: Real-World Application Workflows & Scenarios", () => {
     await page.waitForTimeout(500);
 
     // Verify top summary metric cards are visible
-    await expect(page.getByText("Total Wilayah").first()).toBeVisible();
-    await expect(page.getByText("Total Nominal").first()).toBeVisible();
+    await expect(page.getByText("Wilayah Melapor").first()).toBeVisible();
+    await expect(page.getByText("Total Bruto", { exact: true }).first()).toBeVisible();
 
     // Capture screenshot of reports summary view
     const screenshotPath = path.join(SCREENSHOT_DIR, `17-multi-region-summary-analytics-${testInfo.project.name}.png`);
@@ -109,8 +109,8 @@ test.describe("Tier 4: Real-World Application Workflows & Scenarios", () => {
       }
     });
 
-    // Verify upload success toast
-    await expect(page.getByText("Unggah berhasil diproses.").first()).toBeVisible();
+    // The file was accepted and is being checked
+    await expect(page.getByText("Berkas diterima dan sedang diperiksa.").first()).toBeVisible();
 
     // Capture screenshot of post-upload map refresh
     const screenshotPath = path.join(SCREENSHOT_DIR, `19-upload-invalidation-map-refresh-${testInfo.project.name}.png`);

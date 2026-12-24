@@ -5,7 +5,9 @@ import { regions } from "./regions";
 export interface PaymentRecord {
   regionId: string;
   period: string;
+  revenueType: string;
   amount: number;
+  published: boolean;
 }
 
 export interface ScenarioDataset {
@@ -59,7 +61,9 @@ function buildRecords(series: Record<string, number[]>): PaymentRecord[] {
       records.push({
         regionId,
         period: PERIODS[index],
-        amount
+        revenueType: "setoran",
+        amount,
+        published: true
       });
     });
   }
@@ -89,6 +93,20 @@ function createScenario(key: string): ScenarioDataset {
         defaultPeriod: PERIODS[PERIODS.length - 1]
       };
     }
+    // Latest month: Denpasar has not reported, Semarang reported zero, Bandung also reported
+    // PKB, and Surabaya's report is not published yet.
+    case "partial": {
+      const latest = PERIODS[PERIODS.length - 1];
+      const records = buildRecords(baseSeries)
+        .filter((record) => !(record.regionId === "city-denpasar" && record.period === latest))
+        .map((record) => ({
+          ...record,
+          amount: record.regionId === "city-semarang" && record.period === latest ? 0 : record.amount,
+          published: !(record.regionId === "city-surabaya" && record.period === latest)
+        }));
+      records.push({ regionId: "city-bandung", period: latest, revenueType: "pkb", amount: 12_000_000, published: true });
+      return { key: "partial", payments: records, defaultPeriod: latest };
+    }
     case "empty":
       return { key: "empty", payments: [], defaultPeriod: PERIODS[PERIODS.length - 1] };
     case "normal":
@@ -108,21 +126,6 @@ export function getScenarioDataset(key: string): ScenarioDataset {
     scenarioCache.set(key, createScenario(key));
   }
   return scenarioCache.get(key)!;
-}
-
-export function getPaymentsByRegion(dataset: ScenarioDataset, regionId: string) {
-  return dataset.payments.filter((record) => record.regionId === regionId);
-}
-
-export function getPaymentsByPeriod(dataset: ScenarioDataset, period: string) {
-  return dataset.payments.filter((record) => record.period === period);
-}
-
-export function getPeriods(dataset?: ScenarioDataset) {
-  if (dataset) {
-    return Array.from(new Set(dataset.payments.map((record) => record.period))).sort();
-  }
-  return [...PERIODS];
 }
 
 export const allRegions = regions;

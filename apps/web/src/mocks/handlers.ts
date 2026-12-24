@@ -1,41 +1,27 @@
 import { http, HttpResponse } from "msw";
-import { addMonths, isAfter, isBefore } from "date-fns";
 
 import { SAVED_VIEW_NAME_MAX_LENGTH, SAVED_VIEW_PARAM_KEYS } from "../lib/saved-views";
 
-import { getRegionGeometry } from "./data/regions";
-import {
-  allRegions,
-  getScenarioDataset,
-  getPaymentsByPeriod,
-  getPaymentsByRegion,
-  getPeriods,
-  type PaymentRecord
-} from "./data/scenarios";
+import { allRegions, getScenarioDataset } from "./data/scenarios";
+import { fiscalRuleHandlers } from "./fiscal-rule-handlers";
 import { reportTemplateHandlers } from "./report-template-handlers";
-import { buildQuantileLegend, classifyQuantile } from "./utils/math";
 import {
   buildAnalyticsOverview,
-  buildAnalyticsRankings,
+  buildChoropleth,
+  buildLeague,
+  buildPeriods,
+  buildReportingDetail,
+  buildWatchlist,
   deleteReportingNote,
-  getReportingNote,
   listTargets,
+  parseFilter,
   parseOverviewParams,
-  parseRankingParams,
   upsertReportingNote,
   upsertTarget
-} from "./data/analytics";
-import {
-  getRanking,
-  getSurplusDeficit,
-  getAlerts,
-  getLeague,
-  getBadges,
-  getWatchlist,
-  getRegionDetail
-} from "./data/fiscal";
+} from "./data/revenue";
 
 import type { RegionLevel } from "../types/region";
+import type { ReportType } from "../types/report";
 import type { SavedView, SavedViewPage } from "../types/saved-view";
 import type { DefaultBodyType, HttpResponseResolver as MswHttpResponseResolver, JsonBodyType, PathParams } from "msw";
 
@@ -155,21 +141,27 @@ interface UploadItem {
 }
 
 interface StagedMockRow {
-  id: string;
+  rowId: string;
   rowNumber: number;
+  location: string | null;
   revision: number;
   /** Resolved mock region (regency by code, else province by name); `null` = unresolved. */
   regionId: string | null;
   regionCode: string;
   regionName: string;
+  regionRaw: string;
+  regionInFile: string;
   province: string;
   period: string;
-  grossAmount: number;
-  shareAmount: number;
-  netAmount: number;
+  revenueType: string;
+  grossAmount: number | null;
+  shareAmount: number | null;
+  netAmount: number | null;
   targetAmount: number | null;
   source: string;
-  findings: Array<{ id: string; severity: "error" | "warning"; message: string; column?: string }>;
+  excluded: boolean;
+  unchanged: boolean;
+  findings: Array<{ id: string; severity: "error" | "warning"; code: string; message: string; column?: string }>;
 }
 
 interface ReportJobItem {
@@ -178,6 +170,8 @@ interface ReportJobItem {
   periodFrom: string;
   periodTo: string;
   type: "pdf" | "excel";
+  reportType: ReportType;
+  revenueTypes: string[];
   status: "queued" | "processing" | "completed" | "failed";
   downloadUrl: string | null;
   requestedAt: string;
@@ -193,7 +187,6 @@ const uploadsStore: UploadItem[] = [];
 const uploadHashes = new Map<string, string>();
 const stagedRowsStore = new Map<string, StagedMockRow[]>();
 const reportsStore: ReportJobItem[] = [];
-const regionSummaryCache = new Map<string, { lastUpdated: string; reportUrl: string }>();
 
 type MockApprovalStatus = "draft" | "under_review" | "approved" | "published";
 
@@ -359,27 +352,6 @@ function isPublicRequest(req: RestRequest) {
   return req.url.searchParams.get("public") === "1" || req.url.searchParams.get("public") === "true";
 }
 
-function periodToDate(period: string) {
-  if (!period) return null;
-  const [year, month] = period.split("-");
-  if (!year || !month) return null;
-  return new Date(`${year}-${month}-01T00:00:00Z`);
-}
-
-function computeCentroid(coordinates: number[][][]) {
-  const allPoints = coordinates[0];
-  const total = allPoints.reduce(
-    (acc, [lng, lat]) => {
-      acc.lng += lng;
-      acc.lat += lat;
-      return acc;
-    },
-    { lat: 0, lng: 0 }
-  );
-  const count = allPoints.length || 1;
-  return [total.lng / count, total.lat / count] as [number, number];
-}
-
 function updateUploadStatuses() {
   const now = Date.now();
   uploadsStore.forEach((upload) => {
@@ -448,53 +420,6 @@ async function computeFileHash(file: File) {
     .join("");
 }
 
-function toClassLabel(quantileIndex: number) {
-  return `Kelas ${quantileIndex + 1}`;
-}
-
-function buildSummary(records: PaymentRecord[], regionId: string, from?: string | null, to?: string | null) {
-  const fromDate = from ? periodToDate(from) : null;
-  const toDate = to ? periodToDate(to) : null;
-
-  const filtered = records.filter((record) => {
-    const recordDate = periodToDate(record.period);
-    if (!recordDate) return false;
-    if (fromDate && isBefore(recordDate, fromDate)) return false;
-    if (toDate) {
-      const endExclusive = addMonths(toDate, 1);
-      if (!isBefore(recordDate, endExclusive)) {
-        return false;
-      }
-    }
-    return true;
-  });
-
-  const monthlyBreakdown = filtered
-    .sort((a, b) => a.period.localeCompare(b.period))
-    .map((record) => {
-      const cut = record.amount * 0.15;
-      return {
-        period: record.period,
-        amount: record.amount,
-        cut15Amount: cut,
-        netAmount: record.amount - cut
-      };
-    });
-
-  const trend = monthlyBreakdown.slice(-12).map((row) => ({ period: row.period, amount: row.amount }));
-  const totalAmount = monthlyBreakdown.reduce((acc, row) => acc + row.amount, 0);
-  const cut15Amount = totalAmount * 0.15;
-  const netAmount = totalAmount - cut15Amount;
-
-  return {
-    totalAmount,
-    cut15Amount,
-    netAmount,
-    trend,
-    monthlyBreakdown
-  };
-}
-
 // Handlers implementation
 const handleGetRegions: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   const level = req.url.searchParams.get("level") as RegionLevel | null;
@@ -524,7 +449,7 @@ const handleGetRegions: ResponseResolver<RestRequest, RestContext> = (req, res, 
 const handleGetPeriods: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   const dataset = getScenarioDataset(getScenarioKey(req));
   // Mirrors GET /api/geo/periods: distinct months with data, newest first.
-  return res(ctx.status(200), ctx.json({ data: getPeriods(dataset).slice().reverse() }));
+  return res(ctx.status(200), ctx.json({ data: buildPeriods(dataset, isPublicRequest(req)) }));
 };
 
 // Mirrors GET /api/meta/freshness. Until an upload is confirmed in this session, the
@@ -532,8 +457,7 @@ const handleGetPeriods: ResponseResolver<RestRequest, RestContext> = (req, res, 
 let freshnessOverride: { dataAsOf: string; lastUploadId: string } | null = null;
 
 const handleGetFreshness: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  const periods = getPeriods(getScenarioDataset(getScenarioKey(req)));
-  const latest = periods[periods.length - 1];
+  const latest = buildPeriods(getScenarioDataset(getScenarioKey(req)))[0];
   const match = latest ? /^(\d{4})-(\d{2})/.exec(latest) : null;
   const seededAsOf = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]), 1, 2, 0, 0)).toISOString() : null;
   const dataAsOf = freshnessOverride?.dataAsOf ?? seededAsOf;
@@ -556,200 +480,13 @@ const handleGetChoropleth: ResponseResolver<RestRequest, RestContext> = (req, re
   const scenarioKey = getScenarioKey(req);
   const dataset = getScenarioDataset(scenarioKey);
   const period = req.url.searchParams.get("period") ?? dataset.defaultPeriod;
-  const levelParam = req.url.searchParams.get("level");
-  const parentParam = req.url.searchParams.get("parent");
-  const isPublic = isPublicRequest(req);
-
-  let records = getPaymentsByPeriod(dataset, period);
-  if (parentParam) {
-    const matchingRegionIds = new Set(
-      allRegions
-        .filter((r) => r.parentId === parentParam || r.id === parentParam || r.code === parentParam)
-        .map((r) => r.id)
-    );
-    if (matchingRegionIds.size > 0) {
-      records = records.filter((rec) => matchingRegionIds.has(rec.regionId));
-    }
-  }
-
-  const warnings = [...(dataset.warnings ?? [])];
-  const legendSource = records.map((item) => item.amount);
-  const legendEdges = legendSource.length ? buildQuantileLegend(legendSource) : [];
-
-  const features = records
-    .map((record) => {
-      const region = allRegions.find((item) => item.id === record.regionId);
-      if (!region) {
-        return null;
-      }
-      if (levelParam && region.level !== (levelParam === "1" ? "province" : "regency")) {
-        // level filter
-      }
-      const geometry = getRegionGeometry(record.regionId);
-      if (!geometry) {
-        const warningMessage = `${region.name} tidak memiliki boundary, data tidak tampil di peta.`;
-        if (!warnings.includes(warningMessage)) {
-          warnings.push(warningMessage);
-        }
-        return null;
-      }
-      const centroid = computeCentroid(geometry.geometry.coordinates as number[][][]);
-      const classIndex = classifyQuantile(record.amount, legendEdges);
-
-      const baseProperties = {
-        regionId: record.regionId,
-        name: region.name,
-        centroid,
-        classIndex,
-        classLabel: toClassLabel(classIndex)
-      };
-
-      if (isPublic) {
-        return {
-          type: "Feature" as const,
-          id: record.regionId,
-          geometry: geometry.geometry,
-          properties: baseProperties
-        };
-      }
-
-      const sparkRecords = getPaymentsByRegion(dataset, record.regionId)
-        .sort((a, b) => a.period.localeCompare(b.period))
-        .slice(-6);
-
-      return {
-        type: "Feature" as const,
-        id: record.regionId,
-        geometry: geometry.geometry,
-        properties: {
-          ...baseProperties,
-          value: record.amount,
-          // Same field the server sends (`normalizedValue` = regional share / potongan).
-          normalizedValue: record.amount * 0.15,
-          sparkline: sparkRecords.map((item) => item.amount)
-        }
-      };
-    })
-    .filter(Boolean);
-
-  // Server `LegendDefinition` shape (geo-service.ts); public mode carries labels only, no rupiah bounds.
-  const legendLabels = legendEdges.map((_edge, index) => `Kelas ${index + 1}`);
-  const legendResponse = isPublic
-    ? { method: "quantile" as const, bins: [], labels: legendLabels, ranges: legendLabels.map((label) => ({ label })) }
-    : {
-        method: "quantile" as const,
-        bins: legendEdges,
-        labels: legendLabels,
-        ranges: legendEdges.map((max, index) => ({
-          min: index === 0 ? Math.min(...legendSource) : legendEdges[index - 1],
-          max,
-          label: legendLabels[index]
-        }))
-      };
-
   return res(
     ctx.status(200),
-    ctx.set("X-Cache", "HIT"),
-    ctx.json({
-      type: "FeatureCollection",
-      features,
-      metadata: {
-        period,
-        legend: legendResponse,
-        classification: "quantile" as const,
-        warnings,
-        scenario: scenarioKey,
-        public: isPublic
-      }
-    })
-  );
-};
-
-const handleGetRegionSummary: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  const scenarioKey = getScenarioKey(req);
-  const dataset = getScenarioDataset(scenarioKey);
-  const { id } = req.params as { id: string };
-  const from = req.url.searchParams.get("from");
-  const to = req.url.searchParams.get("to");
-  const isPublic = isPublicRequest(req);
-
-  let region = allRegions.find((item) => item.id === id || item.code === id);
-  if (!region && (id === "3301" || id === "3302")) {
-    region = {
-      id: id,
-      code: id,
-      name: id === "3301" ? "Cilacap" : "Banyumas",
-      level: "regency",
-      parentId: "prov-33"
-    };
-  }
-
-  if (!region) {
-    return res(ctx.status(404), ctx.json({ error: "Wilayah tidak ditemukan" }));
-  }
-
-  if (isPublic) {
-    return res(
-      ctx.status(200),
-      ctx.json({
-        region,
-        lastUpdated: nowIso(),
-        public: true,
-        message: "Data detail tidak tersedia untuk mode publik."
-      })
-    );
-  }
-
-  const fromDate = from ? periodToDate(from) : null;
-  const toDate = to ? periodToDate(to) : null;
-  if ((from && !fromDate) || (to && !toDate)) {
-    return res(ctx.status(400), ctx.json({ error: "Format periode tidak valid" }));
-  }
-  if (fromDate && toDate && isAfter(fromDate, toDate)) {
-    return res(ctx.status(400), ctx.json({ error: "Rentang periode tidak valid" }));
-  }
-
-  let regionPayments = getPaymentsByRegion(dataset, id);
-  if (!regionPayments.length && (id === "3301" || id === "3302")) {
-    // Generate simulated payments for test regions
-    const periods = ["2024-01", "2024-02", "2024-03", "2024-04", "2024-05", "2024-06", "2024-07", "2024-08", "2024-09", "2024-10", "2024-11", "2024-12", "2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06", "2025-07", "2025-08"];
-    regionPayments = periods.map((p) => ({
-      regionId: id,
-      period: p,
-      amount: 1500000000
-    }));
-  }
-
-  if (!regionPayments.length) {
-    return res(ctx.status(404), ctx.json({ error: "Data tidak ditemukan" }));
-  }
-
-  const summary = buildSummary(regionPayments, id, from, to);
-
-  const cacheKey = `${scenarioKey}:${id}:${from ?? ""}:${to ?? ""}`;
-  let cachedEntry = regionSummaryCache.get(cacheKey);
-  if (!cachedEntry) {
-    cachedEntry = {
-      lastUpdated: nowIso(),
-      reportUrl: `https://storage.petakeu.local/reports/${id}-${Date.now()}.pdf`
-    };
-    regionSummaryCache.set(cacheKey, cachedEntry);
-  }
-
-  return res(
-    ctx.status(200),
-    ctx.set("X-Cache", "HIT"),
-    ctx.json({
-      region,
-      ...summary,
-      lastUpdated: cachedEntry.lastUpdated,
-      reportUrl: cachedEntry.reportUrl
-    })
+    ctx.json(buildChoropleth(dataset, period, parseFilter(req.url.searchParams), isPublicRequest(req), scenarioKey))
   );
 };
 
 const handlePostUploads: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
-  regionSummaryCache.clear();
   let file: File | null = null;
   try {
     const formData = (await req.body) as FormData;
@@ -762,12 +499,13 @@ const handlePostUploads: ResponseResolver<RestRequest, RestContext> = async (req
   }
 
   if (!file) {
-    return res(ctx.status(202), ctx.json({ uploadId: crypto.randomUUID(), upload_id: crypto.randomUUID() }));
+    return res(ctx.status(400), ctx.json({ error: "Tidak ada file yang diunggah" }));
   }
 
   const shaKey = await computeFileHash(file);
-  if (uploadHashes.has(shaKey)) {
-    return res(ctx.status(409), ctx.json({ error: "Berkas yang sama sudah pernah diunggah" }));
+  const known = uploadHashes.get(shaKey);
+  if (known) {
+    return res(ctx.status(202), ctx.json({ uploadId: known, status: uploadsStore.find((item) => item.id === known)?.status ?? "persisted", hash: shaKey, alreadyUploaded: true }));
   }
 
   const uploadId = crypto.randomUUID();
@@ -794,57 +532,68 @@ const handlePostUploads: ResponseResolver<RestRequest, RestContext> = async (req
   });
   stagedRowsStore.set(uploadId, [
     {
-      id: `${uploadId}-row-1`,
+      rowId: `${uploadId}-row-1`,
       rowNumber: 2,
+      location: null,
       revision: 0,
       regionId: mockRowRegionId("3301", "Jawa Tengah"),
       regionCode: "3301",
       regionName: "Cilacap",
+      regionRaw: "Cilacap",
+      regionInFile: "Cilacap",
       province: "Jawa Tengah",
       period: "2024-09",
-      grossAmount: 1500000000,
-      shareAmount: 225000000,
-      netAmount: 1275000000,
-      targetAmount: 1600000000,
+      revenueType: "setoran",
+      grossAmount: hasErrors ? null : 1_500_000_000,
+      shareAmount: hasErrors ? null : 225_000_000,
+      netAmount: hasErrors ? null : 1_275_000_000,
+      targetAmount: 1_600_000_000,
       source: "PAD",
-      findings: hasErrors ? [{ id: `${uploadId}-finding-1`, severity: "error", column: "setoran", message: "Nilai negatif tidak diperbolehkan" }] : []
+      excluded: false,
+      unchanged: false,
+      findings: hasErrors
+        ? [{ id: `${uploadId}-finding-1`, severity: "error", code: "invalid_number", column: "gross_amount", message: 'Nominal bruto "satu miliar" bukan angka yang valid' }]
+        : []
     }
   ]);
   uploadHashes.set(shaKey, uploadId);
 
-  return res(ctx.status(202), ctx.json({ uploadId, upload_id: uploadId }));
+  return res(ctx.status(202), ctx.json({ uploadId, status: "queued", hash: shaKey, alreadyUploaded: false }));
 };
 
-/** `summary.periodRange` of a mock upload, derived from its staged rows (mirrors server `UploadSummary`). */
-function mockUploadSummary(uploadId: string) {
-  const rows = stagedRowsStore.get(uploadId) ?? [];
-  const periods = rows
-    .map((row) => row.period)
-    .filter((period): period is string => typeof period === "string" && period !== "")
-    .sort();
+/** `UploadRecord` as the server sends it, with the counters derived from the staged rows. */
+function toUploadRecord(upload: UploadItem) {
+  const rows = (stagedRowsStore.get(upload.id) ?? []).filter((row) => !row.excluded);
+  const periods = rows.map((row) => row.period).sort();
   return {
-    totalRows: rows.length,
-    validRows: rows.filter((row) => !row.findings.some((finding) => finding.severity === "error")).length,
-    totalAmount: rows.reduce((sum, row) => sum + (row.grossAmount ?? 0), 0),
-    periodRange: periods.length ? { from: periods[0], to: periods[periods.length - 1] } : {}
+    uploadId: upload.id,
+    filename: upload.filename,
+    mimetype: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    size: 1024,
+    hash: upload.shaKey,
+    status: upload.status,
+    createdAt: upload.createdAt,
+    updatedAt: upload.createdAt,
+    createdBy: upload.createdBy ?? null,
+    fileUrl: upload.objectUrl,
+    errorCount: upload.errorCount,
+    errors: upload.errors,
+    rowCount: rows.length,
+    summary: {
+      totalRows: rows.length,
+      validRows: rows.filter((row) => !row.findings.some((finding) => finding.severity === "error")).length,
+      excludedRows: (stagedRowsStore.get(upload.id)?.length ?? 0) - rows.length,
+      unchangedRows: rows.filter((row) => row.unchanged).length,
+      totalAmount: rows.reduce((sum, row) => sum + (row.grossAmount ?? 0), 0),
+      periodRange: periods.length ? { from: periods[0], to: periods[periods.length - 1] } : {}
+    },
+    approval: uploadApprovalRef(upload.id)
   };
 }
 
 const handleGetUploads: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) => {
   updateUploadStatuses();
-  const enriched = uploadsStore.map((upload) => ({
-    uploadId: upload.id,
-    filename: upload.filename,
-    createdBy: upload.createdBy ?? null,
-    summary: mockUploadSummary(upload.id),
-    status: upload.status,
-    errorCount: upload.errorCount,
-    createdAt: upload.createdAt,
-    fileUrl: upload.objectUrl,
-    errors: upload.errors,
-    approval: uploadApprovalRef(upload.id)
-  }));
-  return res(ctx.status(200), ctx.json({ data: enriched }));
+  return res(ctx.status(200), ctx.json({ data: uploadsStore.map(toUploadRecord) }));
 };
 
 const handleGetAuditLogs: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) =>
@@ -883,12 +632,9 @@ const handleExportAuditLogs: ResponseResolver<RestRequest, RestContext> = (_req,
 const handleGetUploadById: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   updateUploadStatuses();
   const { id } = req.params as { id: string };
-  if (id === "template") {
-    return res(ctx.status(200), ctx.set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), ctx.body("kode_bps,nama_wilayah,periode,nominal,sumber\n"));
-  }
   const upload = uploadsStore.find((item) => item.id === id);
   if (!upload) return res(ctx.status(404), ctx.json({ error: "Unggahan tidak ditemukan" }));
-  return res(ctx.status(200), ctx.json({ data: { uploadId: upload.id, filename: upload.filename, status: upload.status, createdAt: upload.createdAt, updatedAt: upload.createdAt, errorCount: upload.errorCount, approval: uploadApprovalRef(upload.id) } }));
+  return res(ctx.status(200), ctx.json({ data: toUploadRecord(upload) }));
 };
 
 const handleGetUploadRows: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
@@ -902,9 +648,11 @@ const handleGetUploadRows: ResponseResolver<RestRequest, RestContext> = (req, re
 
 const handlePatchUploadRow: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
   const { id, rowId } = req.params as { id: string; rowId: string };
-  const row = stagedRowsStore.get(id)?.find((item) => item.id === rowId);
+  const row = stagedRowsStore.get(id)?.find((item) => item.rowId === rowId);
   if (!row) return res(ctx.status(404), ctx.json({ error: "Baris unggahan tidak ditemukan" }));
-  const patch = (await req.json()) as Partial<StagedMockRow> & { codeBps?: string };
+  const { revision, ...patch } = (await req.json()) as Omit<Partial<StagedMockRow>, "grossAmount" | "shareAmount" | "netAmount" | "targetAmount"> &
+    Partial<Record<"grossAmount" | "shareAmount" | "netAmount" | "targetAmount", string | null>> & { codeBps?: string };
+  if (revision !== undefined && revision !== row.revision) return res(ctx.status(409), ctx.json({ error: "Baris telah berubah; muat ulang sebelum mengedit" }));
   const scope = mockScope(mockActor(req));
   if (!scope.unrestricted) {
     const nextCode = patch.regionCode ?? patch.codeBps;
@@ -917,12 +665,18 @@ const handlePatchUploadRow: ResponseResolver<RestRequest, RestContext> = async (
     }
     patch.regionId = nextRegionId;
   }
-  Object.assign(row, patch, { revision: row.revision + 1, findings: [] });
+  // Amounts arrive as typed: "." groups thousands, "," starts the decimals.
+  const amounts = Object.fromEntries(
+    (["grossAmount", "shareAmount", "netAmount", "targetAmount"] as const)
+      .filter((field) => patch[field] !== undefined)
+      .map((field) => [field, patch[field] === null ? null : Number(String(patch[field]).replace(/\./g, "").replace(",", "."))])
+  );
+  const findings = patch.excluded || patch.grossAmount !== undefined || row.grossAmount !== null ? [] : row.findings;
+  Object.assign(row, patch, amounts, { revision: row.revision + 1, findings, ...(patch.regionName ? { regionRaw: patch.regionName } : {}) });
   return res(ctx.status(200), ctx.json({ data: row }));
 };
 
 const handleConfirmUpload: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  regionSummaryCache.clear();
   const { id } = req.params as { id: string };
   const upload = uploadsStore.find((item) => item.id === id);
   if (!upload) return res(ctx.status(404), ctx.json({ error: "Unggahan tidak ditemukan" }));
@@ -947,7 +701,7 @@ const handleConfirmUpload: ResponseResolver<RestRequest, RestContext> = (req, re
   }
   upload.status = "persisted";
   freshnessOverride = { dataAsOf: new Date().toISOString(), lastUploadId: id };
-  return res(ctx.status(200), ctx.json({ data: { uploadId: id, status: "persisted", persistedRows: stagedRowsStore.get(id)?.length ?? 0 } }));
+  return res(ctx.status(200), ctx.json({ data: toUploadRecord(upload) }));
 };
 
 const handleCancelUpload: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
@@ -955,15 +709,16 @@ const handleCancelUpload: ResponseResolver<RestRequest, RestContext> = (req, res
   const upload = uploadsStore.find((item) => item.id === id);
   if (!upload) return res(ctx.status(404), ctx.json({ error: "Unggahan tidak ditemukan" }));
   upload.status = "cancelled";
-  return res(ctx.status(200), ctx.json({ data: { uploadId: id, status: "cancelled" } }));
+  return res(ctx.status(200), ctx.json({ data: toUploadRecord(upload) }));
 };
 
 const handleGetUploadTemplate: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) => {
   return res(
     ctx.status(200),
-    ctx.set("Content-Type", "text/csv"),
-    ctx.set("Content-Disposition", 'attachment; filename="template_laporan_petakeu.csv"'),
-    ctx.body("kode_bps,nama_wilayah,periode,nominal,sumber\n3301,Cilacap,2024-09,1500000000,PAD\n")
+    ctx.set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ctx.set("Content-Disposition", 'attachment; filename="template-setoran-petakeu.xlsx"'),
+    // An empty zip is enough for a mocked download.
+    ctx.body(new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...new Array<number>(18).fill(0)]))
   );
 };
 
@@ -1063,24 +818,21 @@ const handleDeleteRegionAlias: ResponseResolver<RestRequest, RestContext> = (req
 
 const handleGetReportingMatrix: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   const { regionId, period } = req.params as { regionId: string; period: string };
-  return res(
-    ctx.status(200),
-    ctx.json({
-      data: {
-        regionId,
-        period,
-        grossAmount: 1500000000,
-        shareAmount: 225000000,
-        netAmount: 1275000000,
-        targetAmount: 1600000000,
-        importFilename: "laporan-demo.xlsx",
-        importedBy: "Operator Demo",
-        importedAt: nowIso(),
-        validationFindings: [],
-        note: getReportingNote(regionId, period)
-      }
-    })
-  );
+  const detail = buildReportingDetail(getScenarioDataset(getScenarioKey(req)), regionId, period);
+  if (!detail) return res(ctx.status(404), ctx.json({ error: "Wilayah tidak ditemukan" }));
+  return res(ctx.status(200), ctx.json({ data: detail }));
+};
+
+const handleGetWatchlist: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  const dataset = getScenarioDataset(getScenarioKey(req));
+  const filter = { ...parseFilter(req.url.searchParams), publishedOnly: isPublicRequest(req) };
+  return res(ctx.status(200), ctx.json({ data: buildWatchlist(dataset, req.url.searchParams.get("periode") ?? dataset.defaultPeriod, filter) }));
+};
+
+const handleGetLeague: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  const dataset = getScenarioDataset(getScenarioKey(req));
+  const filter = { ...parseFilter(req.url.searchParams), publishedOnly: isPublicRequest(req) };
+  return res(ctx.status(200), ctx.json({ data: buildLeague(dataset, req.url.searchParams.get("periode") ?? dataset.defaultPeriod, filter) }));
 };
 
 const handleGetMe: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
@@ -1264,12 +1016,6 @@ const handleGetAnalyticsOverview: ResponseResolver<RestRequest, RestContext> = (
   return res(ctx.status(200), ctx.json({ data: buildAnalyticsOverview(dataset, params) }));
 };
 
-const handleGetAnalyticsRankings: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  const dataset = getScenarioDataset(getScenarioKey(req));
-  const params = parseRankingParams(req.url.searchParams, dataset);
-  return res(ctx.status(200), ctx.json({ data: buildAnalyticsRankings(dataset, params) }));
-};
-
 const handleGetAnalyticsTargets: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   const dataset = getScenarioDataset(getScenarioKey(req));
   const search = req.url.searchParams;
@@ -1278,7 +1024,7 @@ const handleGetAnalyticsTargets: ResponseResolver<RestRequest, RestContext> = (r
     period: search.get("period") ?? undefined,
     from: search.get("from") ?? undefined,
     to: search.get("to") ?? undefined,
-    provinceIds: search.getAll("provinceIds").flatMap((value) => value.split(",")).map((value) => value.trim()).filter(Boolean)
+    ...parseFilter(search)
   });
   return res(ctx.status(200), ctx.json({ data }));
 };
@@ -1298,107 +1044,67 @@ const handlePostAnalyticsTargets: ResponseResolver<RestRequest, RestContext> = a
   return res(ctx.status(201), ctx.json({ data: result.target }));
 };
 
+/** `ReportJob` as the server sends it. */
+function toReportJob(job: ReportJobItem) {
+  return {
+    jobId: job.id,
+    status: job.status,
+    period: job.periodTo,
+    periodFrom: job.periodFrom,
+    periodTo: job.periodTo,
+    regionIds: [job.regionId],
+    format: job.type,
+    reportType: job.reportType,
+    revenueTypes: job.revenueTypes,
+    rankingCriterion: "total",
+    amountBasis: "gross",
+    downloadUrl: job.status === "completed" ? job.downloadUrl : null,
+    requestedAt: job.requestedAt,
+    updatedAt: job.updatedAt,
+    expiresAt: job.expiresAt,
+    requestedBy: job.requestedBy ?? undefined,
+    errorMessage: job.errorMessage,
+    summary:
+      job.status === "completed"
+        ? {
+            gross: 1_500_000_000, share: 225_000_000, net: 1_275_000_000, target: 1_600_000_000, achievementPercentage: 93.75, regions: 1,
+            missingData: { expected: 1, reported: 1, missing: 0 }
+          }
+        : null
+  };
+}
+
 const handlePostReportExport: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
   const body = (await req.json().catch(() => ({}))) as {
     period?: string;
-    periodFrom?: string;
-    periodTo?: string;
+    from?: string;
+    to?: string;
     regionIds?: string[];
-    regionId?: string;
     format?: string;
-    type?: string;
+    reportType?: ReportType;
+    revenueTypes?: string[];
   };
-  const format = (body.format ?? body.type ?? "").toLowerCase();
-  const regionIds = body.regionIds ?? (body.regionId ? [body.regionId] : []);
-  if (!regionIds.length || (format !== "pdf" && format !== "excel")) {
+  if (!body.regionIds?.length || (body.format !== "pdf" && body.format !== "excel")) {
     return res(ctx.status(400), ctx.json({ error: "Data permintaan laporan tidak valid" }));
   }
   const jobId = crypto.randomUUID();
-  const period = body.period ?? body.periodTo ?? body.periodFrom ?? "2025-08";
+  const period = body.period ?? body.to ?? body.from ?? "2025-08";
   const job: ReportJobItem = {
     id: jobId,
-    regionId: regionIds[0] ?? "",
-    periodFrom: body.periodFrom ?? period,
-    periodTo: body.periodTo ?? period,
-    type: format as "pdf" | "excel",
+    regionId: body.regionIds[0],
+    periodFrom: body.from ?? period,
+    periodTo: body.to ?? period,
+    type: body.format,
+    reportType: body.reportType ?? "full",
+    revenueTypes: body.revenueTypes ?? [],
     status: "queued",
-    downloadUrl: `https://storage.petakeu.local/reports/${jobId}.${format === "pdf" ? "pdf" : "xlsx"}`,
+    downloadUrl: null,
     requestedAt: nowIso(),
     updatedAt: nowIso(),
-    expiresAt: new Date(Date.now() + 3600_000).toISOString(),
     requestedBy: mockActor(req).sub
   };
   reportsStore.unshift(job);
-  return res(
-    ctx.status(201),
-    ctx.json({
-      data: {
-        jobId,
-        id: jobId,
-        period,
-        regionIds,
-        format,
-        type: format,
-        status: "queued",
-        downloadUrl: null,
-        requestedAt: job.requestedAt,
-        updatedAt: job.updatedAt,
-        requestedBy: job.requestedBy,
-        summary: {
-          totalRegions: regionIds.length,
-          totalsByRegion: regionIds.map((rid) => ({
-            regionId: rid,
-            regionName: `Wilayah ${rid}`,
-            totalGross: 1500000000,
-            totalNet: 1275000000
-          })),
-          totalNeto: regionIds.length * 1275000000,
-          changePercentage: 5.2,
-          topGainers: [],
-          topDecliners: [],
-          lastTwelveMonths: []
-        }
-      }
-    })
-  );
-};
-
-const handlePostReports: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
-  const body = (await req.json().catch(() => ({}))) as {
-    regionId?: string;
-    regionIds?: string[];
-    periodFrom?: string;
-    periodTo?: string;
-    period?: string;
-    type?: string;
-    format?: string;
-  };
-  const format = (body.format ?? body.type ?? "").toLowerCase();
-  const regionId = body.regionId ?? body.regionIds?.[0];
-  const periodFrom = body.periodFrom ?? body.period;
-  const periodTo = body.periodTo ?? body.period;
-
-  if (!regionId || !periodFrom || !periodTo || (format !== "pdf" && format !== "excel")) {
-    return res(ctx.status(400), ctx.json({ error: "Data permintaan tidak valid" }));
-  }
-
-  const jobId = crypto.randomUUID();
-  const job: ReportJobItem = {
-    id: jobId,
-    regionId,
-    periodFrom,
-    periodTo,
-    type: format as "pdf" | "excel",
-    status: "queued",
-    downloadUrl: `https://storage.petakeu.local/reports/${jobId}.${format === "pdf" ? "pdf" : "xlsx"}`,
-    requestedAt: nowIso(),
-    updatedAt: nowIso(),
-    expiresAt: new Date(Date.now() + 3600_000).toISOString(),
-    requestedBy: mockActor(req).sub
-  };
-  reportsStore.unshift(job);
-
-  return res(ctx.status(202), ctx.json({ job_id: jobId, jobId, data: { jobId, status: "queued" } }));
+  return res(ctx.status(201), ctx.json({ data: toReportJob(job) }));
 };
 
 const handleGetReports: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
@@ -1406,81 +1112,18 @@ const handleGetReports: ResponseResolver<RestRequest, RestContext> = (req, res, 
   const actor = mockActor(req);
   const statusFilter = req.url.searchParams.get("status");
   const limit = Math.min(Math.max(Number(req.url.searchParams.get("limit") ?? "100") || 100, 1), 100);
-  const visible = reportsStore
-    .filter((job) => canSeeReportJob(actor, job))
-    .filter((job) => !statusFilter || job.status === statusFilter)
-    .slice(0, limit);
-  const data = visible.map((job) => ({
-    jobId: job.id,
-    id: job.id,
-    status: job.status,
-    downloadUrl: job.downloadUrl,
-    regionId: job.regionId,
-    regionIds: [job.regionId],
-    periodFrom: job.periodFrom,
-    periodTo: job.periodTo,
-    period: job.periodTo,
-    type: job.type,
-    format: job.type,
-    requestedAt: job.requestedAt,
-    updatedAt: job.updatedAt,
-    expiresAt: job.expiresAt,
-    expired: job.expired ?? false,
-    requestedBy: job.requestedBy ?? undefined,
-    errorMessage: job.errorMessage,
-    summary: {
-      totalRegions: 1,
-      totalsByRegion: [{ regionId: job.regionId, regionName: `Wilayah ${job.regionId}`, totalGross: 1500000000, totalNet: 1275000000 }],
-      totalNeto: 1275000000,
-      changePercentage: 5.2,
-      topGainers: [],
-      topDecliners: [],
-      lastTwelveMonths: []
-    }
-  }));
+  const data = reportsStore
+    .filter((job) => canSeeReportJob(actor, job) && (!statusFilter || job.status === statusFilter))
+    .slice(0, limit)
+    .map(toReportJob);
   return res(ctx.status(200), ctx.json({ data }));
 };
 
 const handleGetReportById: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   updateReportStatuses();
-  const { id } = req.params as { id: string };
-  const job = reportsStore.find((item) => item.id === id);
+  const job = reportsStore.find((item) => item.id === req.params.id);
   if (!job || !canSeeReportJob(mockActor(req), job)) return res(ctx.status(404), ctx.json({ error: "Laporan tidak ditemukan" }));
-  return res(
-    ctx.status(200),
-    ctx.json({
-      data: {
-        jobId: job.id,
-        id: job.id,
-        status: job.status,
-        format: job.type,
-        type: job.type,
-        period: job.periodTo,
-        periodFrom: job.periodFrom,
-        periodTo: job.periodTo,
-        regionId: job.regionId,
-        regionIds: [job.regionId],
-        downloadUrl: job.downloadUrl,
-        requestedAt: job.requestedAt,
-        updatedAt: job.updatedAt,
-        expiresAt: job.expiresAt,
-        requestedBy: job.requestedBy ?? undefined,
-        errorMessage: job.errorMessage,
-        summary: {
-          totalRegions: 2,
-          totalsByRegion: [
-            { regionId: "3301", regionName: "Cilacap", totalGross: 1500000000, totalNet: 1275000000 },
-            { regionId: "3302", regionName: "Banyumas", totalGross: 1500000000, totalNet: 1275000000 }
-          ],
-          totalNeto: 2550000000,
-          changePercentage: 5.2,
-          topGainers: [],
-          topDecliners: [],
-          lastTwelveMonths: []
-        }
-      }
-    })
-  );
+  return res(ctx.status(200), ctx.json({ data: toReportJob(job) }));
 };
 
 const handleGetHealthz: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) => {
@@ -1714,6 +1357,7 @@ const approvalHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
 export const handlers = [
   ...approvalHandlers,
   ...reportTemplateHandlers,
+  ...fiscalRuleHandlers,
   // Regions
   rest.get("/api/regions", handleGetRegions),
   rest.get("/api/v1/regions", handleGetRegions),
@@ -1730,9 +1374,6 @@ export const handlers = [
   rest.get("/api/geo/choropleth", handleGetChoropleth),
   rest.get("/api/v1/geo/choropleth", handleGetChoropleth),
 
-  // Region Summary
-  rest.get("/api/regions/:id/summary", handleGetRegionSummary),
-  rest.get("/api/v1/regions/:id/summary", handleGetRegionSummary),
 
   // Audit logs
   ...["/api", "/api/v1"].map((prefix) => rest.get(`${prefix}/audit-logs/export`, handleExportAuditLogs)),
@@ -1765,8 +1406,6 @@ export const handlers = [
   ...["/api", "/api/v1"].map((prefix) => rest.delete(`${prefix}/region-aliases/:aliasId`, handleDeleteRegionAlias)),
   rest.get("/api/analytics/overview", handleGetAnalyticsOverview),
   rest.get("/api/v1/analytics/overview", handleGetAnalyticsOverview),
-  rest.get("/api/analytics/rankings", handleGetAnalyticsRankings),
-  rest.get("/api/v1/analytics/rankings", handleGetAnalyticsRankings),
   rest.get("/api/analytics/targets", handleGetAnalyticsTargets),
   rest.get("/api/v1/analytics/targets", handleGetAnalyticsTargets),
   rest.post("/api/analytics/targets", handlePostAnalyticsTargets),
@@ -1797,8 +1436,6 @@ export const handlers = [
   // Reports
   rest.post("/api/reports/export", handlePostReportExport),
   rest.post("/api/v1/reports/export", handlePostReportExport),
-  rest.post("/api/reports", handlePostReports),
-  rest.post("/api/v1/reports", handlePostReports),
   rest.get("/api/reports", handleGetReports),
   rest.get("/api/v1/reports", handleGetReports),
   rest.get("/api/reports/:id", handleGetReportById),
@@ -1821,116 +1458,11 @@ export const handlers = [
       ctx.body("PK mock xlsx content")
     );
   }),
-  rest.get("/api/reports/download/:filename", (req, res, ctx) => {
-    const { filename } = req.params as { filename: string };
-    if (filename.endsWith(".pdf")) {
-      return res(ctx.status(200), ctx.set("Content-Type", "application/pdf"), ctx.body("%PDF-1.4 mock pdf content"));
-    }
-    return res(
-      ctx.status(200),
-      ctx.set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-      ctx.body("PK mock xlsx content")
-    );
-  }),
-
-  // FiscalView handlers
-  rest.get("/api/rank", (req, res, ctx) => {
-    const jenis = req.url.searchParams.get("jenis") || "pendapatan";
-    const period = req.url.searchParams.get("period") || "2025-10";
-    const top = parseInt(req.url.searchParams.get("top") || "20");
-    const data = getRanking(jenis, period, top);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/v1/rank", (req, res, ctx) => {
-    const jenis = req.url.searchParams.get("jenis") || "pendapatan";
-    const period = req.url.searchParams.get("period") || "2025-10";
-    const top = parseInt(req.url.searchParams.get("top") || "20");
-    const data = getRanking(jenis, period, top);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/surplus-defisit", (req, res, ctx) => {
-    const periode = req.url.searchParams.get("periode") || "2025-10";
-    const data = getSurplusDeficit(periode);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/v1/surplus-defisit", (req, res, ctx) => {
-    const periode = req.url.searchParams.get("periode") || "2025-10";
-    const data = getSurplusDeficit(periode);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/alert", (req, res, ctx) => {
-    const level = req.url.searchParams.get("level");
-    const data = getAlerts(level || undefined);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/v1/alert", (req, res, ctx) => {
-    const level = req.url.searchParams.get("level");
-    const data = getAlerts(level || undefined);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.post("/api/export", async (_req, res, ctx) => {
-    return res(ctx.status(200), ctx.json({ downloadUrl: "https://example.com/export.xlsx" }));
-  }),
-  rest.post("/api/v1/export", async (_req, res, ctx) => {
-    return res(ctx.status(200), ctx.json({ downloadUrl: "https://example.com/export.xlsx" }));
-  }),
-
-  // RankFin handlers
-  rest.get("/api/rankfin/league", (req, res, ctx) => {
-    const periode = req.url.searchParams.get("periode") || "2025-10";
-    const data = getLeague(periode);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/v1/rankfin/league", (req, res, ctx) => {
-    const periode = req.url.searchParams.get("periode") || "2025-10";
-    const data = getLeague(periode);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/rankfin/badges/:regionId", (req, res, ctx) => {
-    const { regionId } = req.params;
-    const data = getBadges(regionId as string);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/v1/rankfin/badges/:regionId", (req, res, ctx) => {
-    const { regionId } = req.params;
-    const data = getBadges(regionId as string);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.post("/api/rankfin/challenge", async (_req, res, ctx) => {
-    return res(ctx.status(201), ctx.json({ id: "challenge-1", status: "created" }));
-  }),
-  rest.post("/api/v1/rankfin/challenge", async (_req, res, ctx) => {
-    return res(ctx.status(201), ctx.json({ id: "challenge-1", status: "created" }));
-  }),
-
   // IRF alert events (viewer+), newest first.
   ...["/api", "/api/v1"].map((prefix) => rest.get(`${prefix}/defisitwatch/alerts`, handleGetRecentAlerts)),
 
-  // DefisitWatch handlers
-  rest.get("/api/defisitwatch/watchlist", (req, res, ctx) => {
-    const periode = req.url.searchParams.get("periode") || "2025-10";
-    const data = getWatchlist(periode);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/v1/defisitwatch/watchlist", (req, res, ctx) => {
-    const periode = req.url.searchParams.get("periode") || "2025-10";
-    const data = getWatchlist(periode);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/defisitwatch/daerah/:regionId/penjelasan", (req, res, ctx) => {
-    const { regionId } = req.params;
-    const data = getRegionDetail(regionId as string);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.get("/api/v1/defisitwatch/daerah/:regionId/penjelasan", (req, res, ctx) => {
-    const { regionId } = req.params;
-    const data = getRegionDetail(regionId as string);
-    return res(ctx.status(200), ctx.json({ data }));
-  }),
-  rest.post("/api/defisitwatch/alert/test", async (_req, res, ctx) => {
-    return res(ctx.status(200), ctx.json({ status: "sent" }));
-  }),
-  rest.post("/api/v1/defisitwatch/alert/test", async (_req, res, ctx) => {
-    return res(ctx.status(200), ctx.json({ status: "sent" }));
-  })
+  ...["/api", "/api/v1"].flatMap((prefix) => [
+    rest.get(`${prefix}/defisitwatch/watchlist`, handleGetWatchlist),
+    rest.get(`${prefix}/rankfin/league`, handleGetLeague)
+  ])
 ];

@@ -1,4 +1,4 @@
-import { ROW_EDIT_FIELDS, RowFieldInput, RowFindings, RowRegionEditor, RowSaveActions, rowHasError } from "./ReviewRowEditor";
+import { ROW_EDIT_FIELDS, RowFieldInput, RowFindings, RowPosition, RowRegionEditor, RowSaveActions, rowHasError } from "./ReviewRowEditor";
 
 import type { ReviewRowsProps } from "./ReviewRowEditor";
 
@@ -14,7 +14,7 @@ export function ReviewRowCards(props: ReviewRowsProps) {
         >
           <div className="flex items-center justify-between gap-2">
             <p className="font-extrabold text-slate-900">
-              Baris <span className="font-mono tabular-nums">{row.rowNumber}</span>
+              Baris <RowPosition row={row} />
             </p>
           </div>
           <div>

@@ -56,7 +56,6 @@ describe("deriveUploadPhase", () => {
     ["confirm request in flight", { status: "awaiting_confirmation", hasUpload: true, committing: true }, "committing"],
     ["server committing", { status: "committing", hasUpload: true }, "committing"],
     ["persisted", { status: "persisted", hasUpload: true }, "done"],
-    ["confirmed", { status: "confirmed", hasUpload: true }, "done"],
     ["confirmed locally before the server status catches up", { status: "awaiting_confirmation", hasUpload: true, confirmed: true }, "done"],
     ["failed", { status: "failed", hasUpload: true }, "failed"],
     ["failed even while rows are still loading", { status: "failed", hasUpload: true, rowsLoading: true }, "failed"],

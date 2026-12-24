@@ -8,6 +8,12 @@ function row(rowNumber: number, findings: UploadValidationFinding[]): StagedUplo
   return {
     rowId: `r${rowNumber}`,
     rowNumber,
+    location: null,
+    regionRaw: null,
+    regionInFile: null,
+    revenueType: null,
+    excluded: false,
+    unchanged: false,
     revision: 1,
     regionId: null,
     regionCode: null,

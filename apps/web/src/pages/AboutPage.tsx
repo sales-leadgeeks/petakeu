@@ -24,7 +24,7 @@ export function AboutPage() {
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
           Petakeu adalah platform internal tingkat eksekutif untuk memantau, memvisualisasikan, dan menganalisis realisasi
           pendapatan daerah seluruh Indonesia melalui peta interaktif choropleth, validasi berkas Excel otomatis, dan
-          perhitungan potongan wajib 15% dari data unggahan terkonfirmasi.
+          perhitungan bagian provinsi dari data unggahan terkonfirmasi.
         </p>
 
         {/* Architecture Grid */}
@@ -65,11 +65,11 @@ export function AboutPage() {
         <div className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs transition hover:shadow-md">
           <div className="flex items-center gap-2.5 mb-3">
             <CheckCircle2 className="h-5 w-5 text-cyan-600" />
-            <h3 className="text-base font-bold text-slate-900 font-['Outfit']">Otomasi Validasi & Potongan 15%</h3>
+            <h3 className="text-base font-bold text-slate-900 font-['Outfit']">Otomasi Validasi & Bagi Hasil</h3>
           </div>
           <p className="text-xs text-slate-500 leading-relaxed">
-            Parser Excel secara mandiri mengidentifikasi kesalahan format baris dan menghitung secara presisi porsi setoran bersih
-            daerah setelah dipotong 15%.
+            Setiap berkas Excel diperiksa baris demi baris sebelum disimpan. Bagian provinsi dan setoran bersih dihitung menurut
+            aturan bagi hasil yang berlaku untuk wilayah, jenis penerimaan, dan bulannya.
           </p>
         </div>
       </div>

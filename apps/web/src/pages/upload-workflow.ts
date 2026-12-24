@@ -55,7 +55,7 @@ export function deriveUploadPhase({
   hasUpload = status !== null
 }: UploadPhaseInput): UploadPhase {
   if (uploading) return "uploading";
-  if (confirmed || status === "persisted" || status === "confirmed") return "done";
+  if (confirmed || status === "persisted") return "done";
   if (cancelled || status === "cancelled") return "cancelled";
   if (status === "failed") return "failed";
   if (committing || status === "committing") return "committing";

@@ -44,11 +44,13 @@ export function makeChoropleth({ publicMode = false, empty = false }: { publicMo
         geometry: square(index),
         properties: {
           regionId: region.regionId,
+          code: region.regionId,
           name: region.name,
+          reported: true,
           centroid: [-6.25, 106.25 + index],
           classIndex: region.quantileClass,
           classLabel: `Kelas ${region.quantileClass + 1}`,
-          ...(publicMode ? {} : { value: region.value, normalizedValue: region.value * 0.15 })
+          ...(publicMode ? {} : { value: region.value, shareAmount: region.value * 0.1, netAmount: region.value * 0.9, isPublished: true })
         }
       }));
   return {
@@ -56,7 +58,13 @@ export function makeChoropleth({ publicMode = false, empty = false }: { publicMo
     features,
     metadata: {
       period: "2025-08",
+      level: 2,
       public: publicMode,
+      totals: {
+        reportedRegencies: empty ? 0 : FIXTURE_REGIONS.length,
+        expectedRegencies: 514,
+        ...(publicMode || empty ? {} : { unpublishedRegions: 2, gross: 1510 * B, share: 151 * B, net: 1359 * B })
+      },
       legend: {
         method: "quantile",
         bins: empty || publicMode ? [] : QUANTILE_RANGES.map((range) => range.max),

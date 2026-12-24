@@ -1,25 +1,183 @@
-export type AnalyticsNumber = number | null;
-
-export type ReportingStatus = "Reporting" | "Missing" | "Delayed";
-
+/**
+ * Wire contract of `/analytics/*` (see `apps/server/src/types/analytics.ts`).
+ *
+ * Null means "cannot be known": the region did not report, has no target, or
+ * has no earlier figure. It never means zero, so the UI shows "—" for it.
+ */
 export type AnalyticsAmountBasis = "gross" | "share" | "net";
 
+/** `monthly_average` is the URL and saved-view name of the server's `average_monthly`. */
 export type AnalyticsRankingCriterion = "total" | "monthly_average" | "target_achievement" | "growth" | "surplus" | "deficit";
 
+export type ReportingStatus = "reported" | "missing" | "delayed" | "pending";
+
+export interface AnalyticsRegionMetric {
+  regionId: string;
+  regionCode: string;
+  regionName: string;
+  provinceId?: string;
+  provinceName?: string;
+  /** In the requested basis. */
+  actual: number | null;
+  grossAmount: number | null;
+  target: number | null;
+  /** Gross revenue of the months and types that have a target; variance and achievement compare this. */
+  targetedGross: number | null;
+  variance: number | null;
+  achievementPercentage: number | null;
+  averageMonthly: number | null;
+  growthPercentage: number | null;
+  surplus: number | null;
+  deficit: number | null;
+  reportedMonths: number;
+  expectedMonths: number;
+}
+
+export interface AnalyticsRankedRegion extends AnalyticsRegionMetric {
+  rank: number;
+  rankingValue: number;
+}
+
+export interface AnalyticsOutlier {
+  regionId: string;
+  regionName: string;
+  provinceName?: string;
+  actual: number;
+  previousActual: number;
+  growthPercentage: number;
+  direction: "up" | "down" | "flat";
+}
+
+export interface AnalyticsKpis {
+  /** Total of the reporting regions in the requested basis; null when none reported. */
+  nationalTotal: number | null;
+  grossTotal: number | null;
+  shareTotal: number | null;
+  netTotal: number | null;
+  momGrowth: number | null;
+  reportingCoverage: number;
+  reportingExpected: number;
+  reportingSubmitted: number;
+  /** Reporting kabupaten/kota whose data is confirmed but not published yet. */
+  unpublishedRegencies: number;
+  outlierRegions: AnalyticsOutlier[];
+}
+
+/** January up to the selected month, for the months and types that have a target. */
+export interface AnalyticsYearToDate {
+  from: string;
+  to: string;
+  totalActual: number | null;
+  totalTarget: number | null;
+  achievementPercentage: number | null;
+}
+
+export interface AnalyticsTrendPoint {
+  period: string;
+  actual: number | null;
+  target: number | null;
+  variance: number | null;
+  reportedRegencies: number;
+}
+
+export interface AnalyticsTargetVsActual {
+  period: string;
+  /** Gross revenue of what has a target; `kpis.grossTotal` is the total of all. */
+  totalActual: number | null;
+  totalTarget: number | null;
+  variance: number | null;
+  achievementPercentage: number | null;
+  /** Largest gross first; regions without a report last. Growth is year over year. */
+  regions: AnalyticsRegionMetric[];
+}
+
+export interface AnalyticsProvinceMetric {
+  provinceId?: string;
+  provinceName: string;
+  actual: number | null;
+  grossAmount: number | null;
+  shareAmount: number | null;
+  netAmount: number | null;
+  target: number | null;
+  variance: number | null;
+  achievementPercentage: number | null;
+  /** Against the same month a year earlier. */
+  growthPercentage: number | null;
+  expectedRegencies: number;
+  reportedRegencies: number;
+  coveragePercentage: number;
+}
+
+export interface AnalyticsYoyComparison {
+  period: string;
+  comparisonPeriod: string;
+  currentTotal: number | null;
+  previousTotal: number | null;
+  growthPercentage: number | null;
+}
+
+export interface AnalyticsReportingCell {
+  period: string;
+  status: ReportingStatus;
+  actual: number | null;
+  hasValidationWarnings?: boolean;
+  /** False while the data is confirmed but not published. */
+  isPublished?: boolean;
+  /** True when a note exists for this cell. */
+  hasNote?: boolean;
+}
+
+export interface AnalyticsReportingRow {
+  regionId: string;
+  regionName: string;
+  provinceName?: string;
+  months: AnalyticsReportingCell[];
+}
+
+export interface AnalyticsReportingMatrix {
+  periods: string[];
+  regions: AnalyticsReportingRow[];
+}
+
+export interface AnalyticsOverview {
+  filters: { period: string; from: string; to: string; amountBasis: AnalyticsAmountBasis };
+  kpis: AnalyticsKpis;
+  yearToDate: AnalyticsYearToDate;
+  monthlyTrend: AnalyticsTrendPoint[];
+  topRegions: AnalyticsRankedRegion[];
+  bottomRegions: AnalyticsRankedRegion[];
+  targetVsActual: AnalyticsTargetVsActual;
+  crossProvinceComparison: AnalyticsProvinceMetric[];
+  yoyComparison: AnalyticsYoyComparison;
+  reportingMatrix: AnalyticsReportingMatrix;
+}
+
+export interface AnalyticsOverviewParams {
+  period?: string;
+  from?: string;
+  to?: string;
+  provinceIds?: string[];
+  /** Empty or absent means every type. */
+  revenueTypes?: string[];
+  ranking?: AnalyticsRankingCriterion;
+  amountBasis?: AnalyticsAmountBasis;
+}
+
 export interface ReportingValidationFinding {
-  findingId?: string;
+  code?: string;
   severity?: "error" | "warning" | "info";
   message: string;
 }
 
+/** One matrix cell (`GET /analytics/reporting-matrix/:regionId/:period`). */
 export interface ReportingMatrixDetail {
+  status: ReportingStatus;
   grossAmount: number | null;
   shareAmount: number | null;
   netAmount: number | null;
   targetAmount: number | null;
-  importFilename: string | null;
-  importedBy: string | null;
-  importedAt: string | null;
+  isPublished?: boolean;
+  importMetadata?: { filename?: string; importedBy?: string; importedAt?: string } | null;
   validationFindings: ReportingValidationFinding[];
   /** Free-text note for this cell (`reporting_matrix_notes`); null when none. */
   note: ReportingMatrixNote | null;
@@ -27,11 +185,11 @@ export interface ReportingMatrixDetail {
 
 export interface ReportingMatrixNote {
   note: string;
-  updatedBy: string | null;
-  updatedAt: string | null;
+  updatedBy: string;
+  updatedAt: string;
 }
 
-/** A monthly revenue target for one region (`GET/POST /analytics/targets`). */
+/** A monthly revenue target for one region and type (`GET/POST /analytics/targets`). */
 export interface RevenueTarget {
   id: string;
   regionId: string;
@@ -41,6 +199,7 @@ export interface RevenueTarget {
   provinceName?: string;
   /** YYYY-MM */
   period: string;
+  revenueType: string;
   target: number;
   createdBy: string;
   updatedBy: string;
@@ -52,6 +211,7 @@ export interface RevenueTargetInput {
   regionId: string;
   /** YYYY-MM */
   period: string;
+  revenueType: string;
   target: number;
 }
 
@@ -61,154 +221,5 @@ export interface RevenueTargetListParams {
   from?: string;
   to?: string;
   provinceIds?: string[];
-}
-
-export interface AnalyticsOutlier {
-  regionId: string | null;
-  regionName: string;
-  variancePercentage: AnalyticsNumber;
-}
-
-export interface AnalyticsKpis {
-  nationalTotal: AnalyticsNumber;
-  totalTarget: AnalyticsNumber;
-  achievementPercentage: AnalyticsNumber;
-  momGrowthPercentage: AnalyticsNumber;
-  activeReportingCoverage: AnalyticsNumber;
-  reportingExpected: number | null;
-  reportingSubmitted: number | null;
-  missingReports: number | null;
-  topOutlierRegion: AnalyticsOutlier | null;
-}
-
-export interface AnalyticsTrendPoint {
-  period: string;
-  actual: AnalyticsNumber;
-  target: AnalyticsNumber;
-}
-
-export interface AnalyticsRegionMetric {
-  regionId: string | null;
-  regionName: string;
-  provinceName: string | null;
-  actual: AnalyticsNumber;
-  target: AnalyticsNumber;
-  achievementPercentage: AnalyticsNumber;
-  variancePercentage: AnalyticsNumber;
-  yoyPercentage: AnalyticsNumber;
-  rank: number | null;
-}
-
-export type AnalyticsTargetActualPoint = AnalyticsRegionMetric;
-
-export interface AnalyticsProvinceMetric {
-  provinceId: string | null;
-  provinceName: string;
-  actual: AnalyticsNumber;
-  /** Server-computed amounts for the selected period (share is stored per payment, not assumed 15%). */
-  grossAmount: AnalyticsNumber;
-  shareAmount: AnalyticsNumber;
-  netAmount: AnalyticsNumber;
-  target: AnalyticsNumber;
-  achievementPercentage: AnalyticsNumber;
-  variancePercentage: AnalyticsNumber;
-  yoyPercentage: AnalyticsNumber;
-  reportingExpected: number | null;
-  reportingSubmitted: number | null;
-  reportingCoverage: AnalyticsNumber;
-}
-
-export interface AnalyticsYoyPoint {
-  period: string;
-  currentActual: AnalyticsNumber;
-  previousActual: AnalyticsNumber;
-  growthPercentage: AnalyticsNumber;
-}
-
-export interface AnalyticsReportingCell {
-  period: string;
-  status: ReportingStatus;
-  submittedAt: string | null;
-  actual?: number | null;
-  /** True when a note exists for this cell. */
-  hasNote?: boolean;
-  detail?: ReportingMatrixDetail;
-}
-
-export interface AnalyticsReportingRow {
-  regionId: string | null;
-  regionName: string;
-  provinceName: string | null;
-  cells: AnalyticsReportingCell[];
-}
-
-export interface AnalyticsReportingMatrix {
-  periods: string[];
-  regions: AnalyticsReportingRow[];
-}
-
-export interface AnalyticsOverviewMeta {
-  period: string | null;
-  generatedAt: string | null;
-  public: boolean;
-}
-
-/**
- * Normalized data consumed by the analytics page. The API response may omit a
- * section when no rows are available; the hook converts that into an empty
- * array or null-valued KPI so the UI never fabricates a financial value.
- */
-export interface AnalyticsOverview {
-  period: string | null;
-  lastUpdated: string | null;
-  public: boolean;
-  kpis: AnalyticsKpis;
-  monthlyTrend: AnalyticsTrendPoint[];
-  topRegions: AnalyticsRegionMetric[];
-  bottomRegions: AnalyticsRegionMetric[];
-  targetVsActual: AnalyticsTargetActualPoint[];
-  provinceComparison: AnalyticsProvinceMetric[];
-  yoyComparison: AnalyticsYoyPoint[];
-  reportingMatrix: AnalyticsReportingMatrix;
-}
-
-/**
- * Backend envelope contract. Fields are optional at the boundary because a
- * successful empty response is valid and older deployments may omit sections
- * that were not populated for a period.
- */
-export interface AnalyticsOverviewResponse {
-  data?: Partial<AnalyticsOverview> | null;
-  meta?: Partial<AnalyticsOverviewMeta> | null;
-}
-
-export function createEmptyAnalyticsOverview(
-  meta: Partial<AnalyticsOverviewMeta> = {}
-): AnalyticsOverview {
-  return {
-    period: meta.period ?? null,
-    lastUpdated: meta.generatedAt ?? null,
-    public: meta.public ?? false,
-    kpis: {
-      nationalTotal: null,
-      totalTarget: null,
-      achievementPercentage: null,
-      momGrowthPercentage: null,
-      activeReportingCoverage: null,
-      reportingExpected: null,
-      reportingSubmitted: null,
-      missingReports: null,
-      topOutlierRegion: null
-    },
-    monthlyTrend: [],
-    topRegions: [],
-    bottomRegions: [],
-    targetVsActual: [],
-    provinceComparison: [],
-    yoyComparison: [],
-    reportingMatrix: {
-      periods: [],
-      regions: []
-    }
-  };
+  revenueTypes?: string[];
 }

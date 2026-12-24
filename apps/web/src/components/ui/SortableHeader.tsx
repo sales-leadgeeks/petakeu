@@ -40,7 +40,7 @@ export function SortableHeader<K extends string>({
           "inline-flex items-center gap-1 rounded uppercase tracking-[inherit] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40",
           align === "right" && "ml-auto flex-row-reverse",
           align === "center" && "mx-auto",
-          active ? "text-slate-800" : "hover:text-slate-700",
+          active ? "text-slate-800 dark:text-slate-100" : "hover:text-slate-700 dark:hover:text-slate-200",
           buttonClassName
         )}
       >

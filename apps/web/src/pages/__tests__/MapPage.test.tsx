@@ -5,32 +5,26 @@ import { useLocation } from "react-router-dom";
 
 import { DEFAULT_DARK_TILES, DEFAULT_LIGHT_TILES } from "../../lib/map-tiles";
 import { renderWithProviders } from "../../test/render";
+import { emptyOverview, regionMetric } from "../../test/revenue-fixtures";
 import { MapPage, type MapStatus } from "../MapPage";
 import { MAP_PALETTE } from "../MapRoute";
 
 import { QUANTILE_RANGES, makeChoropleth } from "./map-test-fixtures";
 
 import type { ComponentProps, ReactNode } from "react";
+import type { AnalyticsOverview } from "../../types/analytics";
 
 vi.mock("../../lib/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/auth")>();
   return { ...actual, useAdminAccess: () => ({ role: "viewer", isAdmin: false }) };
 });
 
+const overview = vi.hoisted(() => ({ current: undefined as AnalyticsOverview | undefined }));
 vi.mock("../../hooks/useAnalytics", () => ({
-  useAnalytics: () => ({
-    data: {
-      monthlyTrend: [{ period: "2025-08", actual: 90, target: 100 }],
-      yoyComparison: [{ growthPercentage: 12.5, previousActual: 100, actual: 112.5 }],
-      targetVsActual: [
-        { regionId: "city-surabaya", regionName: "Kota Surabaya", rank: 1, target: 100, actual: 90, achievementPercentage: 90, yoyPercentage: 5 }
-      ]
-    },
-    isError: false,
-    isPlaceholderData: false,
-    refetch: vi.fn()
-  })
+  useMonthOverview: () => ({ data: overview.current, isError: false, isPlaceholderData: false, refetch: vi.fn() })
 }));
+
+vi.mock("../../hooks/useRevenueTypes", () => ({ useRevenueTypes: () => ({ data: [] }) }));
 
 vi.mock("../../hooks/useMapPanels", () => ({
   useWatchlist: () => ({ data: [], isError: false, refetch: vi.fn() }),
@@ -81,9 +75,7 @@ function renderPage(overrides: Partial<ComponentProps<typeof MapPage>> = {}) {
         dataUpdatedAt={Date.UTC(2025, 7, 31, 3, 0)}
         legend={legend}
         legendHighlight={null}
-        activeRegion={null}
         selectedRegionName={null}
-        onRegionFocus={vi.fn()}
         onHoverLegend={vi.fn()}
         onRetry={vi.fn()}
         onClassificationChange={vi.fn()}
@@ -98,17 +90,50 @@ function renderPage(overrides: Partial<ComponentProps<typeof MapPage>> = {}) {
 const iconOnlyButtons = () => screen.getAllByRole("button").filter((button) => (button.textContent ?? "").trim() === "");
 
 describe("MapPage", () => {
-  describe("YTD gauge (Step 2.1)", () => {
-    it("mounts the YTD gauge for viewer+", () => {
+  beforeEach(() => {
+    const base = emptyOverview();
+    overview.current = {
+      ...base,
+      yearToDate: { ...base.yearToDate, achievementPercentage: 90 },
+      yoyComparison: { ...base.yoyComparison, growthPercentage: 12.5 },
+      targetVsActual: {
+        ...base.targetVsActual,
+        achievementPercentage: 81.5,
+        regions: [
+          regionMetric({ regionId: "city-surabaya", regionName: "Kota Surabaya", grossAmount: 90, target: null, achievementPercentage: null }),
+          regionMetric({ regionId: "city-denpasar", regionName: "Kota Denpasar", grossAmount: null, actual: null })
+        ]
+      }
+    };
+  });
+
+  describe("figures", () => {
+    it("shows the server's totals with the effective share, not a fixed 15%", () => {
       renderPage();
+      expect(screen.getByTestId("kpi-gross")).toHaveTextContent("Rp 1,5 T");
+      expect(screen.getByTestId("kpi-cut")).toHaveTextContent("Rp 151 M");
+      expect(screen.getByTestId("kpi-net").parentElement).toHaveTextContent("90%");
+      expect(screen.getByTestId("kpi-cut").parentElement).toHaveTextContent("10%");
+      expect(screen.getByTestId("kpi-regions")).toHaveTextContent("6/514");
+      expect(screen.getByTestId("unpublished-count")).toHaveTextContent("2");
+      expect(screen.getByTestId("gauge-value")).toHaveTextContent("81,5%");
       expect(screen.getByRole("heading", { name: "Capaian target tahun berjalan" })).toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "Capaian Realisasi Bulan Ini" })).toBeInTheDocument();
     });
 
-    it("shows Data terbatas for public", () => {
-      renderPage({ isPublic: true });
-      const gauge = screen.getByRole("heading", { name: "Capaian target tahun berjalan" }).closest("section")!;
-      expect(within(gauge).getAllByText("Data terbatas").length).toBeGreaterThan(0);
+    it("ranks reporting regions only, also when no target is set", () => {
+      renderPage();
+      const table = within(screen.getByLabelText("Tabel peringkat realisasi terhadap target"));
+      expect(table.getByRole("rowheader", { name: "Kota Surabaya" })).toBeInTheDocument();
+      expect(table.queryByText("Kota Denpasar")).not.toBeInTheDocument();
+    });
+
+    it("never shows rupiah or internal panels to the public", () => {
+      renderPage({ isPublic: true, featureCollection: makeChoropleth({ publicMode: true }) });
+      expect(screen.getByTestId("kpi-gross")).toHaveTextContent("Data terbatas");
+      expect(screen.getByTestId("kpi-regions")).toHaveTextContent("6/514");
+      expect(screen.queryByTestId("unpublished-count")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Capaian/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Rp\s?\d/)).not.toBeInTheDocument();
     });
   });
 
@@ -168,17 +193,8 @@ describe("MapPage", () => {
     it("gives every icon-only button in MapPage/LegendCard/InfoCard a 44px hit area", () => {
       renderPage();
       const buttons = iconOnlyButtons();
-      expect(buttons.length).toBeGreaterThanOrEqual(6);
-      expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(
-        expect.arrayContaining([
-          "Detail Realisasi Nominal",
-          "Detail Setoran Bersih",
-          "Detail Potongan 15%",
-          "Detail Wilayah Spasial",
-          "Tutup legenda",
-          "Tutup rincian"
-        ])
-      );
+      // The arrow buttons on the KPI cards are gone: they never did anything.
+      expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["Tutup legenda", "Tutup rincian"]));
       for (const button of buttons) {
         const big = button.classList.contains("h-11") && button.classList.contains("w-11");
         const minBig = button.classList.contains("min-h-11") && button.classList.contains("min-w-11");

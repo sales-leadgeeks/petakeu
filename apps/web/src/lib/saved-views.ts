@@ -4,8 +4,8 @@ export const SAVED_VIEW_NAME_MAX_LENGTH = 80;
 
 /** URL keys each page restores; mirrors the server whitelist in `validators/saved-view.ts`. */
 export const SAVED_VIEW_PARAM_KEYS: Record<SavedViewPage, readonly string[]> = {
-  map: ["period", "region"],
-  analytics: ["period", "from", "to", "prov", "rank", "basis"]
+  map: ["period", "region", "jenis"],
+  analytics: ["period", "from", "to", "prov", "rank", "basis", "jenis"]
 };
 
 export const SAVED_VIEW_PATHS: Record<SavedViewPage, string> = {

@@ -7,17 +7,20 @@ import { SortableHeader } from "../components/ui/SortableHeader";
 import { Rupiah } from "../components/ui/Rupiah";
 import { ProvinceMultiSelect } from "../components/reports/ProvinceMultiSelect";
 import { apiClient } from "../api/client";
-import { formatPeriod } from "../components/analytics/analytics-utils";
-import { useAnalytics } from "../hooks/useAnalytics";
-import { useChoropleth } from "../hooks/useChoropleth";
+import { RevenueTypeSelect } from "../components/ui/RevenueTypeSelect";
+import { formatPercent, formatPeriod, portionOf } from "../components/analytics/analytics-utils";
+import { useMonthOverview } from "../hooks/useAnalytics";
+import { useRevenueTypeFilter } from "../hooks/useRevenueTypes";
 import { useRegions } from "../hooks/useRegions";
 import { useReportJobs } from "../hooks/useReportJobs";
 import { MyReportJobs } from "../components/reports/MyReportJobs";
-import { reportPeriodLabel, reportRequestFromJob } from "../components/reports/report-job-utils";
+import { REPORT_TYPE_LABELS, reportPeriodLabel, reportRequestFromJob } from "../components/reports/report-job-utils";
+import { AMOUNT_BASIS_LABELS, RANKING_CRITERION_LABELS } from "../lib/labels";
+import { formatNumber } from "../lib/format";
 
 import type { ReactNode } from "react";
 import type { ToastKind } from "../components/dashboard/ToastContainer";
-import type { ReportAmountBasis, ReportJob, ReportRankingCriterion, ReportRequest, ReportStatus } from "../types/report";
+import type { ReportAmountBasis, ReportJob, ReportRankingCriterion, ReportRequest, ReportStatus, ReportType } from "../types/report";
 
 interface MetricCardProps {
   title: string;
@@ -44,8 +47,7 @@ function errorText(error: unknown, fallback: string): string {
 export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
   const queryClient = useQueryClient();
   const provincesQuery = useRegions({ level: "province" });
-  // Same query (and cache entry) as /map for the header's period.
-  const choropleth = useChoropleth(period, { publicMode: isPublic });
+  const [revenueTypes, setRevenueTypes] = useRevenueTypeFilter();
   const reportPeriod = period ?? currentMonth();
   const [reportPayload, setReportPayload] = useState<ReportRequest>({
     period: reportPeriod,
@@ -63,30 +65,6 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
     setReportPayload((current) => ({ ...current, period, from: period, to: period }));
   }, [period]);
 
-  const metrics = useMemo<MetricCardProps[]>(() => {
-    const data = choropleth.isPlaceholderData ? undefined : choropleth.data;
-    const pendingText = choropleth.isError && !choropleth.data ? "Gagal memuat" : period ? "—" : "Belum ada data";
-    if (!data) {
-      return [
-        { title: "Total Wilayah", value: pendingText },
-        { title: "Total Nominal", value: isPublic ? "Data terbatas" : pendingText },
-        { title: "Potongan Wajib 15%", value: isPublic ? "Data terbatas" : pendingText },
-        { title: "Setoran Bersih 85%", value: isPublic ? "Data terbatas" : pendingText }
-      ];
-    }
-    let gross = 0;
-    let cut = 0;
-    for (const feature of data.features) {
-      if (typeof feature.properties.value === "number") gross += feature.properties.value;
-      if (typeof feature.properties.normalizedValue === "number") cut += feature.properties.normalizedValue;
-    }
-    return [
-      { title: "Total Wilayah", value: `${data.features.length} Kab/Kota` },
-      { title: "Total Nominal", value: <Rupiah value={gross} publicMode={isPublic} /> },
-      { title: "Potongan Wajib 15%", value: <Rupiah value={cut} publicMode={isPublic} /> },
-      { title: "Setoran Bersih 85%", value: <Rupiah value={gross - cut} publicMode={isPublic} /> }
-    ];
-  }, [choropleth.data, choropleth.isError, choropleth.isPlaceholderData, isPublic, period]);
   const reportJobsQuery = useReportJobs({ enabled: !isPublic });
   const [highlightedJobId, setHighlightedJobId] = useState<string | null>(null);
   const onReportQueued = (job: ReportJob) => {
@@ -95,7 +73,7 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
     void queryClient.invalidateQueries({ queryKey: ["report-jobs"] });
   };
   const reportMutation = useMutation({
-    mutationFn: () => apiClient.createReport(reportPayload),
+    mutationFn: () => apiClient.createReport({ ...reportPayload, revenueTypes }),
     onSuccess: onReportQueued
   });
   const regenerateMutation = useMutation({
@@ -120,43 +98,50 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
       seen.set(job.jobId, job.status);
     }
   }, [reportJobsQuery.data, onToast]);
-  // Same params (and React Query cache entry) as the /map FiscalView panel.
-  const analytics = useAnalytics(
-    { period, from: period, to: period, provinceIds: [], ranking: "total", amountBasis: "gross" },
-    { enabled: !isPublic && Boolean(period) }
-  );
-  // Never show the previous period's rows while the new period loads.
+  // Shares its cache entry with /map.
+  const analytics = useMonthOverview(period, revenueTypes, { enabled: !isPublic });
+  // Never show the previous period's figures while the new period loads.
   const analyticsData = analytics.isPlaceholderData ? undefined : analytics.data;
-  const provinceRows = useMemo(() => {
-    const rows = analyticsData?.provinceComparison ?? [];
-    const grossTotal = rows.reduce((sum, row) => sum + (row.grossAmount ?? 0), 0);
-    return rows
-      .map((row) => ({
-        key: row.provinceId ?? row.provinceName,
-        name: row.provinceName,
-        gross: row.grossAmount,
-        share: row.shareAmount,
-        net: row.netAmount,
-        portion: row.grossAmount !== null && grossTotal > 0 ? (row.grossAmount / grossTotal) * 100 : null
-      }))
-      .sort((left, right) => (right.gross ?? -1) - (left.gross ?? -1) || left.name.localeCompare(right.name));
-  }, [analyticsData]);
+  const kpis = analyticsData?.kpis;
+  const metrics = useMemo<MetricCardProps[]>(() => {
+    const amount = (value: number | null | undefined) => {
+      if (isPublic) return "Data terbatas";
+      if (!kpis) return analytics.isError ? "Gagal memuat" : period ? "—" : "Belum ada data";
+      return value === null || value === undefined ? "Belum lapor" : <Rupiah value={value} />;
+    };
+    const portion = (value: number | null | undefined) => {
+      const percent = portionOf(value, kpis?.grossTotal);
+      return percent === null ? "" : ` (${formatPercent(percent)})`;
+    };
+    return [
+      {
+        title: "Wilayah Melapor",
+        value: kpis ? `${formatNumber(kpis.reportingSubmitted)}/${formatNumber(kpis.reportingExpected)}` : amount(undefined)
+      },
+      { title: "Total Bruto", value: amount(kpis?.grossTotal) },
+      { title: `Bagian Provinsi${portion(kpis?.shareTotal)}`, value: amount(kpis?.shareTotal) },
+      { title: `Setoran Bersih${portion(kpis?.netTotal)}`, value: amount(kpis?.netTotal) }
+    ];
+  }, [analytics.isError, isPublic, kpis, period]);
+  const provinceRows = useMemo(
+    () =>
+      (analyticsData?.crossProvinceComparison ?? [])
+        .map((row) => ({
+          key: row.provinceId ?? row.provinceName,
+          name: row.provinceName,
+          gross: row.grossAmount,
+          share: row.shareAmount,
+          net: row.netAmount,
+          portion: portionOf(row.grossAmount, analyticsData?.kpis.grossTotal)
+        }))
+        .sort((left, right) => (right.gross ?? -1) - (left.gross ?? -1) || left.name.localeCompare(right.name)),
+    [analyticsData]
+  );
   const { sort: provinceSort, toggleSort: toggleProvinceSort } = useSortState<ProvinceSortKey>("gross", "desc");
   const sortedProvinceRows = useMemo(
     () => sortRows(provinceRows, provinceSort.key, provinceSort.dir, (row, key) => row[key]),
     [provinceRows, provinceSort.key, provinceSort.dir]
   );
-  const provinceTotals = useMemo(() => {
-    let gross = 0;
-    let share = 0;
-    let net = 0;
-    for (const row of provinceRows) {
-      gross += row.gross ?? 0;
-      share += row.share ?? 0;
-      net += row.net ?? 0;
-    }
-    return { gross, share, net };
-  }, [provinceRows]);
   const submitHint = reportMutation.isPending
     ? "Laporan sedang dibuat…"
     : reportPayload.regionIds.length === 0
@@ -174,10 +159,11 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
           <label className="text-xs font-bold text-slate-700">Dari<input type="month" value={reportPayload.from ?? reportPayload.period} onChange={(event) => setReportPayload((current) => ({ ...current, from: event.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500" /></label>
           <label className="text-xs font-bold text-slate-700">Sampai<input type="month" value={reportPayload.to ?? reportPayload.period} onChange={(event) => setReportPayload((current) => ({ ...current, to: event.target.value, period: event.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500" /></label>
           <label className="text-xs font-bold text-slate-700">Format<select value={reportPayload.format} onChange={(event) => setReportPayload((current) => ({ ...current, format: event.target.value as ReportRequest["format"] }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"><option value="pdf">PDF</option><option value="excel">Excel</option></select></label>
-          <label className="text-xs font-bold text-slate-700">Jenis laporan<select value={reportPayload.reportType} onChange={(event) => setReportPayload((current) => ({ ...current, reportType: event.target.value as ReportRequest["reportType"] }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"><option value="full">Lengkap</option><option value="executive_summary">Ringkasan eksekutif</option><option value="rankings">Peringkat</option><option value="monthly_breakdown">Rincian bulanan</option><option value="target_achievement">Pencapaian target</option><option value="missing_data_audit">Audit data hilang</option></select></label>
-          <label className="text-xs font-bold text-slate-700">Peringkat<select value={reportPayload.ranking} onChange={(event) => setReportPayload((current) => ({ ...current, ranking: event.target.value as ReportRankingCriterion }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"><option value="total">Total</option><option value="monthly_average">Rata-rata bulanan</option><option value="target_achievement">Pencapaian target</option><option value="growth">Pertumbuhan</option><option value="surplus">Surplus</option><option value="deficit">Defisit</option></select></label>
-          <label className="text-xs font-bold text-slate-700">Basis nominal<select value={reportPayload.amountBasis} onChange={(event) => setReportPayload((current) => ({ ...current, amountBasis: event.target.value as ReportAmountBasis }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"><option value="gross">Bruto</option><option value="share">Bagian provinsi 15%</option><option value="net">Netto 85%</option></select></label>
-          <div className="text-xs font-bold text-slate-700 sm:col-span-2">Provinsi<ProvinceMultiSelect status={provincesQuery.status} options={(provincesQuery.data ?? []).map((province) => ({ id: province.id, name: province.name }))} value={reportPayload.regionIds} onChange={(ids) => setReportPayload((current) => ({ ...current, regionIds: ids, provinceIds: ids }))} /></div>
+          <label className="text-xs font-bold text-slate-700">Jenis laporan<select value={reportPayload.reportType} onChange={(event) => setReportPayload((current) => ({ ...current, reportType: event.target.value as ReportType }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500">{Object.entries(REPORT_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label className="text-xs font-bold text-slate-700">Peringkat<select value={reportPayload.ranking} onChange={(event) => setReportPayload((current) => ({ ...current, ranking: event.target.value as ReportRankingCriterion }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500">{Object.entries(RANKING_CRITERION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label className="text-xs font-bold text-slate-700">Basis nominal<select value={reportPayload.amountBasis} onChange={(event) => setReportPayload((current) => ({ ...current, amountBasis: event.target.value as ReportAmountBasis }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500">{Object.entries(AMOUNT_BASIS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <RevenueTypeSelect value={revenueTypes} onChange={setRevenueTypes} />
+          <div className="text-xs font-bold text-slate-700">Provinsi<ProvinceMultiSelect status={provincesQuery.status} options={(provincesQuery.data ?? []).map((province) => ({ id: province.id, name: province.name }))} value={reportPayload.regionIds} onChange={(ids) => setReportPayload((current) => ({ ...current, regionIds: ids, provinceIds: ids }))} /></div>
         </div>
         {reportMutation.isError && <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">{reportMutation.error instanceof Error ? reportMutation.error.message : "Gagal membuat laporan."}</p>}
         <div className="mt-4 flex items-center justify-end gap-3">{submitHint && <p id="report-submit-hint" className="text-xs text-slate-500">{submitHint}</p>}<button type="button" disabled={reportMutation.isPending || reportPayload.regionIds.length === 0} aria-describedby={submitHint ? "report-submit-hint" : undefined} onClick={() => reportMutation.mutate()} className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"><Download className="h-4 w-4" aria-hidden="true" />{reportMutation.isPending ? "Menyiapkan…" : "Buat laporan"}</button></div>
@@ -202,9 +188,9 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
             </div>
             <div>
               <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 font-['Outfit']">Analitik Eksekutif</span>
-              <h2 className="text-xl font-bold text-slate-900 font-['Outfit']">Ringkasan Laporan & Tren Pendapatan</h2>
+              <h2 className="text-xl font-bold text-slate-900 font-['Outfit']">Ringkasan Pendapatan</h2>
               <p className="mt-0.5 text-xs font-medium text-slate-500">
-                Agregasi dari data unggahan terkonfirmasi, perhitungan tren multi-kuartal, dan porsi setoran daerah.
+                Angka bulan terpilih dari unggahan yang sudah dikonfirmasi{kpis && kpis.unpublishedRegencies > 0 ? `; ${formatNumber(kpis.unpublishedRegencies)} wilayah belum dipublikasikan` : ""}.
               </p>
             </div>
           </div>
@@ -217,7 +203,7 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
             className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 transition shadow-xs shrink-0"
           >
             <Download className="h-4 w-4 text-emerald-700" />
-            <span>Cetak / Ekspor Laporan</span>
+            <span>Cetak Ringkasan</span>
           </button>
         </div>
       </div>
@@ -239,9 +225,6 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
           </div>
         ))}
       </div>
-      <p className="-mt-3 text-xs text-slate-500">
-        Kartu ringkasan memakai agregat peta yang diperbarui berkala; tabel per provinsi memakai data pembayaran terkini, sehingga totalnya dapat sedikit berbeda.
-      </p>
 
       {/* Regional Revenue Breakdown Table (hidden for public: amounts are redacted server-side) */}
       {!isPublic && (
@@ -253,7 +236,7 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
               </div>
               <div>
                 <h3 id="province-breakdown-title" className="text-lg font-bold text-slate-900 font-['Outfit']">Rincian Realisasi Pendapatan Per Provinsi</h3>
-                <p className="text-xs text-slate-500">Total, potongan Pemda, dan setoran bersih sesuai data pembayaran terkonfirmasi</p>
+                <p className="text-xs text-slate-500">Total bruto, bagian provinsi, dan setoran bersih dari kabupaten/kota yang melapor</p>
               </div>
             </div>
             <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
@@ -279,7 +262,7 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
                   <tr>
                     <SortableHeader label="Provinsi" sortKey="name" sort={provinceSort} onSort={toggleProvinceSort} className="px-5 py-3.5" />
                     <SortableHeader label="Total" sortKey="gross" sort={provinceSort} onSort={toggleProvinceSort} firstDir="desc" className="px-5 py-3.5 text-right" />
-                    <SortableHeader label="Potongan Pemda" sortKey="share" sort={provinceSort} onSort={toggleProvinceSort} firstDir="desc" className="px-5 py-3.5 text-right" />
+                    <SortableHeader label="Bagian Provinsi" sortKey="share" sort={provinceSort} onSort={toggleProvinceSort} firstDir="desc" className="px-5 py-3.5 text-right" />
                     <SortableHeader label="Setoran Bersih" sortKey="net" sort={provinceSort} onSort={toggleProvinceSort} firstDir="desc" className="px-5 py-3.5 text-right" />
                     <SortableHeader label="Pangsa" sortKey="portion" sort={provinceSort} onSort={toggleProvinceSort} firstDir="desc" className="px-5 py-3.5" />
                   </tr>
@@ -288,7 +271,7 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
                   {sortedProvinceRows.map((row) => (
                     <tr key={row.key} className="hover:bg-slate-100/50 transition">
                       <th scope="row" className="px-5 py-3.5 font-bold text-slate-900">{row.name}</th>
-                      <td className="px-5 py-3.5 text-right font-extrabold tabular-nums text-emerald-700"><Rupiah value={row.gross} /></td>
+                      <td className="px-5 py-3.5 text-right font-extrabold tabular-nums text-emerald-700">{row.gross === null ? "Belum lapor" : <Rupiah value={row.gross} />}</td>
                       <td className="px-5 py-3.5 text-right font-mono tabular-nums text-amber-800"><Rupiah value={row.share} /></td>
                       <td className="px-5 py-3.5 text-right font-mono tabular-nums text-cyan-800"><Rupiah value={row.net} /></td>
                       <td className="px-5 py-3.5">
@@ -299,7 +282,7 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
                             <div className="h-2 w-20 rounded-full bg-slate-200 overflow-hidden" aria-hidden="true">
                               <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, row.portion)}%` }} />
                             </div>
-                            <span className="font-mono text-[11px] font-bold text-slate-500">{row.portion.toFixed(1)}%</span>
+                            <span className="font-mono text-[11px] font-bold text-slate-500">{formatPercent(row.portion)}</span>
                           </div>
                         )}
                       </td>
@@ -309,9 +292,9 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
                 <tfoot className="border-t border-slate-200 bg-slate-100/80 font-bold text-slate-900">
                   <tr data-testid="province-total-row">
                     <th scope="row" className="px-5 py-3.5">Total</th>
-                    <td className="px-5 py-3.5 text-right tabular-nums"><Rupiah value={provinceTotals.gross} /></td>
-                    <td className="px-5 py-3.5 text-right tabular-nums"><Rupiah value={provinceTotals.share} /></td>
-                    <td className="px-5 py-3.5 text-right tabular-nums"><Rupiah value={provinceTotals.net} /></td>
+                    <td className="px-5 py-3.5 text-right tabular-nums"><Rupiah value={kpis?.grossTotal} /></td>
+                    <td className="px-5 py-3.5 text-right tabular-nums"><Rupiah value={kpis?.shareTotal} /></td>
+                    <td className="px-5 py-3.5 text-right tabular-nums"><Rupiah value={kpis?.netTotal} /></td>
                     <td className="px-5 py-3.5" />
                   </tr>
                 </tfoot>

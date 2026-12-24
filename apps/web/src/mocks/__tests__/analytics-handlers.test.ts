@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getResponse } from "msw";
 
 import { handlers } from "../handlers";
-import { resetTargetsStore } from "../data/analytics";
-import { getPaymentsByPeriod, getScenarioDataset } from "../data/scenarios";
-import { normalizeAnalyticsOverview } from "../../hooks/useAnalytics";
+import { resetTargetsStore } from "../data/revenue";
+import { getScenarioDataset } from "../data/scenarios";
+
+import type { AnalyticsOverview } from "../../types/analytics";
+import type { ChoroplethResponse } from "../../types/geo";
 
 const ORIGIN = window.location.origin;
 const PERIOD = "2025-08";
@@ -15,18 +17,7 @@ async function call(path: string, init?: RequestInit) {
   return response;
 }
 
-interface ChoroplethBody {
-  features: Array<{ properties: { regionId: string; value?: number } }>;
-}
-
-interface OverviewBody {
-  data: {
-    kpis: { nationalTotal: number };
-    targetVsActual: { regions: Array<{ regionId: string; actual: number; target: number }> };
-    crossProvinceComparison: Array<{ provinceId: string; grossAmount: number; shareAmount: number; netAmount: number }>;
-    yoyComparison: { previousTotal: number; growthPercentage: number };
-  };
-}
+type OverviewBody = { data: AnalyticsOverview };
 
 describe("MSW analytics handlers", () => {
   beforeEach(() => {
@@ -40,15 +31,16 @@ describe("MSW analytics handlers", () => {
 
   it("overview totals agree with the choropleth for the same period", async () => {
     const overview = (await (await call(`/api/analytics/overview?period=${PERIOD}&from=${PERIOD}&to=${PERIOD}&amountBasis=gross`)).json()) as OverviewBody;
-    const choropleth = (await (await call(`/api/geo/choropleth?period=${PERIOD}`)).json()) as ChoroplethBody;
+    const choropleth = (await (await call(`/api/geo/choropleth?period=${PERIOD}`)).json()) as ChoroplethResponse;
 
     // Both are derived from the same scenario payments.
-    const paymentTotal = getPaymentsByPeriod(getScenarioDataset("normal"), PERIOD).reduce((sum, record) => sum + record.amount, 0);
+    const paymentTotal = getScenarioDataset("normal").payments.filter((record) => record.period === PERIOD).reduce((sum, record) => sum + record.amount, 0);
     expect(overview.data.kpis.nationalTotal).toBe(paymentTotal);
 
     // Every mapped region carries exactly the overview's actual for that region.
     const actualByRegion = new Map(overview.data.targetVsActual.regions.map((row) => [row.regionId, row.actual]));
     expect(choropleth.features.length).toBeGreaterThan(0);
+    expect(choropleth.metadata.totals.gross).toBe(paymentTotal);
     for (const feature of choropleth.features) {
       expect(feature.properties.value).toBe(actualByRegion.get(feature.properties.regionId));
     }
@@ -59,15 +51,10 @@ describe("MSW analytics handlers", () => {
     const body = (await response.json()) as OverviewBody;
 
     expect(body.data.yoyComparison.previousTotal).toBeGreaterThan(0);
-    expect(body.data.targetVsActual.regions.some((row) => row.target > 0)).toBe(true);
+    expect(body.data.targetVsActual.regions.some((row) => (row.target ?? 0) > 0)).toBe(true);
     for (const province of body.data.crossProvinceComparison) {
-      expect(province.shareAmount + province.netAmount).toBeCloseTo(province.grossAmount);
+      expect(province.shareAmount! + province.netAmount!).toBe(province.grossAmount);
     }
-
-    const normalized = normalizeAnalyticsOverview(body);
-    expect(normalized.yoyComparison[0]?.previousActual).toBeGreaterThan(0);
-    expect(normalized.provinceComparison.length).toBeGreaterThan(0);
-    expect(normalized.provinceComparison[0]?.grossAmount).not.toBeNull();
   });
 
   it("filters the overview by provinceIds", async () => {
@@ -75,12 +62,21 @@ describe("MSW analytics handlers", () => {
     expect(body.data.crossProvinceComparison.map((row) => row.provinceId)).toEqual(["prov-35"]);
   });
 
-  it.each(["/api/analytics/rankings", "/api/v1/analytics/rankings"])("serves %s ordered by rank", async (path) => {
-    const body = (await (await call(`${path}?from=${PERIOD}&to=${PERIOD}&limit=3`)).json()) as {
-      data: { rankings: Array<{ rank: number; actual: number }> };
-    };
-    expect(body.data.rankings.map((row) => row.rank)).toEqual([1, 2, 3]);
-    expect(body.data.rankings[0].actual).toBeGreaterThanOrEqual(body.data.rankings[1].actual);
+  it("keeps missing, zero, unpublished and per-type figures apart in the partial scenario", async () => {
+    const get = async <T,>(path: string) => (await (await call(path)).json()) as T;
+    const map = await get<ChoroplethResponse>(`/api/geo/choropleth?period=${PERIOD}&scenario=partial`);
+    const region = (body: ChoroplethResponse, id: string) => body.features.find((feature) => feature.id === id)!.properties;
+    expect(region(map, "city-denpasar")).toMatchObject({ reported: false, classIndex: null, value: null });
+    expect(region(map, "city-semarang")).toMatchObject({ reported: true, value: 0 });
+    expect(region(map, "city-surabaya")).toMatchObject({ isPublished: false });
+    expect(map.metadata.totals).toMatchObject({ reportedRegencies: 5, expectedRegencies: 6, unpublishedRegions: 1 });
+
+    const pkb = await get<ChoroplethResponse>(`/api/geo/choropleth?period=${PERIOD}&scenario=partial&revenueTypes=pkb`);
+    expect(pkb.metadata.totals).toMatchObject({ reportedRegencies: 1, gross: 12_000_000 });
+
+    const visitor = await get<ChoroplethResponse>(`/api/geo/choropleth?period=${PERIOD}&scenario=partial&public=1`);
+    expect(region(visitor, "city-surabaya").reported).toBe(false);
+    expect(JSON.stringify(visitor.metadata.totals)).not.toContain("gross");
   });
 
   it("upserts targets via POST and lists them via GET", async () => {

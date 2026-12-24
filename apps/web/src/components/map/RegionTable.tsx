@@ -4,7 +4,10 @@ import { Search } from "lucide-react";
 import { Rupiah } from "../ui/Rupiah";
 import { SortableHeader } from "../ui/SortableHeader";
 import { cn } from "../../lib/utils";
+import { UNPUBLISHED_LABEL } from "../../lib/labels";
 import { sortRows, useSortState } from "../../lib/table";
+
+import { UNREPORTED_LABEL } from "./region-stat";
 
 import type { LegendItem } from "../dashboard/LegendCard";
 import type { ChoroplethFeature } from "../../types/geo";
@@ -15,8 +18,10 @@ interface RegionRow {
   regionId: string;
   name: string;
   province: string | null;
+  reported: boolean;
   value: number | null;
-  classIndex: number;
+  classIndex: number | null;
+  unpublished: boolean;
 }
 
 export interface RegionTableProps {
@@ -64,9 +69,11 @@ export function RegionTable({
       features.map((feature) => ({
         regionId: feature.properties.regionId,
         name: feature.properties.name,
-        province: provinceNames?.[feature.properties.regionId] ?? null,
-        value: !isPublic && typeof feature.properties.value === "number" ? feature.properties.value : null,
-        classIndex: feature.properties.classIndex
+        province: provinceNames?.[feature.properties.regionId] || null,
+        reported: feature.properties.reported,
+        value: isPublic ? null : feature.properties.value ?? null,
+        classIndex: feature.properties.classIndex,
+        unpublished: feature.properties.isPublished === false
       })),
     [features, isPublic, provinceNames]
   );
@@ -88,8 +95,7 @@ export function RegionTable({
   const tabStop =
     activeIndex < visibleRows.length ? activeIndex : selectedIndex >= 0 ? selectedIndex : 0;
 
-  const legendFor = (classIndex: number) =>
-    legend.find((item) => item.classIndex === classIndex) ?? legend[classIndex] ?? null;
+  const legendFor = (classIndex: number | null) => legend.find((item) => item.classIndex === classIndex) ?? null;
 
   const focusRow = (index: number) => {
     const clamped = Math.max(0, Math.min(visibleRows.length - 1, index));
@@ -213,10 +219,13 @@ export function RegionTable({
                         : "hover:bg-slate-50 dark:hover:bg-slate-800/60"
                     )}
                   >
-                    <td className="px-3 py-2.5 font-bold text-slate-900 dark:text-slate-100">{row.name}</td>
+                    <td className="px-3 py-2.5 font-bold text-slate-900 dark:text-slate-100">
+                      {row.name}
+                      {row.unpublished && <span className="block text-[10px] font-semibold text-amber-800 dark:text-amber-300">{UNPUBLISHED_LABEL}</span>}
+                    </td>
                     <td className="px-3 py-2.5">{row.province ?? "—"}</td>
                     <td className="px-3 py-2.5 text-right font-semibold text-slate-800 dark:text-slate-200">
-                      <Rupiah value={row.value} publicMode={isPublic} />
+                      {row.reported ? <Rupiah value={row.value} publicMode={isPublic} /> : "—"}
                     </td>
                     <td className="px-3 py-2.5">
                       <span className="inline-flex items-center gap-2" title={item?.label}>
@@ -225,7 +234,7 @@ export function RegionTable({
                           style={{ background: item?.color }}
                           aria-hidden="true"
                         />
-                        <span>Kelas {row.classIndex + 1}</span>
+                        <span>{row.classIndex === null ? UNREPORTED_LABEL : `Kelas ${row.classIndex + 1}`}</span>
                       </span>
                     </td>
                   </tr>

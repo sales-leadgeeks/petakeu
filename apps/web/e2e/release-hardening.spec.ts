@@ -61,18 +61,18 @@ test.describe("release-hardening browser contracts", () => {
     await expect(page.getByRole("heading", { level: 2, name: /Surabaya/ })).toBeVisible();
   });
 
-  test("downloads the existing CSV template through the browser download contract", async ({ page }) => {
+  test("downloads the Excel template through the browser download contract", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "Unggah Data Excel", exact: true }).click();
 
-    const templateButton = page.getByRole("button", { name: "Unduh Templat CSV", exact: true });
+    const templateButton = page.getByRole("button", { name: "Unduh Templat Excel", exact: true });
     await expect(templateButton).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");
     await templateButton.click();
     const download = await downloadPromise;
 
-    expect(download.suggestedFilename()).toBe("template_laporan_petakeu.csv");
+    expect(download.suggestedFilename()).toBe("template-setoran-petakeu.xlsx");
   });
 
   test("hides amounts and uploads from the public role and shows them to an operator", async ({ browser }) => {

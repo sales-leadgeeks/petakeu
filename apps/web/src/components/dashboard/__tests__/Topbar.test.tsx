@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { renderWithProviders } from "../../../test/render";
 import { Topbar } from "../Topbar";
 
 import type { UserRole } from "../../../lib/auth";
@@ -10,11 +11,11 @@ vi.mock("../../../config/app", () => ({ appConfig: { publicMode: false, scenario
 vi.mock("../../../hooks/useApprovals", () => ({ usePeriodLocks: () => ({ data: [] }) }));
 vi.mock("../../../hooks/useFreshness", () => ({ useFreshness: () => ({ data: undefined }) }));
 vi.mock("../../../hooks/useAnalytics", () => ({
-  useAnalytics: () => ({ data: undefined, isSuccess: false, isPlaceholderData: false })
+  useMonthOverview: () => ({ data: undefined, isSuccess: false, isPlaceholderData: false })
 }));
 
 function renderTopbar(overrides: { role?: UserRole | null; onOpenCommandPalette?: () => void } = {}) {
-  return render(
+  return renderWithProviders(
     <Topbar
       period="2026-10"
       periods={["2026-10"]}

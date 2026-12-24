@@ -13,7 +13,7 @@ import { FIXTURE_REGIONS, makeChoropleth } from "./map-test-fixtures";
 import type { ChoroplethResponse } from "../../types/geo";
 import type { ReactNode } from "react";
 
-const getChoropleth = vi.fn<(period: string, options?: { publicMode?: boolean }) => Promise<ChoroplethResponse>>();
+const getChoropleth = vi.fn<(period: string, options?: { publicMode?: boolean; revenueTypes?: string[] }) => Promise<ChoroplethResponse>>();
 let authRole: "public" | "viewer" | "operator" | "admin" = "viewer";
 
 vi.mock("../../api/client", async (importOriginal) => {
@@ -30,7 +30,12 @@ vi.mock("../../lib/auth", async (importOriginal) => {
 });
 
 vi.mock("../../hooks/useAnalytics", () => ({
-  useAnalytics: () => ({ data: undefined, isError: false, isPlaceholderData: false, refetch: vi.fn() })
+  useMonthOverview: () => ({ data: undefined, isError: false, isPlaceholderData: false, refetch: vi.fn() })
+}));
+
+vi.mock("../../hooks/useRevenueTypes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../hooks/useRevenueTypes")>()),
+  useRevenueTypes: () => ({ data: [{ code: "setoran", name: "Setoran" }, { code: "pkb", name: "PKB" }] })
 }));
 
 vi.mock("../../hooks/useMapPanels", () => ({
@@ -185,6 +190,38 @@ describe("MapRoute", () => {
     });
   });
 
+  it("filters by revenue type, keeps the choice in the URL and offers a way back when nothing matches", async () => {
+    getChoropleth.mockImplementation(async (_period, options) => makeChoropleth({ empty: Boolean(options?.revenueTypes?.length) }));
+    const user = userEvent.setup();
+    renderRoute();
+    await screen.findByTestId("leaflet-map");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Jenis penerimaan" }), "PKB");
+    expect(screen.getByTestId("location")).toHaveTextContent("jenis=pkb");
+    expect(getChoropleth).toHaveBeenLastCalledWith("2025-08", expect.objectContaining({ revenueTypes: ["pkb"] }));
+    const empty = await screen.findByTestId("map-empty");
+    expect(empty).toHaveTextContent("jenis penerimaan ini");
+    await user.click(within(empty).getByRole("button", { name: "Tampilkan semua jenis" }));
+    expect(await screen.findByTestId("leaflet-map")).toBeInTheDocument();
+    expect(screen.getByTestId("location")).not.toHaveTextContent("jenis");
+  });
+
+  it("draws regions without a report outside the class colours, also with Jenks", async () => {
+    const collection = makeChoropleth();
+    const [first, ...others] = collection.features;
+    getChoropleth.mockResolvedValue({
+      ...collection,
+      features: [{ ...first, properties: { ...first.properties, reported: false, classIndex: null, classLabel: "Belum lapor", value: null, shareAmount: null, netAmount: null } }, ...others]
+    });
+    const user = userEvent.setup();
+    renderRoute();
+    await screen.findByTestId("leaflet-map");
+    for (const method of ["Kuantil", "Jenks"]) {
+      await user.click(screen.getByRole("radio", { name: method }));
+      expect(MAP_PALETTE).not.toContain(fills()[0]);
+      expect(legendLabel("Belum lapor")).toHaveLength(1);
+    }
+  });
+
   describe("Jenks + table (C.3)", () => {
     it("reclassifies polygons and legend locally when Jenks is chosen", async () => {
       getChoropleth.mockResolvedValue(makeChoropleth());
@@ -264,7 +301,7 @@ describe("MapRoute", () => {
       expect(surabayaRow).toHaveAttribute("aria-selected", "true");
 
       await user.click(screen.getByRole("radio", { name: "Peta" }));
-      const selected = screen.getAllByTestId("polygon").find((polygon) => polygon.getAttribute("data-weight") === "3.5");
+      const selected = screen.getAllByTestId("polygon").find((polygon) => polygon.getAttribute("data-weight") === "3");
       expect(selected).toHaveAttribute("data-name", "Kota Surabaya");
       expect(screen.getByRole("button", { name: "Kota Surabaya" })).toHaveClass("bg-brand-primary");
     });

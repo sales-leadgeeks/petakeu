@@ -8,7 +8,8 @@ import type {
   FiscalPeriodLock
 } from "../types/approval";
 import type { AuditLogFilters, AuditLogQuery, AuditLogResponse } from "../types/audit";
-import type { FiscalRankingItem, LeagueItem, RecentAlert, RegionRiskDetail, SurplusDeficitItem, WatchlistItem } from "../types/fiscal";
+import type { LeagueItem, RecentAlert, WatchlistItem } from "../types/fiscal";
+import type { FiscalRule, FiscalRuleInput, FiscalRulePreview } from "../types/fiscal-rule";
 import type { ChoroplethResponse } from "../types/geo";
 import type { DataFreshness, SystemHealth, SystemHealthCheck } from "../types/meta";
 import type { SavedView, SavedViewInput, SavedViewPage } from "../types/saved-view";
@@ -16,18 +17,24 @@ import type { MeResponse, RegionScopeDetail, RegionScopeUser } from "../types/sc
 import type { Region } from "../types/region";
 import type { ReportTemplate, ReportTemplateInput } from "../types/report-template";
 import type { ReportJob, ReportJobListParams, ReportRequest } from "../types/report";
-import type { ReportingMatrixDetail, ReportingMatrixNote, RevenueTarget, RevenueTargetInput, RevenueTargetListParams } from "../types/analytics";
+import type { RevenueType } from "../types/revenue";
+import type {
+  AnalyticsOverview,
+  AnalyticsOverviewParams,
+  ReportingMatrixDetail,
+  ReportingMatrixNote,
+  RevenueTarget,
+  RevenueTargetInput,
+  RevenueTargetListParams
+} from "../types/analytics";
 import type {
   StagedUploadRow,
   UploadConfirmationInput,
-  UploadConfirmationResult,
   UploadCreated,
   UploadRecord,
   UploadRowPatch,
   UploadRowsPage,
-  UploadStatus,
   UploadValidationFinding,
-  ValidationSeverity,
   RegionAlias,
   RegionAliasUpdate
 } from "../types/upload";
@@ -169,13 +176,6 @@ function asObject(value: unknown): JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as JsonObject) : {};
 }
 
-function firstValue(source: JsonObject, keys: string[]): unknown {
-  for (const key of keys) {
-    if (source[key] !== undefined && source[key] !== null) return source[key];
-  }
-  return undefined;
-}
-
 function asString(value: unknown): string | null {
   if (typeof value === "string" && value.trim() !== "") return value;
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
@@ -191,135 +191,17 @@ function asNumber(value: unknown): number | null {
   return null;
 }
 
-function normalizeUploadStatus(value: unknown): UploadStatus {
-  const status = String(value ?? "").trim().toLowerCase();
-  if (["awaiting_confirmation", "awaiting-confirmation", "review", "under_review", "staged"].includes(status)) {
-    return "awaiting_confirmation";
-  }
-  if (["persisted", "published", "committed"].includes(status)) return "persisted";
-  if (["confirmed", "approved"].includes(status)) return "confirmed";
-  if (["cancelled", "canceled"].includes(status)) return "cancelled";
-  if (status === "parsing") return "parsing";
-  if (status === "committing") return "committing";
-  if (["processing", "running"].includes(status)) return "processing";
-  if (["parsed", "ready", "completed"].includes(status)) return "parsed";
-  if (["failed", "error"].includes(status)) return "failed";
-  return "queued";
+type StagedRowPayload = Omit<StagedUploadRow, "findings"> & {
+  findings: Array<Omit<UploadValidationFinding, "findingId"> & { id: string }>;
+};
+
+function toStagedRow(row: StagedRowPayload): StagedUploadRow {
+  return { ...row, findings: row.findings.map(({ id, ...finding }) => ({ ...finding, findingId: id })) };
 }
 
-function normalizeUploadCreated(payload: unknown): UploadCreated {
-  const source = asObject(payload);
-  const data = asObject(source.data);
-  const value = Object.keys(data).length > 0 ? data : source;
-  return {
-    uploadId: asString(firstValue(value, ["uploadId", "upload_id", "id"])) ?? "",
-    status: normalizeUploadStatus(firstValue(value, ["status", "state"])),
-    hash: asString(firstValue(value, ["hash", "sha256", "sha_key"])) ?? ""
-  };
-}
-
-function normalizeSeverity(value: unknown): ValidationSeverity {
-  const severity = String(value ?? "error").trim().toLowerCase();
-  if (severity === "warning" || severity === "warn") return "warning";
-  if (severity === "info" || severity === "notice") return "info";
-  return "error";
-}
-
-function normalizeFinding(value: unknown, index: number): UploadValidationFinding {
-  const source = asObject(value);
-  return {
-    findingId: asString(firstValue(source, ["findingId", "finding_id", "id", "code"])) ?? `finding-${index + 1}`,
-    code: asString(firstValue(source, ["code", "rule", "validationCode"])) ?? undefined,
-    severity: normalizeSeverity(firstValue(source, ["severity", "level", "type"])),
-    column: asString(firstValue(source, ["column", "field", "columnName"])),
-    message: asString(firstValue(source, ["message", "detail", "reason"])) ?? "Validasi perlu ditinjau.",
-    acknowledged: firstValue(source, ["acknowledged", "isAcknowledged"]) === true
-  };
-}
-
-function normalizeStagedRow(value: unknown, index: number): StagedUploadRow {
-  const source = asObject(value);
-  const findingsValue = firstValue(source, ["findings", "validationFindings", "validation_findings", "errors", "warnings"]);
-  const findings = Array.isArray(findingsValue) ? findingsValue.map(normalizeFinding) : [];
-  return {
-    rowId: asString(firstValue(source, ["rowId", "row_id", "id"])) ?? `row-${index + 1}`,
-    rowNumber: asNumber(firstValue(source, ["rowNumber", "row_number", "row", "line"])) ?? index + 1,
-    revision: asNumber(firstValue(source, ["revision", "version"])) ?? 0,
-    regionId: asString(firstValue(source, ["regionId", "region_id"])),
-    regionCode: asString(firstValue(source, ["regionCode", "region_code", "bpsCode", "bps_code", "kodeBps", "kode_daerah"])),
-    regionName: asString(firstValue(source, ["regionName", "region_name", "name", "namaWilayah", "nama_daerah"])),
-    province: asString(firstValue(source, ["province", "provinceName", "province_name", "provinsi"])),
-    period: asString(firstValue(source, ["period", "reportPeriod", "report_period", "periode"])),
-    grossAmount: asNumber(firstValue(source, ["grossAmount", "gross_amount", "gross", "amount", "nominal", "setoran"])),
-    shareAmount: asNumber(firstValue(source, ["shareAmount", "share_amount", "share", "cut15Amount", "cut15_amount"])),
-    netAmount: asNumber(firstValue(source, ["netAmount", "net_amount", "net", "neto"])),
-    targetAmount: asNumber(firstValue(source, ["targetAmount", "target_amount", "target"])),
-    source: asString(firstValue(source, ["source", "sourceName", "sumber"])),
-    findings,
-    rawValues: asObject(firstValue(source, ["rawValues", "raw_values", "raw"])),
-    warningAcknowledged: firstValue(source, ["warningAcknowledged", "warning_acknowledged", "acknowledged"]) === true
-  };
-}
-
-function normalizeUploadRows(payload: unknown): UploadRowsPage {
-  const envelope = asObject(payload);
-  const rawData = firstValue(envelope, ["data", "rows", "items"]);
-  const nestedObject = asObject(rawData);
-  const nestedData = nestedObject.data ?? nestedObject.rows ?? nestedObject.items;
-  const dataSource: unknown[] = Array.isArray(rawData) ? rawData : Array.isArray(nestedData) ? nestedData : [];
-  const rows = dataSource.map(normalizeStagedRow);
-  // Staged rows have existed in two compatible envelopes during the rollout:
-  // `{data, meta}` and `{data, page, pageSize, total, totalPages}`. Accept
-  // both so the review UI can be deployed before/after the backend migration.
-  const explicitMeta = asObject(firstValue(envelope, ["meta", "pagination"]));
-  const meta = Object.keys(explicitMeta).length > 0 ? explicitMeta : envelope;
-  return {
-    data: rows,
-    meta: {
-      page: asNumber(firstValue(meta, ["page", "currentPage"])) ?? 1,
-      pageSize: asNumber(firstValue(meta, ["pageSize", "page_size", "limit"])) ?? (rows.length || 25),
-      total: asNumber(firstValue(meta, ["total", "totalRows", "count"])) ?? rows.length,
-      totalPages: asNumber(firstValue(meta, ["totalPages", "total_pages", "pages"])) ?? 1
-    }
-  };
-}
-
-function normalizeReportingNote(value: unknown): ReportingMatrixNote | null {
-  const source = asObject(value);
-  const note = asString(firstValue(source, ["note", "text"]));
-  if (!note) return null;
-  return {
-    note,
-    updatedBy: asString(firstValue(source, ["updatedBy", "updated_by"])),
-    updatedAt: asString(firstValue(source, ["updatedAt", "updated_at"]))
-  };
-}
-
-function normalizeReportingDetail(payload: unknown): ReportingMatrixDetail {
-  const envelope = asObject(payload);
-  const candidate = asObject(firstValue(envelope, ["data", "detail"]));
-  const source = Object.keys(candidate).length > 0 ? candidate : envelope;
-  const findings = firstValue(source, ["validationFindings", "validation_findings", "findings"]);
-  return {
-    grossAmount: asNumber(firstValue(source, ["grossAmount", "gross_amount", "gross", "amount"])),
-    shareAmount: asNumber(firstValue(source, ["shareAmount", "share_amount", "share", "cut15Amount"])),
-    netAmount: asNumber(firstValue(source, ["netAmount", "net_amount", "net"])),
-    targetAmount: asNumber(firstValue(source, ["targetAmount", "target_amount", "target"])),
-    importFilename: asString(firstValue(source, ["importFilename", "import_filename", "filename"])),
-    importedBy: asString(firstValue(source, ["importedBy", "imported_by", "operator", "user"])),
-    importedAt: asString(firstValue(source, ["importedAt", "imported_at", "createdAt"])),
-    validationFindings: Array.isArray(findings)
-      ? findings.map((finding, index) => {
-          const item = asObject(finding);
-          return {
-            findingId: asString(firstValue(item, ["findingId", "finding_id", "id"])) ?? `finding-${index + 1}`,
-            severity: normalizeSeverity(firstValue(item, ["severity", "level"])),
-            message: asString(firstValue(item, ["message", "detail", "reason"])) ?? "Validasi perlu ditinjau."
-          };
-        })
-      : [],
-    note: normalizeReportingNote(firstValue(source, ["note"]))
-  };
+/** Query value for a list filter; an empty list means "no filter". */
+function listParam(values: readonly string[] | undefined): string | undefined {
+  return values?.length ? values.join(",") : undefined;
 }
 
 const HEALTH_STATUSES = ["healthy", "degraded", "unhealthy"] as const;
@@ -376,10 +258,32 @@ export const apiClient = {
       options
     ).then((res) => res.data);
   },
-  getChoropleth(period: string, options?: RequestOptions & { publicMode?: boolean; level?: number }) {
-    const { publicMode, level, ...requestOptions } = options ?? {};
-    const url = buildUrl("/geo/choropleth", { period, public: publicMode ? "1" : undefined, level });
+  getChoropleth(period: string, options?: RequestOptions & { publicMode?: boolean; level?: 1 | 2; revenueTypes?: string[] }) {
+    const { publicMode, level, revenueTypes, ...requestOptions } = options ?? {};
+    const url = buildUrl("/geo/choropleth", {
+      period,
+      public: publicMode ? "1" : undefined,
+      level,
+      revenueTypes: listParam(revenueTypes)
+    });
     return fetchJson<ChoroplethResponse>(url, requestOptions);
+  },
+  getRevenueTypes(options?: RequestOptions) {
+    return fetchJson<{ data: RevenueType[] }>(buildUrl("/revenue-types"), options).then((res) => res.data);
+  },
+  /** Every version of the provincial share rules, current ones first (viewer+). */
+  listFiscalRules(options?: RequestOptions) {
+    return fetchJson<{ data: FiscalRule[] }>(buildUrl("/fiscal-rules"), options).then((res) => res.data);
+  },
+  /** What a rule would change, without saving it (admin). */
+  previewFiscalRule(input: FiscalRuleInput, options?: RequestOptions) {
+    return postJson<{ data: FiscalRulePreview }>(buildUrl("/fiscal-rules/preview"), input, options).then((res) => res.data);
+  },
+  createFiscalRule(input: FiscalRuleInput, options?: RequestOptions) {
+    return postJson<{ data: FiscalRule }>(buildUrl("/fiscal-rules"), input, options).then((res) => res.data);
+  },
+  endFiscalRule(id: string, input: { effectiveTo: string; reason: string }, options?: RequestOptions) {
+    return postJson<{ data: FiscalRule }>(buildUrl(`/fiscal-rules/${encodeURIComponent(id)}/end`), input, options).then((res) => res.data);
   },
   /** Months (YYYY-MM, newest first) that have payment data. */
   getPeriods(options?: RequestOptions) {
@@ -407,8 +311,8 @@ export const apiClient = {
     }
   },
   /** DefisitWatch watchlist for a month. The server reads `periode`, not `period`. */
-  getWatchlist(period: string, options?: RequestOptions) {
-    const url = buildUrl("/defisitwatch/watchlist", { periode: period });
+  getWatchlist(period: string, revenueTypes: string[] = [], options?: RequestOptions) {
+    const url = buildUrl("/defisitwatch/watchlist", { periode: period, revenueTypes: listParam(revenueTypes) });
     return fetchJson<{ data: WatchlistItem[] }>(url, options).then((res) => res.data);
   },
   /** Recorded IRF alert events, newest first (viewer+). */
@@ -417,28 +321,25 @@ export const apiClient = {
     return fetchJson<{ data: RecentAlert[] }>(url, options).then((res) => res.data ?? []);
   },
   /** RankFin league for a month. The server reads `periode`, not `period`. */
-  getLeague(period: string, options?: RequestOptions) {
-    const url = buildUrl("/rankfin/league", { periode: period });
+  getLeague(period: string, revenueTypes: string[] = [], options?: RequestOptions) {
+    const url = buildUrl("/rankfin/league", { periode: period, revenueTypes: listParam(revenueTypes) });
     return fetchJson<{ data: LeagueItem[] }>(url, options).then((res) => res.data);
   },
-  /** FiscalView ranking. The server reads `period` here (not `periode`). */
-  getFiscalRanking(params: { jenis?: string; period: string; top?: number }, options?: RequestOptions) {
-    const url = buildUrl("/rank", { jenis: params.jenis ?? "pendapatan", period: params.period, top: params.top });
-    return fetchJson<{ data: FiscalRankingItem[] }>(url, options).then((res) => res.data ?? []);
-  },
-  /** Surplus/deficit per region for a month. The server reads `periode`. */
-  getSurplusDeficit(period: string, options?: RequestOptions) {
-    const url = buildUrl("/surplus-defisit", { periode: period });
-    return fetchJson<{ data: SurplusDeficitItem[] }>(url, options).then((res) => res.data ?? []);
-  },
-  /** DefisitWatch explanation for one region (viewer+). The server reads `periode`. */
-  getRegionRiskDetail(regionId: string, period: string, options?: RequestOptions) {
-    const url = buildUrl(`/defisitwatch/daerah/${encodeURIComponent(regionId)}/penjelasan`, { periode: period });
-    return fetchJson<{ data: RegionRiskDetail }>(url, options).then((res) => res.data);
+  getAnalyticsOverview(params: AnalyticsOverviewParams, options?: RequestOptions) {
+    const url = buildUrl("/analytics/overview", {
+      period: params.period,
+      from: params.from,
+      to: params.to,
+      provinceIds: listParam(params.provinceIds),
+      revenueTypes: listParam(params.revenueTypes),
+      ranking: params.ranking,
+      amountBasis: params.amountBasis
+    });
+    return fetchJson<{ data: AnalyticsOverview }>(url, options).then((res) => res.data);
   },
   getReportingMatrixDetail(regionId: string, period: string, options?: RequestOptions) {
     const url = buildUrl(`/analytics/reporting-matrix/${encodeURIComponent(regionId)}/${encodeURIComponent(period)}`);
-    return fetchJson<unknown>(url, options).then(normalizeReportingDetail);
+    return fetchJson<{ data: ReportingMatrixDetail }>(url, options).then((res) => res.data);
   },
   /** Create or replace the note of one reporting-matrix cell (operator+). */
   upsertReportingNote(regionId: string, period: string, note: string, options?: RequestOptions) {
@@ -447,8 +348,8 @@ export const apiClient = {
     if (!headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
-    return fetchJson<unknown>(url, { ...options, method: "PUT", headers, body: JSON.stringify({ note }) }).then(
-      (payload) => normalizeReportingNote(asObject(payload).data ?? payload)
+    return fetchJson<{ data: ReportingMatrixNote }>(url, { ...options, method: "PUT", headers, body: JSON.stringify({ note }) }).then(
+      (res) => res.data
     );
   },
   /** Delete the note of one reporting-matrix cell (operator+); the server answers 204. */
@@ -504,77 +405,31 @@ export const apiClient = {
       (payload) => (asObject(payload).data ?? payload) as RegionAlias
     );
   },
-  async uploadFile(formData: FormData, options?: RequestOptions) {
-    const url = buildUrl("/uploads");
-    const payload = await fetchJson<unknown>(url, {
-      ...options,
-      method: "POST",
-      body: formData
-    });
-    return normalizeUploadCreated(payload);
+  uploadFile(formData: FormData, options?: RequestOptions) {
+    return fetchJson<UploadCreated>(buildUrl("/uploads"), { ...options, method: "POST", body: formData });
   },
   getUpload(uploadId: string, options?: RequestOptions) {
-    const url = buildUrl(`/uploads/${encodeURIComponent(uploadId)}`);
-    return fetchJson<{ data?: UploadRecord } | UploadRecord>(url, options).then((payload) => {
-      const source = asObject(payload);
-      const data = asObject(source.data);
-      return data.uploadId ? (data as unknown as UploadRecord) : (payload as UploadRecord);
-    });
+    return fetchJson<{ data: UploadRecord }>(buildUrl(`/uploads/${encodeURIComponent(uploadId)}`), options).then((res) => res.data);
   },
-  getUploadRows(uploadId: string, params: { page?: number; pageSize?: number } = {}, options?: RequestOptions) {
-    const url = buildUrl(`/uploads/${encodeURIComponent(uploadId)}/rows`, {
-      page: params.page,
-      pageSize: params.pageSize
-    });
-    return fetchJson<unknown>(url, options).then(normalizeUploadRows);
+  getUploadRows(uploadId: string, params: { page?: number; pageSize?: number } = {}, options?: RequestOptions): Promise<UploadRowsPage> {
+    const url = buildUrl(`/uploads/${encodeURIComponent(uploadId)}/rows`, { page: params.page, pageSize: params.pageSize });
+    return fetchJson<{ data: StagedRowPayload[]; meta: UploadRowsPage["meta"] }>(url, options).then(({ data, meta }) => ({ data: data.map(toStagedRow), meta }));
   },
+  /** Corrects one row; the server checks the whole file again. */
   updateUploadRow(uploadId: string, rowId: string, patch: UploadRowPatch, options?: RequestOptions) {
     const url = buildUrl(`/uploads/${encodeURIComponent(uploadId)}/rows/${encodeURIComponent(rowId)}`);
     const headers = new Headers(options?.headers);
     if (!headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
-    return fetchJson<unknown>(url, {
-      ...options,
-      method: "PATCH",
-      headers,
-      body: JSON.stringify(patch)
-    }).then((payload) => normalizeStagedRow(asObject(payload).data ?? payload, 0));
+    return fetchJson<{ data: StagedRowPayload }>(url, { ...options, method: "PATCH", headers, body: JSON.stringify(patch) }).then((res) => toStagedRow(res.data));
   },
+  /** Saves every row that is not left out, or none. */
   confirmUpload(uploadId: string, input: UploadConfirmationInput = {}, options?: RequestOptions) {
-    const url = buildUrl(`/uploads/${encodeURIComponent(uploadId)}/confirm`);
-    const headers = new Headers(options?.headers);
-    if (!headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
-    return fetchJson<unknown>(url, {
-      ...options,
-      method: "POST",
-      headers,
-      body: JSON.stringify(input)
-    }).then((payload) => {
-      const source = asObject(payload);
-      const data = asObject(source.data);
-      const value = Object.keys(data).length > 0 ? data : source;
-      return {
-        uploadId: asString(firstValue(value, ["uploadId", "upload_id", "id"])) ?? uploadId,
-        status: normalizeUploadStatus(firstValue(value, ["status", "state"])) || "persisted",
-        persistedRows: asNumber(firstValue(value, ["persistedRows", "persisted_rows", "rows"])) ?? undefined,
-        overwrittenRows: asNumber(firstValue(value, ["overwrittenRows", "overwritten_rows", "overwrites"])) ?? undefined
-      } satisfies UploadConfirmationResult;
-    });
+    return postJson<{ data: UploadRecord }>(buildUrl(`/uploads/${encodeURIComponent(uploadId)}/confirm`), input, options).then((res) => res.data);
   },
   cancelUpload(uploadId: string, options?: RequestOptions) {
-    const url = buildUrl(`/uploads/${encodeURIComponent(uploadId)}/cancel`);
-    return fetchJson<unknown>(url, { ...options, method: "POST" }).then((payload) => {
-      const source = asObject(payload);
-      const data = asObject(source.data);
-      const value = Object.keys(data).length > 0 ? data : source;
-      return {
-        uploadId: asString(firstValue(value, ["uploadId", "upload_id", "id"])) ?? uploadId,
-        status: normalizeUploadStatus(firstValue(value, ["status", "state"]))
-      };
-    });
+    return postJson<{ data: UploadRecord }>(buildUrl(`/uploads/${encodeURIComponent(uploadId)}/cancel`), {}, options).then((res) => res.data);
   },
   async downloadUploadTemplate(options?: RequestOptions) {
     const url = buildUrl("/uploads/template");
@@ -656,11 +511,12 @@ export const apiClient = {
       period: params.period,
       from: params.from,
       to: params.to,
-      provinceIds: params.provinceIds?.length ? params.provinceIds.join(",") : undefined
+      provinceIds: listParam(params.provinceIds),
+      revenueTypes: listParam(params.revenueTypes)
     });
     return fetchJson<{ data: RevenueTarget[] }>(url, options).then((res) => res.data ?? []);
   },
-  /** Upsert one target on (regionId, period) (operator+). A locked period answers 409. */
+  /** Upsert one target on (regionId, period, revenueType) (operator+). A locked period answers 409. */
   registerTarget(payload: RevenueTargetInput, options?: RequestOptions) {
     const url = buildUrl("/analytics/targets");
     return postJson<{ data: RevenueTarget }>(url, payload, options).then((res) => res.data);

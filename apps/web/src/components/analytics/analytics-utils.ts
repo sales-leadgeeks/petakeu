@@ -2,23 +2,15 @@ import { formatCurrency, formatCurrencyCompact, formatNumber as formatNumberBase
 
 import type { AnalyticsOverview } from "../../types/analytics";
 
-export function formatAmount(value: number | null, publicMode = false): string {
-  if (publicMode) return "Data terbatas";
+export function formatAmount(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "—";
   return formatCurrencyCompact(value, { digits: 1 });
 }
 
-/** Table variant of `formatAmount`: full rupiah ("Rp 16.840.000"), "Data terbatas" for public. */
-export function formatAmountFull(value: number | null | undefined, publicMode = false): string {
-  if (publicMode) return "Data terbatas";
+/** Table variant of `formatAmount`: full rupiah ("Rp 16.840.000"). */
+export function formatAmountFull(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   return formatCurrency(value);
-}
-
-/** Card variant of `formatAmount`: short rupiah ("Rp 16,8 M"), "Data terbatas" for public. */
-export function formatAmountCompact(value: number | null | undefined, publicMode = false): string {
-  if (publicMode) return "Data terbatas";
-  return formatCurrencyCompact(value);
 }
 
 export function formatNumber(value: number | null): string {
@@ -71,20 +63,26 @@ export function percentWidth(value: number | null): string {
   return `${Math.max(0, Math.min(100, value))}%`;
 }
 
+/** True when any month of the selected range has a report or a target. */
 export function hasAnalyticsData(data: AnalyticsOverview): boolean {
-  const hasKpi = Object.entries(data.kpis).some(([key, value]) => {
-    if (key === "topOutlierRegion") return value !== null;
-    return value !== null;
-  });
-
   return (
-    hasKpi ||
-    data.monthlyTrend.length > 0 ||
-    data.topRegions.length > 0 ||
-    data.bottomRegions.length > 0 ||
-    data.targetVsActual.length > 0 ||
-    data.provinceComparison.length > 0 ||
-    data.yoyComparison.length > 0 ||
-    data.reportingMatrix.regions.length > 0
+    data.kpis.nationalTotal !== null ||
+    data.targetVsActual.totalTarget !== null ||
+    data.monthlyTrend.some((point) => point.actual !== null || point.target !== null)
   );
+}
+
+/** SVG path of the filled arc on a 0-100% semicircle (centre 50,50, radius 40). */
+export function gaugeArcPath(percentage: number): string {
+  const clamped = Math.max(0, Math.min(100, percentage));
+  const angle = Math.PI * (1 - clamped / 100);
+  const x = 50 + 40 * Math.cos(angle);
+  const y = 50 - 40 * Math.sin(angle);
+  return `M 10 50 A 40 40 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)}`;
+}
+
+/** Share of a total in percent for display ("15%", "14,8%"); null when unknown. */
+export function portionOf(part: number | null | undefined, total: number | null | undefined): number | null {
+  if (part === null || part === undefined || !total) return null;
+  return (part / total) * 100;
 }

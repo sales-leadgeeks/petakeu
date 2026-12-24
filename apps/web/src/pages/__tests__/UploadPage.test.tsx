@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiClient } from "../../api/client";
+import { ApiHttpError, apiClient } from "../../api/client";
 import { renderWithProviders } from "../../test/render";
 import { UploadPage } from "../UploadPage";
 
@@ -16,6 +16,7 @@ vi.mock("../../lib/auth", async (importOriginal) => ({
   useAdminAccess: () => ({ role, isAdmin: role === "admin", token: null })
 }));
 
+vi.mock("../../hooks/useRevenueTypes", () => ({ useRevenueTypes: () => ({ data: [{ code: "setoran", name: "Setoran" }, { code: "pkb", name: "PKB" }] }) }));
 vi.mock("../../hooks/useMe", () => ({ useMe: () => ({ data: undefined }) }));
 vi.mock("../../hooks/useApprovals", () => ({
   usePeriodLocks: () => ({ data: [], refetch: vi.fn() }),
@@ -39,22 +40,29 @@ vi.mock("../../hooks/useUploads", () => ({
   useUploads: () => uploadsState
 }));
 
-function stagedRow(rowNumber: number, findings: StagedUploadRow["findings"] = []): StagedUploadRow {
+function stagedRow(rowNumber: number, findings: StagedUploadRow["findings"] = [], overrides: Partial<StagedUploadRow> = {}): StagedUploadRow {
   return {
     rowId: `row-${rowNumber}`,
     rowNumber,
+    location: null,
     revision: 1,
     regionId: "r1",
     regionCode: "3301",
     regionName: "Cilacap",
+    regionRaw: "Cilacap",
+    regionInFile: "Cilacap",
     province: "Jawa Tengah",
     period: "2026-07",
+    revenueType: "setoran",
     grossAmount: 1000,
     shareAmount: 100,
     netAmount: 900,
     targetAmount: 1200,
     source: null,
-    findings
+    excluded: false,
+    unchanged: false,
+    findings,
+    ...overrides
   };
 }
 
@@ -84,7 +92,7 @@ function rowsPage(rows: StagedUploadRow[], total = rows.length, totalPages = 1):
 }
 
 function setUpload(status: UploadStatus | null, rows: StagedUploadRow[] = []) {
-  uploadState = status ? stub(record(status, { totalRows: rows.length })) : stub<UploadRecord>(undefined);
+  uploadState = status ? stub(record(status, { rowCount: rows.length })) : stub<UploadRecord>(undefined);
   pageRowsState = stub(rowsPage(rows.filter((row) => row.rowNumber < 25), rows.length, rows.some((row) => row.rowNumber >= 25) ? 2 : 1));
   allRowsState = stub(rowsPage(rows, rows.length));
 }
@@ -157,7 +165,7 @@ describe("UploadPage phases (stepper, label and progress agree)", () => {
     ["server parsing", "parsing", [], "1:Validasi", "33", "Memvalidasi berkas"],
     ["review", "awaiting_confirmation", pageRows, "2:Tinjau & Koreksi", "67", "Menunggu tinjauan dan konfirmasi"],
     ["server committing", "committing", pageRows, "3:Konfirmasi", "100", "Menyimpan data"],
-    ["done", "confirmed", pageRows, "3:Konfirmasi", "100", "Tersimpan"],
+    ["done", "persisted", pageRows, "3:Konfirmasi", "100", "Tersimpan"],
     ["failed", "failed", [], "1:Validasi", "33", "Gagal diproses"],
     ["cancelled", "cancelled", pageRows, "2:Tinjau & Koreksi", "67", "Dibatalkan"]
   ];
@@ -237,6 +245,86 @@ describe("UploadPage review layout and invalid rows", () => {
     expect(items.map((item) => within(item).getAllByRole("cell")[0].textContent)).toEqual(["2", "40"]);
     expect(screen.getByRole("button", { name: "Unduh CSV baris tidak valid" })).toBeEnabled();
     expect(screen.getByTestId("upload-validation-summary")).toHaveTextContent("Validasi menemukan 1 kesalahan");
+  });
+});
+
+describe("UploadPage row decisions", () => {
+  beforeEach(() => {
+    role = "operator";
+    mockMatchMedia(true);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("sends amounts exactly as typed, so the server reads them like a file", async () => {
+    setUpload("awaiting_confirmation", [stagedRow(1, [], { grossAmount: 1250.5 })]);
+    const update = vi.spyOn(apiClient, "updateUploadRow").mockResolvedValue(stagedRow(1));
+    renderPage();
+    const amount = screen.getByRole("textbox", { name: "Nominal bruto baris 1" });
+    expect(amount).toHaveValue("1.250,5");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "1.500.000,75");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Jenis penerimaan baris 1" }), "PKB");
+    await userEvent.click(screen.getByRole("button", { name: "Simpan perubahan baris 1" }));
+    expect(update).toHaveBeenCalledWith("up-1", "row-1", { grossAmount: "1.500.000,75", revenueType: "pkb", revision: 1 });
+  });
+
+  it("lets a wrong row be left out and taken back", async () => {
+    setUpload("awaiting_confirmation", [stagedRow(1), stagedRow(2, [], { excluded: true }), stagedRow(3, [], { unchanged: true }), stagedRow(4, [], { grossAmount: null })]);
+    const update = vi.spyOn(apiClient, "updateUploadRow").mockResolvedValue(stagedRow(1));
+    renderPage();
+    expect(screen.getByTestId("upload-save-summary")).toHaveTextContent("Akan disimpan: 1 baris · sudah tersimpan: 1 · diabaikan: 1");
+    expect(screen.getByRole("textbox", { name: "Nominal bruto baris 2" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Abaikan baris 1" }));
+    expect(update).toHaveBeenLastCalledWith("up-1", "row-1", { excluded: true, revision: 1 });
+    await userEvent.click(screen.getByRole("button", { name: "Pakai lagi baris 2" }));
+    expect(update).toHaveBeenLastCalledWith("up-1", "row-2", { excluded: false, revision: 1 });
+  });
+
+  it("remembers the name from the file for a corrected region", async () => {
+    setUpload("awaiting_confirmation", [stagedRow(1, [], { regionRaw: "Cilacap", regionInFile: "Kab Clcp" }), stagedRow(2)]);
+    const alias = vi.spyOn(apiClient, "createRegionAlias").mockResolvedValue({ aliasId: "a", alias: "Kab Clcp", regionId: "r1" });
+    const update = vi.spyOn(apiClient, "updateUploadRow").mockResolvedValue(stagedRow(1));
+    renderPage();
+    const remember = screen.getAllByRole("button", { name: /^Ingat/ });
+    expect(remember).toHaveLength(1);
+    await userEvent.click(remember[0]);
+    expect(alias).toHaveBeenCalledWith({ alias: "Kab Clcp", regionId: "r1" });
+    // Checking the file again applies it to the other rows.
+    expect(update).toHaveBeenCalledWith("up-1", "row-1", { excluded: false, revision: 1 });
+  });
+
+  it("approves all warnings at once and asks again when the data changed meanwhile", async () => {
+    const warning = (id: string) => ({ findingId: id, severity: "warning" as const, code: "duplicate_overwrite", column: "region", message: `Peringatan ${id}` });
+    setUpload("awaiting_confirmation", [stagedRow(1, [warning("w1")]), stagedRow(2, [warning("w2")])]);
+    const confirm = vi.spyOn(apiClient, "confirmUpload").mockRejectedValue(
+      new ApiHttpError(409, "Data berubah sejak berkas ini diperiksa: 1 baris perlu ditinjau lagi sebelum disimpan.", { code: "UPLOAD_OUTDATED", rows: 1 })
+    );
+    renderPage();
+    const save = screen.getByRole("button", { name: "Konfirmasi & simpan" });
+    expect(save).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Setujui semua 2 peringatan" }));
+    await userEvent.click(save);
+    expect(confirm).toHaveBeenCalledWith("up-1", expect.objectContaining({ acknowledgeWarnings: true }));
+    expect(await screen.findByTestId("upload-confirm-error")).toHaveTextContent("1 baris perlu ditinjau lagi");
+    expect(screen.getByRole("checkbox", { name: "Setujui semua 2 peringatan" })).not.toBeChecked();
+    expect(allRowsState.refetch).toHaveBeenCalled();
+  });
+
+  it("explains why a file failed and what to do with an old .xls", async () => {
+    uploadState = stub(record("failed", { errors: [{ row: 0, column: "file", message: "Judul kolom tidak dikenali." }] }));
+    const { unmount } = renderPage();
+    expect(screen.getByTestId("upload-failure-reason")).toHaveTextContent("Judul kolom tidak dikenali.");
+    unmount();
+
+    setUpload(null);
+    const upload = vi.spyOn(apiClient, "uploadFile");
+    const { container } = renderPage("/uploads");
+    fireEvent.change(container.querySelector("#upload-file")!, { target: { files: [new File(["a"], "lama.xls")] } });
+    expect(await screen.findByText(/simpan sebagai .xlsx/)).toBeInTheDocument();
+    expect(upload).not.toHaveBeenCalled();
   });
 });
 

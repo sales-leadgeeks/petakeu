@@ -18,6 +18,7 @@ import {
 import { useAllUploadRows, useUpload, useUploadRows } from "../hooks/useUploads";
 import { useApprovalActions, usePeriodLocks } from "../hooks/useApprovals";
 import { useMe } from "../hooks/useMe";
+import { useRevenueTypes } from "../hooks/useRevenueTypes";
 import { ApiHttpError, apiClient } from "../api/client";
 import { formatPeriod } from "../components/analytics/analytics-utils";
 import { formatNumber } from "../lib/format";
@@ -37,7 +38,7 @@ import { useReviewLayout } from "../components/upload/useReviewLayout";
 import { UPLOAD_STEPS, deriveUploadPhase, readUploadLocation, uploadProgressPercent, uploadStepIndex, writeUploadLocation } from "./upload-workflow";
 
 import type { ReviewRowsProps } from "../components/upload/ReviewRowEditor";
-import type { StagedUploadRow, UploadRowPatch, UploadStatus } from "../types/upload";
+import type { StagedUploadRow, UploadRowPatch, UploadStatus, UploadValidationFinding } from "../types/upload";
 import type { UploadPhase } from "./upload-workflow";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -56,15 +57,12 @@ const UPLOAD_TABS: ReadonlyArray<{ id: UploadTab; label: string }> = [
   { id: "riwayat", label: "Riwayat" }
 ];
 
-function isSupportedFile(file: File): boolean {
+/** Why a file cannot be imported, judged by its name; the server checks the content. */
+function unsupportedReason(file: File): string | null {
   const name = file.name.toLowerCase();
-  return name.endsWith(".xlsx") || name.endsWith(".xls") || name.endsWith(".csv");
-}
-
-function asNumberOrNull(value: string): number | null {
-  if (value.trim() === "") return null;
-  const parsed = Number(value.replace(/\./g, "").replace(/,/g, "."));
-  return Number.isFinite(parsed) ? parsed : null;
+  if (name.endsWith(".xlsx") || name.endsWith(".csv")) return null;
+  if (name.endsWith(".xls")) return "Format .xls lama tidak didukung. Buka di Excel, simpan sebagai .xlsx, lalu unggah lagi.";
+  return "Berkas tidak didukung. Gunakan Excel (.xlsx) atau CSV.";
 }
 
 function stepClasses(active: boolean, complete: boolean): string {
@@ -82,7 +80,7 @@ function isReviewStatus(status: UploadStatus | null): boolean {
 }
 
 function isTerminalStatus(status: UploadStatus | null): boolean {
-  return status === "persisted" || status === "confirmed" || status === "cancelled" || status === "failed";
+  return status === "persisted" || status === "cancelled" || status === "failed";
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -91,6 +89,11 @@ function errorMessage(error: unknown, fallback: string): string {
 
 function isStaleRevisionError(error: unknown): error is ApiHttpError {
   return error instanceof ApiHttpError && error.status === 409;
+}
+
+/** The server checked the file again and found that stored data, locks or rules changed since. */
+function isOutdatedError(error: unknown): boolean {
+  return error instanceof ApiHttpError && (error.details as { code?: unknown } | null)?.code === "UPLOAD_OUTDATED";
 }
 
 /** Periods named by a 409 period-lock response (`details.lockedPeriods`), if any. */
@@ -188,30 +191,45 @@ export function UploadPage() {
   const { submit: submitApprovalMutation } = useApprovalActions();
   const pollRows = status === null || isProcessingStatus(status) || isReviewStatus(status);
   const rowsQuery = useUploadRows(uploadId, page, PAGE_SIZE, pollRows);
-  const allRowsQuery = useAllUploadRows(uploadId, PAGE_SIZE, pollRows);
+  const allRowsQuery = useAllUploadRows(uploadId, pollRows);
+  const { data: revenueTypes = [] } = useRevenueTypes();
   const rows = useMemo(() => rowsQuery.data?.data ?? [], [rowsQuery.data?.data]);
   const allRows = useMemo(() => allRowsQuery.data?.data ?? rows, [allRowsQuery.data?.data, rows]);
   const allFindings = useMemo(() => allRows.flatMap((row) => row.findings), [allRows]);
   const blockingErrors = allFindings.filter((finding) => finding.severity === "error");
   const warnings = allFindings.filter((finding) => finding.severity === "warning");
-  const warningEntries = useMemo(
-    () => allRows.flatMap((row) => row.findings.filter((finding) => finding.severity === "warning").map((finding) => ({ row, finding }))),
-    [allRows]
-  );
+  // A remark about the whole file repeats on every row; one checkbox covers all of them.
+  const warningGroups = useMemo(() => {
+    const groups = new Map<string, { message: string; rowNumbers: number[]; findings: UploadValidationFinding[] }>();
+    for (const row of allRows) {
+      for (const finding of row.findings) {
+        if (finding.severity !== "warning") continue;
+        const group = groups.get(finding.message) ?? { message: finding.message, rowNumbers: [], findings: [] };
+        group.rowNumbers.push(row.rowNumber);
+        group.findings.push(finding);
+        groups.set(finding.message, group);
+      }
+    }
+    return [...groups.values()];
+  }, [allRows]);
   const missingWarningAcknowledgements = warnings.filter((finding) => !finding.acknowledged && !acknowledged.has(finding.findingId));
   const acknowledgedWarningIds = warnings
     .filter((finding) => finding.acknowledged || acknowledged.has(finding.findingId))
     .map((finding) => finding.findingId);
   const allWarningsAcknowledged = warnings.length > 0 && missingWarningAcknowledgements.length === 0;
+  // What saving will write: rows left out, empty or already stored are not.
+  const savedRowCount = allRows.filter((row) => !row.excluded && !row.unchanged && row.grossAmount !== null).length;
+  const unchangedRowCount = allRows.filter((row) => !row.excluded && row.unchanged).length;
+  const excludedRowCount = allRows.filter((row) => row.excluded).length;
   // Client-side hint only; the server enforces the scope on confirm/row edits.
   const outOfScopeRows = useMemo(() => {
     if (!myScope || myScope.unrestricted) return [];
     const allowed = new Set(myScope.regionIds);
-    return allRows.filter((row) => row.regionId !== null && !allowed.has(row.regionId));
+    return allRows.filter((row) => !row.excluded && row.regionId !== null && !allowed.has(row.regionId));
   }, [allRows, myScope]);
   const lockedStagedPeriods = useMemo(() => {
     const locked = new Set((locksQuery.data ?? []).map((lock) => lock.period));
-    const periods = new Set(allRows.map((row) => row.period?.slice(0, 7)).filter((period): period is string => Boolean(period && locked.has(period))));
+    const periods = new Set(allRows.filter((row) => !row.excluded).map((row) => row.period?.slice(0, 7)).filter((period): period is string => Boolean(period && locked.has(period))));
     return [...periods].sort();
   }, [allRows, locksQuery.data]);
 
@@ -239,7 +257,7 @@ export function UploadPage() {
       setFile(selectedFile);
       setResumeLocation(result.uploadId, 1);
       setRetryUploadFile(null);
-      setMessage("Unggah berhasil diproses.");
+      setMessage(result.alreadyUploaded ? "Berkas yang sama sudah pernah diunggah. Yang tampil adalah unggahan tersebut." : "Berkas diterima dan sedang diperiksa.");
       void queryClient.invalidateQueries({ queryKey: ["uploads"] });
     },
     onError: (error, selectedFile) => {
@@ -285,9 +303,12 @@ export function UploadPage() {
         acknowledgedWarningIds,
         ...(allWarningsAcknowledged ? { acknowledgeWarnings: true } : {})
       }),
-    onSuccess: (result) => {
+    onSuccess: () => {
       setConfirmedLocally(true);
-      setMessage(`Konfirmasi berhasil. ${result.persistedRows ?? rowsQuery.data?.meta.total ?? 0} baris tersimpan.`);
+      setMessage(
+        `Konfirmasi berhasil. ${formatNumber(savedRowCount)} baris tersimpan` +
+        `${unchangedRowCount > 0 ? `, ${formatNumber(unchangedRowCount)} sudah sama` : ""}${excludedRowCount > 0 ? `, ${formatNumber(excludedRowCount)} diabaikan` : ""}.`
+      );
       void queryClient.invalidateQueries({ queryKey: ["upload", uploadId] });
       void queryClient.invalidateQueries({ queryKey: ["uploads"] });
       // A confirmed upload can add a month or change totals; refresh map data so /map shows it without a reload.
@@ -299,6 +320,12 @@ export function UploadPage() {
       const locked = lockedPeriodsFromError(error);
       setMessage(locked.length > 0 ? `${lockedPeriodsNotice(locked)}; unggahan tidak dapat dikonfirmasi.` : errorMessage(error, "Gagal mengonfirmasi unggahan. Coba lagi."));
       if (locked.length > 0) void locksQuery.refetch();
+      if (isOutdatedError(error)) {
+        // The findings were renewed, so earlier approvals no longer apply.
+        setAcknowledged(new Set());
+        void rowsQuery.refetch();
+        void allRowsQuery.refetch();
+      }
       void uploadQuery.refetch();
     }
   });
@@ -324,12 +351,13 @@ export function UploadPage() {
 
   const selectFile = (selectedFile: File | undefined) => {
     if (!selectedFile) return;
-    if (!isSupportedFile(selectedFile)) {
-      setMessage("File tidak valid. Gunakan template Excel atau CSV.");
+    const reason = unsupportedReason(selectedFile);
+    if (reason) {
+      setMessage(reason);
       return;
     }
     if (selectedFile.size > MAX_FILE_SIZE) {
-      setMessage("Ukuran file melebihi batas 10 MB.");
+      setMessage("Ukuran berkas melebihi batas 10 MB.");
       return;
     }
     setMessage(null);
@@ -374,14 +402,13 @@ export function UploadPage() {
 
   const draftFor = (row: StagedUploadRow): UploadRowPatch => drafts[row.rowId] ?? {};
   const patchDraft = (row: StagedUploadRow, field: keyof UploadRowPatch, value: string) => {
-    const numeric = ["grossAmount", "shareAmount", "netAmount", "targetAmount"].includes(field);
-    setDrafts((current) => ({
-      ...current,
-      [row.rowId]: {
-        ...current[row.rowId],
-        [field]: numeric ? asNumberOrNull(value) : value || null
-      }
-    }));
+    setDrafts((current) => ({ ...current, [row.rowId]: { ...current[row.rowId], [field]: value.trim() === "" ? null : value } }));
+  };
+
+  const toggleExcluded = (row: StagedUploadRow) => {
+    setSaveErrorRowId(null);
+    setConflictRowId(null);
+    updateRowMutation.mutate({ row, patch: { excluded: !row.excluded } });
   };
 
   const saveDraft = (row: StagedUploadRow) => {
@@ -406,19 +433,21 @@ export function UploadPage() {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "template_laporan_petakeu.csv";
+      anchor.download = "template-setoran-petakeu.xlsx";
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Template belum dapat diunduh.");
+      setMessage(error instanceof Error ? error.message : "Templat belum dapat diunduh.");
     }
   };
 
   const saveAlias = async (row: StagedUploadRow) => {
-    if (!row.regionId || !row.regionName) return;
+    if (!row.regionId || !row.regionInFile) return;
     try {
-      await apiClient.createRegionAlias({ alias: row.regionName, regionId: row.regionId });
-      setAliasStatus((current) => ({ ...current, [row.rowId]: "Alias tersimpan." }));
+      await apiClient.createRegionAlias({ alias: row.regionInFile, regionId: row.regionId });
+      setAliasStatus((current) => ({ ...current, [row.rowId]: "Diingat untuk baris lain dan berkas berikutnya." }));
+      // Any edit checks the whole file again, which now recognises the same name in other rows.
+      updateRowMutation.mutate({ row, patch: { excluded: row.excluded } });
     } catch (error) {
       setAliasStatus((current) => ({
         ...current,
@@ -428,11 +457,11 @@ export function UploadPage() {
   };
 
   const statusLoading = Boolean(uploadId) && uploadQuery.isLoading && !uploadQuery.data;
-  const totalRowCount = rowsQuery.data?.meta.total ?? uploadQuery.data?.totalRows ?? null;
+  const totalRowCount = rowsQuery.data?.meta.total ?? uploadQuery.data?.rowCount ?? null;
   const rowCountLabel = totalRowCount === null ? "— baris" : `${formatNumber(totalRowCount)} baris`;
   const validationSummary = blockingErrors.length > 0
     ? `Validasi menemukan ${formatNumber(blockingErrors.length)} kesalahan (${rowCountLabel})`
-    : `Validasi Berkas Berhasil (${rowCountLabel})`;
+    : `Tidak ada kesalahan (${rowCountLabel})`;
   const phase = deriveUploadPhase({
     status: statusLoading ? null : status,
     uploading: uploadMutation.isPending,
@@ -456,6 +485,8 @@ export function UploadPage() {
     onSave: saveDraft,
     onRetry: retrySave,
     onSaveAlias: (row) => void saveAlias(row),
+    onToggleExcluded: toggleExcluded,
+    revenueTypes,
     aliasStatus,
     saveErrorRowId,
     conflictRowId,
@@ -525,12 +556,12 @@ export function UploadPage() {
             <div>
               <p className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700">Otomasi validasi</p>
               <CardTitle className="mt-1 text-xl text-slate-900">Unggah laporan keuangan</CardTitle>
-              <p className="mt-1 text-xs font-medium text-slate-500">Unggah → Validasi → Tinjau & Koreksi → Konfirmasi. File asli tetap disimpan sebagai bukti audit.</p>
+              <p className="mt-1 text-xs font-medium text-slate-500">Unggah → Validasi → Tinjau & Koreksi → Konfirmasi. Berkas asli disimpan sebagai bukti audit.</p>
             </div>
           </div>
           <Button type="button" variant="outline" onClick={() => void downloadTemplate()} className="gap-2">
             <Download className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            Unduh Templat CSV
+            Unduh Templat Excel
           </Button>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -563,9 +594,9 @@ export function UploadPage() {
             >
               <FileSpreadsheet className="mx-auto h-10 w-10 text-emerald-600" aria-hidden="true" />
               <p className="mt-3 text-sm font-bold text-slate-800">Tarik berkas Excel / CSV ke area ini</p>
-              <p className="mt-1 text-xs text-slate-500">Gunakan .xlsx, .xls, atau .csv, maksimal 10 MB.</p>
+              <p className="mt-1 text-xs text-slate-500">Excel (.xlsx) atau CSV, maksimal 10 MB. Judul, baris total, dan kolom per bulan dikenali.</p>
               <span className="mt-4 inline-flex rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white">Pilih berkas</span>
-              <input ref={inputRef} id="upload-file" type="file" accept=".xlsx,.xls,.csv" onChange={onInputChange} className="sr-only" />
+              <input ref={inputRef} id="upload-file" type="file" accept=".xlsx,.csv" onChange={onInputChange} className="sr-only" />
             </label>
           )}
 
@@ -584,7 +615,7 @@ export function UploadPage() {
                   </span>
                   {approval !== undefined && (
                     <span data-testid="upload-approval-status" className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] text-slate-700">
-                      Persetujuan: {approval ? APPROVAL_STATUS_LABELS[approval.status] : "Belum diajukan"}
+                      Persetujuan: {approval && approval.status !== "draft" ? APPROVAL_STATUS_LABELS[approval.status] : "Belum diajukan"}
                     </span>
                   )}
                 </div>
@@ -651,11 +682,11 @@ export function UploadPage() {
               <div>
                 <p className="text-[10px] font-extrabold uppercase tracking-widest text-cyan-700">Tinjauan baris sementara</p>
                 <CardTitle className="mt-1 text-lg text-slate-900">Tinjau dan koreksi baris</CardTitle>
-                <p className="mt-1 text-xs text-slate-500">Kesalahan harus diperbaiki. Peringatan perlu disetujui sebelum semua baris disimpan sekaligus.</p>
+                <p className="mt-1 text-xs text-slate-500">Perbaiki atau abaikan baris yang salah, setujui peringatan, lalu simpan semua baris sekaligus.</p>
               </div>
               <div className="flex gap-2 text-xs font-bold">
-                <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-rose-800">{blockingErrors.length} error</span>
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-800">{warnings.length} warning</span>
+                <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-rose-800">{formatNumber(blockingErrors.length)} kesalahan</span>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-800">{formatNumber(warnings.length)} peringatan</span>
               </div>
             </div>
           </CardHeader>
@@ -677,16 +708,49 @@ export function UploadPage() {
                 {warnings.length > 0 && (
                   <fieldset className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
                     <legend className="px-1 text-xs font-extrabold text-amber-900">Setujui peringatan sebelum konfirmasi</legend>
-                    {warningEntries.map(({ row, finding: warning }) => (
-                      <label key={`${row.rowId}-${warning.findingId}`} className="flex items-start gap-2 text-xs text-amber-900">
-                        <input type="checkbox" checked={warning.acknowledged || acknowledged.has(warning.findingId)} disabled={warning.acknowledged} aria-label={`Setujui peringatan baris ${row.rowNumber}: ${warning.message}`} onChange={(event) => setAcknowledged((current) => { const next = new Set(current); if (event.target.checked) next.add(warning.findingId); else next.delete(warning.findingId); return next; })} className="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500" />
-                        <span><span className="font-bold">Baris {row.rowNumber}:</span> {warning.message}</span>
-                      </label>
-                    ))}
-                    {allRowsQuery.data?.meta.totalPages && allRowsQuery.data.meta.totalPages > 1 && <p className="pt-1 text-[10px] text-amber-800">Peringatan dari seluruh halaman sudah dipertimbangkan; halaman aktif {page}.</p>}
+                    <label className="flex items-center gap-2 border-b border-amber-200 pb-2 text-xs font-bold text-amber-900">
+                      <input
+                        type="checkbox"
+                        checked={allWarningsAcknowledged}
+                        onChange={(event) => setAcknowledged(new Set(event.target.checked ? warnings.map((warning) => warning.findingId) : []))}
+                        className="h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                      />
+                      Setujui semua {formatNumber(warnings.length)} peringatan
+                    </label>
+                    <div className="max-h-72 space-y-2 overflow-y-auto" tabIndex={0} aria-label="Daftar peringatan">
+                    {warningGroups.map(({ message: warning, rowNumbers, findings }) => {
+                      const rowsLabel = rowNumbers.length > 5 ? `${formatNumber(rowNumbers.length)} baris` : `Baris ${rowNumbers.join(", ")}`;
+                      return (
+                        <label key={warning} className="flex items-start gap-2 text-xs text-amber-900">
+                          <input
+                            type="checkbox"
+                            checked={findings.every((finding) => finding.acknowledged || acknowledged.has(finding.findingId))}
+                            aria-label={`Setujui peringatan ${rowsLabel.toLowerCase()}: ${warning}`}
+                            onChange={(event) =>
+                              setAcknowledged((current) => {
+                                const next = new Set(current);
+                                for (const finding of findings) {
+                                  if (event.target.checked) next.add(finding.findingId);
+                                  else next.delete(finding.findingId);
+                                }
+                                return next;
+                              })
+                            }
+                            className="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                          />
+                          <span><span className="font-bold">{rowsLabel}:</span> {warning}</span>
+                        </label>
+                      );
+                    })}
+                    </div>
                   </fieldset>
                 )}
 
+                <p className="text-xs text-slate-600" data-testid="upload-save-summary">
+                  Akan disimpan: <strong>{formatNumber(savedRowCount)}</strong> baris
+                  {unchangedRowCount > 0 && <> · sudah tersimpan: {formatNumber(unchangedRowCount)}</>}
+                  {excludedRowCount > 0 && <> · diabaikan: {formatNumber(excludedRowCount)}</>}
+                </p>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                   <button type="button" className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 underline" onClick={() => setShowFindings((value) => !value)}>
                     <AlertCircle className="h-4 w-4" aria-hidden="true" />{showFindings ? "Sembunyikan rincian validasi" : "Lihat Rincian Validasi"}
@@ -711,7 +775,7 @@ export function UploadPage() {
                   <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert" data-testid="upload-confirm-error">
                     {confirmLockedPeriods.length > 0
                       ? `${lockedPeriodsNotice(confirmLockedPeriods)}; unggahan tidak dapat dikonfirmasi.`
-                      : confirmScopeError ?? "Konfirmasi gagal. Periksa status terbaru lalu gunakan tombol coba lagi."}
+                      : confirmScopeError ?? errorMessage(confirmMutation.error, "Konfirmasi gagal. Periksa status terbaru lalu gunakan tombol coba lagi.")}
                   </p>
                 )}
                 {showFindings && uploadId && <InvalidRowsTable items={invalidRows} uploadId={uploadId} />}
@@ -728,10 +792,10 @@ export function UploadPage() {
               <AlertCircle className="h-8 w-8 text-rose-700" aria-hidden="true" />
               <div>
                 <h2 className="text-lg font-extrabold text-rose-900">Pemrosesan unggahan gagal</h2>
-                <p className="mt-1 text-xs text-rose-800">File ini tidak dapat diproses. Unggah file yang sudah diperbaiki untuk memulai kembali.</p>
+                <p className="mt-1 text-xs text-rose-800" data-testid="upload-failure-reason">{uploadQuery.data?.errors?.[0]?.message ?? "Berkas ini tidak dapat diproses."}</p>
               </div>
             </div>
-            <Button type="button" variant="outline" className="gap-2" onClick={reset}><RefreshCw className="h-4 w-4" aria-hidden="true" />Unggah ulang file</Button>
+            <Button type="button" variant="outline" className="gap-2" onClick={reset}><RefreshCw className="h-4 w-4" aria-hidden="true" />Unggah berkas lain</Button>
           </CardContent>
         </Card>
       )}
@@ -739,7 +803,7 @@ export function UploadPage() {
       {confirmed && (
         <Card className="border-emerald-200 bg-emerald-50/60 shadow-sm">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 p-6">
-            <div className="flex items-center gap-3"><CheckCircle2 className="h-8 w-8 text-emerald-700" aria-hidden="true" /><div><h2 className="text-lg font-extrabold text-emerald-900">Validasi Berkas Berhasil</h2><p className="mt-1 text-xs text-emerald-800">Data sudah dikonfirmasi dan siap dipakai untuk analitik.</p>{submitApprovalMutation.isError && <p className="mt-1 text-xs text-rose-800" role="alert">{errorMessage(submitApprovalMutation.error, "Gagal mengajukan persetujuan.")}</p>}</div></div>
+            <div className="flex items-center gap-3"><CheckCircle2 className="h-8 w-8 text-emerald-700" aria-hidden="true" /><div><h2 className="text-lg font-extrabold text-emerald-900">Data tersimpan</h2><p className="mt-1 text-xs text-emerald-800">Sudah tampil di analitik untuk pengguna internal. Ajukan persetujuan agar dapat dipublikasikan.</p>{submitApprovalMutation.isError && <p className="mt-1 text-xs text-rose-800" role="alert">{errorMessage(submitApprovalMutation.error, "Gagal mengajukan persetujuan.")}</p>}</div></div>
             <div className="flex flex-wrap gap-2">
               {canSubmitApproval && uploadId && (approval === null || approval?.status === "draft") && (
                 <Button

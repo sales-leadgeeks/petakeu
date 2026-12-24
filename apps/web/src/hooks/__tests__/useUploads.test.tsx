@@ -15,7 +15,7 @@ const record: UploadRecord = {
   filename: "laporan.xlsx",
   mimetype: "text/csv",
   size: 10,
-  status: "confirmed",
+  status: "persisted",
   createdAt: "2026-09-01T00:00:00.000Z",
   updatedAt: "2026-09-01T00:00:00.000Z",
   hash: "h",

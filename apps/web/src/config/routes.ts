@@ -6,6 +6,7 @@ import {
   Info,
   Map as MapIcon,
   MapPinned,
+  Percent,
   ShieldCheck,
   Tags,
   Target,
@@ -16,7 +17,7 @@ import {
 import type { UserRole } from "../lib/auth";
 
 /** Stable page identifiers used by the sidebar, route guards, and page titles. */
-export type AppRouteKey = "map" | "analytics" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "region-scopes" | "region-aliases";
+export type AppRouteKey = "map" | "analytics" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "region-scopes" | "region-aliases";
 
 export interface AppRouteDefinition {
   key: AppRouteKey;
@@ -112,6 +113,15 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     label: "Target Pendapatan",
     title: "Target Pendapatan per Wilayah",
     icon: Target,
+    section: "tools",
+    minimumRole: "admin"
+  },
+  {
+    key: "fiscal-rules",
+    path: "/admin/fiscal-rules",
+    label: "Aturan Bagi Hasil",
+    title: "Aturan Bagi Hasil Provinsi",
+    icon: Percent,
     section: "tools",
     minimumRole: "admin"
   },

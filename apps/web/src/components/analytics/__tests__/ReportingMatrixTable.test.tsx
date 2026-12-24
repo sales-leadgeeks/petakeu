@@ -6,7 +6,7 @@ import { ReportingMatrixTable } from "../ReportingMatrixTable";
 import type { AnalyticsReportingMatrix, ReportingStatus } from "../../../types/analytics";
 
 const PERIODS = ["2025-07", "2025-08"];
-const STATUSES: ReportingStatus[] = ["Reporting", "Delayed", "Missing"];
+const STATUSES: ReportingStatus[] = ["reported", "delayed", "missing"];
 
 function buildMatrix(count: number): AnalyticsReportingMatrix {
   return {
@@ -14,11 +14,10 @@ function buildMatrix(count: number): AnalyticsReportingMatrix {
     regions: Array.from({ length: count }, (_, index) => ({
       regionId: `region-${index + 1}`,
       regionName: `Wilayah ${String(index + 1).padStart(3, "0")}`,
-      provinceName: null,
-      cells: PERIODS.map((period, periodIndex) => ({
+      months: PERIODS.map((period, periodIndex) => ({
         period,
         status: STATUSES[(index + periodIndex) % STATUSES.length],
-        submittedAt: null
+        actual: null
       }))
     }))
   };
@@ -69,7 +68,7 @@ describe("ReportingMatrixTable", () => {
     fireEvent.click(within(header).getByRole("button"));
     expect(header).toHaveAttribute("aria-sort", "descending");
     const statuses = bodyRows().map((row) => row.querySelectorAll("td")[1].textContent);
-    expect(statuses).toEqual(["Melapor", "Melapor", "Terlambat", "Terlambat", "Belum melapor", "Belum melapor"]);
+    expect(statuses).toEqual(["Melapor", "Melapor", "Terlambat", "Terlambat", "Belum lapor", "Belum lapor"]);
   });
 
   it("filters by region name after the debounce", async () => {
@@ -88,9 +87,17 @@ describe("ReportingMatrixTable", () => {
     );
   });
 
+  it("tells data that is not published yet apart", () => {
+    const matrix = buildMatrix(1);
+    matrix.regions[0].months[0] = { ...matrix.regions[0].months[0], isPublished: false };
+    render(<ReportingMatrixTable data={matrix} onSelect={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /Jul 2025 \(belum dipublikasikan\)$/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /belum dipublikasikan/ })).toHaveLength(1);
+  });
+
   it("marks only cells with a note with the indicator and labels them", () => {
     const matrix = buildMatrix(2);
-    matrix.regions[0].cells[1] = { ...matrix.regions[0].cells[1], hasNote: true };
+    matrix.regions[0].months[1] = { ...matrix.regions[0].months[1], hasNote: true };
     render(<ReportingMatrixTable data={matrix} onSelect={vi.fn()} />);
 
     const indicators = screen.getAllByTestId("reporting-note-indicator");

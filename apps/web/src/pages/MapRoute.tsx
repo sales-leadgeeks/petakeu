@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { UNREPORTED_COLOR, UNREPORTED_LABEL, type MapStatus } from "../components/map/region-stat";
 import { useChoropleth } from "../hooks/useChoropleth";
+import { useRevenueTypeFilter } from "../hooks/useRevenueTypes";
 import { buildLegendRanges, classIndexFor, jenksBreaks, type ClassificationMethod } from "../lib/classify";
 import { formatCurrency } from "../lib/format";
 
-import { MapPage, type MapStatus, type RegionStat } from "./MapPage";
+import { MapPage } from "./MapPage";
 
 import type { LegendItem } from "../components/dashboard/LegendCard";
 import type { ToastKind } from "../components/dashboard/ToastContainer";
@@ -81,9 +83,9 @@ interface MapRouteProps {
 export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, onRetry, onToast }: MapRouteProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [legendHighlight, setLegendHighlight] = useState<LegendItem | null>(null);
-  const [activeRegion, setActiveRegion] = useState<RegionStat | null>(null);
+  const [revenueTypes, setRevenueTypes] = useRevenueTypeFilter();
   const [classification, setClassificationState] = useState<ClassificationMethod>(readStoredClassification);
-  const choropleth = useChoropleth(period, { publicMode: isPublic });
+  const choropleth = useChoropleth(period, { publicMode: isPublic, revenueTypes });
   const data = choropleth.data;
 
   // Order matters: a disabled TanStack v5 query stays `isPending`, so "no
@@ -95,7 +97,7 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
     if (periodsStatus === "success" && !period) return "empty";
     if (periodsStatus === "pending" || choropleth.isLoading || choropleth.isPlaceholderData) return "loading";
     if (!data) return "loading";
-    if ((data.metadata?.legend?.ranges ?? []).length === 0) return "empty";
+    if (data.metadata.totals.reportedRegencies === 0) return "empty";
     return "success";
   })();
 
@@ -115,8 +117,8 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
 
   const legendItems = useMemo<LegendItem[]>(() => {
     if (!featureCollection) return [];
-    const ranges = jenks?.ranges ?? featureCollection.metadata.legend?.ranges ?? [];
-    return ranges.map((range, index) => {
+    const ranges = jenks?.ranges ?? featureCollection.metadata.legend.ranges;
+    const items: LegendItem[] = ranges.map((range, index) => {
       const hasBounds = range.min !== undefined && range.max !== undefined;
       return {
         classIndex: index,
@@ -128,11 +130,15 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
             : range.label
       };
     });
+    if (featureCollection.features.some((feature) => !feature.properties.reported)) {
+      items.push({ classIndex: null, color: UNREPORTED_COLOR, label: UNREPORTED_LABEL });
+    }
+    return items;
   }, [featureCollection, jenks, effectivePublic]);
 
   useEffect(() => {
     setLegendHighlight(null);
-  }, [period, effectivePublic, appliedClassification]);
+  }, [period, revenueTypes, effectivePublic, appliedClassification]);
 
   const handleClassificationChange = useCallback((method: ClassificationMethod) => {
     setClassificationState(method);
@@ -156,10 +162,6 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, period]);
 
-  const handleRegionFocus = useCallback((region: RegionStat | null) => {
-    setActiveRegion(region);
-  }, []);
-
   const handleRetry = useCallback(() => {
     void choropleth.refetch();
     onRetry();
@@ -178,9 +180,9 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
       classificationDisabledReason={effectivePublic ? JENKS_UNAVAILABLE_REASON : null}
       legend={legendItems}
       legendHighlight={legendHighlight}
-      activeRegion={activeRegion}
+      revenueTypes={revenueTypes}
+      onRevenueTypesChange={setRevenueTypes}
       selectedRegionName={selectedRegionName}
-      onRegionFocus={handleRegionFocus}
       onHoverLegend={setLegendHighlight}
       onRetry={handleRetry}
     />

@@ -1,4 +1,4 @@
-import { ROW_EDIT_FIELDS, RowFieldInput, RowFindings, RowRegionEditor, RowSaveActions, rowHasError } from "./ReviewRowEditor";
+import { ROW_EDIT_FIELDS, RowFieldInput, RowFindings, RowPosition, RowRegionEditor, RowSaveActions, rowHasError } from "./ReviewRowEditor";
 
 import type { ReviewRowsProps } from "./ReviewRowEditor";
 
@@ -6,7 +6,7 @@ import type { ReviewRowsProps } from "./ReviewRowEditor";
 export function ReviewRowTable(props: ReviewRowsProps) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel baris unggahan">
-      <table className="w-full min-w-[1250px] text-left text-xs">
+      <table className="w-full min-w-[1500px] text-left text-xs">
         <caption className="sr-only">Baris sementara hasil pembacaan berkas unggahan</caption>
         <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
           <tr>
@@ -21,8 +21,8 @@ export function ReviewRowTable(props: ReviewRowsProps) {
         </thead>
         <tbody className="divide-y divide-slate-100">
           {props.rows.map((row) => (
-            <tr key={row.rowId} className={rowHasError(row) ? "bg-rose-50/30 align-top" : "align-top"}>
-              <td className="px-3 py-3 text-right font-mono font-bold tabular-nums text-slate-500">{row.rowNumber}</td>
+            <tr key={row.rowId} data-excluded={row.excluded || undefined} className={rowHasError(row) ? "bg-rose-50/30 align-top" : row.excluded ? "bg-slate-50 align-top" : "align-top"}>
+              <td className="px-3 py-3 min-w-24 text-right font-bold text-slate-500"><RowPosition row={row} /></td>
               <td className="px-3 py-3">
                 <RowRegionEditor row={row} editor={props} />
               </td>
@@ -31,7 +31,7 @@ export function ReviewRowTable(props: ReviewRowsProps) {
                   <RowFieldInput row={row} field={field} editor={props} />
                 </td>
               ))}
-              <td className="max-w-72 px-3 py-3">
+              <td className="min-w-72 max-w-80 px-3 py-3">
                 <RowFindings row={row} />
               </td>
               <td className="px-3 py-3">

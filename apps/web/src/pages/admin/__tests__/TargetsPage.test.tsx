@@ -23,6 +23,8 @@ vi.mock("../../../hooks/useToast", async (importOriginal) => ({
   useToast: () => ({ addToast })
 }));
 
+vi.mock("../../../hooks/useRevenueTypes", () => ({ useRevenueTypes: () => ({ data: [{ code: "setoran", name: "Setoran" }, { code: "pkb", name: "PKB" }] }) }));
+
 vi.mock("../../../hooks/usePeriods", () => ({
   usePeriods: () => ({ data: ["2024-08", "2024-07"], isError: false, isSuccess: true })
 }));
@@ -44,7 +46,10 @@ vi.mock("../../../hooks/useTargets", () => ({
   useTargets: (params: unknown) => {
     targetsArgs(params);
     return {
-      data: [{ id: "t1", regionId: "r1", regionName: "Kab. Bogor", regionLevel: 2, period: "2024-08", target: 1_000_000, createdBy: "a" }],
+      data: [
+        { id: "t1", regionId: "r1", regionName: "Kab. Bogor", regionLevel: 2, period: "2024-08", revenueType: "setoran", target: 1_000_000, createdBy: "a" },
+        { id: "t2", regionId: "r1", regionName: "Kab. Bogor", regionLevel: 2, period: "2024-08", revenueType: "pkb", target: 7_000, createdBy: "a" }
+      ],
       isLoading: false,
       isError: false,
       refetch: vi.fn()
@@ -78,7 +83,7 @@ describe("TargetsPage save confirmation", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Simpan target" }));
     expect(registerMutate).toHaveBeenCalledTimes(1);
-    expect(registerMutate.mock.calls[0][0]).toEqual({ regionId: "r1", period: "2024-08", target: 2_500_000 });
+    expect(registerMutate.mock.calls[0][0]).toEqual({ regionId: "r1", period: "2024-08", revenueType: "setoran", target: 2_500_000 });
 
     act(() => {
 
@@ -124,7 +129,7 @@ describe("TargetsPage URL filters", () => {
     renderWithProviders(<TargetsPage />, { initialEntries: ["/admin/targets?tp=2024-07&prov=p2"] });
     expect(screen.getByLabelText("Periode")).toHaveValue("2024-07");
     expect(screen.getByLabelText("Provinsi")).toHaveValue("p2");
-    expect(targetsArgs).toHaveBeenLastCalledWith({ period: "2024-07", provinceIds: ["p2"] });
+    expect(targetsArgs).toHaveBeenLastCalledWith({ period: "2024-07", provinceIds: ["p2"], revenueTypes: ["setoran"] });
   });
 
   it("defaults to the newest period and first province, and writes changes", () => {
@@ -133,6 +138,14 @@ describe("TargetsPage URL filters", () => {
     expect(screen.getByLabelText("Provinsi")).toHaveValue("p1");
     fireEvent.change(screen.getByLabelText("Provinsi"), { target: { value: "p2" } });
     expect(screen.getByLabelText("Provinsi")).toHaveValue("p2");
+  });
+
+  it("keeps a separate target per revenue type", () => {
+    renderWithProviders(<TargetsPage />, { initialEntries: ["/admin/targets?tp=2024-08&prov=p2"] });
+    expect(screen.getByLabelText("Target baru Kab. Bogor")).toHaveValue(1_000_000);
+    fireEvent.change(screen.getByLabelText("Jenis penerimaan"), { target: { value: "pkb" } });
+    expect(screen.getByLabelText("Target baru Kab. Bogor")).toHaveValue(7_000);
+    expect(targetsArgs).toHaveBeenLastCalledWith(expect.objectContaining({ revenueTypes: ["pkb"] }));
   });
 
   it("shows the locked notice and disables saving", () => {

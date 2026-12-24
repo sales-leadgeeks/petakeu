@@ -1,8 +1,8 @@
 /** Query params that belong to the whole app (not a single page) and survive cross-page navigation. */
-export const GLOBAL_PARAM_KEYS = ["period", "region", "public", "scenario"] as const;
+export const GLOBAL_PARAM_KEYS = ["period", "region", "jenis", "public", "scenario"] as const;
 
 /**
- * Keep only the app-wide params of `search` (`period`, `region`, and `public`/`scenario`, which feed
+ * Keep only the app-wide params of `search` (`period`, `region`, `jenis`, and `public`/`scenario`, which feed
  * `appConfig` on reload). Page-local filters such as `status`, `page` or `q` are dropped so they do not
  * leak onto the next page.
  */

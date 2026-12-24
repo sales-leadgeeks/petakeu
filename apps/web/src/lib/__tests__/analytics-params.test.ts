@@ -18,7 +18,8 @@ describe("parseAnalyticsParams", () => {
       to: "2024-09",
       provinceIds: [],
       ranking: "total",
-      amountBasis: "gross"
+      amountBasis: "gross",
+      revenueTypes: []
     });
   });
 
@@ -28,14 +29,15 @@ describe("parseAnalyticsParams", () => {
 
   it("reads valid values", () => {
     const params = new URLSearchParams(
-      `from=2024-01&to=2024-06&prov=${UUID_A},${UUID_B}&rank=growth&basis=net&unknown=1`
+      `from=2024-01&to=2024-06&prov=${UUID_A},${UUID_B}&rank=growth&basis=net&jenis=pkb,PKB;drop,pkb&unknown=1`
     );
     expect(parseAnalyticsParams(params, "2024-09")).toEqual({
       from: "2024-01",
       to: "2024-06",
       provinceIds: [UUID_A, UUID_B],
       ranking: "growth",
-      amountBasis: "net"
+      amountBasis: "net",
+      revenueTypes: ["pkb"]
     });
   });
 
@@ -77,7 +79,8 @@ describe("serializeAnalyticsParams", () => {
       to: "",
       provinceIds: [UUID_B],
       ranking: "target_achievement",
-      amountBasis: "share"
+      amountBasis: "share",
+      revenueTypes: ["pkb", "pbb_p2"]
     };
     const url = new URLSearchParams(serializeAnalyticsParams(values, defaults));
     expect(parseAnalyticsParams(url, "2024-09")).toEqual(values);

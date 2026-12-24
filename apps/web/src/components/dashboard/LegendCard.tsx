@@ -10,13 +10,12 @@ export interface LegendItem {
   label: string;
   color: string;
   range?: [number, number];
-  /** Class this item represents (choropleth `classIndex`, server quantile or client Jenks). */
-  classIndex?: number;
+  /** Class this item represents (choropleth `classIndex`); null for regions without a report. */
+  classIndex: number | null;
 }
 
 interface LegendCardProps {
   items: LegendItem[];
-  loading?: boolean;
   onHoverItem?: (item: LegendItem | null) => void;
   activeLabel?: string | null;
   /** Current classification; the Kuantil | Jenks switch renders only with `onClassificationChange`. */
@@ -28,7 +27,6 @@ interface LegendCardProps {
 
 export function LegendCard({
   items,
-  loading = false,
   onHoverItem,
   activeLabel,
   classification = "quantile",
@@ -36,22 +34,6 @@ export function LegendCard({
   classificationDisabledReason
 }: LegendCardProps) {
   const [collapsed, setCollapsed] = useState(false);
-
-  if (loading) {
-    return (
-      <div className="bg-white border border-slate-200/80 w-full max-w-sm rounded-3xl p-4 shadow-lg dark:border-slate-700 dark:bg-slate-900">
-        <div className="h-4 w-1/3 animate-pulse rounded-full bg-slate-200 dark:bg-slate-700" />
-        <div className="mt-3 space-y-2">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="flex items-center gap-3">
-              <div className="h-3 w-3 animate-pulse rounded-full bg-slate-200" />
-              <div className="h-3 flex-1 animate-pulse rounded-full bg-slate-200" />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
 
   if (!items.length) {
     return null;
@@ -62,7 +44,7 @@ export function LegendCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <Layers className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-          <p className="text-xs font-black uppercase tracking-wider text-slate-800 font-['Outfit'] dark:text-slate-100">Skala Kuantil Pendapatan</p>
+          <p className="text-xs font-black uppercase tracking-wider text-slate-800 font-['Outfit'] dark:text-slate-100">{classification === "jenks" ? "Skala Jenks Pendapatan" : "Skala Kuantil Pendapatan"}</p>
         </div>
         <div className="flex items-center gap-2">
           {onClassificationChange && (
@@ -86,7 +68,7 @@ export function LegendCard({
 
       {!collapsed && (
         <ul className="mt-3 space-y-2">
-          {items.map((item, idx) => {
+          {items.map((item) => {
             const isActive = activeLabel === item.label;
             return (
               <li key={item.label}>
@@ -105,7 +87,10 @@ export function LegendCard({
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className="h-3.5 w-3.5 rounded-full shadow-xs shrink-0 border border-black/10"
+                      className={classNames(
+                        "h-3.5 w-3.5 rounded-full shadow-xs shrink-0 border",
+                        item.classIndex === null ? "border-dashed border-slate-500" : "border-black/10"
+                      )}
                       style={{
                         background: item.color
                       }}
@@ -113,9 +98,11 @@ export function LegendCard({
                     />
                     <span className="tracking-tight truncate font-['JetBrains_Mono'] text-[11px]">{item.label}</span>
                   </div>
-                  <span className="text-[10px] font-extrabold font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                    Q{idx + 1}
-                  </span>
+                  {item.classIndex !== null && (
+                    <span className="text-[10px] font-extrabold font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      {classification === "jenks" ? "K" : "Q"}{item.classIndex + 1}
+                    </span>
+                  )}
                 </button>
               </li>
             );

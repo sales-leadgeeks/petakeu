@@ -66,9 +66,8 @@ describe("analytics formatters keep their pre-refactor precision", () => {
     expect(formatAmount(-12.34)).toBe("-Rp 12");
   });
 
-  it("formatAmount keeps missing/public handling", () => {
+  it("formatAmount shows a dash for missing amounts", () => {
     expect(formatAmount(null)).toBe("—");
     expect(formatAmount(Number.NaN)).toBe("—");
-    expect(formatAmount(16_840_000_000, true)).toBe("Data terbatas");
   });
 });

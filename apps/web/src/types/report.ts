@@ -3,41 +3,31 @@ export type ReportStatus = "queued" | "processing" | "completed" | "failed";
 export type ReportAmountBasis = "gross" | "share" | "net";
 export type ReportRankingCriterion = "total" | "monthly_average" | "target_achievement" | "growth" | "surplus" | "deficit";
 
+export type ReportType = "full" | "executive-summary" | "rankings" | "monthly-breakdown" | "target-achievement" | "missing-data";
+
 export interface ReportRequest {
   period: string;
   from?: string;
   to?: string;
   regionIds: string[];
   format: "pdf" | "excel";
-  reportType?: "executive_summary" | "rankings" | "monthly_breakdown" | "target_achievement" | "missing_data_audit" | "full";
+  reportType?: ReportType;
   provinceIds?: string[];
+  /** Empty or absent means every type. */
+  revenueTypes?: string[];
   ranking?: ReportRankingCriterion;
   amountBasis?: ReportAmountBasis;
 }
 
-export interface ReportSummaryRegion {
-  regionId: string;
-  regionName: string;
-  total: number;
-  changePercentage: number;
-}
-
-export interface ReportTrendItem {
-  regionId: string;
-  regionName: string;
-  changePercentage: number;
-}
-
-export interface ReportMonthlySummaryItem {
-  period: string;
-  total: number;
-}
-
+/** Key figures kept with the job, equal to those in the file. Null means nothing was reported. */
 export interface ReportSummary {
-  totalsByRegion: ReportSummaryRegion[];
-  topGainers: ReportTrendItem[];
-  topDecliners: ReportTrendItem[];
-  lastTwelveMonths: ReportMonthlySummaryItem[];
+  gross: number | null;
+  share: number | null;
+  net: number | null;
+  target: number | null;
+  achievementPercentage: number | null;
+  regions: number;
+  missingData: { expected: number; reported: number; missing: number };
 }
 
 export interface ReportJob {
@@ -57,10 +47,11 @@ export interface ReportJob {
   periodFrom?: string;
   periodTo?: string;
   provinceIds?: string[];
-  /** Server-normalised values (e.g. `average_monthly`, `executive-summary`). */
+  revenueTypes?: string[];
+  /** Server value (e.g. `average_monthly`). */
   rankingCriterion?: string;
   amountBasis?: ReportAmountBasis;
-  reportType?: string;
+  reportType?: ReportType;
 }
 
 export interface ReportJobListParams {

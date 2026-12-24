@@ -5,18 +5,23 @@ import type { Page } from "@playwright/test";
 const PERIOD = "2026-10";
 const FILENAME = "setoran-oktober-2026.xlsx";
 
-/** What an operator typically receives: free-text names, rupiah text, a total row, gaps. */
+/** What an operator typically receives: free-text names, rupiah text, several types, a total row, gaps. */
 const MESSY_ROWS = [
-  ["Kode BPS", "Provinsi", "Kabupaten", "Bulan", "Gross Setoran", "Bagi Hasil", "Target", "Sumber"],
-  ["7371", "Sulawesi Selatan", "Kota Makassar", PERIOD, "Rp 2.500.000.000", "", 3_000_000_000, "SETORAN"],
-  ["7306", "Sulawesi Selatan", "Kab. Gowa", PERIOD, 1_200_000_000, 100_000_000, "", "SETORAN"],
-  ["", "Jawa Tengah", "Kota Semarangg", PERIOD, "800.000.000", "", "", "SETORAN"],
-  ["7308", "Sulawesi Selatan", "Kab. Maros", PERIOD, "sembilan ratus juta", "", "", "SETORAN"],
-  ["7372", "Sulawesi Selatan", "Kota Parepare", PERIOD, "", "", "", "SETORAN"],
-  ["JUMLAH", "", "", "", 4_500_000_000, "", "", ""]
+  ["REKAPITULASI SETORAN PAJAK DAERAH"],
+  [],
+  ["Kode BPS", "Provinsi", "Kabupaten", "Bulan", "Jenis", "Gross Setoran", "Bagi Hasil", "Target", "Sumber"],
+  ["7371", "Sulawesi Selatan", "Kota Makassar", PERIOD, "PBB-P2", "Rp 2.500.000.000", "", 3_000_000_000, "SETORAN"],
+  ["7371", "Sulawesi Selatan", "Kota Makassar", PERIOD, "PKB", 500_000_000, "", "", "SETORAN"],
+  ["7306", "Sulawesi Selatan", "Kab. Gowa", PERIOD, "PBB-P2", 1_200_000_000, 100_000_000, "", "SETORAN"],
+  ["", "Jawa Tengah", "Kota Semarangg", PERIOD, "PBB-P2", "800.000.000", "", "", "SETORAN"],
+  ["7308", "Sulawesi Selatan", "Kab. Maros", PERIOD, "PBB-P2", "sembilan ratus juta", "", "", "SETORAN"],
+  ["7372", "Sulawesi Selatan", "Kota Parepare", PERIOD, "PBB-P2", "", "", "", "SETORAN"],
+  ["7306", "Sulawesi Selatan", "Kab. Gowa", PERIOD, "PBB-P2", 1_200_000_000, 100_000_000, "", "SETORAN"],
+  ["JUMLAH", "", "", "", "", 6_200_000_000, "", "", ""]
 ];
-// 2,5 M + 1,2 M + 0,8 M + 0,9 M. Parepare did not report and must not count as zero.
-const TOTAL = 5_400_000_000;
+// 2,5 M + 0,5 M + 1,2 M + 0,8 M + 0,9 M. Parepare did not report and must not count as zero.
+const TOTAL = 5_900_000_000;
+const PKB = 500_000_000;
 
 const approvalRow = (page: Page) => page.getByTestId("approval-row").filter({ hasText: FILENAME });
 
@@ -37,8 +42,23 @@ async function exportReport(page: Page, format: "pdf" | "excel") {
 }
 
 test("a messy workbook travels from upload to published figures and exports", async ({ browser }) => {
-  const operator = await openAs(browser, "operator");
+  const admin = await openAs(browser, "admin");
+  const visitor = await openAs(browser, "public");
 
+  await test.step("an admin sets the provincial share of PKB to 30%", async () => {
+    await admin.goto("/admin/fiscal-rules");
+    await expect(admin.getByTestId("fiscal-rule-row")).toHaveCount(1);
+    await admin.getByLabel("Jenis penerimaan").selectOption({ label: "PKB" });
+    await admin.getByLabel("Bagian provinsi (%)").fill("30");
+    await admin.getByLabel("Berlaku mulai").fill(PERIOD);
+    await admin.getByLabel("Dasar atau alasan").fill("Perda uji perjalanan penuh");
+    await admin.getByRole("button", { name: "Lihat dampak" }).click();
+    await expect(admin.getByTestId("rule-preview")).toBeVisible();
+    await admin.getByRole("button", { name: "Simpan aturan" }).click();
+    await expect(admin.getByTestId("fiscal-rule-row").filter({ hasText: "PKB" })).toContainText("30%");
+  });
+
+  const operator = await openAs(browser, "operator");
   await test.step("upload and correct the rejected rows", async () => {
     await operator.goto("/uploads");
     await operator.locator('input[type="file"]').setInputFiles({
@@ -47,29 +67,36 @@ test("a messy workbook travels from upload to published figures and exports", as
       buffer: await buildWorkbook(MESSY_ROWS)
     });
     await expect(operator.getByText("Tinjau dan koreksi baris")).toBeVisible({ timeout: 30_000 });
-    await expect(operator.getByText("Menampilkan 5 dari 5 baris.")).toBeVisible();
+    await expect(operator.getByText("Menampilkan 7 dari 7 baris.")).toBeVisible();
 
     const confirm = operator.getByRole("button", { name: "Konfirmasi & simpan" });
     await expect(confirm).toBeDisabled();
 
-    await operator.getByLabel("Nama wilayah baris 4").fill("Kota Semarang");
-    await operator.getByRole("button", { name: "Simpan perubahan baris 4" }).click();
-    await expect(operator.getByRole("button", { name: "Simpan perubahan baris 4" })).toBeDisabled();
-    await operator.getByLabel("Nominal bruto baris 5").fill("900000000");
-    await operator.getByRole("button", { name: "Simpan perubahan baris 5" }).click();
-    await expect(operator.getByRole("button", { name: "Simpan perubahan baris 5" })).toBeDisabled();
+    // Row numbers are those shown in Excel.
+    await operator.getByLabel("Nama wilayah baris 7").fill("Kota Semarang");
+    await operator.getByRole("button", { name: "Simpan perubahan baris 7" }).click();
+    await expect(operator.getByRole("button", { name: /Ingat .Kota Semarangg. sebagai Kota Semarang/ })).toBeVisible();
+    await operator.getByLabel("Nominal bruto baris 8").fill("900.000.000,00");
+    await operator.getByRole("button", { name: "Simpan perubahan baris 8" }).click();
+    await expect(operator.getByLabel("Nominal bruto baris 8")).toHaveValue("900.000.000");
+    await operator.getByRole("button", { name: "Abaikan baris 10" }).click();
+    await expect(operator.getByTestId("upload-save-summary")).toContainText("Akan disimpan: 5 baris · diabaikan: 1");
 
-    // One warning each for Gowa's 15% mismatch and Parepare's missing amount.
-    const warnings = operator.getByRole("group", { name: "Setujui peringatan sebelum konfirmasi" }).getByRole("checkbox");
-    await expect(warnings).toHaveCount(2);
-    for (let index = 0; index < 2; index += 1) await warnings.nth(index).check();
+    // Gowa's share differs from the rule and Parepare has no amount.
+    await operator.getByRole("checkbox", { name: "Setujui semua 2 peringatan" }).check();
     await confirm.click();
     await expect(operator.getByTestId("upload-phase-label")).toHaveText(/tersimpan|selesai/i, { timeout: 30_000 });
     await operator.getByRole("button", { name: "Ajukan persetujuan" }).click();
     await expect(operator.getByTestId("upload-approval-status")).toContainText("Dalam Tinjauan");
   });
 
-  const admin = await openAs(browser, "admin");
+  await test.step("until publication only signed-in users see the figures", async () => {
+    await visitor.goto("/map");
+    await expect(visitor.getByTestId("map-empty")).toBeVisible();
+    await admin.goto(`/map?period=${PERIOD}`);
+    await expect(admin.getByTestId("unpublished-count")).toHaveText("4");
+  });
+
   await test.step("review, approve and publish", async () => {
     await admin.goto("/admin/approvals");
     const row = approvalRow(admin);
@@ -91,12 +118,19 @@ test("a messy workbook travels from upload to published figures and exports", as
     await viewer.goto(`/map?period=${PERIOD}`);
     await expect(viewer.locator(".leaflet-interactive").first()).toBeVisible();
     await viewer.getByRole("radio", { name: "Tabel" }).click();
-    await expect(viewer.getByRole("row", { name: /Kota Makassar/ }).first()).toContainText("Rp 2,5 M");
+    await expect(viewer.getByRole("row", { name: /Kota Makassar/ }).first()).toContainText("Rp 3 M");
+    await expect(viewer.getByTestId("kpi-gross")).toHaveText("Rp 5,9 M");
+    await expect(viewer.getByTestId("unpublished-count")).toHaveText("0");
+
+    // The rule applied: 30% of PKB, not the national 15%.
+    await viewer.getByRole("combobox", { name: "Jenis penerimaan" }).selectOption({ label: "PKB" });
+    await expect(viewer.getByTestId("kpi-gross")).toHaveText("Rp 500 jt");
+    await expect(viewer.getByTestId("kpi-cut")).toHaveText("Rp 150 jt");
 
     const overview = viewer.waitForResponse((response) => response.url().includes("/analytics/overview") && response.ok());
     await viewer.goto(`/analytics?period=${PERIOD}`);
     expect(JSON.stringify(await (await overview).json())).toContain(String(TOTAL));
-    await expect(viewer.locator("main")).toContainText(/5,4/);
+    await expect(viewer.locator("main")).toContainText(/Rp 5,9 M/);
   });
 
   await test.step("export and download Excel and PDF", async () => {
@@ -109,9 +143,10 @@ test("a messy workbook travels from upload to published figures and exports", as
     });
     expect(cells).toContain(2_500_000_000);
     expect(cells.map(Number)).toContain(TOTAL);
-    const firstSheet = workbook.worksheets[0];
-    const parepare = firstSheet.getColumn(1).values.indexOf("Kota Parepare");
-    expect(firstSheet.getRow(parepare).getCell(2).value).toBe("Belum lapor");
+    expect(cells).toContain(PKB);
+    const regions = workbook.getWorksheet("Rincian Wilayah")!;
+    const parepare = regions.getColumn(2).values.indexOf("Kota Parepare");
+    expect(regions.getRow(parepare).getCell(4).value).toBe("Belum lapor");
 
     const pdf = await exportReport(viewer, "pdf");
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
@@ -119,7 +154,6 @@ test("a messy workbook travels from upload to published figures and exports", as
   });
 
   await test.step("a public visitor sees the map without amounts", async () => {
-    const visitor = await openAs(browser, "public");
     await visitor.goto(`/map?period=${PERIOD}`);
     await expect(visitor.locator(".leaflet-interactive").first()).toBeVisible();
     expect(await visitor.locator("body").innerText()).not.toMatch(/Rp\s*\d/);

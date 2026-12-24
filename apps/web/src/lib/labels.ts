@@ -5,8 +5,8 @@
  * look them up here instead so each enum has exactly one label map.
  */
 import type { ApprovalStatus } from "../types/approval";
-import type { ReportingStatus } from "../types/analytics";
-import type { LeagueItem, WatchlistItem } from "../types/fiscal";
+import type { AnalyticsAmountBasis, AnalyticsRankingCriterion, ReportingStatus } from "../types/analytics";
+import type { LeagueItem, RiskCategory } from "../types/fiscal";
 import type { ReportStatus } from "../types/report";
 import type { UploadStatus, ValidationSeverity } from "../types/upload";
 import type { UploadPhase } from "../pages/upload-workflow";
@@ -19,7 +19,6 @@ export const UPLOAD_STATUS_LABELS: Record<UploadStatus, string> = {
   awaiting_confirmation: "Menunggu konfirmasi",
   committing: "Menyimpan data",
   persisted: "Tersimpan",
-  confirmed: "Tersimpan",
   failed: "Gagal diproses",
   cancelled: "Dibatalkan"
 };
@@ -49,9 +48,10 @@ export const PERIOD_LOCK_LABELS: Record<PeriodLockState, string> = {
 };
 
 export const REPORTING_STATUS_LABELS: Record<ReportingStatus, string> = {
-  Reporting: "Melapor",
-  Missing: "Belum melapor",
-  Delayed: "Terlambat"
+  reported: "Melapor",
+  missing: "Belum lapor",
+  delayed: "Terlambat",
+  pending: "Belum jatuh tempo"
 };
 
 export const LEAGUE_TIER_LABELS: Record<LeagueItem["tier"], string> = {
@@ -60,11 +60,30 @@ export const LEAGUE_TIER_LABELS: Record<LeagueItem["tier"], string> = {
   bronze: "Perunggu"
 };
 
-export const RISK_CATEGORY_LABELS: Record<WatchlistItem["category"], string> = {
+export const RISK_CATEGORY_LABELS: Record<RiskCategory, string> = {
   red: "Merah",
   orange: "Oranye",
-  green: "Hijau"
+  green: "Hijau",
+  unreported: "Belum lapor"
 };
+
+export const AMOUNT_BASIS_LABELS: Record<AnalyticsAmountBasis, string> = {
+  gross: "Bruto",
+  share: "Bagian provinsi",
+  net: "Netto"
+};
+
+export const RANKING_CRITERION_LABELS: Record<AnalyticsRankingCriterion, string> = {
+  total: "Total",
+  monthly_average: "Rata-rata bulanan",
+  target_achievement: "Pencapaian target",
+  growth: "Pertumbuhan",
+  surplus: "Surplus",
+  deficit: "Defisit"
+};
+
+/** Shown wherever confirmed data is not visible to the public yet. */
+export const UNPUBLISHED_LABEL = "Belum dipublikasikan";
 
 export const VALIDATION_SEVERITY_LABELS: Record<ValidationSeverity, string> = {
   error: "Kesalahan",

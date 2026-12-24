@@ -23,28 +23,27 @@ vi.mock("../../hooks/useRegions", () => ({
   })
 }));
 
-vi.mock("../../hooks/useChoropleth", () => ({
-  useChoropleth: () => ({
-    isPlaceholderData: false,
-    isError: false,
-    data: {
-      features: [
-        { properties: { value: 1_000_000_000, normalizedValue: 150_000_000 } },
-        { properties: { value: 500_000_000, normalizedValue: 75_000_000 } }
-      ]
-    }
-  })
+vi.mock("../../hooks/useRevenueTypes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../hooks/useRevenueTypes")>()),
+  useRevenueTypes: () => ({ data: [{ code: "pkb", name: "PKB" }] })
 }));
 
+const province = (id: string, name: string, amounts: [number, number, number] | null) => ({
+  provinceId: id, provinceName: name, grossAmount: amounts?.[0] ?? null, shareAmount: amounts?.[1] ?? null, netAmount: amounts?.[2] ?? null
+});
 vi.mock("../../hooks/useAnalytics", () => ({
-  useAnalytics: () => ({
+  useMonthOverview: () => ({
     isPlaceholderData: false,
     isError: false,
     refetch: vi.fn(),
     data: {
-      provinceComparison: [
-        { provinceId: "11", provinceName: "Aceh", grossAmount: 2_000_000_000, shareAmount: 300_000_000, netAmount: 1_700_000_000 },
-        { provinceId: "12", provinceName: "Sumatera Utara", grossAmount: 1_000_000_000, shareAmount: 150_000_000, netAmount: 850_000_000 }
+      kpis: {
+        grossTotal: 3_000_000_000.3, shareTotal: 300_000_000, netTotal: 2_700_000_000.3, reportingSubmitted: 2, reportingExpected: 61, unpublishedRegencies: 1
+      },
+      crossProvinceComparison: [
+        province("11", "Aceh", [2_000_000_000, 200_000_000, 1_800_000_000]),
+        province("12", "Sumatera Utara", [1_000_000_000.3, 100_000_000, 900_000_000.3]),
+        province("13", "Sumatera Barat", null)
       ]
     }
   })
@@ -87,6 +86,7 @@ describe("ReportsPage", () => {
     expect(screen.getByText("Pilih minimal satu provinsi")).toHaveAttribute("id", "report-submit-hint");
     expect(submit).toHaveAttribute("aria-describedby", "report-submit-hint");
 
+    fireEvent.change(screen.getByRole("combobox", { name: "Jenis penerimaan" }), { target: { value: "pkb" } });
     fireEvent.click(screen.getByRole("option", { name: "Aceh" }));
     expect(submit).toBeEnabled();
     expect(screen.queryByText("Pilih minimal satu provinsi")).not.toBeInTheDocument();
@@ -95,7 +95,7 @@ describe("ReportsPage", () => {
     fireEvent.click(submit);
     await waitFor(() => expect(screen.getByText("Laporan sedang dibuat…")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Menyiapkan…" })).toBeDisabled();
-    expect(createReport).toHaveBeenCalledWith(expect.objectContaining({ regionIds: ["11"], provinceIds: ["11"] }));
+    expect(createReport).toHaveBeenCalledWith(expect.objectContaining({ regionIds: ["11"], provinceIds: ["11"], revenueTypes: ["pkb"] }));
     resolveCreate(makeJob(3, "queued"));
     await waitFor(() => expect(screen.queryByText("Laporan sedang dibuat…")).not.toBeInTheDocument());
   });
@@ -119,15 +119,18 @@ describe("ReportsPage", () => {
     const total = screen.getByTestId("province-total-row");
     const totalTitles = Array.from(total.querySelectorAll("[title]")).map((node) => node.getAttribute("title"));
     expect(totalTitles[0]).toContain("3.000.000.000");
-    expect(totalTitles[1]).toContain("450.000.000");
-    expect(totalTitles[2]).toContain("2.550.000.000");
+    expect(totalTitles[1]).toContain("300.000.000");
+    expect(totalTitles[2]).toContain("2.700.000.000");
+    expect(within(provinceTable).getByRole("row", { name: /Sumatera Barat/ })).toHaveTextContent("Belum lapor");
   });
 
-  it("uses Rupiah for the metric cards and shows the divergence note", () => {
+  it("shows the same totals on the cards as in the table, with the effective share", () => {
     renderPage();
-    expect(screen.getByText(/Kartu ringkasan memakai agregat peta/)).toBeInTheDocument();
-    const card = screen.getByText("Total Nominal").parentElement!.parentElement!;
-    expect(card.querySelector("[title]")?.getAttribute("title")).toContain("1.500.000.000");
+    const card = (title: string) => screen.getByText(title).parentElement!.parentElement!;
+    expect(card("Total Bruto").querySelector("[title]")?.getAttribute("title")).toContain("3.000.000.000");
+    expect(card("Bagian Provinsi (10%)")).toBeInTheDocument();
+    expect(card("Wilayah Melapor")).toHaveTextContent("2/61");
+    expect(screen.getByText(/1 wilayah belum dipublikasikan/)).toBeInTheDocument();
   });
 
   it("hides jobs and the province table for public viewers", () => {

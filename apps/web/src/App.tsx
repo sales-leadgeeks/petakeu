@@ -27,6 +27,7 @@ const ReportBuilderPage = lazy(() => import("./pages/ReportBuilderPage").then((m
 const AuditLogInspector = lazy(() => import("./components/admin/AuditLogInspector").then((m) => ({ default: m.AuditLogInspector })));
 const ApprovalsPage = lazy(() => import("./pages/admin/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage })));
 const TargetsPage = lazy(() => import("./pages/admin/TargetsPage").then((m) => ({ default: m.TargetsPage })));
+const FiscalRulesPage = lazy(() => import("./pages/admin/FiscalRulesPage").then((m) => ({ default: m.FiscalRulesPage })));
 const RegionScopesPage = lazy(() => import("./pages/admin/RegionScopesPage").then((m) => ({ default: m.RegionScopesPage })));
 const RegionAliasesPage = lazy(() => import("./pages/admin/RegionAliasesPage").then((m) => ({ default: m.RegionAliasesPage })));
 
@@ -349,6 +350,14 @@ export default function App() {
                 element={
                   <RouteGate route={getRouteByKey("targets")} role={role}>
                     <TargetsPage />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/admin/fiscal-rules"
+                element={
+                  <RouteGate route={getRouteByKey("fiscal-rules")} role={role}>
+                    <FiscalRulesPage />
                   </RouteGate>
                 }
               />

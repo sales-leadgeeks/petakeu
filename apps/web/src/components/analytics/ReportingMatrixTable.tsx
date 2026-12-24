@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { SortableHeader } from "../ui/SortableHeader";
 import { TablePagination } from "../ui/TablePagination";
 import { paginate, sortRows, useSortState } from "../../lib/table";
-import { REPORTING_STATUS_LABELS } from "../../lib/labels";
+import { REPORTING_STATUS_LABELS, UNPUBLISHED_LABEL } from "../../lib/labels";
 
 import { formatPeriod } from "./analytics-utils";
 import { AnalyticsSection } from "./AnalyticsSection";
@@ -15,30 +15,27 @@ export const REPORTING_MATRIX_PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 200;
 
 export interface SelectedReportingCell {
-  regionId: string | null;
+  regionId: string;
   regionName: string;
   period: string;
   cell: AnalyticsReportingCell;
 }
 
-/** Sort rank per status: reported > delayed > pending > missing. Unknown statuses rank as pending. */
-const STATUS_RANK: Record<string, number> = { Reporting: 3, Delayed: 2, Pending: 1, Missing: 0 };
+const STATUS_RANK: Record<ReportingStatus, number> = { reported: 3, delayed: 2, pending: 1, missing: 0 };
 
-function statusRank(status: ReportingStatus | undefined): number | null {
-  if (!status) return null;
-  return STATUS_RANK[status] ?? 1;
-}
-
-function statusClasses(status: ReportingStatus): string {
-  if (status === "Reporting") return "border-emerald-200 bg-emerald-50 text-emerald-800";
-  if (status === "Delayed") return "border-amber-200 bg-amber-50 text-amber-800";
-  return "border-rose-200 bg-rose-50 text-rose-800";
-}
+const STATUS_CLASSES: Record<ReportingStatus, string> = {
+  reported: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
+  delayed: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+  pending: "border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  missing: "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+};
 
 function StatusCell({ cell }: { cell: AnalyticsReportingCell }) {
   return (
-    <span className={`relative inline-flex min-w-20 justify-center rounded-lg border px-2 py-1 text-[11px] font-bold ${statusClasses(cell.status)}`}>
-      {REPORTING_STATUS_LABELS[cell.status] ?? "—"}
+    <span className={`relative inline-flex min-w-20 justify-center rounded-lg border px-2 py-1 text-[11px] font-bold ${STATUS_CLASSES[cell.status]} ${cell.isPublished === false ? "border-dashed" : ""}`}
+      title={cell.isPublished === false ? UNPUBLISHED_LABEL : undefined}
+    >
+      {REPORTING_STATUS_LABELS[cell.status]}
       {cell.hasNote && (
         <span
           className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-sky-500"
@@ -51,13 +48,8 @@ function StatusCell({ cell }: { cell: AnalyticsReportingCell }) {
   );
 }
 
-function cellFor(region: AnalyticsReportingRow, period: string, index: number): AnalyticsReportingCell | undefined {
-  return region.cells.find((item) => item.period === period) ?? region.cells[index];
-}
-
 interface MatrixRow {
   region: AnalyticsReportingRow;
-  key: string;
   cells: Array<AnalyticsReportingCell | undefined>;
   reportedCount: number;
 }
@@ -81,14 +73,9 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
 
   const rows = useMemo<MatrixRow[]>(
     () =>
-      data.regions.map((region, index) => {
-        const cells = data.periods.map((period, periodIndex) => cellFor(region, period, periodIndex));
-        return {
-          region,
-          key: region.regionId ?? `${region.regionName}-${index}`,
-          cells,
-          reportedCount: cells.filter((cell) => cell?.status === "Reporting").length
-        };
+      data.regions.map((region) => {
+        const cells = data.periods.map((period) => region.months.find((cell) => cell.period === period));
+        return { region, cells, reportedCount: cells.filter((cell) => cell?.status === "reported").length };
       }),
     [data]
   );
@@ -101,7 +88,8 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
       if (key === "region") return row.region.regionName;
       if (key === "reported") return row.reportedCount;
       const periodIndex = data.periods.indexOf(key.slice("period:".length));
-      return statusRank(row.cells[periodIndex]?.status);
+      const status = row.cells[periodIndex]?.status;
+      return status ? STATUS_RANK[status] : null;
     });
   }, [rows, debouncedSearch, sort.key, sort.dir, data.periods]);
 
@@ -110,7 +98,7 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
   return (
     <AnalyticsSection
       title="Matriks kepatuhan pelaporan"
-      description="Status pelaporan setiap kabupaten/kota: Melapor, Terlambat, atau Belum melapor."
+      description="Status pelaporan setiap kabupaten/kota. Garis putus-putus berarti datanya belum dipublikasikan."
       eyebrow="Kepatuhan"
     >
       {data.regions.length === 0 ? (
@@ -125,14 +113,14 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Cari wilayah"
-              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm font-medium outline-none focus:border-emerald-500"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2 dark:border-slate-700 dark:bg-slate-900 pl-9 pr-3 text-sm font-medium outline-none focus:border-emerald-500"
             />
           </label>
-          <div className="max-h-[70vh] overflow-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel matriks pelaporan">
+          <div className="max-h-[70vh] overflow-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel matriks pelaporan">
             <table className="w-full min-w-[760px] text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 <tr>
-                  <SortableHeader label="Wilayah" sortKey="region" sort={sort} onSort={toggleSort} className="sticky left-0 z-20 bg-slate-50 px-4 py-3 font-extrabold" />
+                  <SortableHeader label="Wilayah" sortKey="region" sort={sort} onSort={toggleSort} className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 px-4 py-3 font-extrabold" />
                   <SortableHeader label="Terlapor" sortKey="reported" sort={sort} onSort={toggleSort} firstDir="desc" align="center" className="px-3 py-3 text-center font-extrabold" />
                   {data.periods.map((period) => (
                     <SortableHeader
@@ -148,7 +136,7 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {current.rows.length === 0 ? (
                   <tr>
                     <td colSpan={data.periods.length + 2} className="px-4 py-6 text-center text-sm text-slate-500">
@@ -157,21 +145,21 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
                   </tr>
                 ) : (
                   current.rows.map((row) => (
-                    <tr key={row.key}>
-                      <th scope="row" className="sticky left-0 bg-white px-4 py-3 text-left font-bold text-slate-800">{row.region.regionName}</th>
-                      <td className="px-3 py-2 text-center font-semibold tabular-nums text-slate-700">
+                    <tr key={row.region.regionId}>
+                      <th scope="row" className="sticky left-0 bg-white px-4 py-3 text-left font-bold text-slate-800 dark:bg-slate-900 dark:text-slate-100">{row.region.regionName}</th>
+                      <td className="px-3 py-2 text-center font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                         {row.reportedCount}/{data.periods.length}
                       </td>
                       {data.periods.map((period, index) => {
                         const cell = row.cells[index];
                         return (
-                          <td key={`${row.key}-${period}`} className="px-3 py-2 text-center">
+                          <td key={period} className="px-3 py-2 text-center">
                             {cell ? (
                               <button
                                 type="button"
                                 className="rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 onClick={() => onSelect({ regionId: row.region.regionId, regionName: row.region.regionName, period, cell })}
-                                aria-label={`Lihat detail ${row.region.regionName} ${formatPeriod(period)}${cell.hasNote ? " (ada catatan)" : ""}`}
+                                aria-label={`Lihat detail ${row.region.regionName} ${formatPeriod(period)}${cell.isPublished === false ? " (belum dipublikasikan)" : ""}${cell.hasNote ? " (ada catatan)" : ""}`}
                               >
                                 <StatusCell cell={cell} />
                               </button>

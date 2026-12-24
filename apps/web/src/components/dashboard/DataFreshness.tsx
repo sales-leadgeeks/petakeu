@@ -4,7 +4,8 @@ import { Clock } from "lucide-react";
 
 import { appConfig } from "../../config/app";
 import { hasMinimumRouteRole } from "../../config/routes";
-import { useAnalytics } from "../../hooks/useAnalytics";
+import { useMonthOverview } from "../../hooks/useAnalytics";
+import { useRevenueTypeFilter } from "../../hooks/useRevenueTypes";
 import { useFreshness } from "../../hooks/useFreshness";
 import { formatUpdatedAt } from "../analytics/analytics-utils";
 
@@ -18,31 +19,24 @@ export const COVERAGE_WARN_THRESHOLD = 80;
 
 export type CoverageBadge =
   | { kind: "empty"; label: string }
-  | { kind: "incomplete"; label: string; title?: string };
+  | { kind: "incomplete"; label: string; title: string };
 
 /**
  * Coverage badge rules: no badge without an expected count (null/0) or at/above the threshold;
  * a neutral "Belum ada data" when nothing was submitted (never "0%"); amber below the threshold.
  */
 export function coverageBadgeFor(
-  kpis: Pick<AnalyticsKpis, "activeReportingCoverage" | "reportingExpected" | "reportingSubmitted"> | undefined
+  kpis: Pick<AnalyticsKpis, "reportingCoverage" | "reportingExpected" | "reportingSubmitted"> | undefined
 ): CoverageBadge | null {
-  const expected = kpis?.reportingExpected;
-  if (expected === null || expected === undefined || expected <= 0) return null;
-  const submitted = kpis?.reportingSubmitted;
+  if (!kpis || kpis.reportingExpected <= 0) return null;
+  const { reportingSubmitted: submitted, reportingExpected: expected, reportingCoverage: coverage } = kpis;
   if (submitted === 0) return { kind: "empty", label: "Belum ada data" };
-
-  const coverage =
-    kpis?.activeReportingCoverage ?? (submitted === null || submitted === undefined ? null : (submitted / expected) * 100);
-  if (coverage === null || !Number.isFinite(coverage) || coverage <= 0 || coverage >= COVERAGE_WARN_THRESHOLD) {
-    return null;
-  }
-  // Floor so a value just under the threshold never reads as "80%".
-  const percent = Math.floor(coverage);
+  if (coverage >= COVERAGE_WARN_THRESHOLD) return null;
+  // Rounded down, so a value just under the threshold never reads as "80%".
   return {
     kind: "incomplete",
-    label: `Data belum lengkap (${percent}%)`,
-    ...(submitted === null || submitted === undefined ? {} : { title: `${submitted}/${expected} kab/kota sudah melapor` })
+    label: `Data belum lengkap (${coverage < 1 ? "<1" : Math.floor(coverage)}%)`,
+    title: `${submitted}/${expected} kab/kota sudah melapor`
   };
 }
 
@@ -62,11 +56,9 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
   const label = dataAsOf ? `Data per ${formatUpdatedAt(dataAsOf)}` : "Data per —";
 
   const coverageEnabled = Boolean(period) && !appConfig.publicMode && hasMinimumRouteRole(role, "viewer");
-  // Same params (and therefore query key) as MapPage/ReportsPage, so this is normally a cache hit.
-  const analytics = useAnalytics(
-    { period, from: period, to: period, provinceIds: [], ranking: "total", amountBasis: "gross" },
-    { enabled: coverageEnabled }
-  );
+  // Shares the cache entry of the map and the reports page.
+  const [revenueTypes] = useRevenueTypeFilter();
+  const analytics = useMonthOverview(period, revenueTypes, { enabled: coverageEnabled });
   const coverageReady = coverageEnabled && analytics.isSuccess && !analytics.isPlaceholderData;
   const badge = coverageReady ? coverageBadgeFor(analytics.data?.kpis) : null;
 

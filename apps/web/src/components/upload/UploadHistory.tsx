@@ -16,7 +16,7 @@ import type { UploadRecord, UploadStatus } from "../../types/upload";
 
 const STATUS_KEYS = Object.keys(UPLOAD_STATUS_LABELS) as UploadStatus[];
 
-/** One option per distinct label; persisted and confirmed share the label Tersimpan. */
+/** One option per distinct label; several server states read the same to the user. */
 const STATUS_OPTIONS: Array<{ value: UploadStatus; label: string }> = STATUS_KEYS.filter(
   (status, index) => STATUS_KEYS.findIndex((other) => UPLOAD_STATUS_LABELS[other] === UPLOAD_STATUS_LABELS[status]) === index
 ).map((status) => ({ value: status, label: UPLOAD_STATUS_LABELS[status] }));
@@ -39,7 +39,7 @@ export function uploadPeriodLabel(upload: UploadRecord): string {
 
 export function uploadApprovalLabel(upload: UploadRecord): string {
   if (upload.approval === undefined) return "—";
-  return upload.approval ? APPROVAL_STATUS_LABELS[upload.approval.status] : "Belum diajukan";
+  return upload.approval && upload.approval.status !== "draft" ? APPROVAL_STATUS_LABELS[upload.approval.status] : "Belum diajukan";
 }
 
 function uploadCreatedLabel(upload: UploadRecord): string {

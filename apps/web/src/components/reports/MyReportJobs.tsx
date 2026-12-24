@@ -6,7 +6,7 @@ import { paginate } from "../../lib/table";
 import { useUrlFilters, type UrlFilterSpec } from "../../lib/url-filters";
 import { QueryState } from "../ui/QueryState";
 
-import { REPORT_STATUS_LABELS, reportDisplayStatus, reportPeriodLabel, type ReportJobDisplayStatus } from "./report-job-utils";
+import { REPORT_STATUS_LABELS, REPORT_TYPE_LABELS, reportDisplayStatus, reportPeriodLabel, type ReportJobDisplayStatus } from "./report-job-utils";
 
 import type { ReportJob, ReportStatus } from "../../types/report";
 
@@ -122,7 +122,10 @@ export function MyReportJobs({
                     className={highlighted ? "bg-emerald-50/70" : "hover:bg-slate-50"}
                   >
                     <th scope="row" className="px-4 py-3 font-bold text-slate-900">{periodLabel}</th>
-                    <td className="px-4 py-3">{job.format === "excel" ? "Excel" : "PDF"}</td>
+                    <td className="px-4 py-3">
+                      {job.format === "excel" ? "Excel" : "PDF"}
+                      {job.reportType && <span className="block text-[11px] text-slate-500">{REPORT_TYPE_LABELS[job.reportType] ?? "Lengkap"}</span>}
+                    </td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${STATUS_CLASSES[status]}`}>
                         {REPORT_STATUS_LABELS[status]}

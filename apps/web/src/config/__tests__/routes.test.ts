@@ -14,6 +14,7 @@ describe("application route registry", () => {
       "/admin/report-builder",
       "/admin/approvals",
       "/admin/targets",
+      "/admin/fiscal-rules",
       "/admin/region-scopes",
       "/admin/region-aliases"
     ]);

@@ -1,10 +1,5 @@
 import type { UploadApprovalRef } from "./approval";
 
-/**
- * Upload lifecycle values used by both the legacy queue and staged review
- * workflow. Unknown values from an older deployment are normalized to the
- * closest supported state in the API adapter.
- */
 export type UploadStatus =
   | "queued"
   | "processing"
@@ -13,7 +8,6 @@ export type UploadStatus =
   | "awaiting_confirmation"
   | "committing"
   | "persisted"
-  | "confirmed"
   | "failed"
   | "cancelled";
 
@@ -31,20 +25,30 @@ export interface UploadValidationFinding {
 export interface StagedUploadRow {
   rowId: string;
   rowNumber: number;
+  /** Where the amount stands in the file, when the row number alone does not say it. */
+  location: string | null;
   revision: number;
   regionId: string | null;
   regionCode: string | null;
+  /** Official name of the recognised region. */
   regionName: string | null;
+  /** The name the row is checked with: from the file, or as corrected. */
+  regionRaw: string | null;
+  /** The name as written in the file. */
+  regionInFile: string | null;
   province: string | null;
   period: string | null;
+  revenueType: string | null;
   grossAmount: number | null;
   shareAmount: number | null;
   netAmount: number | null;
   targetAmount: number | null;
   source: string | null;
+  /** Left out by the operator; never saved. */
+  excluded: boolean;
+  /** Already stored with exactly these figures. */
+  unchanged: boolean;
   findings: UploadValidationFinding[];
-  rawValues?: Record<string, unknown>;
-  warningAcknowledged?: boolean;
 }
 
 export interface UploadRowsMeta {
@@ -59,17 +63,18 @@ export interface UploadRowsPage {
   meta: UploadRowsMeta;
 }
 
+/** Amounts are sent as typed ("1.500.000,50"); the server reads them by the same rules as a file. */
 export interface UploadRowPatch {
   revision?: number;
-  regionCode?: string | null;
   regionName?: string | null;
   province?: string | null;
   period?: string | null;
-  grossAmount?: number | null;
-  shareAmount?: number | null;
-  netAmount?: number | null;
-  targetAmount?: number | null;
-  source?: string | null;
+  revenueType?: string | null;
+  grossAmount?: string | null;
+  shareAmount?: string | null;
+  netAmount?: string | null;
+  targetAmount?: string | null;
+  excluded?: boolean;
 }
 
 export interface UploadConfirmationInput {
@@ -77,13 +82,6 @@ export interface UploadConfirmationInput {
   acknowledgedWarningIds?: string[];
   acknowledgedFindingIds?: string[];
   acknowledgeWarnings?: boolean;
-}
-
-export interface UploadConfirmationResult {
-  uploadId: string;
-  status: UploadStatus;
-  persistedRows?: number;
-  overwrittenRows?: number;
 }
 
 export interface RegionAlias {
@@ -119,6 +117,8 @@ export interface UploadSummary {
     from?: string;
     to?: string;
   };
+  excludedRows?: number;
+  unchangedRows?: number;
 }
 
 export interface UploadRecord {
@@ -135,10 +135,7 @@ export interface UploadRecord {
   errorFilePath?: string;
   summary?: UploadSummary;
   errors?: UploadErrorDetail[];
-  warnings?: UploadValidationFinding[];
-  totalRows?: number;
-  stagedRows?: number;
-  blockingErrorCount?: number;
+  rowCount?: number;
   warningCount?: number;
   /** Approval workflow for this upload; `null` when never submitted (absent on older APIs). */
   approval?: UploadApprovalRef | null;
@@ -150,4 +147,6 @@ export interface UploadCreated {
   uploadId: string;
   status: UploadStatus;
   hash: string;
+  /** The same file is already in progress or saved; nothing new was started. */
+  alreadyUploaded: boolean;
 }

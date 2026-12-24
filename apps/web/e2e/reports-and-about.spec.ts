@@ -12,10 +12,11 @@ test.describe("Reports Summary & About Documentation Features", () => {
     await reportsBtn.click();
 
     // Verify key metrics cards
-    await expect(page.getByText("Total Wilayah")).toBeVisible();
-    await expect(page.getByText("Total Nominal")).toBeVisible();
-    await expect(page.getByText("Agregasi dari data unggahan terkonfirmasi", { exact: false })).toBeVisible();
-    await expect(page.getByText("Kartu ringkasan memakai agregat peta yang diperbarui berkala", { exact: false })).toBeVisible();
+    await expect(page.getByText("Wilayah Melapor")).toBeVisible();
+    await expect(page.getByText("Total Bruto", { exact: true })).toBeVisible();
+    // The cards and the total row of the table are the same figures.
+    const total = await page.getByTestId("province-total-row").getByRole("cell").first().innerText();
+    await expect(page.getByText("Total Bruto", { exact: true }).locator("xpath=../..")).toContainText(total);
     // The hardcoded province breakdown is gone.
     await expect(page.getByText("3.340.000.000", { exact: false })).toHaveCount(0);
 
@@ -34,7 +35,7 @@ test.describe("Reports Summary & About Documentation Features", () => {
 
     // Verify system architecture items
     await expect(page.getByText("Platform Internal").first()).toBeVisible();
-    await expect(page.getByText("perhitungan potongan wajib 15% dari data unggahan terkonfirmasi", { exact: false })).toBeVisible();
+    await expect(page.getByText("aturan bagi hasil yang berlaku", { exact: false })).toBeVisible();
     // No fabricated telemetry card (there is no API for these figures).
     await expect(page.getByText("Status Performa & Infrastruktur Telemetri")).toHaveCount(0);
     await expect(page.getByText("24 ms")).toHaveCount(0);
