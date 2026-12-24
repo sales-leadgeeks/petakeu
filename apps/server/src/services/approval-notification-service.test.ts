@@ -8,6 +8,7 @@ import {
   setApprovalNotifierForTests
 } from "./approval-notification-service";
 
+import type { SendMailOptions } from "nodemailer";
 import type { ApprovalWorkflow } from "../types/approval";
 import type {
   ApprovalNotificationConfig,
@@ -51,10 +52,10 @@ function setup(
     config?: ApprovalNotificationConfig | undefined;
     skipSending?: boolean;
     submitterEmail?: unknown;
-    sendMail?: ReturnType<typeof vi.fn>;
+    sendMail?: ReturnType<typeof vi.fn<(options: SendMailOptions) => Promise<unknown>>>;
   } = {}
 ) {
-  const sendMail = options.sendMail ?? vi.fn().mockResolvedValue(undefined);
+  const sendMail = options.sendMail ?? vi.fn<(options: SendMailOptions) => Promise<unknown>>().mockResolvedValue(undefined);
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const lookup = vi.fn().mockResolvedValue({
     submitterEmail:
@@ -211,7 +212,7 @@ describe("createApprovalNotifier", () => {
     expect(mail.to).toBe("submitter@example.test");
     expect(mail.subject).toBe("[Petakeu] Catatan review untuk unggahan penerimaan-agustus.xlsx");
     expect(mail.text).toContain("> Mohon cek baris 12.");
-    expect(mail.text.toLowerCase()).not.toContain("ditolak");
+    expect(String(mail.text).toLowerCase()).not.toContain("ditolak");
     expectNoAddressInLogs(logger);
   });
 

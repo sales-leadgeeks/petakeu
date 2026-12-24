@@ -7,7 +7,7 @@
     "module": "ESNext",
     "moduleResolution": "Node",
     "noEmit": true,
-    "types": ["vite/client", "vitest"]
+    "types": ["vite/client", "vitest", "node"]
   },
   "include": [
     "src"
