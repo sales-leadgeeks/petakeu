@@ -205,8 +205,24 @@ function findingToError(rowNumber: number, finding: ValidatedUploadRow['findings
   };
 }
 
+/**
+ * Rows, findings and the final status become visible together: a client that
+ * polls while the file is being staged must never review only part of it.
+ */
 async function stageUpload(
   pool: ReturnType<typeof getPgPool>,
+  uploadId: string,
+  rows: ParsedUploadRow[],
+): Promise<void> {
+  await pool.query(
+    `UPDATE uploads SET status = 'parsing', row_count = $2, updated_at = NOW() WHERE id = $1`,
+    [uploadId, rows.length],
+  );
+  await withWorkerTransaction(pool, (client) => writeStagedRows(client, uploadId, rows));
+}
+
+async function writeStagedRows(
+  db: PoolClient,
   uploadId: string,
   rows: ParsedUploadRow[],
 ): Promise<void> {
@@ -218,13 +234,8 @@ async function stageUpload(
   let maxPeriod: string | undefined;
   const allErrors: ReturnType<typeof findingToError>[] = [];
 
-  await pool.query(
-    `UPDATE uploads SET status = 'parsing', row_count = $2, updated_at = NOW() WHERE id = $1`,
-    [uploadId, rows.length],
-  );
-
   for (const input of rows) {
-    const validated = await validateUploadRow(pool, input);
+    const validated = await validateUploadRow(db, input);
     const errors = validated.findings.filter((finding) => finding.severity === 'error');
     const warnings = validated.findings.filter((finding) => finding.severity === 'warning');
     errorCount += errors.length;
@@ -237,7 +248,7 @@ async function stageUpload(
     }
     allErrors.push(...validated.findings.map((finding) => findingToError(input.rowNumber, finding)));
 
-    const staged = await pool.query<{ id: string; revision: number }>(
+    const staged = await db.query<{ id: string; revision: number }>(
       `INSERT INTO staged_upload_rows(
          upload_id, row_number, revision, raw_values,
          province_raw, region_raw, code_bps_raw, source_raw,
@@ -295,7 +306,7 @@ async function stageUpload(
     const stagedRow = staged.rows[0];
     if (!stagedRow) continue;
     for (const finding of validated.findings) {
-      await pool.query(
+      await db.query(
         `INSERT INTO upload_validation_findings(
            upload_id, staged_row_id, revision, severity, code, column_name,
            message, details, created_by
@@ -324,7 +335,7 @@ async function stageUpload(
     warningCount,
   };
   const status = 'awaiting_confirmation';
-  await pool.query(
+  await db.query(
     `UPDATE uploads
         SET status = $2, summary = $3::jsonb, errors = $4::jsonb,
             error_count = $5, valid_row_count = $6, warning_count = $7,

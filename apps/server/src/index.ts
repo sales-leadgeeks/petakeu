@@ -56,7 +56,13 @@ async function main() {
 
   // 5. Start HTTP server
   const app = await createApp();
-  const server = app.listen(env.port, () => {
+  const server = app.listen(env.port, (error?: Error) => {
+    if (error) {
+      // Express 5 reports bind failures here. Without a port this process
+      // would keep consuming jobs unseen.
+      logger.fatal({ err: error }, `[petakeu] Cannot listen on port ${env.port}, exiting`);
+      process.exit(1);
+    }
     logger.info(`[petakeu] Server running on port ${env.port}`);
   });
 

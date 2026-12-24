@@ -104,7 +104,9 @@ async function fetchReportData(
       WHEN payment.upload_id ~ '^[0-9a-fA-F-]{36}$' THEN payment.upload_id::uuid
       ELSE NULL
     END
-    WHERE r.id = ANY($3::uuid[])${provinceFilter}
+    WHERE r.level = 2
+      -- A selected province stands for its kabupaten/kota.
+      AND (r.id = ANY($3::uuid[]) OR r.parent_id = ANY($3::uuid[]))${provinceFilter}
     ORDER BY r.name, months.period
   `;
   const { rows } = await pool.query(sql, values);
