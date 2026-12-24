@@ -18,6 +18,7 @@ import { savedViewRouter } from './saved-views';
 import { reportTemplateRouter } from './report-templates';
 import { meRouter } from './me';
 import { regionScopeRouter } from './region-scopes';
+import { fiscalRuleRouter, revenueTypeRouter } from './fiscal-rules';
 
 export const apiRouter = Router();
 
@@ -39,3 +40,5 @@ apiRouter.use('/saved-views', savedViewRouter);
 apiRouter.use('/report-templates', reportTemplateRouter);
 apiRouter.use('/me', meRouter);
 apiRouter.use('/admin/region-scopes', regionScopeRouter);
+apiRouter.use('/fiscal-rules', fiscalRuleRouter);
+apiRouter.use('/revenue-types', revenueTypeRouter);
