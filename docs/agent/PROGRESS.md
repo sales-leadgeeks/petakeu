@@ -18,11 +18,11 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
-| 0.1 | CI green | todo | | |
-| 0.2 | Object storage | todo | | |
-| 0.3 | Dependencies | todo | | |
-| 0.4 | Full-stack E2E | todo | | |
-| 0.5 | Integration suite passes | todo | | |
+| 0.1 | CI green | doing | `01f60de`, `7fee094` | Playwright 1.66.1, pinned `ubuntu-24.04`, current action versions, Node 22 and 24. First run ([51662095057](https://github.com/sales-leadgeeks/petakeu/actions/runs/51662095057)): quality, audit and integration green, browser job 137 passed and 2 failed on a real accessibility defect, fixed in `d6fdfe0`; waiting for the next run |
+| 0.2 | Object storage | done | `734db78` | `pnpm test:integration` passes against Silo pinned by digest: bucket creation, upload and presigned download |
+| 0.3 | Dependencies | done | `08b79a8` | `pnpm audit --prod`: 0 advisories at any severity (was 2 critical, 22 high) |
+| 0.4 | Full-stack E2E | done | `c052caa` | `pnpm test:fullstack`: 1 passed (15.8 s) from messy workbook to published figures, Excel and PDF, no mocks. CI job `fullstack-journey` |
+| 0.5 | Integration suite passes | done | `75b804b` | `pnpm test:integration`: 12 passed, 0 skipped, including the report Excel export pipeline |
 
 ## Phase 1: correct data
 
@@ -106,6 +106,9 @@ Choices made where the mission left room. Newest last.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-24 | Object storage: `pgsty/silo`, pinned by release and digest | It is the renamed, maintained continuation of the `pgsty/minio` image (which stopped in August 2026) and keeps the MinIO API, settings and on-disk format |
+| 2026-12-24 | CI and images on Node 24, tested on 22 as well | Node 22 is the oldest version the dependencies support; Node 24 has the longer support window |
+| 2026-12-24 | App images on `node:24-bookworm-slim` without Chromium | Nothing calls the visual report worker yet; Chromium returns with item 3.6 |
 
 ## Differences from the mission text
 
@@ -113,7 +116,10 @@ Where the code did not match what MISSION.md describes.
 
 - Section 3 says 831 tests pass. At the same commit one server test fails under parallel load (see Baseline).
 - F1 says CI is red. The Actions API lists no runs at all for this repository, so there was nothing to read; CI state is judged from the first run after this commit.
+- F9/F2 are wider than described. Reports for a selected province totalled Rp 0 because province ids were matched against kabupaten/kota rows (fixed in `75b804b`), and several seeded BPS codes are wrong, not only the shapes (for example `3271` is Bandung in the seed and Bogor at BPS).
+- The security overrides in `pnpm-workspace.yaml` were never applied: pnpm 8 reads them only from `package.json`.
+- Eight browser tests were parked as `fixme` or skipped, so the browser job could not have passed its own no-skips check.
+- A confirmed upload has no approval workflow until someone submits it. Item 1.7 must not treat such uploads as legacy data, or unpublished figures would be public.
 
 ## Blocked on a human
-
-Nothing yet.
+- GitHub does not start workflows for pushes to this repository because it is a fork. The owner can enable them once under **Actions** on GitHub. Until then CI is started with `workflow_dispatch` after each push.
