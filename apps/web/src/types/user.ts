@@ -8,6 +8,8 @@ export interface ManagedUser {
   role: SignedInUser["role"];
   disabled: boolean;
   twoFactor: boolean;
+  /** Has signed in through the agency's identity provider. */
+  sso: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   activeSessions: number;

@@ -138,6 +138,24 @@ test.describe("Autentikasi dua langkah", () => {
   });
 });
 
+test.describe("Akun instansi", () => {
+  test("goes to the provider and comes back to the page people wanted", async ({ page }) => {
+    await startAsVisitor(page);
+    await page.goto("/analytics?from=2025-01");
+    await page.getByRole("button", { name: "Masuk dengan SSO Pemprov Contoh" }).click();
+    await expect(page.getByRole("button", { name: "Menu akun Tri Handayani" })).toBeVisible();
+    await expect(page).toHaveURL(/\/analytics\?from=2025-01/);
+  });
+
+  test("explains a refusal and offers the way back", async ({ page }) => {
+    await startAsVisitor(page);
+    await page.goto("/login/sso?error=access_denied&state=mock");
+    await expect(page.getByRole("alert")).toContainText("Anda membatalkan masuk");
+    await page.getByRole("link", { name: "Kembali ke halaman masuk" }).click();
+    await expect(page.getByRole("heading", { name: "Masuk" })).toBeVisible();
+  });
+});
+
 test.describe("Tautan email", () => {
   test("a forgotten password is replaced through the mailed link", async ({ page }) => {
     await startAsVisitor(page);

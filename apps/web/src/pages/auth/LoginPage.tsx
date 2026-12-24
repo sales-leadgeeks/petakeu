@@ -1,11 +1,12 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Building2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 
 import { apiClient } from "../../api/client";
-import { Notice, PasswordField, TextField, primaryButtonClass } from "../../components/ui/form";
+import { Notice, PasswordField, TextField, primaryButtonClass, secondaryButtonClass } from "../../components/ui/form";
 import { signIn, useAuth, type TwoFactorStep } from "../../lib/auth";
-import { safeReturnPath } from "../../lib/return-path";
+import { rememberReturnPath, safeReturnPath } from "../../lib/return-path";
 
 import { AuthLayout } from "./AuthLayout";
 import { SecondFactorStep } from "./SecondFactorStep";
@@ -23,6 +24,16 @@ export function LoginPage() {
     }
   });
 
+  const options = useQuery({ queryKey: ["auth-options"], queryFn: apiClient.getAuthOptions, staleTime: Infinity });
+  const sso = useMutation({
+    mutationFn: apiClient.startSso,
+    onSuccess: ({ url }) => {
+      rememberReturnPath(searchParams.get("next"));
+      window.location.assign(url);
+    }
+  });
+  const error = login.error ?? sso.error;
+
   // Before the redirect: recovery codes are shown after signing in.
   if (step) return <SecondFactorStep key={step.challenge} step={step} onDone={() => setStep(null)} onCancel={() => { setStep(null); setPassword(""); }} />;
   if (status === "signed-in") return <Navigate to={safeReturnPath(searchParams.get("next"))} replace />;
@@ -34,8 +45,8 @@ export function LoginPage() {
 
   return (
     <AuthLayout title="Masuk" intro="Gunakan akun yang diberikan admin Petakeu instansi Anda.">
-      {login.isError ? (
-        <Notice tone="error">{login.error.message}</Notice>
+      {error ? (
+        <Notice tone="error">{error.message}</Notice>
       ) : searchParams.has("reset") ? (
         <Notice tone="success">Kata sandi baru tersimpan. Silakan masuk.</Notice>
       ) : (
@@ -48,6 +59,12 @@ export function LoginPage() {
           {login.isPending ? "Memeriksa…" : "Masuk"}
         </button>
       </form>
+      {options.data?.sso && (
+        <button type="button" disabled={sso.isPending || sso.isSuccess} onClick={() => sso.mutate()} className={`${secondaryButtonClass} w-full`}>
+          <Building2 className="h-4 w-4" aria-hidden="true" />
+          Masuk dengan {options.data.sso.label}
+        </button>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm font-semibold text-emerald-800 dark:text-emerald-400">
         <Link to="/forgot-password" className="underline-offset-4 hover:underline">Lupa kata sandi?</Link>
         <Link to="/map" className="underline-offset-4 hover:underline">Lihat peta publik</Link>

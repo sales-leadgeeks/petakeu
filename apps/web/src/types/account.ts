@@ -4,6 +4,8 @@ import type { SignedInUser } from "../lib/auth";
 export interface AuthOptions {
   /** False without a mail server: only an admin can reset a password. */
   passwordResetByEmail: boolean;
+  /** Sign-in through the agency's identity provider. `decidesAccess`: roles or regions come from there. */
+  sso: { label: string; decidesAccess: boolean } | null;
 }
 
 export interface InvitePreview {

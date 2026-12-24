@@ -624,6 +624,14 @@ export const apiClient = {
   verifySecondFactor(input: { challenge: string; code: string }) {
     return accountJson<SignedInSession & { recoveryCodes?: string[] }>("POST", "/auth/second-factor", input);
   },
+  /** The provider's address to go to. */
+  startSso() {
+    return accountJson<{ url: string }>("POST", "/auth/oidc/start");
+  },
+  /** `query`: what the provider added to the return address. */
+  finishSso(query: string) {
+    return accountJson<SignInResult>("POST", "/auth/oidc/finish", { query });
+  },
   getTwoFactor() {
     return accountJson<TwoFactorStatus>("GET", "/auth/two-factor", undefined, true);
   },

@@ -90,10 +90,10 @@ export function TwoFactorCard({ className, headingClass }: { className: string; 
       ) : status.data && (
         <>
           <p className="text-sm leading-6 text-slate-600 dark:text-slate-400">
-            {!status.data.available
-              ? "Akun ini masuk melalui penyedia identitas instansi, yang mengatur langkah keduanya sendiri."
-              : status.data.enabled
-                ? `Masuk memerlukan kode dari aplikasi autentikator. Sisa kode pemulihan: ${status.data.recoveryCodesLeft}.`
+            {status.data.enabled
+              ? `Masuk memerlukan kode dari aplikasi autentikator. Sisa kode pemulihan: ${status.data.recoveryCodesLeft}.`
+              : !status.data.available
+                ? "Akun ini masuk melalui penyedia identitas instansi, yang mengatur langkah keduanya sendiri."
                 : "Tambahkan kode dari aplikasi autentikator, sehingga kata sandi yang bocor saja tidak cukup untuk masuk."}
             {status.data.enabled && status.data.required && " Instansi Anda mewajibkannya untuk admin."}
           </p>

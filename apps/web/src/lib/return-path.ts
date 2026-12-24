@@ -7,11 +7,24 @@ export function safeReturnPath(next: string | null | undefined): string {
   return `${url.pathname}${url.search}`;
 }
 
-export const AUTH_PATHS = ["/login", "/forgot-password", "/reset-password", "/accept-invite"];
+export const AUTH_PATHS = ["/login", "/login/sso", "/forgot-password", "/reset-password", "/accept-invite"];
 
 export function loginPath(location: { pathname: string; search: string }): string {
   const next = safeReturnPath(`${location.pathname}${location.search}`);
   return next === "/map" ? "/login" : `/login?next=${encodeURIComponent(next)}`;
+}
+
+const SSO_RETURN_KEY = "petakeu.sso-next";
+
+/** Keeps the page someone was going to while they are at the identity provider, in this tab only. */
+export function rememberReturnPath(next: string | null): void {
+  sessionStorage.setItem(SSO_RETURN_KEY, safeReturnPath(next));
+}
+
+export function takeReturnPath(): string {
+  const next = sessionStorage.getItem(SSO_RETURN_KEY);
+  sessionStorage.removeItem(SSO_RETURN_KEY);
+  return safeReturnPath(next);
 }
 
 /** The one-time secret in an e-mailed link. It sits after `#`, so servers never log it. */

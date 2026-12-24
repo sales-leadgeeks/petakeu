@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Copy, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -115,6 +116,7 @@ export function UsersPage() {
                       <span className="font-semibold text-slate-900 dark:text-slate-100">{user.name}</span>
                       {user.disabled && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">Nonaktif</span>}
                       {user.twoFactor && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-300">Dua langkah</span>}
+                      {user.sso && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-900 dark:bg-sky-900/40 dark:text-sky-200">SSO</span>}
                       <span className="block break-all text-xs text-slate-500 dark:text-slate-400">{user.email}</span>
                       <span className="mt-1 block text-xs text-slate-700 md:hidden dark:text-slate-300">{ROLE_LABELS[user.role]} · {regionSummary(user.role, user.regions)}</span>
                     </th>
@@ -272,6 +274,7 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
   const reset = useUserMutation(() => apiClient.resetUserPassword(user.id));
   const endSessions = useUserMutation(() => apiClient.endUserSessions(user.id));
   const resetTwoFactor = useUserMutation(() => apiClient.resetUserTwoFactor(user.id));
+  const options = useQuery({ queryKey: ["auth-options"], queryFn: apiClient.getAuthOptions, staleTime: Infinity });
   const ownAccount = user.id === me?.id;
   const regionsMissing = role !== "admin" && access !== null && access.length === 0;
   const failure = save.error ?? setDisabled.error ?? reset.error ?? endSessions.error ?? resetTwoFactor.error;
@@ -290,6 +293,9 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
     <>
       <SidePanel title={user.name} description={user.email} open={confirming === null} onClose={onClose}>
         {failure && <Notice tone="error">{failure.message}</Notice>}
+        {user.sso && options.data?.sso?.decidesAccess && (
+          <Notice tone="info">Peran atau wilayah pengguna ini berasal dari {options.data.sso.label}. Perubahan di sini berlaku sampai ia masuk lagi lewat sana.</Notice>
+        )}
         <form onSubmit={submit} className="space-y-5">
           <RoleField value={role} onChange={setRole} disabled={ownAccount} />
           {ownAccount && <p className="text-xs text-slate-500 dark:text-slate-400">Peran akun sendiri hanya dapat diubah oleh admin lain.</p>}

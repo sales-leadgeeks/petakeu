@@ -64,7 +64,9 @@ async function stopChild(child) {
 let stack;
 let exitCode = 0;
 try {
-  const [apiPort, webPort] = await Promise.all([freePort(), freePort()]);
+  const [apiPort, webPort, ssoPort] = await Promise.all([freePort(), freePort(), freePort()]);
+  const webOrigin = `http://127.0.0.1:${webPort}`;
+  const ssoOrigin = `http://localhost:${ssoPort}`;
   const build = process.env.PETAKEU_SKIP_BUILD === "1"
     ? Promise.resolve()
     : evidence.run("pnpm", ["build"], {
@@ -79,10 +81,26 @@ try {
     if (result.status === "rejected") throw result.reason;
   }
 
-  const env = { ...stack.env, PORT: String(apiPort), APP_PUBLIC_URL: `http://127.0.0.1:${webPort}` };
+  const env = {
+    ...stack.env,
+    PORT: String(apiPort),
+    APP_PUBLIC_URL: webOrigin,
+    OIDC_ISSUER_URL: ssoOrigin,
+    OIDC_CLIENT_ID: "petakeu",
+    OIDC_CLIENT_SECRET: "rahasia-klien-untuk-uji",
+    OIDC_ALLOWED_DOMAINS: "contoh.go.id",
+    OIDC_LABEL: "SSO Pemprov"
+  };
   await evidence.run("pnpm", ["--filter", "@petakeu/server", "migrate"], { env, logFile: "migrate.log" });
   await evidence.run("pnpm", ["--filter", "@petakeu/server", "seed:regions"], { env, logFile: "seed.log" });
 
+  const people = { tri: { email: "tri@contoh.go.id", email_verified: true, name: "Tri Handayani" } };
+  const sso = serve(
+    "sso",
+    ["dist/test-utils/oidc-provider-cli.js", String(ssoPort), `${webOrigin}/login/sso`, JSON.stringify(people)],
+    process.env,
+    "apps/server"
+  );
   const api = serve("api", ["dist/index.js"], env, "apps/server");
   const web = serve(
     "web",
@@ -92,7 +110,8 @@ try {
   );
   await Promise.all([
     waitFor(`http://127.0.0.1:${apiPort}/ready`, api),
-    waitFor(`http://127.0.0.1:${webPort}/`, web)
+    waitFor(`${webOrigin}/`, web),
+    waitFor(`${ssoOrigin}/.well-known/openid-configuration`, sso)
   ]);
 
   await evidence.run(
@@ -105,7 +124,7 @@ try {
     {
       env: {
         ...env,
-        PETAKEU_E2E_BASE_URL: `http://127.0.0.1:${webPort}`,
+        PETAKEU_E2E_BASE_URL: webOrigin,
         PETAKEU_E2E_EVIDENCE_DIR: evidence.dir
       }
     }

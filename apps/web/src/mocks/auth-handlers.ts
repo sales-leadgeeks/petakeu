@@ -33,7 +33,7 @@ const weak = (password: string) => (password.length < 12 ? fail(422, "Kata sandi
 const INVITED = { sub: "invited-demo", role: "operator" as const, email: "undangan@contoh.go.id", name: "Rina Wulandari" };
 
 export const authHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
-  http.get(`${prefix}/auth/options`, () => HttpResponse.json({ data: { passwordResetByEmail: true } })),
+  http.get(`${prefix}/auth/options`, () => HttpResponse.json({ data: { passwordResetByEmail: true, sso: { label: "SSO Pemprov Contoh", decidesAccess: false } } })),
   http.post(`${prefix}/auth/refresh`, () =>
     window.sessionStorage.getItem("petakeu.mock-fail") === "session"
       ? HttpResponse.json({ error: "Terjadi kesalahan pada server" }, { status: 503 })
@@ -68,6 +68,16 @@ export const authHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     recoveryCodesLeft = 10;
     storeMockSession(account);
     return HttpResponse.json({ data: { ...sessionFor(account), ...(account.secondFactor === "setup" ? { recoveryCodes: RECOVERY_CODES } : {}) } });
+  }),
+  // The provider answers at once. `code=mock-batal` stands for cancelling there.
+  http.post(`${prefix}/auth/oidc/start`, () => HttpResponse.json({ data: { url: `${window.location.origin}/login/sso?code=mock-ok&state=mock` } })),
+  http.post<never, { query: string }>(`${prefix}/auth/oidc/finish`, async ({ request }) => {
+    const code = new URLSearchParams((await request.json()).query).get("code");
+    if (code !== "mock-ok") return fail(403, "Anda membatalkan masuk, atau SSO Pemprov Contoh menolaknya", "SSO_DENIED");
+    const account = { sub: "sso-demo", role: "viewer" as const, email: "tri@contoh.go.id", name: "Tri Handayani" };
+    sessions = seedSessions();
+    storeMockSession(account);
+    return HttpResponse.json({ data: sessionFor(account) });
   }),
   http.get(`${prefix}/auth/two-factor`, () =>
     HttpResponse.json({ data: { enabled: recoveryCodesLeft !== null, available: true, required: false, recoveryCodesLeft: recoveryCodesLeft ?? 0 } })

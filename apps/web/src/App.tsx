@@ -5,6 +5,7 @@ import { AppShell } from "./AppShell";
 import { useAuth } from "./lib/auth";
 
 const LoginPage = lazy(() => import("./pages/auth/LoginPage").then((m) => ({ default: m.LoginPage })));
+const SsoReturnPage = lazy(() => import("./pages/auth/SsoReturnPage").then((m) => ({ default: m.SsoReturnPage })));
 const ForgotPasswordPage = lazy(() => import("./pages/auth/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("./pages/auth/ResetPasswordPage").then((m) => ({ default: m.ResetPasswordPage })));
 const AcceptInvitePage = lazy(() => import("./pages/auth/AcceptInvitePage").then((m) => ({ default: m.AcceptInvitePage })));
@@ -15,6 +16,7 @@ export default function App() {
     <Suspense fallback={<div className="min-h-dvh bg-[#f3f4f6] dark:bg-slate-950" />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/login/sso" element={<SsoReturnPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/accept-invite" element={<AcceptInvitePage />} />

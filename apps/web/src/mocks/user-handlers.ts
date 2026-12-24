@@ -16,6 +16,7 @@ const seedUsers = (): StoredUser[] =>
     name: account.name,
     role: account.role as StoredUser["role"],
     disabled: false,
+    sso: false,
     twoFactor: account.secondFactor === "on",
     lastLoginAt: `2026-12-${20 + index}T02:15:00.000Z`,
     createdAt: "2026-01-05T01:00:00.000Z",
