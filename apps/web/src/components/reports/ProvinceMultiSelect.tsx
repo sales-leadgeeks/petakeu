@@ -13,14 +13,23 @@ interface ProvinceMultiSelectProps {
   onChange: (ids: string[]) => void;
   /** Accessible name of the listbox. */
   label?: string;
+  /** State of the query that supplies `options`. */
+  status?: "pending" | "error" | "success";
 }
+
+const EMPTY_MESSAGES = {
+  pending: "Memuat daftar provinsi…",
+  error: "Gagal memuat daftar provinsi. Muat ulang halaman untuk mencoba lagi.",
+  success: "Provinsi tidak ditemukan."
+} as const;
 
 /** Searchable multi-select listbox: checkbox options, "Pilih semua" / "Kosongkan", selected-count chip. */
 export function ProvinceMultiSelect({
   options,
   value,
   onChange,
-  label = "Pilih provinsi untuk laporan"
+  label = "Pilih provinsi untuk laporan",
+  status = "success"
 }: ProvinceMultiSelectProps) {
   const baseId = useId();
   const [query, setQuery] = useState("");
@@ -87,41 +96,46 @@ export function ProvinceMultiSelect({
           Kosongkan
         </button>
       </div>
-      <ul
-        role="listbox"
-        aria-label={label}
-        aria-multiselectable="true"
-        aria-activedescendant={active >= 0 ? optionId(active) : undefined}
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-slate-100 text-xs outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-      >
-        {visible.length === 0 && <li role="presentation" className="px-3 py-2 text-slate-500">Provinsi tidak ditemukan.</li>}
-        {visible.map((option, index) => {
-          const checked = selected.has(option.id);
-          return (
-            <li
-              key={option.id}
-              id={optionId(index)}
-              role="option"
-              aria-selected={checked}
-              onClick={() => {
-                setActiveIndex(index);
-                toggle(option.id);
-              }}
-              className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 ${index === active ? "bg-emerald-50" : "hover:bg-slate-50"}`}
-            >
-              <span
-                aria-hidden="true"
-                className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] font-bold leading-none ${checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white"}`}
+      {visible.length === 0 ? (
+        <p role={status === "error" ? "alert" : "status"} className="mt-2 rounded-lg border border-slate-100 px-3 py-2 text-xs text-slate-600">
+          {EMPTY_MESSAGES[status]}
+        </p>
+      ) : (
+        <ul
+          role="listbox"
+          aria-label={label}
+          aria-multiselectable="true"
+          aria-activedescendant={active >= 0 ? optionId(active) : undefined}
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-slate-100 text-xs outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        >
+          {visible.map((option, index) => {
+            const checked = selected.has(option.id);
+            return (
+              <li
+                key={option.id}
+                id={optionId(index)}
+                role="option"
+                aria-selected={checked}
+                onClick={() => {
+                  setActiveIndex(index);
+                  toggle(option.id);
+                }}
+                className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 ${index === active ? "bg-emerald-50" : "hover:bg-slate-50"}`}
               >
-                {checked ? "✓" : ""}
-              </span>
-              <span>{option.name}</span>
-            </li>
-          );
-        })}
-      </ul>
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] font-bold leading-none ${checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white"}`}
+                >
+                  {checked ? "✓" : ""}
+                </span>
+                <span>{option.name}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

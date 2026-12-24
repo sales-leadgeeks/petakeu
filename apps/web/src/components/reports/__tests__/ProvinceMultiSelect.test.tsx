@@ -40,6 +40,14 @@ describe("ProvinceMultiSelect", () => {
     expect(screen.getByText("Provinsi tidak ditemukan.")).toBeInTheDocument();
   });
 
+  it("says it is loading or failed instead of claiming there are no provinces", () => {
+    const { rerender } = render(<ProvinceMultiSelect options={[]} value={[]} onChange={() => undefined} status="pending" />);
+    expect(screen.getByText("Memuat daftar provinsi…")).toBeInTheDocument();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    rerender(<ProvinceMultiSelect options={[]} value={[]} onChange={() => undefined} status="error" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Gagal memuat daftar provinsi");
+  });
+
   it("toggles options on click and shows the count", async () => {
     const user = userEvent.setup();
     render(<Harness />);
