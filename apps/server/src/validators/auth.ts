@@ -22,3 +22,9 @@ export const changePasswordSchema = z.object({ currentPassword: password, newPas
 export const inviteTokenSchema = z.object({ token }).strict();
 export const acceptInviteSchema = z.object({ token, name: personName, password }).strict();
 export const updateMeSchema = z.object({ name: personName }).strict();
+
+const code = z.string().trim().min(6, 'Masukkan kode').max(40);
+export const secondFactorSchema = z.object({ challenge: z.string().min(20).max(2000), code }).strict();
+export const setupCodeSchema = z.object({ token: z.string().min(20).max(2000), code }).strict();
+export const passwordSchema = z.object({ password }).strict();
+export const codeSchema = z.object({ code }).strict();

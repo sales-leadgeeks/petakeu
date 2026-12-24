@@ -1,10 +1,10 @@
 import { getPgPool } from '../db/postgres';
+import { inTransaction } from '../db/transaction';
 import { AppError } from '../utils/app-error';
 
 import {
   createInviteLink,
   createResetLink,
-  inTransaction,
   normaliseEmail,
   sendInvite,
   sendResetLink,
@@ -26,7 +26,7 @@ const regionsJson = (ids: string) => `COALESCE((
 
 const USER_SELECT = `
   SELECT u.id::text AS id, u.email, u.name, u.role, u.disabled_at IS NOT NULL AS disabled,
-         u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt",
+         u.totp_enabled_at IS NOT NULL AS "twoFactor", u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt",
          (SELECT COUNT(*)::int FROM user_sessions s
            WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > NOW()) AS "activeSessions",
          ${regionsJson('SELECT region_id FROM user_region_scopes WHERE user_sub = u.id::text')} AS regions

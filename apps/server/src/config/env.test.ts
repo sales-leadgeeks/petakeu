@@ -35,6 +35,12 @@ describe('assertAuthConfig', () => {
     expect(() => assertAuthConfig(envWith({ NODE_ENV: 'development', AUTH_DISABLED: 'true' }))).not.toThrow();
   });
 
+  it('refuses a former secret that cannot be one', () => {
+    const env = { AUTH_SECRET: 'a'.repeat(32) };
+    expect(() => assertAuthConfig(envWith({ ...env, AUTH_SECRET_PREVIOUS: 'pendek' }))).toThrow(/AUTH_SECRET_PREVIOUS/);
+    expect(() => assertAuthConfig(envWith({ ...env, AUTH_SECRET_PREVIOUS: '' }))).not.toThrow();
+  });
+
   it('no longer implies authDisabled from a missing secret', () => {
     expect(envWith({}).authDisabled).toBe(false);
     expect(envWith({ AUTH_DISABLED: 'true' }).authDisabled).toBe(true);

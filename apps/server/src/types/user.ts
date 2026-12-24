@@ -8,6 +8,8 @@ export interface ManagedUser {
   name: string;
   role: AccountRole;
   disabled: boolean;
+  /** Signs in with an authenticator app as well. */
+  twoFactor: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   activeSessions: number;

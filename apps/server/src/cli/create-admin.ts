@@ -1,13 +1,18 @@
 import 'dotenv/config';
 
 import { shutdownPg, getPgPool } from '../db/postgres';
-import { createInviteLink, createResetLink, inTransaction, normaliseEmail } from '../services/account-service';
+import { inTransaction } from '../db/transaction';
+import { createInviteLink, createResetLink, normaliseEmail } from '../services/account-service';
 import { logAudit } from '../services/audit-service';
+import { resetTwoFactor } from '../services/two-factor-service';
 
 /**
  * Makes the first administrator, or gives one back access:
  *
  *   pnpm --filter @petakeu/server create-admin --email nama@instansi.go.id --name "Nama Lengkap"
+ *
+ * Add --reset-two-factor for an administrator who lost both the authenticator
+ * app and the recovery codes.
  *
  * Prints a one-time link to choose a password. No password is ever typed here,
  * so none ends up in shell history or logs.
@@ -21,7 +26,7 @@ function readOption(name: string): string | undefined {
   return value && !value.startsWith('--') ? value.trim() : undefined;
 }
 
-export async function adminLink(emailInput: string, name: string): Promise<{ link: string; existing: boolean }> {
+export async function adminLink(emailInput: string, name: string): Promise<{ link: string; userId: string | null }> {
   const email = normaliseEmail(emailInput);
   return inTransaction(async (client) => {
     const { rows } = await client.query<{ id: string }>(
@@ -29,8 +34,8 @@ export async function adminLink(emailInput: string, name: string): Promise<{ lin
       [email],
     );
     return rows[0]
-      ? { link: await createResetLink(client, rows[0].id, CLI_ACTOR), existing: true }
-      : { link: await createInviteLink(client, { email, name, role: 'admin', regionIds: [] }, CLI_ACTOR), existing: false };
+      ? { link: await createResetLink(client, rows[0].id, CLI_ACTOR), userId: rows[0].id }
+      : { link: await createInviteLink(client, { email, name, role: 'admin', regionIds: [] }, CLI_ACTOR), userId: null };
   });
 }
 
@@ -38,12 +43,15 @@ async function main(): Promise<void> {
   const email = readOption('email');
   const name = readOption('name') ?? '';
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || name.length < 2) {
-    throw new Error('Usage: create-admin --email nama@instansi.go.id --name "Nama Lengkap"');
+    throw new Error('Usage: create-admin --email nama@instansi.go.id --name "Nama Lengkap" [--reset-two-factor]');
   }
   await getPgPool().query('SELECT 1 FROM users LIMIT 1').catch(() => {
     throw new Error('The accounts table is missing. Start the server once, or run "pnpm migrate", first');
   });
-  const { link, existing } = await adminLink(email, name);
+  const { link, userId } = await adminLink(email, name);
+  const existing = userId !== null;
+  const secondFactorReset = existing && process.argv.includes('--reset-two-factor');
+  if (secondFactorReset) await resetTwoFactor(userId);
   await logAudit({
     event: 'auth.admin_link_created',
     action: 'create',
@@ -51,7 +59,7 @@ async function main(): Promise<void> {
     method: 'CLI',
     user_id: CLI_ACTOR,
     resource: 'users',
-    details: { existing },
+    details: { existing, secondFactorReset },
   });
   process.stdout.write(
     `${existing ? 'This account is an administrator. Choose a new password here (valid 1 hour):' : 'Open this link to finish the administrator account (valid 7 days):'}\n\n${link}\n\n` +

@@ -1,22 +1,21 @@
 import { DEV_USER_ID, loadEnv } from '../config/env';
 import { getPgPool } from '../db/postgres';
+import { inTransaction } from '../db/transaction';
 import { AppError } from '../utils/app-error';
 import { assertStrongPassword, hashPassword, needsRehash, verifyPassword } from '../utils/password';
 import { hashSecret, newSecret } from '../utils/secure-token';
 
 import { logAudit } from './audit-service';
+import { clearAttempts, countAttempt } from './login-attempts';
 import { isMailConfigured, sendMail } from './mailer';
 import { endAllSessions, readPurposeToken, signPurposeToken, startSession } from './session-service';
+import { completeSignIn, continueSignIn, startSetup } from './two-factor-service';
 
 import type { PoolClient } from 'pg';
-import type { AccountRole, AccountUser, AuthOptions, ClientInfo, InvitePreview, IssuedSession } from '../types/auth';
+import type { AccountRole, AccountUser, AuthOptions, ClientInfo, InvitePreview, IssuedSession, SignInResult } from '../types/auth';
 
 type Queryable = Pick<PoolClient, 'query'>;
 
-/** Wrong passwords before an address has to wait. The wait doubles with each further one. */
-const FREE_ATTEMPTS = 5;
-const FIRST_LOCK_SECONDS = 60;
-const LONGEST_LOCK_SECONDS = 15 * 60;
 const RESET_LINK_HOURS = 1;
 /** Anyone can ask for a link to any address, so its owner gets at most one mail in this time. */
 const RESET_MAIL_MINUTES = 15;
@@ -45,21 +44,6 @@ function toUser(row: AccountRow): AccountUser {
   return { id: row.id, email: row.email, name: row.name, role: row.role };
 }
 
-export async function inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await getPgPool().connect();
-  try {
-    await client.query('BEGIN');
-    const result = await work(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 function audit(event: string, userId: string | undefined, info: ClientInfo, details?: Record<string, unknown>): Promise<void> {
   return logAudit({
     event: `auth.${event}`,
@@ -73,43 +57,6 @@ function audit(event: string, userId: string | undefined, info: ClientInfo, deta
     user_agent: info.userAgent,
     details,
   });
-}
-
-/**
- * Counts an attempt before the password is checked, so that a burst of parallel
- * guesses cannot slip under the limit. Success clears the count.
- */
-async function countAttempt(key: string): Promise<void> {
-  await inTransaction(async (client) => {
-    await client.query('INSERT INTO login_attempts (email_hash) VALUES ($1) ON CONFLICT DO NOTHING', [key]);
-    const { rows } = await client.query<{ failures: number; wait: number; stale: boolean }>(
-      `SELECT failures, COALESCE(CEIL(EXTRACT(EPOCH FROM locked_until - clock_timestamp())), 0)::int AS wait,
-              last_failed_at < NOW() - INTERVAL '1 day' AS stale
-         FROM login_attempts WHERE email_hash = $1 FOR UPDATE`,
-      [key],
-    );
-    const { failures: earlier, wait, stale } = rows[0];
-    if (wait > 0) {
-      const minutes = Math.ceil(wait / 60);
-      throw new AppError(`Terlalu banyak percobaan masuk. Coba lagi dalam ${minutes} menit`, 429, {
-        code: 'LOGIN_LOCKED',
-        retryAfterSeconds: wait,
-      });
-    }
-    const failures = (stale ? 0 : earlier) + 1;
-    const lock =
-      failures < FREE_ATTEMPTS ? null : Math.min(FIRST_LOCK_SECONDS * 2 ** (failures - FREE_ATTEMPTS), LONGEST_LOCK_SECONDS);
-    await client.query(
-      `UPDATE login_attempts
-          SET failures = $2, last_failed_at = NOW(), locked_until = clock_timestamp() + make_interval(secs => $3)
-        WHERE email_hash = $1`,
-      [key, failures, lock],
-    );
-  });
-}
-
-async function clearAttempts(client: Queryable, key: string): Promise<void> {
-  await client.query('DELETE FROM login_attempts WHERE email_hash = $1', [key]);
 }
 
 const DEVICE_AUDIENCE = 'device';
@@ -154,20 +101,52 @@ async function lockVerified(client: Queryable, account: AccountRow): Promise<voi
   }
 }
 
-export async function login(emailInput: string, password: string, info: ClientInfo, device: string | null = null): Promise<IssuedSession> {
+export async function login(emailInput: string, password: string, info: ClientInfo, device: string | null = null): Promise<SignInResult> {
   const account = await checkPassword(normaliseEmail(emailInput), password, info, device);
   if (account.disabled) {
     await audit('login_refused', account.id, info, { reason: 'disabled' });
     throw new AppError('Akun Anda dinonaktifkan. Hubungi admin', 403, { code: 'ACCOUNT_DISABLED' });
   }
   const stronger = account.password_hash && needsRehash(account.password_hash) ? await hashPassword(password) : null;
-  const session = await inTransaction(async (client) => {
+  const result = await inTransaction(async (client) => {
     await lockVerified(client, account);
     if (stronger) await client.query('UPDATE users SET password_hash = $2 WHERE id = $1', [account.id, stronger]);
-    return startSession(client, toUser(account), info);
+    return continueSignIn(client, account.id, info);
   });
-  await audit('login', account.id, info);
-  return session;
+  if ('accessToken' in result) await audit('login', account.id, info);
+  return result;
+}
+
+/** The second step of a sign-in that asked for a code. */
+export async function verifySecondFactor(challenge: string, code: string, info: ClientInfo) {
+  const { session, recoveryCodes, usedRecoveryCode } = await completeSignIn(challenge, code, info);
+  await audit('login', session.user.id, info, { secondFactor: usedRecoveryCode ? 'recovery_code' : 'app' });
+  if (usedRecoveryCode) {
+    void sendMail({
+      to: session.user.email,
+      subject: 'Kode pemulihan dipakai',
+      paragraphs: [
+        `Halo ${session.user.name},`,
+        'Seseorang baru saja masuk ke akun Anda dengan salah satu kode pemulihan.',
+        'Jika bukan Anda, segera ubah kata sandi dan hubungi admin Petakeu.',
+      ],
+    });
+  }
+  return { session, recoveryCodes };
+}
+
+/** Not 401: the session is fine, only the password typed again is wrong. */
+function asWrongCurrent(error: unknown): never {
+  if (error instanceof AppError && error.statusCode === 401) {
+    throw new AppError('Kata sandi saat ini salah', 422, { code: 'WRONG_CREDENTIALS' });
+  }
+  throw error;
+}
+
+/** Setting up a second factor needs the password again, so that an open screen is not enough. */
+export async function startTwoFactorSetup(user: { id: string; email: string }, password: string, info: ClientInfo, device: string | null) {
+  await checkPassword(user.email, password, info, device).catch(asWrongCurrent);
+  return startSetup(user.id);
 }
 
 function resetMail(name: string, email: string, link: string) {
@@ -278,19 +257,12 @@ export async function resetPassword(secret: string, password: string, info: Clie
 }
 
 export async function changePassword(
-  user: { id: string; email: string },
+  user: { id: string; email: string; sessionId?: string },
   currentPassword: string,
   newPassword: string,
   info: ClientInfo,
   device: string | null = null,
 ): Promise<IssuedSession> {
-  const asWrongCurrent = (error: unknown): never => {
-    if (error instanceof AppError && error.statusCode === 401) {
-      // Not 401: the session is fine, only the typed password is wrong.
-      throw new AppError('Kata sandi saat ini salah', 422, { code: 'WRONG_CREDENTIALS' });
-    }
-    throw error;
-  };
   const account = await checkPassword(user.email, currentPassword, info, device).catch(asWrongCurrent);
   if (currentPassword === newPassword) {
     throw new AppError('Kata sandi baru harus berbeda dari yang lama', 422, { code: 'WEAK_PASSWORD' });
@@ -299,8 +271,9 @@ export async function changePassword(
   // This browser goes on with a new session as well, in case someone holds a copy of the old one.
   const session = await inTransaction(async (client) => {
     await lockVerified(client, account);
+    const { rows } = await client.query<{ second_factor: boolean }>('SELECT second_factor FROM user_sessions WHERE id = $1', [user.sessionId]);
     await setPassword(client, account, newPassword);
-    return startSession(client, toUser(account), info);
+    return startSession(client, toUser(account), info, { secondFactor: rows[0]?.second_factor });
   }).catch(asWrongCurrent);
   await audit('password_changed', account.id, info);
   notifyPasswordChanged(account);
@@ -375,8 +348,8 @@ export async function previewInvite(secret: string): Promise<InvitePreview> {
 }
 
 /** Creates the account an invitation describes and signs it in. */
-export async function acceptInvite(secret: string, name: string, password: string, info: ClientInfo): Promise<IssuedSession> {
-  const session = await inTransaction(async (client) => {
+export async function acceptInvite(secret: string, name: string, password: string, info: ClientInfo): Promise<SignInResult> {
+  const { userId, result } = await inTransaction(async (client) => {
     const invite = await findInvite(client, secret, true);
     assertStrongPassword(password, { email: invite.email, name });
     const { rows } = await client.query<{ id: string }>(
@@ -396,10 +369,10 @@ export async function acceptInvite(secret: string, name: string, password: strin
     }
     await client.query('UPDATE user_invites SET accepted_at = NOW() WHERE id = $1', [invite.id]);
     await clearAttempts(client, hashSecret(invite.email));
-    return startSession(client, { id: userId, email: invite.email, name: name.trim(), role: invite.role }, info);
+    return { userId, result: await continueSignIn(client, userId, info) };
   });
-  await audit('invite_accepted', session.user.id, info);
-  return session;
+  await audit('invite_accepted', userId, info);
+  return result;
 }
 
 export async function updateName(userId: string, name: string): Promise<AccountUser> {

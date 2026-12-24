@@ -30,6 +30,30 @@ export interface IssuedSession extends SignedInSession {
   refreshExpiresAt: Date;
 }
 
+/** For an authenticator app: the QR code's content, and the same secret to type. */
+export interface TwoFactorSetup {
+  secret: string;
+  uri: string;
+  /** Goes back with the first code. */
+  token: string;
+}
+
+/** The first step was right; `challenge` goes back with the code. `setup` when an app must be connected first. */
+export interface TwoFactorStep {
+  twoFactor: { challenge: string; setup?: Omit<TwoFactorSetup, 'token'> };
+}
+
+export type SignInResult = IssuedSession | TwoFactorStep;
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  /** False for accounts that sign in through an identity provider, which has its own second factor. */
+  available: boolean;
+  /** This installation demands it from administrators. */
+  required: boolean;
+  recoveryCodesLeft: number;
+}
+
 export interface SessionListItem {
   id: string;
   createdAt: string;

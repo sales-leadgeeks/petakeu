@@ -9,8 +9,11 @@ import {
   previewInvite,
   requestPasswordReset,
   resetPassword,
+  startTwoFactorSetup,
   updateName,
+  verifySecondFactor,
 } from '../services/account-service';
+import { disable, finishSetup, renewRecoveryCodes, twoFactorStatus } from '../services/two-factor-service';
 import {
   ACCESS_TOKEN_SECONDS,
   endAllSessions,
@@ -22,6 +25,7 @@ import {
 import { getPgPool } from '../db/postgres';
 import { AppError } from '../utils/app-error';
 import { asyncHandler } from '../utils/async-handler';
+import { auditRequest } from '../utils/audit-request';
 import { logger } from '../utils/logger';
 import { parseBody } from '../utils/parse-body';
 import { requestParam } from '../utils/request-param';
@@ -29,15 +33,19 @@ import { uuidParam } from '../utils/revenue-request';
 import {
   acceptInviteSchema,
   changePasswordSchema,
+  codeSchema,
   forgotPasswordSchema,
   inviteTokenSchema,
   loginSchema,
+  passwordSchema,
   resetPasswordSchema,
+  secondFactorSchema,
+  setupCodeSchema,
   updateMeSchema,
 } from '../validators/auth';
 
 import type { Request, Response } from 'express';
-import type { ClientInfo, IssuedSession, SignedInSession } from '../types/auth';
+import type { ClientInfo, IssuedSession, SignInResult, SignedInSession } from '../types/auth';
 
 const REFRESH_COOKIE = 'petakeu_refresh';
 const DEVICE_COOKIE = 'petakeu_device';
@@ -73,13 +81,13 @@ function readCookie(req: Request, name: string): string | null {
 }
 
 /** Puts the refresh token in its cookie and the rest in the body. */
-function respondSignedIn(req: Request, res: Response, session: IssuedSession, status = 200): void {
+function respondSignedIn(req: Request, res: Response, session: IssuedSession, status = 200, extra: object = {}): void {
   const { refreshToken, refreshExpiresAt, ...body } = session;
   // The audit entry of this request names the account.
   req.user = { sub: session.user.id, role: session.user.role };
   res.cookie(REFRESH_COOKIE, refreshToken, { ...cookieOptions(), expires: refreshExpiresAt });
   res.setHeader('Cache-Control', 'no-store');
-  res.status(status).json({ data: body satisfies SignedInSession });
+  res.status(status).json({ data: { ...(body satisfies SignedInSession), ...extra } });
 }
 
 const options = asyncHandler(async (_req: Request, res: Response) => {
@@ -87,16 +95,65 @@ const options = asyncHandler(async (_req: Request, res: Response) => {
 });
 
 /** For answers to a proven password or a fresh account: this browser now belongs to that person. */
-async function respondNewSession(req: Request, res: Response, session: IssuedSession, status = 200): Promise<void> {
+async function respondNewSession(req: Request, res: Response, session: IssuedSession, status = 200, extra: object = {}): Promise<void> {
   const previous = readCookie(req, REFRESH_COOKIE);
   if (previous) await endSessionOf(previous);
   res.cookie(DEVICE_COOKIE, deviceToken(session.user.email), { ...cookieOptions(), maxAge: DEVICE_COOKIE_DAYS * 86_400_000 });
-  respondSignedIn(req, res, session, status);
+  respondSignedIn(req, res, session, status, extra);
+}
+
+/** The session, or the request for a code that comes before it. */
+async function respondSignIn(req: Request, res: Response, result: SignInResult, status = 200): Promise<void> {
+  if ('accessToken' in result) return respondNewSession(req, res, result, status);
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(status).json({ data: result });
 }
 
 const signIn = asyncHandler(async (req: Request, res: Response) => {
   const { email, password } = parseBody(loginSchema, req.body);
-  await respondNewSession(req, res, await login(email, password, clientInfo(req), readCookie(req, DEVICE_COOKIE)));
+  await respondSignIn(req, res, await login(email, password, clientInfo(req), readCookie(req, DEVICE_COOKIE)));
+});
+
+const secondFactor = asyncHandler(async (req: Request, res: Response) => {
+  const { challenge, code } = parseBody(secondFactorSchema, req.body);
+  const { session, recoveryCodes } = await verifySecondFactor(challenge, code, clientInfo(req));
+  await respondNewSession(req, res, session, 200, recoveryCodes ? { recoveryCodes } : {});
+});
+
+const twoFactor = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ data: await twoFactorStatus(account(req).id) });
+});
+
+const setUpTwoFactor = asyncHandler(async (req: Request, res: Response) => {
+  const { password } = parseBody(passwordSchema, req.body);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ data: await startTwoFactorSetup(account(req), password, clientInfo(req), readCookie(req, DEVICE_COOKIE)) });
+});
+
+const enableTwoFactor = asyncHandler(async (req: Request, res: Response) => {
+  const user = account(req);
+  const { token, code } = parseBody(setupCodeSchema, req.body);
+  const recoveryCodes = await finishSetup(user.id, user.sessionId, token, code);
+  await auditRequest(req, { event: 'auth.two_factor_enabled', action: 'enable', resource: 'users', resource_id: user.id });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ data: { recoveryCodes } });
+});
+
+const disableTwoFactor = asyncHandler(async (req: Request, res: Response) => {
+  const user = account(req);
+  const { code } = parseBody(codeSchema, req.body);
+  await disable(user.id, code);
+  await auditRequest(req, { event: 'auth.two_factor_disabled', action: 'disable', resource: 'users', resource_id: user.id });
+  res.status(204).end();
+});
+
+const newRecoveryCodes = asyncHandler(async (req: Request, res: Response) => {
+  const user = account(req);
+  const { code } = parseBody(codeSchema, req.body);
+  const recoveryCodes = await renewRecoveryCodes(user.id, code);
+  await auditRequest(req, { event: 'auth.recovery_codes_renewed', action: 'renew', resource: 'users', resource_id: user.id });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ data: { recoveryCodes } });
 });
 
 /** Answers `null` rather than an error to visitors, for whom not being signed in is normal. */
@@ -165,7 +222,7 @@ const showInvite = asyncHandler(async (req: Request, res: Response) => {
 
 const accept = asyncHandler(async (req: Request, res: Response) => {
   const { token, name, password } = parseBody(acceptInviteSchema, req.body);
-  await respondNewSession(req, res, await acceptInvite(token, name, password, clientInfo(req)), 201);
+  await respondSignIn(req, res, await acceptInvite(token, name, password, clientInfo(req)), 201);
 });
 
 const sessions = asyncHandler(async (req: Request, res: Response) => {
@@ -183,6 +240,12 @@ const rename = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const authController = {
+  secondFactor,
+  twoFactor,
+  setUpTwoFactor,
+  enableTwoFactor,
+  disableTwoFactor,
+  newRecoveryCodes,
   options,
   signIn,
   refresh,

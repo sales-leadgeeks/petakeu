@@ -20,7 +20,7 @@ import type { AccountRole, AccountUser, ClientInfo, IssuedSession, SessionListIt
 
 type Queryable = Pick<PoolClient, 'query'>;
 
-export const ACCESS_TOKEN_SECONDS = 10 * 60;
+export const ACCESS_TOKEN_SECONDS = 15 * 60;
 /** Unused this long, a session ends. */
 const IDLE_DAYS = 7;
 /** However busy, a session ends after this long. */
@@ -38,6 +38,14 @@ interface UserRow {
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const USER_COLUMNS = 'u.id::text AS id, u.email, u.name, u.role';
 
+/**
+ * Sessions `s` of users `u` that still count. Where administrators need a second
+ * factor, theirs count only with one, also when the role or the rule is new.
+ */
+const usable = (adminNeedsSecondFactor: string) =>
+  `s.revoked_at IS NULL AND s.expires_at > NOW() AND u.disabled_at IS NULL
+   AND NOT (${adminNeedsSecondFactor} AND u.role = 'admin' AND NOT s.second_factor)`;
+
 function toUser(row: UserRow): AccountUser {
   return { id: row.id, email: row.email, name: row.name, role: row.role };
 }
@@ -46,6 +54,21 @@ function signingKey(): string {
   const { authSecret } = loadEnv();
   if (!authSecret) throw new Error('AUTH_SECRET is not set');
   return authSecret;
+}
+
+/** Checks signature, issuer, audience and age, with the current secret and then the one before it. */
+function verifyToken(token: string, audience: string): jwt.JwtPayload | null {
+  const { authIssuer, authSecretPrevious } = loadEnv();
+  for (const secret of [signingKey(), authSecretPrevious]) {
+    if (!secret) continue;
+    try {
+      const claims = jwt.verify(token, secret, { algorithms: ['HS256'], issuer: authIssuer, audience });
+      return typeof claims === 'object' ? claims : null;
+    } catch {
+      // Not signed with this one, or no longer valid.
+    }
+  }
+  return null;
 }
 
 function signAccessToken(userId: string, sessionId: string): string {
@@ -68,28 +91,14 @@ export function signPurposeToken(purpose: string, subject: string, seconds: numb
 }
 
 export function readPurposeToken(purpose: string, token: string): { subject: string; id: string; claims: Record<string, unknown> } | null {
-  const { authIssuer, authAudience } = loadEnv();
-  try {
-    const claims = jwt.verify(token, signingKey(), { algorithms: ['HS256'], issuer: authIssuer, audience: `${authAudience}:${purpose}` });
-    return typeof claims === 'object' && claims.sub && claims.jti ? { subject: claims.sub, id: claims.jti, claims } : null;
-  } catch {
-    return null;
-  }
+  const claims = verifyToken(token, `${loadEnv().authAudience}:${purpose}`);
+  return claims?.sub && claims.jti ? { subject: claims.sub, id: claims.jti, claims } : null;
 }
 
 /** Session id of a valid access token, or null. */
 function readAccessToken(token: string): string | null {
-  const { authIssuer, authAudience } = loadEnv();
-  try {
-    const claims = jwt.verify(token, signingKey(), {
-      algorithms: ['HS256'],
-      issuer: authIssuer,
-      audience: authAudience,
-    });
-    return typeof claims === 'object' && UUID.test(String(claims.sid)) ? String(claims.sid) : null;
-  } catch {
-    return null;
-  }
+  const sessionId = String(verifyToken(token, loadEnv().authAudience)?.sid);
+  return UUID.test(sessionId) ? sessionId : null;
 }
 
 /**
@@ -102,8 +111,8 @@ export async function authenticateAccessToken(token: string): Promise<{ user: Ac
   const { rows } = await getPgPool().query<UserRow>(
     `SELECT ${USER_COLUMNS}
        FROM user_sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.disabled_at IS NULL`,
-    [sessionId],
+      WHERE s.id = $1 AND ${usable('$2')}`,
+    [sessionId, loadEnv().requireAdminTwoFactor],
   );
   return rows[0] ? { user: toUser(rows[0]), sessionId } : null;
 }
@@ -131,12 +140,17 @@ async function issueTokens(
 }
 
 /** Starts a session for a user whose identity has just been proven. */
-export async function startSession(client: Queryable, user: AccountUser, info: ClientInfo): Promise<IssuedSession> {
+export async function startSession(
+  client: Queryable,
+  user: AccountUser,
+  info: ClientInfo,
+  { secondFactor = false }: { secondFactor?: boolean } = {},
+): Promise<IssuedSession> {
   const { rows } = await client.query<{ id: string; expires_at: Date }>(
-    `INSERT INTO user_sessions (user_id, expires_at, ip_address, user_agent)
-     VALUES ($1, NOW() + make_interval(days => $2), $3, left($4, 400))
+    `INSERT INTO user_sessions (user_id, expires_at, ip_address, user_agent, second_factor)
+     VALUES ($1, NOW() + make_interval(days => $2), $3, left($4, 400), $5)
      RETURNING id::text AS id, expires_at`,
-    [user.id, IDLE_DAYS, info.ipAddress ?? null, info.userAgent ?? null],
+    [user.id, IDLE_DAYS, info.ipAddress ?? null, info.userAgent ?? null, secondFactor],
   );
   await client.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
   return issueTokens(client, user, rows[0].id, rows[0].expires_at);
@@ -161,9 +175,9 @@ export async function refreshSession(refreshToken: string, info: ClientInfo): Pr
          FROM refresh_tokens t
          JOIN user_sessions s ON s.id = t.session_id
          JOIN users u ON u.id = s.user_id
-        WHERE t.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.disabled_at IS NULL
+        WHERE t.token_hash = $1 AND ${usable('$3')}
           FOR UPDATE OF s, t`,
-      [hashSecret(refreshToken), REUSE_GRACE_SECONDS],
+      [hashSecret(refreshToken), REUSE_GRACE_SECONDS, loadEnv().requireAdminTwoFactor],
     );
     const row = rows[0];
     if (!row) {

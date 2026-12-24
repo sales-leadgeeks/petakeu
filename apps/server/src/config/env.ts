@@ -9,7 +9,11 @@ export interface EnvConfig {
   databaseUrl?: string;
   redisUrl?: string;
   authSecret?: string;
+  /** The secret before the last rotation: still accepted, never used for anything new. */
+  authSecretPrevious?: string;
   authDisabled: boolean;
+  /** Administrators cannot do anything before they have set up a second factor. */
+  requireAdminTwoFactor: boolean;
   authIssuer: string;
   authAudience: string;
   /** Address of the web app, for links in e-mails. No trailing slash. */
@@ -32,7 +36,9 @@ export function loadEnv(): EnvConfig {
     databaseUrl: process.env.DATABASE_URL,
     redisUrl: process.env.REDIS_URL,
     authSecret: process.env.AUTH_SECRET,
+    authSecretPrevious: process.env.AUTH_SECRET_PREVIOUS || undefined,
     authDisabled: process.env.AUTH_DISABLED === 'true',
+    requireAdminTwoFactor: process.env.REQUIRE_ADMIN_TWO_FACTOR === 'true',
     authIssuer: process.env.AUTH_ISSUER || 'petakeu',
     authAudience: process.env.AUTH_AUDIENCE || 'petakeu-api',
     appPublicUrl: (process.env.APP_PUBLIC_URL || 'http://localhost:5173').replace(/\/+$/, ''),
@@ -69,6 +75,9 @@ export function assertAuthConfig(env: EnvConfig): void {
       `AUTH_SECRET must be set to at least ${MIN_SECRET_LENGTH} characters (make one with "openssl rand -base64 48"). ` +
         'For local development without sign-in, set AUTH_DISABLED=true instead'
     );
+  }
+  if (env.authSecretPrevious && env.authSecretPrevious.length < MIN_SECRET_LENGTH) {
+    throw new Error(`AUTH_SECRET_PREVIOUS must be the former AUTH_SECRET, or be left out`);
   }
   if (env.nodeEnv === 'production' && !process.env.APP_PUBLIC_URL) {
     throw new Error('APP_PUBLIC_URL must be set to the address of the web app: invitations and password resets link to it');

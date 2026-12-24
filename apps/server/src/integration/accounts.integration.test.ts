@@ -95,8 +95,8 @@ describe('accounts and sessions', { timeout: 30_000 }, () => {
     it('gives an existing person a reset link instead, and makes them administrator', async () => {
       const { email, id } = await member();
       await getPgPool().query("UPDATE users SET role = 'viewer', disabled_at = NOW() WHERE id = $1", [id]);
-      const { link, existing } = await adminLink(email.toUpperCase(), 'Siti');
-      expect(existing).toBe(true);
+      const { link, userId } = await adminLink(email.toUpperCase(), 'Siti');
+      expect(userId).toBe(id);
       expect((await new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token: tokenIn(link), password: NEW_PASSWORD })).status).toBe(204);
       expect((await new Browser(app.baseUrl).login(email, NEW_PASSWORD)).body.data).toMatchObject({ user: { role: 'admin' } });
     });

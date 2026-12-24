@@ -9,6 +9,8 @@ import {
   setUserRegions,
   updateUser,
 } from '../services/user-service';
+import { resetTwoFactor } from '../services/two-factor-service';
+import { AppError } from '../utils/app-error';
 import { asyncHandler } from '../utils/async-handler';
 import { auditRequest } from '../utils/audit-request';
 import { parseBody } from '../utils/parse-body';
@@ -88,4 +90,13 @@ const endSessions = asyncHandler(async (req: Request, res: Response) => {
   res.json({ data: result });
 });
 
-export const userController = { list, invites, invite, resendInvite, cancelInvite, update, setRegions, resetPassword, endSessions };
+const clearTwoFactor = asyncHandler(async (req: Request, res: Response) => {
+  const id = userId(req);
+  // Otherwise a session left open could drop the second factor without a code.
+  if (id === req.user?.sub) throw new AppError('Gunakan halaman Profil & keamanan untuk akun Anda sendiri', 409);
+  await resetTwoFactor(id);
+  await audit(req, 'reset_two_factor', id);
+  res.status(204).end();
+});
+
+export const userController = { list, invites, invite, resendInvite, cancelInvite, update, setRegions, resetPassword, resetTwoFactor: clearTwoFactor, endSessions };

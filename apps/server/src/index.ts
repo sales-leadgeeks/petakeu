@@ -5,6 +5,7 @@ import { invalidateCaches, shutdownRedis } from './db/redis';
 import { runMigrations } from './db/migrate';
 import { initStorage } from './services/storage-service';
 import { loadRegionReference } from './services/region-reference-service';
+import { resealTwoFactorSecrets } from './services/two-factor-service';
 import { startUploadWorker } from './jobs/upload-worker';
 import { startReportWorker } from './jobs/report-worker';
 import { startVisualReportWorker } from './jobs/visual-report-worker';
@@ -32,6 +33,8 @@ async function main() {
     await runMigrations();
     logger.info('[petakeu] Migrations completed');
     await loadRegionReference();
+    const resealed = await resealTwoFactorSecrets();
+    if (resealed > 0) logger.info({ resealed }, 'Two-factor secrets moved to the new AUTH_SECRET');
     // The previous version may have cached answers in another shape.
     await invalidateCaches();
   } catch (err) {
