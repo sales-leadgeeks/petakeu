@@ -139,18 +139,18 @@ async function issueTokens(
   };
 }
 
-/** Starts a session for a user whose identity has just been proven. */
+/** Starts a session for a user whose identity has just been proven. `hours` limits it further than usual. */
 export async function startSession(
   client: Queryable,
   user: AccountUser,
   info: ClientInfo,
-  { secondFactor = false }: { secondFactor?: boolean } = {},
+  { secondFactor = false, hours }: { secondFactor?: boolean; hours?: number } = {},
 ): Promise<IssuedSession> {
   const { rows } = await client.query<{ id: string; expires_at: Date }>(
-    `INSERT INTO user_sessions (user_id, expires_at, ip_address, user_agent, second_factor)
-     VALUES ($1, NOW() + make_interval(days => $2), $3, left($4, 400), $5)
+    `INSERT INTO user_sessions (user_id, expires_at, ends_at, ip_address, user_agent, second_factor)
+     VALUES ($1, LEAST(NOW() + make_interval(days => $2), NOW() + make_interval(hours => $6)), NOW() + make_interval(hours => $6), $3, left($4, 400), $5)
      RETURNING id::text AS id, expires_at`,
-    [user.id, IDLE_DAYS, info.ipAddress ?? null, info.userAgent ?? null, secondFactor],
+    [user.id, IDLE_DAYS, info.ipAddress ?? null, info.userAgent ?? null, secondFactor, hours ?? null],
   );
   await client.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
   return issueTokens(client, user, rows[0].id, rows[0].expires_at);
@@ -207,7 +207,7 @@ export async function refreshSession(refreshToken: string, info: ClientInfo): Pr
     const updated = await client.query<{ expires_at: Date }>(
       `UPDATE user_sessions
           SET last_used_at = NOW(),
-              expires_at = LEAST(NOW() + make_interval(days => $2), created_at + make_interval(days => $3)),
+              expires_at = LEAST(NOW() + make_interval(days => $2), created_at + make_interval(days => $3), ends_at),
               ip_address = COALESCE($4, ip_address)
         WHERE id = $1 RETURNING expires_at`,
       [row.session_id, IDLE_DAYS, MAX_DAYS, info.ipAddress ?? null],

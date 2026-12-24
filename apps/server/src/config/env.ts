@@ -3,6 +3,8 @@ import {
   ScheduledReportConfig,
 } from '../types/scheduled-report';
 
+import { loadOidcConfig } from './oidc';
+
 export interface EnvConfig {
   port: number;
   nodeEnv: string;
@@ -76,6 +78,7 @@ export function assertAuthConfig(env: EnvConfig): void {
         'For local development without sign-in, set AUTH_DISABLED=true instead'
     );
   }
+  loadOidcConfig();
   if (env.authSecretPrevious && env.authSecretPrevious.length < MIN_SECRET_LENGTH) {
     throw new Error(`AUTH_SECRET_PREVIOUS must be the former AUTH_SECRET, or be left out`);
   }

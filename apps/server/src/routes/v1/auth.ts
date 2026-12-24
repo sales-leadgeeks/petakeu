@@ -12,6 +12,8 @@ authRouter.use(ownSiteOnly);
 authRouter.get('/options', authController.options);
 authRouter.post('/login', authController.signIn);
 authRouter.post('/second-factor', authController.secondFactor);
+authRouter.post('/oidc/start', authController.startSso);
+authRouter.post('/oidc/finish', authController.finishSso);
 authRouter.post('/refresh', authController.refresh);
 authRouter.post('/logout', authController.signOut);
 authRouter.post('/forgot-password', authController.forgotPassword);

@@ -10,6 +10,8 @@ export interface ManagedUser {
   disabled: boolean;
   /** Signs in with an authenticator app as well. */
   twoFactor: boolean;
+  /** Has signed in through the agency's identity provider. */
+  sso: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   activeSessions: number;

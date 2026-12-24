@@ -65,13 +65,20 @@ function newSetup(row: FactorRow): { setup: Omit<TwoFactorSetup, 'token'>; seale
 }
 
 /**
- * Goes on after a proven password or invitation: starts the session, or asks for
- * the second factor first. Call inside a transaction.
+ * Goes on after a proven password, invitation or provider sign-in: starts the
+ * session, or asks for the second factor first. Call inside a transaction.
  */
-export async function continueSignIn(client: Queryable, userId: string, info: ClientInfo): Promise<SignInResult> {
+export async function continueSignIn(
+  client: Queryable,
+  userId: string,
+  info: ClientInfo,
+  { secondFactorShown = false, sessionHours }: { secondFactorShown?: boolean; sessionHours?: number } = {},
+): Promise<SignInResult> {
   const row = await lockAccount(client, userId);
-  if (!row.enabled && !isRequired(row.role)) return startSession(client, toUser(row), info);
-  const challenge = (claims: object) => signPurposeToken(CHALLENGE_PURPOSE, row.id, TOKEN_SECONDS, { mark: passwordMark(row), ...claims });
+  if (secondFactorShown || (!row.enabled && !isRequired(row.role))) {
+    return startSession(client, toUser(row), info, { secondFactor: secondFactorShown, hours: sessionHours });
+  }
+  const challenge = (claims: object) => signPurposeToken(CHALLENGE_PURPOSE, row.id, TOKEN_SECONDS, { mark: passwordMark(row), hours: sessionHours, ...claims });
   if (row.enabled) return { twoFactor: { challenge: challenge({}) } };
   const { setup, sealed } = newSetup(row);
   return { twoFactor: { challenge: challenge({ sealed }), setup } };
@@ -136,7 +143,10 @@ export async function completeSignIn(
     const used = row.enabled ? await useFactor(client, row, code) : recoveryCodes && 'app';
     if (!used) throw new AppError(WRONG_CODE, 401, { code: 'WRONG_CODE' });
     await clearAttempts(client, attemptKey(row.id));
-    const session = await startSession(client, toUser(row), info, { secondFactor: true });
+    const session = await startSession(client, toUser(row), info, {
+      secondFactor: true,
+      hours: typeof read.claims.hours === 'number' ? read.claims.hours : undefined,
+    });
     return { session, usedRecoveryCode: used === 'recovery', ...(recoveryCodes ? { recoveryCodes } : {}) };
   });
 }

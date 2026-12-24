@@ -1,4 +1,5 @@
 import { DEV_USER_ID, loadEnv } from '../config/env';
+import { loadOidcConfig } from '../config/oidc';
 import { getPgPool } from '../db/postgres';
 import { inTransaction } from '../db/transaction';
 import { AppError } from '../utils/app-error';
@@ -347,6 +348,21 @@ export async function previewInvite(secret: string): Promise<InvitePreview> {
   return { email: invite.email, name: invite.name, role: invite.role, expiresAt: invite.expires_at.toISOString() };
 }
 
+/** Uses up the open invitation for a proven address, if there is one: signing in through the provider answers it. */
+export async function takeInviteFor(
+  client: Queryable,
+  email: string,
+): Promise<{ role: AccountRole; regionIds: string[]; createdBy: string } | null> {
+  const { rows } = await client.query<{ role: AccountRole; regionIds: string[]; createdBy: string }>(
+    `UPDATE user_invites i SET accepted_at = NOW()
+      WHERE i.email = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > NOW()
+        AND ${stillTrusted('i.created_by', '$2')}
+      RETURNING i.role, i.region_ids::text[] AS "regionIds", i.created_by AS "createdBy"`,
+    [email, trustedActor()],
+  );
+  return rows[0] ?? null;
+}
+
 /** Creates the account an invitation describes and signs it in. */
 export async function acceptInvite(secret: string, name: string, password: string, info: ClientInfo): Promise<SignInResult> {
   const { userId, result } = await inTransaction(async (client) => {
@@ -385,5 +401,9 @@ export async function updateName(userId: string, name: string): Promise<AccountU
 }
 
 export function authOptions(): AuthOptions {
-  return { passwordResetByEmail: isMailConfigured() };
+  const sso = loadOidcConfig();
+  return {
+    passwordResetByEmail: isMailConfigured(),
+    sso: sso && { label: sso.label, decidesAccess: Boolean(sso.roleClaim || sso.regionClaim) },
+  };
 }

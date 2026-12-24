@@ -13,6 +13,7 @@ import {
   updateName,
   verifySecondFactor,
 } from '../services/account-service';
+import { OIDC_FLOW_SECONDS, finishOidc, startOidc } from '../services/oidc-service';
 import { disable, finishSetup, renewRecoveryCodes, twoFactorStatus } from '../services/two-factor-service';
 import {
   ACCESS_TOKEN_SECONDS,
@@ -40,6 +41,7 @@ import {
   passwordSchema,
   resetPasswordSchema,
   secondFactorSchema,
+  ssoAnswerSchema,
   setupCodeSchema,
   updateMeSchema,
 } from '../validators/auth';
@@ -50,6 +52,8 @@ import type { ClientInfo, IssuedSession, SignInResult, SignedInSession } from '.
 const REFRESH_COOKIE = 'petakeu_refresh';
 const DEVICE_COOKIE = 'petakeu_device';
 const DEVICE_COOKIE_DAYS = 180;
+/** Only while someone is at the identity provider. */
+const SSO_COOKIE = 'petakeu_sso';
 /** The cookie is sent to these endpoints only. */
 const COOKIE_PATH = '/api/auth';
 
@@ -118,6 +122,20 @@ const secondFactor = asyncHandler(async (req: Request, res: Response) => {
   const { challenge, code } = parseBody(secondFactorSchema, req.body);
   const { session, recoveryCodes } = await verifySecondFactor(challenge, code, clientInfo(req));
   await respondNewSession(req, res, session, 200, recoveryCodes ? { recoveryCodes } : {});
+});
+
+const startSso = asyncHandler(async (_req: Request, res: Response) => {
+  const { url, flow } = await startOidc();
+  res.cookie(SSO_COOKIE, flow, { ...cookieOptions(), maxAge: OIDC_FLOW_SECONDS * 1000 });
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ data: { url } });
+});
+
+const finishSso = asyncHandler(async (req: Request, res: Response) => {
+  const { query } = parseBody(ssoAnswerSchema, req.body);
+  const flow = readCookie(req, SSO_COOKIE);
+  res.clearCookie(SSO_COOKIE, cookieOptions());
+  await respondSignIn(req, res, await finishOidc(query, flow, clientInfo(req)));
 });
 
 const twoFactor = asyncHandler(async (req: Request, res: Response) => {
@@ -240,6 +258,8 @@ const rename = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const authController = {
+  startSso,
+  finishSso,
   secondFactor,
   twoFactor,
   setUpTwoFactor,

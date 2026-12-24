@@ -47,7 +47,7 @@ export type SignInResult = IssuedSession | TwoFactorStep;
 
 export interface TwoFactorStatus {
   enabled: boolean;
-  /** False for accounts that sign in through an identity provider, which has its own second factor. */
+  /** Setting it up asks for the password, so not for accounts that only sign in through an identity provider. */
   available: boolean;
   /** This installation demands it from administrators. */
   required: boolean;
@@ -74,4 +74,6 @@ export interface InvitePreview {
 export interface AuthOptions {
   /** False when no mail server is configured: only an admin can reset a password. */
   passwordResetByEmail: boolean;
+  /** Sign-in through the agency's identity provider. `decidesAccess`: roles or regions come from there. */
+  sso: { label: string; decidesAccess: boolean } | null;
 }

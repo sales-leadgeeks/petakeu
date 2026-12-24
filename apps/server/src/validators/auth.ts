@@ -26,5 +26,7 @@ export const updateMeSchema = z.object({ name: personName }).strict();
 const code = z.string().trim().min(6, 'Masukkan kode').max(40);
 export const secondFactorSchema = z.object({ challenge: z.string().min(20).max(2000), code }).strict();
 export const setupCodeSchema = z.object({ token: z.string().min(20).max(2000), code }).strict();
+/** The query string the identity provider added to the return address. */
+export const ssoAnswerSchema = z.object({ query: z.string().min(1).max(8000) }).strict();
 export const passwordSchema = z.object({ password }).strict();
 export const codeSchema = z.object({ code }).strict();
