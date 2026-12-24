@@ -6,9 +6,10 @@ build
 .env.*
 coverage
 *.log
-uploads
-reports
-!apps/web/src/components/reports/
+/uploads/
+/reports/
+/apps/server/uploads/
+/apps/server/reports/
 .turbo
 *.tsbuildinfo
 /apps/web/.vite-config/
