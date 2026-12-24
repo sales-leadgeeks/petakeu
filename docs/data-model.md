@@ -657,7 +657,7 @@ interface ApprovalReviewInput {
 | 1.5 (pending release) | Persisted report-builder filters (`008_report_filters.sql`) |
 | 1.6 (pending release) | `report_jobs.requested_by` (`010`), `fiscal_alert_events` (`011`), `reporting_matrix_notes` (`012`), `saved_views` (`013`), `user_region_scopes` (`014`) |
 | 1.7 (pending release) | `report_templates` ownership columns and unique name index (`019`) |
-| 1.8 (pending release) | Official regions (`020`); revenue types, fiscal rules and one definition of revenue (`021`); accounts, sessions and invitations (`022`) |
+| 1.8 (pending release) | Official regions (`020`); revenue types, fiscal rules and one definition of revenue (`021`); accounts, sessions and invitations (`022`); corrections (`023`) |
 | 2.0 (future) | Historical boundary changes table and optional payment partitioning |
 
 ---

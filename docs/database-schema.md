@@ -287,7 +287,8 @@ origin metadata, and structured details used by the audit query API.
 
 One non-negative gross target per `(region_id, period, revenue_type)`. The period is
 the first day of its month; `region_id` references `regions(id)` with `ON DELETE CASCADE`.
-A target is compared with revenue of the same month and type only.
+A target is compared with revenue of the same month and type only. The view `target_facts` adds `public_target`: what visitors'
+percentages use while an uploaded target awaits publication.
 
 ### 6a. `revenue_types` and `fiscal_rules`
 
@@ -296,7 +297,7 @@ A target is compared with revenue of the same month and type only.
 `fiscal_rules` holds the provincial share as a fraction (`rate`, five decimals) for a `revenue_type` (`NULL`: all), a
 `region_id` (`NULL`: national; otherwise a province or kabupaten/kota) and the months `effective_from` to `effective_to`
 (`NULL`: open). An exclusion constraint rejects two rules for the same scope in the same month. Rules are never edited:
-a change ends one version and adds the next. See [ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md).
+a change ends one version and adds the next, and `voided` marks one that was replaced in the month it started. See [ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md).
 
 ### 7. `approval_workflows` and `approval_workflow_events`
 
@@ -554,7 +555,8 @@ ORDER BY month;
 | Version | Description | Status |
 |---------|-------------|--------|
 | 022 | Accounts, sessions, password resets, invitations and sign-in attempts | Pending release |
-| 023+ | Optional historical boundary and payment partitioning work | Future |
+| 023 | Void fiscal rules, repeated uploads of a saved file, targets published with their upload (`target_facts`) | Pending release |
+| 024+ | Optional historical boundary and payment partitioning work | Future |
 
 ---
 
