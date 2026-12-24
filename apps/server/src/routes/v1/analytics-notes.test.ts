@@ -158,16 +158,16 @@ describe("reporting-matrix note routes", () => {
     );
   });
 
-  it("checks the region scope with the actor (incl. regionIds claim) on PUT and DELETE", async () => {
+  it("checks the region scope with the actor on PUT and DELETE", async () => {
     vi.mocked(analyticsService.upsertReportingNote).mockResolvedValue({ note: "x", updatedBy: "op", updatedAt: "2026-04-01T00:00:00.000Z" });
     vi.mocked(analyticsService.deleteReportingNote).mockResolvedValue(undefined);
-    const user = { sub: "op-jatim", role: "operator", regionIds: [REGION_ID] };
+    const user = { sub: "op-jatim", role: "operator" };
     const headers = { "x-test-user": JSON.stringify(user), "content-type": "application/json" };
 
     await fetch(`${baseUrl}${NOTE_PATH}`, { method: "PUT", headers, body: JSON.stringify({ note: "x" }) });
     await fetch(`${baseUrl}${NOTE_PATH}`, { method: "DELETE", headers });
 
-    const expectedActor = { id: "op-jatim", role: "operator", regionIds: [REGION_ID] };
+    const expectedActor = { id: "op-jatim", role: "operator" };
     expect(assertRegionsInScope).toHaveBeenNthCalledWith(1, expectedActor, [REGION_ID]);
     expect(assertRegionsInScope).toHaveBeenNthCalledWith(2, expectedActor, [REGION_ID]);
   });

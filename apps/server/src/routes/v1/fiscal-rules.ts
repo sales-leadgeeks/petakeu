@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import { fiscalRuleController } from '../../controllers/fiscal-rule-controller';
-import { requireAuth, requireRole } from '../../middleware/auth';
+import { allowVisitors, requireAuth, requireRole } from '../../middleware/auth';
 
 export const fiscalRuleRouter = Router();
 
@@ -13,4 +13,4 @@ fiscalRuleRouter.post('/:id/end', requireAuth, requireRole('admin'), fiscalRuleC
 export const revenueTypeRouter = Router();
 
 // Names only; the public map offers them as a filter.
-revenueTypeRouter.get('/', requireAuth, fiscalRuleController.listRevenueTypes);
+revenueTypeRouter.get('/', allowVisitors, fiscalRuleController.listRevenueTypes);

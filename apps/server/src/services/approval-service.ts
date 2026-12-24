@@ -507,6 +507,10 @@ export async function getWorkflow(identifier: string): Promise<ApprovalWorkflow>
 function rowToListItem(row: ApprovalRow): ApprovalWorkflowListItem {
   return {
     ...rowToWorkflow(row),
+    submittedByName: (row.submitted_by_name as string | null) ?? null,
+    reviewedByName: (row.reviewed_by_name as string | null) ?? null,
+    approvedByName: (row.approved_by_name as string | null) ?? null,
+    publishedByName: (row.published_by_name as string | null) ?? null,
     upload: {
       filename: (row.upload_filename as string | null) ?? null,
       createdBy: (row.upload_created_by as string | null) ?? null,
@@ -554,7 +558,9 @@ export async function listWorkflows(options: ApprovalListOptions = {}): Promise<
             w.submitted_by, w.submitted_at, w.reviewed_by, w.reviewed_at,
             w.review_notes, w.review_metadata, w.approved_by, w.approved_at,
             w.published_by, w.published_at, w.created_at, w.updated_at,
-            u.filename AS upload_filename, u.created_by AS upload_created_by,
+            user_display_name(w.submitted_by) AS submitted_by_name, user_display_name(w.reviewed_by) AS reviewed_by_name,
+            user_display_name(w.approved_by) AS approved_by_name, user_display_name(w.published_by) AS published_by_name,
+            u.filename AS upload_filename, user_display_name(u.created_by) AS upload_created_by,
             u.row_count AS upload_row_count, u.confirmed_at AS upload_confirmed_at,
             COUNT(*) OVER() AS total_count
        FROM approval_workflows w
@@ -583,7 +589,7 @@ export async function listWorkflows(options: ApprovalListOptions = {}): Promise<
 
 export async function listFiscalPeriodLocks(): Promise<FiscalPeriodLock[]> {
   const result = await getPgPool().query(
-    `SELECT period, locked_at, locked_by, reason
+    `SELECT period, locked_at, user_display_name(locked_by) AS locked_by, reason
        FROM fiscal_period_locks
       ORDER BY period DESC`
   );
@@ -616,7 +622,7 @@ export async function lockFiscalPeriod(
     const inserted = await client.query(
       `INSERT INTO fiscal_period_locks(period, locked_by, reason)
        VALUES($1::date, $2, $3)
-       RETURNING period, locked_at, locked_by, reason`,
+       RETURNING period, locked_at, user_display_name(locked_by) AS locked_by, reason`,
       [toDatabasePeriod(normalizedPeriod), actor.id, reason ?? null]
     );
     await client.query(

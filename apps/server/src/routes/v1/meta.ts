@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import { metaController } from '../../controllers/meta-controller';
-import { requireAuth, requireRole } from '../../middleware/auth';
+import { allowVisitors, requireAuth, requireRole } from '../../middleware/auth';
 
 export const metaRouter = Router();
 
@@ -36,7 +36,7 @@ export const metaRouter = Router();
  *       '500':
  *         $ref: '#/components/responses/InternalServerError'
  */
-metaRouter.get('/freshness', requireAuth, metaController.getFreshness);
+metaRouter.get('/freshness', allowVisitors, metaController.getFreshness);
 
 /**
  * @swagger

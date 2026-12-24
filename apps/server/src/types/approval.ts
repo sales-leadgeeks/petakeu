@@ -9,10 +9,8 @@ export type ApprovalEventType = (typeof APPROVAL_EVENT_TYPES)[number];
 export interface ApprovalActor {
   id: string;
   role: Role;
-  /** Validated JWT `email` claim; used only for approval notifications. */
+  /** Used only for approval notifications. */
   email?: string;
-  /** Optional JWT `regionIds` claim; only ever narrows the DB scope (Step 5.3). */
-  regionIds?: string[];
 }
 
 /** The caller as seen by region-scope enforcement (built from `req.user`). */
@@ -64,12 +62,17 @@ export interface FiscalPeriodLock {
 
 export interface ApprovalUploadSummary {
   filename: string | null;
+  /** Name of the uploader. */
   createdBy: string | null;
   rowCount: number | null;
   confirmedAt: string | null;
 }
 
 export interface ApprovalWorkflowListItem extends ApprovalWorkflow {
+  submittedByName: string | null;
+  reviewedByName: string | null;
+  approvedByName: string | null;
+  publishedByName: string | null;
   upload: ApprovalUploadSummary;
 }
 

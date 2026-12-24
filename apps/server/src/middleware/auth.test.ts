@@ -1,7 +1,12 @@
-import jwt from 'jsonwebtoken';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { hasMinimumRole, isAuthPayload, isPublicRole, isRole, requireAnyRole, requireRole } from './auth';
+import { authenticateAccessToken } from '../services/session-service';
+
+import { allowVisitors, hasMinimumRole, isPublicRole, isRole, requireAnyRole, requireAuth, requireRole } from './auth';
+
+import type { Request, Response } from 'express';
+
+vi.mock('../services/session-service', () => ({ authenticateAccessToken: vi.fn() }));
 
 describe('role hierarchy', () => {
   it('recognizes the four supported roles and rejects unknown claims', () => {
@@ -54,135 +59,57 @@ describe('isPublicRole', () => {
   });
 });
 
-describe('reserved system: sub prefix', () => {
-  it('rejects a payload whose sub starts with "system:"', () => {
-    expect(isAuthPayload({ sub: 'system:scheduler', role: 'admin' })).toBe(false);
-    expect(isAuthPayload({ sub: 'system:anything', role: 'viewer' })).toBe(false);
-    expect(isAuthPayload({ sub: 'system:', role: 'operator' })).toBe(false);
+describe('identifying the caller', () => {
+  const account = { id: 'u-1', email: 'op@contoh.go.id', name: 'Operator', role: 'operator' as const };
+
+  beforeEach(() => {
+    vi.stubEnv('AUTH_DISABLED', 'false');
+    vi.mocked(authenticateAccessToken).mockReset();
   });
+  afterEach(() => vi.unstubAllEnvs());
 
-  it('still accepts subs that merely contain or resemble the prefix', () => {
-    expect(isAuthPayload({ sub: 'system', role: 'operator' })).toBe(true);
-    expect(isAuthPayload({ sub: 'systemic:user', role: 'operator' })).toBe(true);
-    expect(isAuthPayload({ sub: 'user:system:1', role: 'operator' })).toBe(true);
-  });
-
-  describe('requireAuth with a signed token', () => {
-    afterEach(() => {
-      vi.unstubAllEnvs();
-      vi.resetModules();
-    });
-
-    async function authenticate(claims: Record<string, unknown>) {
-      vi.resetModules();
-      vi.stubEnv('AUTH_SECRET', 'unit-test-secret');
-      vi.stubEnv('AUTH_DISABLED', 'false');
-      const { requireAuth } = await import('./auth');
-      const token = jwt.sign(claims, 'unit-test-secret');
-      const req = { headers: { authorization: `Bearer ${token}` } } as { headers: Record<string, string>; user?: unknown };
-      let error: unknown;
-      requireAuth(req as never, {} as never, (err?: unknown) => {
-        error = err;
-      });
-      return { error, user: req.user };
-    }
-
-    it('answers 401 for a validly signed token with sub "system:scheduler"', async () => {
-      const { error, user } = await authenticate({ sub: 'system:scheduler', role: 'admin' });
-      expect(error).toMatchObject({ statusCode: 401 });
-      expect(user).toBeUndefined();
-    });
-
-    it('still authenticates an ordinary sub', async () => {
-      const { error, user } = await authenticate({ sub: 'operator-1', role: 'operator' });
-      expect(error).toBeUndefined();
-      expect(user).toMatchObject({ sub: 'operator-1' });
-    });
-  });
-});
-
-describe('regionIds JWT claim', () => {
-  const REGION = '00000000-0000-4000-8000-000000000035';
-
-  it('accepts a payload without the claim and with an array of region UUIDs', () => {
-    expect(isAuthPayload({ sub: 'op', role: 'operator' })).toBe(true);
-    expect(isAuthPayload({ sub: 'op', role: 'operator', regionIds: [] })).toBe(true);
-    expect(isAuthPayload({ sub: 'op', role: 'operator', regionIds: [REGION] })).toBe(true);
-  });
-
-  it('rejects a present claim that is not an array of UUID strings (BPS codes, scalars, null)', () => {
-    expect(isAuthPayload({ sub: 'op', role: 'operator', regionIds: ['3578'] })).toBe(false);
-    expect(isAuthPayload({ sub: 'op', role: 'operator', regionIds: REGION })).toBe(false);
-    expect(isAuthPayload({ sub: 'op', role: 'operator', regionIds: [REGION, 7] })).toBe(false);
-    expect(isAuthPayload({ sub: 'op', role: 'operator', regionIds: null })).toBe(false);
-  });
-
-  describe('requireAuth with a signed token', () => {
-    afterEach(() => {
-      vi.unstubAllEnvs();
-      vi.resetModules();
-    });
-
-    async function authenticate(claims: Record<string, unknown>) {
-      vi.resetModules();
-      vi.stubEnv('AUTH_SECRET', 'unit-test-secret');
-      vi.stubEnv('AUTH_DISABLED', 'false');
-      const { requireAuth } = await import('./auth');
-      const token = jwt.sign(claims, 'unit-test-secret');
-      const req = { headers: { authorization: `Bearer ${token}` } } as { headers: Record<string, string>; user?: unknown };
-      let error: unknown;
-      requireAuth(req as never, {} as never, (err?: unknown) => {
-        error = err;
-      });
-      return { error, user: req.user };
-    }
-
-    it('answers 401 for a malformed regionIds claim', async () => {
-      const { error, user } = await authenticate({ sub: 'op', role: 'operator', regionIds: ['3578'] });
-      expect(error).toMatchObject({ statusCode: 401 });
-      expect(user).toBeUndefined();
-    });
-
-    it('exposes a valid claim on req.user', async () => {
-      const { error, user } = await authenticate({ sub: 'op', role: 'operator', regionIds: [REGION] });
-      expect(error).toBeUndefined();
-      expect(user).toMatchObject({ sub: 'op', role: 'operator', regionIds: [REGION] });
-    });
-  });
-});
-
-describe('requireAuth fallback logging', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.resetModules();
-    vi.doUnmock('../utils/logger');
-  });
-
-  async function runTwice(env: Record<string, string>) {
-    vi.resetModules();
-    const logger = { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() };
-    vi.doMock('../utils/logger', () => ({ logger }));
-    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
-    const { requireAuth } = await import('./auth');
-    const users: unknown[] = [];
-    for (let i = 0; i < 2; i += 1) {
-      const req = { headers: {} } as { headers: Record<string, string>; user?: unknown };
-      requireAuth(req as never, {} as never, () => undefined);
-      users.push(req.user);
-    }
-    return { logger, users };
+  async function run(middleware: typeof requireAuth, authorization?: string) {
+    const req = { headers: { authorization } } as unknown as Request;
+    const error = await new Promise<unknown>((resolve) => middleware(req, {} as Response, resolve));
+    return { error, user: req.user };
   }
 
-  it('warns once in development when AUTH_SECRET is missing and still injects dev-user', async () => {
-    const { logger, users } = await runTwice({ NODE_ENV: 'development', AUTH_SECRET: '', AUTH_DISABLED: '' });
-    expect(users[0]).toEqual({ sub: 'dev-user', role: 'admin' });
-    expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.error).not.toHaveBeenCalled();
+  it('takes the account from the session, never from the token itself', async () => {
+    vi.mocked(authenticateAccessToken).mockResolvedValue({ user: account, sessionId: 's-1' });
+    const { error, user } = await run(requireAuth, 'Bearer abc');
+    expect(error).toBeUndefined();
+    expect(authenticateAccessToken).toHaveBeenCalledWith('abc');
+    expect(user).toEqual({ sub: 'u-1', email: 'op@contoh.go.id', name: 'Operator', role: 'operator', sessionId: 's-1' });
   });
 
-  it('logs at error level once in production with AUTH_DISABLED=true', async () => {
-    const { logger } = await runTwice({ NODE_ENV: 'production', AUTH_SECRET: '', AUTH_DISABLED: 'true' });
-    expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.warn).not.toHaveBeenCalled();
+  it('lets visitors in only where allowed', async () => {
+    expect((await run(allowVisitors)).user).toEqual({ sub: 'anonymous', role: 'public' });
+    const { error, user } = await run(requireAuth);
+    expect(error).toMatchObject({ statusCode: 401, details: { code: 'NOT_SIGNED_IN' } });
+    expect(user).toBeUndefined();
+  });
+
+  it('answers 401 to a bad token even on public pages, so that the app renews it', async () => {
+    vi.mocked(authenticateAccessToken).mockResolvedValue(null);
+    expect((await run(allowVisitors, 'Bearer expired')).error).toMatchObject({ statusCode: 401 });
+    expect((await run(allowVisitors, 'Basic abc')).error).toMatchObject({ statusCode: 401 });
+    expect(authenticateAccessToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes on a database failure instead of treating the caller as a visitor', async () => {
+    vi.mocked(authenticateAccessToken).mockRejectedValue(new Error('database away'));
+    const { error, user } = await run(allowVisitors, 'Bearer abc');
+    expect(error).toMatchObject({ message: 'database away' });
+    expect(user).toBeUndefined();
+  });
+
+  it('has no fallback identity when AUTH_SECRET is missing', async () => {
+    vi.stubEnv('AUTH_SECRET', '');
+    expect((await run(requireAuth)).error).toMatchObject({ statusCode: 401 });
+  });
+
+  it('makes everyone the developer account when sign-in is switched off', async () => {
+    vi.stubEnv('AUTH_DISABLED', 'true');
+    expect((await run(requireAuth)).user).toMatchObject({ sub: 'dev-user', role: 'admin' });
   });
 });

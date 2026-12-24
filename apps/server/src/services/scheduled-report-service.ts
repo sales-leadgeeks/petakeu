@@ -13,9 +13,8 @@ import type {
 import type { ReportStatus } from '../types/report';
 
 /**
- * Sentinel `requested_by` for scheduler-created jobs. The `system:` sub prefix is reserved:
- * requireAuth (middleware/auth.ts, RESERVED_SUB_PREFIX) rejects any JWT whose `sub` starts
- * with it, so no token can ever act as, or see the jobs of, the scheduler.
+ * Sentinel `requested_by` for scheduler-created jobs. Account ids are UUIDs,
+ * so nobody can act as, or see the jobs of, the scheduler.
  */
 export const SCHEDULED_REPORT_REQUESTER = 'system:scheduler';
 

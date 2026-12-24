@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 
 
 import { Queue } from 'bullmq';
-import jwt from 'jsonwebtoken';
 import ExcelJS from 'exceljs';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
 
@@ -10,7 +9,9 @@ import { ListBucketsCommand } from '@aws-sdk/client-s3';
 import { getS3Client } from '../db/minio';
 import { getPgPool, shutdownPg } from '../db/postgres';
 import { connectedRedisClient, getRedisClient, shutdownRedis } from '../db/redis';
+import { startSession } from '../services/session-service';
 
+import type { AccountRole } from '../types/auth';
 import type { Pool } from 'pg';
 import type { Express } from 'express';
 import type { Server } from 'node:http';
@@ -149,6 +150,12 @@ export async function closeIntegrationClients(): Promise<void> {
   }
 
   try {
+    await withTimeout(removeTestAccounts(), 1_000, 'Test account removal');
+  } catch {
+    // Same: there may be no database.
+  }
+
+  try {
     await withTimeout(shutdownPg(), 1_000, 'PostgreSQL shutdown');
   } catch {
     // A failed preflight may leave the pool without an established connection.
@@ -223,13 +230,22 @@ export async function postExcelMultipart<T = unknown>(
   });
 }
 
-export function authHeader(role: 'public' | 'viewer' | 'operator' | 'admin', subject = randomUUID()): string {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret) {
-    throw new Error('AUTH_SECRET is required to create an integration-test token');
-  }
+const TEST_EMAIL_DOMAIN = 'integration.invalid';
 
-  return `Bearer ${jwt.sign({ sub: subject, role }, secret, { expiresIn: '10m' })}`;
+/** Creates an account with a session, as signing in does, and returns its Authorization header. */
+export async function authHeader(role: AccountRole, name = 'Akun Uji'): Promise<string> {
+  const email = `${randomUUID()}@${TEST_EMAIL_DOMAIN}`;
+  const pool = getPgPool();
+  const { rows } = await pool.query<{ id: string }>(
+    'INSERT INTO users (email, name, role) VALUES ($1, $2, $3) RETURNING id::text AS id',
+    [email, name, role],
+  );
+  const { accessToken } = await startSession(pool, { id: rows[0].id, email, name, role }, {});
+  return `Bearer ${accessToken}`;
+}
+
+export async function removeTestAccounts(): Promise<void> {
+  await getPgPool().query('DELETE FROM users WHERE email LIKE $1', [`%@${TEST_EMAIL_DOMAIN}`]);
 }
 
 export function uniqueLabel(prefix: string): string {

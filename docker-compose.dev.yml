@@ -54,6 +54,8 @@ services:
       REDIS_URL: redis://redis:6379
       STORAGE_BUCKET: uploads
       STORAGE_ENDPOINT: http://minio:9000
+      # Everyone is an administrator. Remove this and set AUTH_SECRET to work with real accounts.
+      AUTH_DISABLED: "true"
     depends_on:
       postgres:
         condition: service_healthy

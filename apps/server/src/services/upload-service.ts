@@ -78,6 +78,7 @@ function rowToRecord(row: Record<string, unknown>): UploadRecord {
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     createdBy: (row.created_by as string | null) ?? null,
+    createdByName: (row.created_by_name as string | null) ?? null,
     confirmedBy: (row.confirmed_by as string | null) ?? null,
     confirmedAt: (row.confirmed_at as string | null) ?? null,
     cancelledBy: (row.cancelled_by as string | null) ?? null,
@@ -98,7 +99,7 @@ function rowToRecord(row: Record<string, unknown>): UploadRecord {
 
 /** Uploads plus their approval workflow (one per upload, `approval_workflows.upload_id` is unique). */
 const UPLOAD_WITH_APPROVAL_SELECT = `
-  SELECT u.*, w.id::text AS approval_workflow_id, w.status AS approval_status
+  SELECT u.*, user_display_name(u.created_by) AS created_by_name, w.id::text AS approval_workflow_id, w.status AS approval_status
     FROM uploads u
     LEFT JOIN approval_workflows w ON w.upload_id = u.id`;
 

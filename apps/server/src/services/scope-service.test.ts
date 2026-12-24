@@ -9,7 +9,6 @@ import {
   getUserScopeById,
   invalidateUserScope,
   isUploadVisible,
-  replaceRegionScopes,
   scopeActorFromUser,
   scopeFilterSql,
 } from "./scope-service";
@@ -79,29 +78,14 @@ describe("getUserScope", () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it("an operator with zero DB rows is unrestricted, and a claim alone grants nothing", async () => {
-    await expect(getUserScope({ id: "op-new", role: "operator" })).resolves.toMatchObject({ unrestricted: true });
-    await expect(getUserScope({ id: "op-new", role: "operator", regionIds: [BANDUNG] })).resolves.toEqual({
-      unrestricted: true,
-      regionIds: [],
-    });
+  it("an operator with zero DB rows is unrestricted", async () => {
+    await expect(getUserScope({ id: "op-new", role: "operator" })).resolves.toEqual({ unrestricted: true, regionIds: [] });
   });
 
   it("a province row expands to the province and its regencies", async () => {
     const scope = await getUserScope({ id: "op-jatim", role: "operator" });
     expect(scope.unrestricted).toBe(false);
     expect(scope.regionIds).toEqual([JATIM, MALANG, SURABAYA].sort());
-  });
-
-  it("a province DB row intersected with a regency JWT claim yields exactly that regency", async () => {
-    const scope = await getUserScope({ id: "op-jatim", role: "operator", regionIds: [SURABAYA] });
-    expect(scope).toEqual({ unrestricted: false, regionIds: [SURABAYA] });
-  });
-
-  it("a claim can only narrow: a claim outside the DB rows leaves an empty (deny-all) scope", async () => {
-    const actor = { id: "op-jatim", role: "operator" as const, regionIds: [BANDUNG] };
-    await expect(getUserScope(actor)).resolves.toEqual({ unrestricted: false, regionIds: [] });
-    await expect(assertRegionsInScope(actor, [BANDUNG])).rejects.toMatchObject({ statusCode: 403 });
   });
 
   it("caches per actor for 30 s and re-reads after invalidateUserScope", async () => {
@@ -200,72 +184,9 @@ describe("assertUploadRegionsInScope (approval submit/review)", () => {
   });
 });
 
-describe("replaceRegionScopes", () => {
-  const audit = { endpoint: "/api/admin/region-scopes/op-jatim", method: "PUT" };
-
-  it("replaces the set in one transaction, invalidates the cache and audits before/after", async () => {
-    await getUserScope({ id: "op-jatim", role: "operator" });
-    clientQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("FROM user_region_scopes WHERE user_sub = $1 ORDER BY region_id FOR UPDATE")) return { rows: [{ region_id: JATIM }] };
-      if (sql.includes("SELECT id::text AS id FROM regions")) return { rows: [{ id: JABAR }] };
-      return { rows: [] };
-    });
-    query.mockImplementation(async (sql: string, params?: unknown[]) => {
-      if (sql.includes("JOIN regions r ON r.id = s.region_id")) return { rows: [{ region_id: JABAR, name: "Jawa Barat", level: 1 }] };
-      return answer(sql, params);
-    });
-
-    const result = await replaceRegionScopes("op-jatim", [JABAR], "admin-1", audit);
-
-    expect(result).toEqual({ userSub: "op-jatim", regions: [{ regionId: JABAR, name: "Jawa Barat", level: 1 }] });
-    const statements = clientQuery.mock.calls.map(([sql]) => String(sql).trim().split(/\s+/)[0]);
-    expect(statements[0]).toBe("BEGIN");
-    expect(statements).toContain("DELETE");
-    expect(statements).toContain("INSERT");
-    expect(statements.at(-1)).toBe("COMMIT");
-    expect(logAudit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: "region_scope",
-        action: "replace",
-        resource: "user_region_scopes",
-        resource_id: "op-jatim",
-        user_id: "admin-1",
-        details: { before: [JATIM], after: [JABAR] },
-      })
-    );
-    // Cache invalidated: the next read hits the database again.
-    scopeRows = { "op-jatim": [JABAR] };
-    await expect(getUserScope({ id: "op-jatim", role: "operator" })).resolves.toEqual({
-      unrestricted: false,
-      regionIds: [BANDUNG, JABAR].sort(),
-    });
-  });
-
-  it("an empty array clears the scope (unscoped again) without INSERT", async () => {
-    clientQuery.mockResolvedValue({ rows: [] });
-    query.mockResolvedValue({ rows: [] });
-    await replaceRegionScopes("op-jatim", [], "admin-1", audit);
-    expect(clientQuery.mock.calls.some(([sql]) => String(sql).startsWith("INSERT"))).toBe(false);
-    expect(clientQuery).toHaveBeenCalledWith("DELETE FROM user_region_scopes WHERE user_sub = $1", ["op-jatim"]);
-  });
-
-  it("rejects unknown regions with 400 and rolls back", async () => {
-    clientQuery.mockImplementation(async (sql: string) => (sql.includes("SELECT id::text AS id FROM regions") ? { rows: [] } : { rows: [] }));
-    await expect(replaceRegionScopes("op-jatim", [JABAR], "admin-1", audit)).rejects.toMatchObject({ statusCode: 400 });
-    expect(clientQuery).toHaveBeenCalledWith("ROLLBACK");
-    expect(clientQuery.mock.calls.some(([sql]) => String(sql).startsWith("DELETE"))).toBe(false);
-    expect(logAudit).not.toHaveBeenCalled();
-    expect(release).toHaveBeenCalledOnce();
-  });
-});
-
 describe("scopeActorFromUser", () => {
-  it("copies sub, role and the regionIds claim; rejects a missing identity", () => {
-    expect(scopeActorFromUser({ sub: "op", role: "operator", regionIds: [SURABAYA] })).toEqual({
-      id: "op",
-      role: "operator",
-      regionIds: [SURABAYA],
-    });
+  it("copies sub, role and a usable e-mail; rejects a missing identity", () => {
+    expect(scopeActorFromUser({ sub: "op", role: "operator", email: "op@contoh.go.id" })).toEqual({ id: "op", role: "operator", email: "op@contoh.go.id" });
     expect(scopeActorFromUser({ sub: "op", role: "operator" })).toEqual({ id: "op", role: "operator" });
     expect(() => scopeActorFromUser(undefined)).toThrow();
   });

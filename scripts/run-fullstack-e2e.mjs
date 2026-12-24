@@ -79,7 +79,7 @@ try {
     if (result.status === "rejected") throw result.reason;
   }
 
-  const env = { ...stack.env, PORT: String(apiPort) };
+  const env = { ...stack.env, PORT: String(apiPort), APP_PUBLIC_URL: `http://127.0.0.1:${webPort}` };
   await evidence.run("pnpm", ["--filter", "@petakeu/server", "migrate"], { env, logFile: "migrate.log" });
   await evidence.run("pnpm", ["--filter", "@petakeu/server", "seed:regions"], { env, logFile: "seed.log" });
 

@@ -560,10 +560,10 @@ export async function getReportingMatrixDetail(regionId: string, period: string)
             revenue.gross_amount, revenue.share_amount, revenue.net_amount, revenue.is_published,
             (SELECT SUM(t.target) FROM revenue_targets t WHERE t.region_id = r.id AND t.period = month.period) AS target_amount,
             latest.upload_id::text AS upload_id, u.filename,
-            COALESCE(u.created_by, latest.meta->>'importedBy') AS imported_by,
+            user_display_name(COALESCE(u.created_by, latest.meta->>'importedBy')) AS imported_by,
             COALESCE(u.created_at, latest.updated_at) AS imported_at,
             findings.findings AS validation_findings,
-            note.note, note.updated_by AS note_updated_by, note.updated_at AS note_updated_at
+            note.note, user_display_name(note.updated_by) AS note_updated_by, note.updated_at AS note_updated_at
        FROM regions r
       CROSS JOIN (SELECT ($2 || '-01')::date AS period) month
        LEFT JOIN regions p ON p.id = r.parent_id
@@ -625,7 +625,7 @@ export async function upsertReportingNote(
         note = EXCLUDED.note,
         updated_by = EXCLUDED.updated_by,
         updated_at = NOW()
-      RETURNING note, updated_by, updated_at
+      RETURNING note, user_display_name(updated_by) AS updated_by, updated_at
     `,
     [regionId, periodDate(period), note, userId],
   );
@@ -718,8 +718,8 @@ export async function registerTarget(input: RevenueTargetInput, actor: ScopeActo
         to_char(t.period, 'YYYY-MM') AS period,
         t.revenue_type,
         t.target,
-        t.created_by,
-        t.updated_by,
+        user_display_name(t.created_by) AS created_by,
+        user_display_name(t.updated_by) AS updated_by,
         t.created_at,
         t.updated_at
       FROM upserted t
@@ -793,8 +793,8 @@ export async function listTargets(params: TargetListParams): Promise<RevenueTarg
             to_char(t.period, 'YYYY-MM') AS period,
             t.revenue_type,
             t.target,
-            t.created_by,
-            t.updated_by,
+            user_display_name(t.created_by) AS created_by,
+            user_display_name(t.updated_by) AS updated_by,
             t.created_at,
             t.updated_at
           FROM revenue_targets t

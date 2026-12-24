@@ -22,6 +22,7 @@ export interface AuditLogItem {
   event: string;
   request_id: string | null;
   user_id: string | null;
+  user_name: string | null;
   action: string;
   resource: string | null;
   resource_id: string | null;
@@ -128,6 +129,7 @@ export async function getAuditLogs(params: AuditLogQueryParams = {}): Promise<{ 
       event,
       request_id,
       user_id,
+      user_display_name(user_id) AS user_name,
       action,
       resource,
       resource_id,
@@ -193,6 +195,7 @@ export async function* iterateAuditLogs(
         audit_logs.event,
         audit_logs.request_id,
         audit_logs.user_id,
+        user_display_name(audit_logs.user_id) AS user_name,
         audit_logs.action,
         audit_logs.resource,
         audit_logs.resource_id,

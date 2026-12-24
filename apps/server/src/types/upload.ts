@@ -52,6 +52,7 @@ export interface UploadRecord {
   summary?: UploadSummary;
   errors?: UploadErrorDetail[];
   createdBy?: string | null;
+  createdByName?: string | null;
   confirmedBy?: string | null;
   confirmedAt?: string | null;
   cancelledBy?: string | null;

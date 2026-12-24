@@ -2,28 +2,22 @@ import { getPgPool } from '../db/postgres';
 import { isRole } from '../middleware/auth';
 import { AppError } from '../utils/app-error';
 
-import { logAudit } from './audit-service';
 import { isSafeEmailAddress } from './approval-notification-service';
 
 import type { PoolClient } from 'pg';
 import type { AuthPayload } from '../middleware/auth';
 import type { ApprovalScopeFilter, ScopeActor } from '../types/approval';
-import type { RegionScopeDetail, RegionScopeListItem, ScopeRegion, UserScope } from '../types/scope';
+import type { ScopeRegion, UserScope } from '../types/scope';
 
 /**
- * Region-scoped operator accounts (plan Step 5.3).
- *
- * `user_region_scopes` (migration 014) is the single source of truth. Admins
- * and users with zero rows are unrestricted (decided, backward compatible).
- * When rows exist, the effective scope is expand(rows) ∩ expand(claim) where
- * the optional JWT `regionIds` claim can only narrow, never grant.
+ * Region-scoped accounts. `user_region_scopes` (migration 014) is the single source
+ * of truth. Admins and users with zero rows are unrestricted (decided, backward compatible).
  */
 
 type Queryable = Pick<PoolClient, 'query'>;
 
 const SCOPE_CACHE_TTL_MS = 30_000;
 export const REGION_SCOPE_CODE = 'REGION_SCOPE';
-export const MAX_SCOPE_REGIONS = 200;
 
 const scopeCache = new Map<string, { expiresAt: number; scope: UserScope }>();
 
@@ -34,11 +28,10 @@ function db(client?: Queryable): Queryable {
 }
 
 function cacheKey(actor: ScopeActor): string {
-  const claim = actor.regionIds === undefined ? '-' : [...actor.regionIds].sort().join(',');
-  return `${actor.id}|${actor.role}|${claim}`;
+  return `${actor.id}|${actor.role}`;
 }
 
-/** Drop every cached scope of `userSub` (all roles/claims). Called after a PUT. */
+/** Drop every cached scope of `userSub`. Called after a change. */
 export function invalidateUserScope(userSub: string): void {
   const prefix = `${userSub}|`;
   for (const key of scopeCache.keys()) {
@@ -51,7 +44,7 @@ export function clearScopeCache(): void {
   scopeCache.clear();
 }
 
-/** Build the scope actor from the decoded JWT; 401 when the identity is unusable. */
+/** The caller as scope checks see it; 401 when the identity is unusable. */
 export function scopeActorFromUser(user: AuthPayload | undefined): ScopeActor {
   if (!user?.sub || !isRole(user.role)) {
     throw new AppError('Tidak terautentikasi', 401);
@@ -59,9 +52,6 @@ export function scopeActorFromUser(user: AuthPayload | undefined): ScopeActor {
   const actor: ScopeActor = { id: user.sub, role: user.role };
   if (isSafeEmailAddress(user.email)) {
     actor.email = user.email;
-  }
-  if (user.regionIds !== undefined) {
-    actor.regionIds = [...user.regionIds];
   }
   return actor;
 }
@@ -91,11 +81,8 @@ export async function expandScope(regionIds: readonly string[], client?: Queryab
 }
 
 /**
- * Effective scope of the caller. admin -> unrestricted; zero DB rows ->
- * unrestricted (the claim alone grants nothing); rows -> expand(rows), further
- * intersected with expand(claim) when a claim is present. Both sides are
- * expanded to descendant sets FIRST so a province row and a regency claim
- * intersect to that regency. Cached in-process per actor for 30 s.
+ * Effective scope of the caller: unrestricted for admins and users without rows,
+ * otherwise their rows with everything below them. Cached in-process for 30 s.
  */
 export async function getUserScope(actor: ScopeActor, client?: Queryable): Promise<UserScope> {
   if (actor.role === 'admin') return UNRESTRICTED;
@@ -108,21 +95,14 @@ export async function getUserScope(actor: ScopeActor, client?: Queryable): Promi
   if (rows.length === 0) {
     scope = UNRESTRICTED;
   } else {
-    const fromRows = await expandScope(rows, client);
-    let effective = fromRows;
-    if (actor.regionIds !== undefined) {
-      const fromClaim = new Set(await expandScope(actor.regionIds, client));
-      effective = fromRows.filter((id) => fromClaim.has(id));
-    }
-    scope = { unrestricted: false, regionIds: [...new Set(effective)].sort() };
+    scope = { unrestricted: false, regionIds: (await expandScope(rows, client)).sort() };
   }
   scopeCache.set(key, { expiresAt: Date.now() + SCOPE_CACHE_TTL_MS, scope });
   return scope;
 }
 
 /**
- * DB-rows-only scope for code paths without a request (the upload worker):
- * no claim, role treated as operator. A missing uploader cannot have rows and
+ * Scope for code paths without a request (the upload worker), role treated as operator. A missing uploader cannot have rows and
  * is therefore unrestricted, exactly like an operator with zero rows.
  */
 export async function getUserScopeById(userSub: string | null | undefined, client?: Queryable): Promise<UserScope> {
@@ -254,7 +234,7 @@ export async function assertUploadRegionsInScope(client: Queryable, uploadId: st
 }
 
 // ---------------------------------------------------------------------------
-// /api/me and admin endpoints
+// /api/me
 // ---------------------------------------------------------------------------
 
 function rowToRegion(row: Record<string, unknown>): ScopeRegion {
@@ -275,149 +255,6 @@ export async function scopeTopRegions(scope: UserScope, client?: Queryable): Pro
   return result.rows.map(rowToRegion);
 }
 
-async function assignedRegions(userSub: string, client?: Queryable): Promise<ScopeRegion[]> {
-  const result = await db(client).query(
-    `SELECT r.id::text AS region_id, r.name, r.level
-       FROM user_region_scopes s
-       JOIN regions r ON r.id = s.region_id
-      WHERE s.user_sub = $1
-      ORDER BY r.level, r.name`,
-    [userSub],
-  );
-  return result.rows.map(rowToRegion);
-}
-
-/**
- * Known users: union of subs with scope rows, upload creators, and audit rows
- * on the upload endpoints (operator-activity heuristic; a never-active user
- * appears only once provisioned or after acting).
- */
-export async function listRegionScopes(): Promise<RegionScopeListItem[]> {
-  const pool = getPgPool();
-  const usersResult = await pool.query(
-    `WITH subs AS (
-       SELECT user_sub AS sub FROM user_region_scopes
-       UNION
-       SELECT created_by FROM uploads WHERE created_by IS NOT NULL
-       UNION
-       SELECT user_id FROM audit_logs
-        WHERE user_id IS NOT NULL
-          AND (endpoint LIKE '/api/uploads%' OR endpoint LIKE '/api/v1/uploads%')
-     )
-     SELECT subs.sub,
-            GREATEST(
-              (SELECT MAX(u.created_at) FROM uploads u WHERE u.created_by = subs.sub),
-              (SELECT MAX(l.timestamp) FROM audit_logs l WHERE l.user_id = subs.sub)
-            ) AS last_seen_at
-       FROM subs
-      ORDER BY subs.sub`,
-  );
-  const regionsResult = await pool.query(
-    `SELECT s.user_sub, r.id::text AS region_id, r.name, r.level
-       FROM user_region_scopes s
-       JOIN regions r ON r.id = s.region_id
-      ORDER BY s.user_sub, r.level, r.name`,
-  );
-  const regionsBySub = new Map<string, ScopeRegion[]>();
-  for (const row of regionsResult.rows as Record<string, unknown>[]) {
-    const sub = String(row.user_sub);
-    const list = regionsBySub.get(sub) ?? [];
-    list.push(rowToRegion(row));
-    regionsBySub.set(sub, list);
-  }
-  return (usersResult.rows as Record<string, unknown>[]).map((row) => {
-    const regions = regionsBySub.get(String(row.sub)) ?? [];
-    return {
-      userSub: String(row.sub),
-      scoped: regions.length > 0,
-      lastSeenAt: row.last_seen_at ? new Date(String(row.last_seen_at)).toISOString() : null,
-      regions,
-    };
-  });
-}
-
-export async function getRegionScopes(userSub: string): Promise<RegionScopeDetail> {
-  return { userSub, regions: await assignedRegions(userSub) };
-}
-
-export interface ReplaceScopeAuditContext {
-  endpoint: string;
-  method: string;
-  ipAddress?: string;
-  userAgent?: string;
-}
-
-/**
- * Replace the user's scope set in one transaction (empty = unscoped again),
- * invalidate the cache and audit `{ before, after }`.
- */
-export async function replaceRegionScopes(
-  userSub: string,
-  regionIds: readonly string[],
-  actorSub: string,
-  audit: ReplaceScopeAuditContext,
-): Promise<RegionScopeDetail> {
-  const unique = [...new Set(regionIds)];
-  if (unique.length > MAX_SCOPE_REGIONS) {
-    throw new AppError(`Maksimal ${MAX_SCOPE_REGIONS} wilayah per pengguna`, 400);
-  }
-  const client = await getPgPool().connect();
-  let before: string[] = [];
-  try {
-    await client.query('BEGIN');
-    const existing = await client.query<{ region_id: string }>(
-      'SELECT region_id::text AS region_id FROM user_region_scopes WHERE user_sub = $1 ORDER BY region_id FOR UPDATE',
-      [userSub],
-    );
-    before = existing.rows.map((row) => String(row.region_id));
-    if (unique.length > 0) {
-      const known = await client.query<{ id: string }>(
-        'SELECT id::text AS id FROM regions WHERE id = ANY($1::uuid[])',
-        [unique],
-      );
-      const knownIds = new Set(known.rows.map((row) => String(row.id)));
-      const missing = unique.filter((id) => !knownIds.has(id));
-      if (missing.length > 0) {
-        throw new AppError('Wilayah tidak ditemukan', 400, { regionIds: missing });
-      }
-    }
-    await client.query('DELETE FROM user_region_scopes WHERE user_sub = $1', [userSub]);
-    if (unique.length > 0) {
-      await client.query(
-        `INSERT INTO user_region_scopes(user_sub, region_id, created_by)
-         SELECT $1, region_id, $3 FROM unnest($2::uuid[]) AS region_id`,
-        [userSub, unique, actorSub],
-      );
-    }
-    await client.query('COMMIT');
-  } catch (error) {
-    try {
-      await client.query('ROLLBACK');
-    } catch {
-      // Keep the original error.
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
-
-  invalidateUserScope(userSub);
-  await logAudit({
-    event: 'region_scope',
-    action: 'replace',
-    endpoint: audit.endpoint,
-    method: audit.method,
-    user_id: actorSub,
-    resource: 'user_region_scopes',
-    resource_id: userSub,
-    status_code: 200,
-    ip_address: audit.ipAddress,
-    user_agent: audit.userAgent,
-    details: { before, after: [...unique].sort() },
-  });
-  return getRegionScopes(userSub);
-}
-
 export const scopeService = {
   getUserScope,
   getUserScopeById,
@@ -428,8 +265,5 @@ export const scopeService = {
   scopeFilterSql,
   buildScopeFilter,
   scopeTopRegions,
-  listRegionScopes,
-  getRegionScopes,
-  replaceRegionScopes,
   invalidateUserScope,
 };

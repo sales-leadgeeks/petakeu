@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { assertAuthConfig, loadEnv } from './env';
 
-const MESSAGE = /AUTH_SECRET must be set to at least 32 characters when NODE_ENV=production/;
+const MESSAGE = /AUTH_SECRET must be set to at least 32 characters/;
 
 function envWith(vars: Record<string, string>) {
   vi.stubEnv('NODE_ENV', 'test');
@@ -15,30 +15,24 @@ function envWith(vars: Record<string, string>) {
 describe('assertAuthConfig', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it('throws in production with a missing secret', () => {
-    expect(() => assertAuthConfig(envWith({ NODE_ENV: 'production' }))).toThrow(MESSAGE);
+  it.each(['production', 'development', 'test'])('refuses a missing or short secret when NODE_ENV=%s', (nodeEnv) => {
+    expect(() => assertAuthConfig(envWith({ NODE_ENV: nodeEnv }))).toThrow(MESSAGE);
+    expect(() => assertAuthConfig(envWith({ NODE_ENV: nodeEnv, AUTH_SECRET: 'a'.repeat(31) }))).toThrow(MESSAGE);
+    const complete = { NODE_ENV: nodeEnv, AUTH_SECRET: 'a'.repeat(32), APP_PUBLIC_URL: 'https://petakeu.contoh.go.id' };
+    expect(() => assertAuthConfig(envWith(complete))).not.toThrow();
   });
 
-  it('throws in production with a 31-character secret', () => {
+  it('needs the address of the web app in production', () => {
+    const env = { NODE_ENV: 'production', AUTH_SECRET: 'a'.repeat(32), APP_PUBLIC_URL: '' };
+    expect(() => assertAuthConfig(envWith(env))).toThrow(/APP_PUBLIC_URL/);
+    expect(envWith({ APP_PUBLIC_URL: 'https://petakeu.contoh.go.id/' }).appPublicUrl).toBe('https://petakeu.contoh.go.id');
+  });
+
+  it('refuses to switch sign-in off in production, even with a secret', () => {
     expect(() =>
-      assertAuthConfig(envWith({ NODE_ENV: 'production', AUTH_SECRET: 'a'.repeat(31) }))
-    ).toThrow(MESSAGE);
-  });
-
-  it('does not throw in production with a 32-character secret', () => {
-    expect(() =>
-      assertAuthConfig(envWith({ NODE_ENV: 'production', AUTH_SECRET: 'a'.repeat(32) }))
-    ).not.toThrow();
-  });
-
-  it('does not throw in production with AUTH_DISABLED=true', () => {
-    expect(() =>
-      assertAuthConfig(envWith({ NODE_ENV: 'production', AUTH_DISABLED: 'true' }))
-    ).not.toThrow();
-  });
-
-  it('does not throw in development with a missing secret', () => {
-    expect(() => assertAuthConfig(envWith({ NODE_ENV: 'development' }))).not.toThrow();
+      assertAuthConfig(envWith({ NODE_ENV: 'production', AUTH_DISABLED: 'true', AUTH_SECRET: 'a'.repeat(32) }))
+    ).toThrow(/not allowed/);
+    expect(() => assertAuthConfig(envWith({ NODE_ENV: 'development', AUTH_DISABLED: 'true' }))).not.toThrow();
   });
 
   it('no longer implies authDisabled from a missing secret', () => {

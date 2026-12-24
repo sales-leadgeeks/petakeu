@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { requireAuth } from "../../middleware/auth";
+import { allowVisitors } from "../../middleware/auth";
 import { geoController } from "../../controllers/geo-controller";
 
 /**
@@ -78,5 +78,5 @@ import { geoController } from "../../controllers/geo-controller";
 
 export const geoRouter = Router();
 
-geoRouter.get("/choropleth", requireAuth, geoController.getChoropleth);
-geoRouter.get("/periods", requireAuth, geoController.getPeriods);
+geoRouter.get("/choropleth", allowVisitors, geoController.getChoropleth);
+geoRouter.get("/periods", allowVisitors, geoController.getPeriods);

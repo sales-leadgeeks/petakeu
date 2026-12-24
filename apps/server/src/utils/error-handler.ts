@@ -20,6 +20,8 @@ export function lockedPeriodFromDbError(err: unknown): string | null {
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
   if (err instanceof AppError) {
+    const { retryAfterSeconds } = (err.details ?? {}) as { retryAfterSeconds?: unknown };
+    if (typeof retryAfterSeconds === "number") res.setHeader("Retry-After", String(retryAfterSeconds));
     res.status(err.statusCode).json({
       error: err.message,
       details: err.details,

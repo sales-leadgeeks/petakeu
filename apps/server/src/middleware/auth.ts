@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 
+import { loadEnv } from '../config/env';
+import { authenticateAccessToken } from '../services/session-service';
 import { AppError } from '../utils/app-error';
-import { logger } from '../utils/logger';
 
 export const ROLES = ['public', 'viewer', 'operator', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
@@ -15,18 +15,14 @@ export const ROLE_HIERARCHY: Readonly<Record<Role, number>> = Object.freeze({
   admin: 3,
 });
 
+/** Who is making the request. */
 export interface AuthPayload {
+  /** The account id, `anonymous` for visitors, or `dev-user` when sign-in is switched off. */
   sub: string;
   email?: string;
+  name?: string;
   role?: Role;
-  /**
-   * Optional region-scope claim (ADR-007): region UUIDs (`regions.id`), never BPS
-   * codes. It can only NARROW the DB scope in `user_region_scopes`; it never
-   * grants anything on its own (see scope-service).
-   */
-  regionIds?: string[];
-  iat?: number;
-  exp?: number;
+  sessionId?: string;
 }
 
 declare global {
@@ -38,23 +34,15 @@ declare global {
   }
 }
 
-const AUTH_SECRET = process.env.AUTH_SECRET ?? '';
-const AUTH_DISABLED = process.env.AUTH_DISABLED === 'true';
+const VISITOR: Readonly<AuthPayload> = Object.freeze({ sub: 'anonymous', role: 'public' });
 
-let fallbackLogged = false;
-
-/** Log once per process the first time the unauthenticated dev fallback is taken. */
-function logFallbackOnce(): void {
-  if (fallbackLogged) return;
-  fallbackLogged = true;
-  if (AUTH_DISABLED && process.env.NODE_ENV === 'production') {
-    logger.error('[auth] AUTH_DISABLED=true in production; every request is treated as admin');
-  } else if (AUTH_DISABLED) {
-    logger.warn('[auth] AUTH_DISABLED=true; all requests run as dev-user/admin');
-  } else {
-    logger.warn('[auth] AUTH_SECRET is not set; all requests run as dev-user/admin (development fallback)');
-  }
-}
+/** Everyone is this administrator while AUTH_DISABLED=true, which production refuses. */
+export const DEV_USER = Object.freeze({
+  sub: 'dev-user',
+  email: 'dev@localhost.invalid',
+  name: 'Pengembang',
+  role: 'admin' as const,
+});
 
 export function isRole(value: unknown): value is Role {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value);
@@ -66,37 +54,6 @@ export function hasMinimumRole(actualRole: unknown, requiredRole: string): boole
   }
 
   return ROLE_HIERARCHY[actualRole] >= ROLE_HIERARCHY[requiredRole];
-}
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** A present `regionIds` claim must be an array of region UUID strings. */
-function isRegionIdsClaim(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string' && UUID_PATTERN.test(item));
-}
-
-/**
- * `sub` values starting with this prefix are reserved for server-internal actors
- * (e.g. `system:scheduler`, the owner of scheduled report jobs). No JWT may claim one,
- * otherwise a token could read or act on records owned by the system.
- */
-export const RESERVED_SUB_PREFIX = 'system:';
-
-export function isAuthPayload(value: unknown): value is AuthPayload {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
-
-  const payload = value as Record<string, unknown>;
-  if (Object.prototype.hasOwnProperty.call(payload, 'regionIds') && !isRegionIdsClaim(payload.regionIds)) {
-    return false;
-  }
-  return (
-    typeof payload.sub === 'string' &&
-    payload.sub.length > 0 &&
-    !payload.sub.startsWith(RESERVED_SUB_PREFIX) &&
-    isRole(payload.role)
-  );
 }
 
 function assertUserRole(req: Request): Role {
@@ -119,35 +76,31 @@ export function isPublicRole(req: Request): boolean {
   return !hasMinimumRole(req.user?.role, 'viewer');
 }
 
-export function requireAuth(
-  req: Request,
-  _res: Response,
-  next: NextFunction
-): void {
-  // Allow disabling auth for local dev via env flag
-  if (AUTH_DISABLED || !AUTH_SECRET) {
-    logFallbackOnce();
-    req.user = { sub: 'dev-user', role: 'admin' };
-    return next();
+async function identify(req: Request, visitorsAllowed: boolean): Promise<void> {
+  if (loadEnv().authDisabled) {
+    req.user = { ...DEV_USER };
+    return;
   }
-
   const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    return next(new AppError('Header Authorization tidak ada atau tidak valid', 401));
+  if (!header && visitorsAllowed) {
+    req.user = { ...VISITOR };
+    return;
   }
+  const account = header?.startsWith('Bearer ') ? await authenticateAccessToken(header.slice(7)) : null;
+  // An expired token is an error on public pages too: the web app then renews it.
+  if (!account) throw new AppError('Silakan masuk untuk melanjutkan', 401, { code: 'NOT_SIGNED_IN' });
+  const { user, sessionId } = account;
+  req.user = { sub: user.id, email: user.email, name: user.name, role: user.role, sessionId };
+}
 
-  const token = header.slice(7);
-  try {
-    const payload = jwt.verify(token, AUTH_SECRET);
-    if (!isAuthPayload(payload)) {
-      return next(new AppError('Klaim autentikasi tidak valid', 401));
-    }
+/** The route is for signed-in users. Follow it with `requireRole` where viewers are not enough. */
+export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+  identify(req, false).then(() => next(), next);
+}
 
-    req.user = payload;
-    next();
-  } catch (err) {
-    next(new AppError('Token tidak valid atau kedaluwarsa', 401));
-  }
+/** The route also answers visitors who are not signed in, as role `public`. */
+export function allowVisitors(req: Request, _res: Response, next: NextFunction): void {
+  identify(req, true).then(() => next(), next);
 }
 
 function requireAllowList(roles: readonly string[]) {

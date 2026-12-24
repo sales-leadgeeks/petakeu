@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "migrate": "ts-node --transpile-only src/db/migrate-cli.ts",
+    "create-admin": "ts-node --transpile-only src/cli/create-admin.ts",
     "seed:regions": "ts-node --transpile-only src/db/seed-regions-cli.ts"
   },
   "dependencies": {
@@ -56,6 +57,7 @@
     "@types/node-cron": "^3.0.11",
     "@types/pdfkit": "^0.17.6",
     "@types/pg": "^8.23.1",
+    "@types/smtp-server": "^3.5.13",
     "@types/swagger-jsdoc": "^6.0.4",
     "@types/swagger-ui-express": "^4.1.8",
     "@typescript-eslint/eslint-plugin": "^8.68.0",
@@ -64,6 +66,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-import": "^2.32.0",
     "pino-pretty": "^13.1.3",
+    "smtp-server": "^3.23.1",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.9.3",

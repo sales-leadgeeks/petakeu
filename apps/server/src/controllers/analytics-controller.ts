@@ -80,7 +80,6 @@ function noteActor(req: Request): ApprovalActor {
   if (!req.user?.sub || !isRole(req.user.role)) {
     throw new AppError('Tidak terautentikasi', 401);
   }
-  // Includes the optional `regionIds` claim for the region-scope check.
   return scopeActorFromUser(req.user);
 }
 

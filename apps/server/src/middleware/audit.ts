@@ -10,7 +10,8 @@ export function auditMiddleware(
   // Automatically audit mutative HTTP methods (POST, PUT, PATCH, DELETE)
   const isMutative = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
 
-  if (!isMutative) {
+  // Every open tab renews its session every few minutes; failures are audited where they happen.
+  if (!isMutative || req.path === '/auth/refresh') {
     return next();
   }
 
@@ -25,7 +26,7 @@ export function auditMiddleware(
       action: req.method.toLowerCase(),
       endpoint,
       method: req.method,
-      user_id: req.user?.sub,
+      user_id: req.user?.role === 'public' ? undefined : req.user?.sub,
       status_code: res.statusCode,
       ip_address: ip,
       user_agent: userAgent,

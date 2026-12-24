@@ -9,6 +9,7 @@ import { startUploadWorker } from './jobs/upload-worker';
 import { startReportWorker } from './jobs/report-worker';
 import { startVisualReportWorker } from './jobs/visual-report-worker';
 import { startAlertEvaluationWorker } from './jobs/alert-evaluation-queue';
+import { startMaintenanceCron } from './jobs/maintenance-cron';
 import { startMvRefreshCron } from './jobs/mv-refresh-cron';
 import { startScheduledReportJobs } from './jobs/scheduled-report-cron';
 import { assertAuthConfig, loadEnv } from './config/env';
@@ -56,6 +57,7 @@ async function main() {
 
   // 4. Start materialized view refresh cron
   startMvRefreshCron();
+  startMaintenanceCron();
   logger.info('[petakeu] MV refresh cron started');
 
   // 5. Start HTTP server

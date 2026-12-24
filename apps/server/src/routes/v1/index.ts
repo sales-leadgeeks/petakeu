@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import { auditMiddleware } from '../../middleware/audit';
 
+import { authRouter } from './auth';
 import { regionRouter } from './regions';
 import { geoRouter } from './geo';
 import { uploadRouter } from './uploads';
@@ -17,13 +18,14 @@ import { metaRouter } from './meta';
 import { savedViewRouter } from './saved-views';
 import { reportTemplateRouter } from './report-templates';
 import { meRouter } from './me';
-import { regionScopeRouter } from './region-scopes';
+import { userRouter } from './users';
 import { fiscalRuleRouter, revenueTypeRouter } from './fiscal-rules';
 
 export const apiRouter = Router();
 
 apiRouter.use(auditMiddleware);
 
+apiRouter.use('/auth', authRouter);
 apiRouter.use('/regions', regionRouter);
 apiRouter.use('/geo', geoRouter);
 apiRouter.use('/uploads', uploadRouter);
@@ -39,6 +41,6 @@ apiRouter.use('/meta', metaRouter);
 apiRouter.use('/saved-views', savedViewRouter);
 apiRouter.use('/report-templates', reportTemplateRouter);
 apiRouter.use('/me', meRouter);
-apiRouter.use('/admin/region-scopes', regionScopeRouter);
+apiRouter.use('/users', userRouter);
 apiRouter.use('/fiscal-rules', fiscalRuleRouter);
 apiRouter.use('/revenue-types', revenueTypeRouter);

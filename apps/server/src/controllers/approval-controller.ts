@@ -23,7 +23,6 @@ function actorFromRequest(req: Request): ApprovalActor {
     throw new AppError('Tidak terautentikasi', 401);
   }
 
-  // Carries the optional `regionIds` claim for region-scope checks (Step 5.3).
   return scopeActorFromUser(req.user);
 }
 

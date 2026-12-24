@@ -19,7 +19,7 @@ function actorId(req: Request): string {
   return req.user.sub;
 }
 
-/** Region-scope actor (`{ id: sub, role, regionIds }`); audit fields keep using `actor.id`. */
+/** The caller as region-scope checks see it. */
 function scopeActor(req: Request): ScopeActor {
   return scopeActorFromUser(req.user);
 }

@@ -10,6 +10,10 @@ export interface EnvConfig {
   redisUrl?: string;
   authSecret?: string;
   authDisabled: boolean;
+  authIssuer: string;
+  authAudience: string;
+  /** Address of the web app, for links in e-mails. No trailing slash. */
+  appPublicUrl: string;
   storageEndpoint: string;
   storageAccessKey: string;
   storageSecretKey: string;
@@ -29,6 +33,9 @@ export function loadEnv(): EnvConfig {
     redisUrl: process.env.REDIS_URL,
     authSecret: process.env.AUTH_SECRET,
     authDisabled: process.env.AUTH_DISABLED === 'true',
+    authIssuer: process.env.AUTH_ISSUER || 'petakeu',
+    authAudience: process.env.AUTH_AUDIENCE || 'petakeu-api',
+    appPublicUrl: (process.env.APP_PUBLIC_URL || 'http://localhost:5173').replace(/\/+$/, ''),
     storageEndpoint: process.env.STORAGE_ENDPOINT ?? 'http://localhost:9000',
     storageAccessKey: process.env.STORAGE_ACCESS_KEY ?? 'admin',
     storageSecretKey: process.env.STORAGE_SECRET_KEY ?? 'password123',
@@ -41,19 +48,27 @@ export function loadEnv(): EnvConfig {
   };
 }
 
+const MIN_SECRET_LENGTH = 32;
+
 /**
- * Fail fast when production would run without a usable auth secret. Outside
- * production the dev fallback in `requireAuth` stays (and warns once).
+ * Refuses to start with an unusable identity setup. Without this check a missing
+ * variable would silently give every visitor an administrator's rights.
  */
 export function assertAuthConfig(env: EnvConfig): void {
-  if (
-    env.nodeEnv === 'production' &&
-    !env.authDisabled &&
-    (!env.authSecret || env.authSecret.length < 32)
-  ) {
+  if (env.authDisabled) {
+    if (env.nodeEnv === 'production') {
+      throw new Error('AUTH_DISABLED=true is not allowed when NODE_ENV=production');
+    }
+    return;
+  }
+  if (!env.authSecret || env.authSecret.length < MIN_SECRET_LENGTH) {
     throw new Error(
-      'AUTH_SECRET must be set to at least 32 characters when NODE_ENV=production (or set AUTH_DISABLED=true explicitly to run without authentication)'
+      `AUTH_SECRET must be set to at least ${MIN_SECRET_LENGTH} characters (make one with "openssl rand -base64 48"). ` +
+        'For local development without sign-in, set AUTH_DISABLED=true instead'
     );
+  }
+  if (env.nodeEnv === 'production' && !process.env.APP_PUBLIC_URL) {
+    throw new Error('APP_PUBLIC_URL must be set to the address of the web app: invitations and password resets link to it');
   }
 }
 

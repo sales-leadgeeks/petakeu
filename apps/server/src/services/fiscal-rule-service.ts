@@ -19,8 +19,8 @@ const RULE_COLUMNS = `
   rule.region_id::text AS "regionId", region.name AS "regionName", region.level AS "regionLevel",
   rule.rate::float8 AS rate, to_char(rule.effective_from, 'YYYY-MM') AS "effectiveFrom",
   to_char(rule.effective_to, 'YYYY-MM') AS "effectiveTo", rule.version, rule.reason,
-  rule.created_by AS "createdBy", rule.created_at AS "createdAt",
-  rule.ended_by AS "endedBy", rule.ended_at AS "endedAt", rule.end_reason AS "endReason"`;
+  user_display_name(rule.created_by) AS "createdBy", rule.created_at AS "createdAt",
+  user_display_name(rule.ended_by) AS "endedBy", rule.ended_at AS "endedAt", rule.end_reason AS "endReason"`;
 const RULE_FROM = `
   FROM fiscal_rules rule
   LEFT JOIN revenue_types type ON type.code = rule.revenue_type

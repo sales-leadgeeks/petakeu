@@ -137,7 +137,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
   it('rejects a viewer from creating an upload', async () => {
     const response = await requestJson<{ error?: string }>(appServer!.baseUrl, '/api/uploads', {
       method: 'POST',
-      headers: { Authorization: authHeader('viewer') },
+      headers: { Authorization: await authHeader('viewer') },
     });
 
     expect(response.status).toBe(403);
@@ -164,13 +164,14 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
     const beforeFeature = before.features.find((feature) => String(feature.id) === region!.id);
     const beforeValue = featureValue(beforeFeature);
 
+    const operatorAuth = await authHeader('operator');
     const filename = `${source}.xlsx`;
     const workbook = await createExcelBuffer([[region!.code_bps, region!.name, period, String(amount), source]]);
     queueCreated = true;
     const enqueue = await postExcelMultipart<EnqueueUploadResponse>(
       appServer!.baseUrl,
       '/api/uploads',
-      authHeader('operator'),
+      operatorAuth,
       filename,
       workbook,
     );
@@ -181,7 +182,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
 
     const stagedUpload = await waitFor<HttpResult<UploadDetailsResponse>>(
       () => requestJson<UploadDetailsResponse>(appServer!.baseUrl, `/api/uploads/${uploadId}`, {
-        headers: { Authorization: authHeader('operator') },
+        headers: { Authorization: operatorAuth },
       }),
       (result) => result.status === 200 && ['awaiting_confirmation', 'failed'].includes(result.body.data?.status),
       { label: `upload ${uploadId} to be staged` },
@@ -192,7 +193,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
 
     const finalUpload = await requestJson<UploadDetailsResponse>(appServer!.baseUrl, `/api/uploads/${uploadId}/confirm`, {
       method: 'POST',
-      headers: { Authorization: authHeader('operator'), 'Content-Type': 'application/json' },
+      headers: { Authorization: operatorAuth, 'Content-Type': 'application/json' },
       body: '{}',
     });
     expect(finalUpload.status).toBe(200);

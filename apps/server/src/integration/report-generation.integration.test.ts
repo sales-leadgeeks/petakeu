@@ -108,18 +108,17 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     await closeIntegrationClients();
   });
 
-  it('rejects a public token from requesting an export', async () => {
+  it('does not let a visitor request an export', async () => {
     const response = await requestJson<{ error?: string }>(appServer!.baseUrl, '/api/reports/export', {
       method: 'POST',
       headers: {
-        Authorization: authHeader('public'),
         'content-type': 'application/json',
       },
       body: JSON.stringify({ period: '2020-01', regionIds: ['00000000-0000-0000-0000-000000000000'], format: 'excel' }),
     });
 
-    expect(response.status).toBe(403);
-    expect(response.body.error).toMatch(/Peran Anda tidak memiliki izin/i);
+    expect(response.status).toBe(401);
+    expect(response.body.error).toMatch(/Silakan masuk/i);
   });
 
   it('queues an Excel export, persists it in MinIO, and exposes a completed presigned URL', async () => {
@@ -138,7 +137,7 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     queueCreated = true;
     // Report jobs are owner-scoped (report-service getReportJob), so the
     // enqueue and the status poll must come from the same viewer.
-    const viewerAuth = authHeader('viewer');
+    const viewerAuth = await authHeader('viewer');
     const enqueue = await requestJson<EnqueueReportResponse>(appServer!.baseUrl, '/api/reports/export', {
       method: 'POST',
       headers: {

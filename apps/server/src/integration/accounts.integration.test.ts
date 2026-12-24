@@ -1,0 +1,321 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { adminLink } from '../cli/create-admin';
+import { getPgPool } from '../db/postgres';
+import { setMailTransportForTests } from '../services/mailer';
+import { clearScopeCache } from '../services/scope-service';
+import { purgeExpiredCredentials } from '../services/session-service';
+import { createApp } from '../server';
+import { Browser, PASSWORD, acceptLink, tokenIn } from '../test-utils/browser';
+import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure } from '../test-utils/integration';
+import { hashSecret } from '../utils/secure-token';
+
+import type { SendMailOptions } from 'nodemailer';
+import type { AppServer, IntegrationGate } from '../test-utils/integration';
+
+const DOMAIN = 'accounts.invalid';
+const NEW_PASSWORD = 'trombon senja lumut';
+
+let app: AppServer;
+let mails: SendMailOptions[] = [];
+let counter = 0;
+
+const mailLink = (mail: SendMailOptions | undefined) => String(mail?.text).match(/https?:\/\/\S+/)?.[0] ?? '';
+
+/** An account made the way people make them: by accepting an invitation. */
+async function member() {
+  counter += 1;
+  const email = `orang${counter}@${DOMAIN}`;
+  const { browser, id } = await acceptLink(app.baseUrl, (await adminLink(email, 'Nama Undangan')).link, 'Siti Rahma');
+  return { email, browser, id };
+}
+
+async function cleanUp() {
+  const pool = getPgPool();
+  await pool.query('DELETE FROM users WHERE email LIKE $1', [`%@${DOMAIN}`]);
+  await pool.query('DELETE FROM user_invites WHERE email LIKE $1', [`%@${DOMAIN}`]);
+  await pool.query('DELETE FROM login_attempts');
+}
+
+describe('accounts and sessions', () => {
+  let gate: IntegrationGate = { available: false };
+
+  beforeAll(async () => {
+    gate = await probeIntegrationInfrastructure();
+    if (!gate.available) return;
+    vi.stubEnv('AUTH_DISABLED', 'false');
+    setMailTransportForTests({ sendMail: async (mail) => void mails.push(mail) });
+    app = await listenApp(await createApp());
+  });
+
+  beforeEach(async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    mails = [];
+    clearScopeCache();
+    await cleanUp();
+  });
+
+  afterAll(async () => {
+    setMailTransportForTests(undefined);
+    vi.unstubAllEnvs();
+    if (app) await closeServer(app.server);
+    if (gate.available) await cleanUp();
+    await closeIntegrationClients();
+  });
+
+  describe('invitations', () => {
+    it('shows who is invited, creates the account once, and signs in', async () => {
+      const { link } = await adminLink(` Kepala@${DOMAIN} `, 'Kepala Bapenda');
+      const browser = new Browser(app.baseUrl);
+      const preview = await browser.send('POST', '/auth/invite', { token: tokenIn(link) });
+      expect(preview.body.data).toMatchObject({ email: `kepala@${DOMAIN}`, name: 'Kepala Bapenda', role: 'admin' });
+
+      const weak = await browser.send('POST', '/auth/accept-invite', { token: tokenIn(link), name: 'Kepala', password: 'pendek' });
+      expect(weak).toMatchObject({ status: 422, body: { details: { code: 'WEAK_PASSWORD' } } });
+
+      const accepted = await browser.send('POST', '/auth/accept-invite', { token: tokenIn(link), name: 'Kepala', password: PASSWORD });
+      expect(accepted.status).toBe(201);
+      expect((await browser.send('GET', '/me')).body.data).toMatchObject({ email: `kepala@${DOMAIN}`, name: 'Kepala', role: 'admin' });
+
+      const again = await new Browser(app.baseUrl).send('POST', '/auth/accept-invite', { token: tokenIn(link), name: 'X Y', password: PASSWORD });
+      expect(again).toMatchObject({ status: 410, body: { details: { code: 'LINK_INVALID' } } });
+    });
+
+    it('a new invitation replaces the earlier one, and an expired one is refused', async () => {
+      const email = `baru@${DOMAIN}`;
+      const first = tokenIn((await adminLink(email, 'Baru')).link);
+      const second = tokenIn((await adminLink(email, 'Baru')).link);
+      expect((await new Browser(app.baseUrl).send('POST', '/auth/invite', { token: first })).status).toBe(410);
+      expect((await new Browser(app.baseUrl).send('POST', '/auth/invite', { token: second })).status).toBe(200);
+      await getPgPool().query("UPDATE user_invites SET expires_at = NOW() - INTERVAL '1 second' WHERE email = $1", [email]);
+      expect((await new Browser(app.baseUrl).send('POST', '/auth/invite', { token: second })).status).toBe(410);
+    });
+
+    it('gives an existing person a reset link instead, and makes them administrator', async () => {
+      const { email, id } = await member();
+      await getPgPool().query("UPDATE users SET role = 'viewer', disabled_at = NOW() WHERE id = $1", [id]);
+      const { link, existing } = await adminLink(email.toUpperCase(), 'Siti');
+      expect(existing).toBe(true);
+      expect((await new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token: tokenIn(link), password: NEW_PASSWORD })).status).toBe(204);
+      expect((await new Browser(app.baseUrl).login(email, NEW_PASSWORD)).body.data).toMatchObject({ user: { role: 'admin' } });
+    });
+  });
+
+  describe('signing in', () => {
+    it('keeps the refresh token out of reach of scripts and of the database', async () => {
+      const { email } = await member();
+      const browser = new Browser(app.baseUrl);
+      const answer = await browser.login(email.toUpperCase());
+      expect(answer.status).toBe(200);
+      expect(Object.keys(answer.body.data ?? {}).sort()).toEqual(['accessToken', 'expiresIn', 'user']);
+      expect(answer.headers.get('cache-control')).toBe('no-store');
+      const cookie = answer.headers.getSetCookie()[0];
+      expect(cookie).toMatch(/HttpOnly/);
+      expect(cookie).toMatch(/SameSite=Strict/);
+      expect(cookie).toMatch(/Path=\/api\/auth/);
+      const secret = browser.cookie.split('=')[1];
+      const { rows } = await getPgPool().query('SELECT token_hash FROM refresh_tokens WHERE token_hash IN ($1, $2)', [secret, hashSecret(secret)]);
+      expect(rows).toEqual([{ token_hash: hashSecret(secret) }]);
+    });
+
+    it('answers a wrong password and an unknown address alike', async () => {
+      const { email } = await member();
+      const wrong = await new Browser(app.baseUrl).login(email, 'salah sekali ini');
+      const unknown = await new Browser(app.baseUrl).login(`tidakada@${DOMAIN}`, 'salah sekali ini');
+      expect(wrong.status).toBe(401);
+      expect(unknown.status).toBe(401);
+      expect(unknown.body).toEqual(wrong.body);
+    });
+
+    it('locks an address after five wrong passwords, whether or not it has an account', async () => {
+      const { email } = await member();
+      for (const address of [email, `tidakada@${DOMAIN}`]) {
+        const statuses = [];
+        for (let i = 0; i < 6; i += 1) statuses.push((await new Browser(app.baseUrl).login(address, 'salah sekali ini')).status);
+        expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
+      }
+      const locked = await new Browser(app.baseUrl).login(email);
+      expect(locked).toMatchObject({ status: 429, body: { details: { code: 'LOGIN_LOCKED' } } });
+      expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(30);
+
+      // The wait passes; the next wrong password doubles it.
+      await getPgPool().query("UPDATE login_attempts SET locked_until = NOW() - INTERVAL '1 second'");
+      expect((await new Browser(app.baseUrl).login(email, 'salah sekali ini')).status).toBe(401);
+      expect(Number((await new Browser(app.baseUrl).login(email)).headers.get('retry-after'))).toBeGreaterThan(90);
+      await getPgPool().query("UPDATE login_attempts SET locked_until = NOW() - INTERVAL '1 second'");
+      expect((await new Browser(app.baseUrl).login(email)).status).toBe(200);
+      expect((await getPgPool().query('SELECT 1 FROM login_attempts WHERE email_hash = $1', [hashSecret(email)])).rowCount).toBe(0);
+    });
+
+    it('counts parallel guesses', async () => {
+      const { email } = await member();
+      const answers = await Promise.all(Array.from({ length: 12 }, () => new Browser(app.baseUrl).login(email, 'salah sekali ini')));
+      expect(answers.filter((answer) => answer.status === 401)).toHaveLength(5);
+      expect(answers.filter((answer) => answer.status === 429)).toHaveLength(7);
+    });
+
+    it('tells a disabled person why, but only with the right password', async () => {
+      const { email, id } = await member();
+      await getPgPool().query('UPDATE users SET disabled_at = NOW() WHERE id = $1', [id]);
+      expect(await new Browser(app.baseUrl).login(email)).toMatchObject({ status: 403, body: { details: { code: 'ACCOUNT_DISABLED' } } });
+      expect((await new Browser(app.baseUrl).login(email, 'salah sekali ini')).body).toMatchObject({ details: { code: 'WRONG_CREDENTIALS' } });
+    });
+  });
+
+  describe('sessions', () => {
+    it('renew with a new token each time and survive a repeated request', async () => {
+      const { browser } = await member();
+      const first = browser.cookie;
+      expect((await browser.refresh()).status).toBe(200);
+      expect(browser.cookie).not.toBe(first);
+      // Another tab, or a retry after a lost answer, a moment later.
+      const twin = Object.assign(new Browser(app.baseUrl), { cookie: first });
+      expect((await twin.refresh()).body.data).toMatchObject({ user: { name: 'Siti Rahma' } });
+      expect((await browser.refresh()).body.data).toBeTruthy();
+    });
+
+    it('end for everyone when a used token comes back later', async () => {
+      const { browser, id } = await member();
+      const stolen = Object.assign(new Browser(app.baseUrl), { cookie: browser.cookie });
+      await browser.refresh();
+      await getPgPool().query(
+        "UPDATE refresh_tokens SET used_at = NOW() - INTERVAL '1 minute' WHERE used_at IS NOT NULL AND session_id IN (SELECT id FROM user_sessions WHERE user_id = $1)",
+        [id],
+      );
+      expect((await stolen.refresh()).body.data).toBeNull();
+      expect((await browser.refresh()).body.data).toBeNull();
+      expect(browser.cookie).toBe('');
+      expect((await browser.send('GET', '/me')).status).toBe(401);
+      const { rows } = await getPgPool().query("SELECT 1 FROM audit_logs WHERE event = 'auth.refresh_reused' AND user_id = $1", [id]);
+      expect(rows).toHaveLength(1);
+    });
+
+    it('answer null to visitors and to nonsense', async () => {
+      expect((await new Browser(app.baseUrl).refresh()).body).toEqual({ data: null });
+      expect((await Object.assign(new Browser(app.baseUrl), { cookie: 'petakeu_refresh=nonsense' }).refresh()).body).toEqual({ data: null });
+    });
+
+    it('stop at once on sign-out, even for an access token that has not expired', async () => {
+      const { browser } = await member();
+      const { accessToken } = browser;
+      expect((await browser.send('POST', '/auth/logout')).status).toBe(204);
+      expect(browser.cookie).toBe('');
+      expect((await browser.send('GET', '/me', undefined, accessToken)).status).toBe(401);
+    });
+
+    it('follow a changed role and a disabled account on the next request', async () => {
+      const { browser, id } = await member();
+      expect((await browser.send('GET', '/audit-logs')).status).toBe(200);
+      await getPgPool().query("UPDATE users SET role = 'viewer' WHERE id = $1", [id]);
+      expect((await browser.send('GET', '/audit-logs')).status).toBe(403);
+      await getPgPool().query('UPDATE users SET disabled_at = NOW() WHERE id = $1', [id]);
+      expect((await browser.send('GET', '/me')).status).toBe(401);
+      expect((await browser.refresh()).body.data).toBeNull();
+    });
+
+    it('are listed for their owner, who can end one or all', async () => {
+      const { email, browser } = await member();
+      const other = new Browser(app.baseUrl);
+      await other.login(email);
+      const list = (await browser.send('GET', '/auth/sessions')).body.data as unknown as { id: string; current: boolean }[];
+      expect(list.map((session) => session.current).sort()).toEqual([false, true]);
+
+      const stranger = (await member()).browser;
+      const theirs = list.find((session) => !session.current)!;
+      expect((await stranger.send('DELETE', `/auth/sessions/${theirs.id}`)).status).toBe(404);
+      expect((await browser.send('DELETE', `/auth/sessions/${theirs.id}`)).status).toBe(204);
+      expect((await other.send('GET', '/me')).status).toBe(401);
+      expect((await browser.send('GET', '/me')).status).toBe(200);
+
+      await other.login(email);
+      expect((await browser.send('POST', '/auth/logout-all')).status).toBe(204);
+      expect((await other.send('GET', '/me')).status).toBe(401);
+      expect((await browser.send('GET', '/me')).status).toBe(401);
+    });
+
+    it('refuse tokens signed for something else', async () => {
+      const { default: jwt } = await import('jsonwebtoken');
+      const { browser } = await member();
+      const claims = jwt.decode(browser.accessToken) as Record<string, unknown>;
+      const sign = (changes: Record<string, unknown>, secret = process.env.AUTH_SECRET!) => jwt.sign({ ...claims, ...changes }, secret);
+      expect((await browser.send('GET', '/me', undefined, sign({}))).status).toBe(200);
+      expect((await browser.send('GET', '/me', undefined, sign({}, 'x'.repeat(40)))).status).toBe(401);
+      expect((await browser.send('GET', '/me', undefined, sign({ aud: 'other' }))).status).toBe(401);
+      expect((await browser.send('GET', '/me', undefined, sign({ iss: 'other' }))).status).toBe(401);
+      expect((await browser.send('GET', '/me', undefined, sign({ exp: 1 }))).status).toBe(401);
+      expect((await browser.send('GET', '/me', undefined, jwt.sign(claims, '', { algorithm: 'none' }))).status).toBe(401);
+    });
+  });
+
+  describe('passwords', () => {
+    it('are reset by a mailed link that works once and ends every session', async () => {
+      const { email, browser } = await member();
+      const visitor = new Browser(app.baseUrl);
+      const known = await visitor.send('POST', '/auth/forgot-password', { email });
+      const unknown = await visitor.send('POST', '/auth/forgot-password', { email: `tidakada@${DOMAIN}` });
+      expect(known.status).toBe(202);
+      expect(unknown.body).toEqual(known.body);
+      await vi.waitFor(() => expect(mails).toHaveLength(1));
+      expect(mails[0].to).toBe(email);
+      const token = tokenIn(mailLink(mails[0]));
+
+      expect(await visitor.send('POST', '/auth/reset-password', { token, password: 'Password12345' })).toMatchObject({
+        status: 422,
+        body: { details: { code: 'WEAK_PASSWORD' } },
+      });
+      expect((await visitor.send('POST', '/auth/reset-password', { token, password: NEW_PASSWORD })).status).toBe(204);
+      expect((await visitor.send('POST', '/auth/reset-password', { token, password: NEW_PASSWORD })).status).toBe(410);
+      expect((await browser.send('GET', '/me')).status).toBe(401);
+      expect((await new Browser(app.baseUrl).login(email)).status).toBe(401);
+      expect((await new Browser(app.baseUrl).login(email, NEW_PASSWORD)).status).toBe(200);
+      await vi.waitFor(() => expect(mails).toHaveLength(2));
+      expect(mails[1].subject).toMatch(/telah diubah/);
+    });
+
+    it('can be reset while the address is locked', async () => {
+      const { email } = await member();
+      for (let i = 0; i < 6; i += 1) await new Browser(app.baseUrl).login(email, 'salah sekali ini');
+      await new Browser(app.baseUrl).send('POST', '/auth/forgot-password', { email });
+      await vi.waitFor(() => expect(mails).toHaveLength(1));
+      await new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token: tokenIn(mailLink(mails[0])), password: NEW_PASSWORD });
+      expect((await new Browser(app.baseUrl).login(email, NEW_PASSWORD)).status).toBe(200);
+    });
+
+    it('are changed with the current one, ending the other sessions only', async () => {
+      const { email, browser } = await member();
+      const other = new Browser(app.baseUrl);
+      await other.login(email);
+      const change = (currentPassword: string, newPassword: string) =>
+        browser.send('POST', '/auth/change-password', { currentPassword, newPassword });
+      expect((await change('salah sekali ini', NEW_PASSWORD)).status).toBe(422);
+      expect((await change(PASSWORD, PASSWORD)).status).toBe(422);
+      expect((await change(PASSWORD, NEW_PASSWORD)).status).toBe(204);
+      expect((await browser.send('GET', '/me')).status).toBe(200);
+      expect((await other.send('GET', '/me')).status).toBe(401);
+      expect((await new Browser(app.baseUrl).login(email, NEW_PASSWORD)).status).toBe(200);
+    });
+
+    it('never appear in the audit trail', async () => {
+      const { email, id } = await member();
+      await new Browser(app.baseUrl).login(email, 'salah sekali ini');
+      const { rows } = await getPgPool().query('SELECT event, details::text AS details FROM audit_logs WHERE user_id = $1', [id]);
+      expect(rows.map((row) => row.event)).toEqual(expect.arrayContaining(['auth.invite_accepted', 'auth.login_failed']));
+      expect(JSON.stringify(rows)).not.toMatch(/kuda|salah sekali|accounts\.invalid/);
+    });
+  });
+
+  it('forgets old sessions, links and attempts at night', async () => {
+    const { id } = await member();
+    const pool = getPgPool();
+    await pool.query("UPDATE user_sessions SET expires_at = NOW() - INTERVAL '31 days' WHERE user_id = $1", [id]);
+    await purgeExpiredCredentials();
+    expect((await pool.query('SELECT 1 FROM user_sessions WHERE user_id = $1', [id])).rowCount).toBe(0);
+  });
+
+  it('lets visitors see public figures and nothing else', async () => {
+    const visitor = new Browser(app.baseUrl);
+    expect((await visitor.send('GET', '/geo/choropleth?period=2026-01')).status).toBe(200);
+    expect((await visitor.send('GET', '/analytics/overview?from=2026-01&to=2026-01')).status).toBe(401);
+    expect((await visitor.send('GET', '/me')).status).toBe(401);
+  });
+});

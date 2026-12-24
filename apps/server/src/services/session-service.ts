@@ -1,0 +1,239 @@
+import jwt from 'jsonwebtoken';
+
+import { loadEnv } from '../config/env';
+import { getPgPool } from '../db/postgres';
+import { AppError } from '../utils/app-error';
+import { hashSecret, newSecret } from '../utils/secure-token';
+
+import { logAudit } from './audit-service';
+
+import type { PoolClient } from 'pg';
+import type { AccountRole, AccountUser, ClientInfo, IssuedSession, SessionListItem } from '../types/auth';
+
+/**
+ * A sign-in is a row in `user_sessions`. The browser holds a short-lived access
+ * token, checked against that row on every request, and a refresh token that is
+ * replaced each time it is used.
+ */
+
+type Queryable = Pick<PoolClient, 'query'>;
+
+export const ACCESS_TOKEN_SECONDS = 10 * 60;
+/** Unused this long, a session ends. */
+const IDLE_DAYS = 7;
+/** However busy, a session ends after this long. */
+const MAX_DAYS = 30;
+/** Two tabs, or a retry after a lost answer, may present the same token within this time. */
+const REUSE_GRACE_SECONDS = 10;
+
+interface UserRow {
+  id: string;
+  email: string;
+  name: string;
+  role: AccountRole;
+}
+
+const USER_COLUMNS = 'u.id::text AS id, u.email, u.name, u.role';
+
+function toUser(row: UserRow): AccountUser {
+  return { id: row.id, email: row.email, name: row.name, role: row.role };
+}
+
+function signingKey(): string {
+  const { authSecret } = loadEnv();
+  if (!authSecret) throw new Error('AUTH_SECRET is not set');
+  return authSecret;
+}
+
+function signAccessToken(userId: string, sessionId: string): string {
+  const { authIssuer, authAudience } = loadEnv();
+  return jwt.sign({ sid: sessionId }, signingKey(), {
+    algorithm: 'HS256',
+    subject: userId,
+    issuer: authIssuer,
+    audience: authAudience,
+    expiresIn: ACCESS_TOKEN_SECONDS,
+  });
+}
+
+/** Session id of a valid access token, or null. */
+function readAccessToken(token: string): string | null {
+  const { authIssuer, authAudience } = loadEnv();
+  try {
+    const claims = jwt.verify(token, signingKey(), {
+      algorithms: ['HS256'],
+      issuer: authIssuer,
+      audience: authAudience,
+    });
+    return typeof claims === 'object' && typeof claims.sid === 'string' ? claims.sid : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The account behind an access token, read from the database so that a changed
+ * role, a disabled account or an ended session takes effect on the next request.
+ */
+export async function authenticateAccessToken(token: string): Promise<{ user: AccountUser; sessionId: string } | null> {
+  const sessionId = readAccessToken(token);
+  if (!sessionId) return null;
+  const { rows } = await getPgPool().query<UserRow>(
+    `SELECT ${USER_COLUMNS}
+       FROM user_sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.id::text = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.disabled_at IS NULL`,
+    [sessionId],
+  );
+  return rows[0] ? { user: toUser(rows[0]), sessionId } : null;
+}
+
+async function issueTokens(client: Queryable, user: AccountUser, sessionId: string, expiresAt: Date): Promise<IssuedSession> {
+  const refreshToken = newSecret();
+  await client.query('INSERT INTO refresh_tokens (token_hash, session_id) VALUES ($1, $2)', [
+    hashSecret(refreshToken),
+    sessionId,
+  ]);
+  return {
+    accessToken: signAccessToken(user.id, sessionId),
+    expiresIn: ACCESS_TOKEN_SECONDS,
+    user,
+    refreshToken,
+    refreshExpiresAt: expiresAt,
+  };
+}
+
+/** Starts a session for a user whose identity has just been proven. */
+export async function startSession(client: Queryable, user: AccountUser, info: ClientInfo): Promise<IssuedSession> {
+  const { rows } = await client.query<{ id: string; expires_at: Date }>(
+    `INSERT INTO user_sessions (user_id, expires_at, ip_address, user_agent)
+     VALUES ($1, NOW() + make_interval(days => $2), $3, left($4, 400))
+     RETURNING id::text AS id, expires_at`,
+    [user.id, IDLE_DAYS, info.ipAddress ?? null, info.userAgent ?? null],
+  );
+  await client.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
+  return issueTokens(client, user, rows[0].id, rows[0].expires_at);
+}
+
+/**
+ * Exchanges a refresh token for a new pair; null when it is no longer valid.
+ * A token that was already exchanged means someone copied it, so the whole
+ * session ends for both holders.
+ */
+export async function refreshSession(refreshToken: string, info: ClientInfo): Promise<IssuedSession | null> {
+  const client = await getPgPool().connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query<UserRow & { session_id: string; reused: boolean }>(
+      `SELECT ${USER_COLUMNS}, s.id::text AS session_id,
+              COALESCE(t.used_at < clock_timestamp() - make_interval(secs => $2), FALSE) AS reused
+         FROM refresh_tokens t
+         JOIN user_sessions s ON s.id = t.session_id
+         JOIN users u ON u.id = s.user_id
+        WHERE t.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.disabled_at IS NULL
+          FOR UPDATE OF s, t`,
+      [hashSecret(refreshToken), REUSE_GRACE_SECONDS],
+    );
+    const row = rows[0];
+    if (!row) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    if (row.reused) {
+      await client.query('UPDATE user_sessions SET revoked_at = NOW() WHERE id = $1', [row.session_id]);
+      await client.query('COMMIT');
+      await logAudit({
+        event: 'auth.refresh_reused',
+        action: 'revoke',
+        endpoint: '/api/auth/refresh',
+        method: 'POST',
+        user_id: row.id,
+        resource: 'user_sessions',
+        resource_id: row.session_id,
+        status_code: 401,
+        ip_address: info.ipAddress,
+        user_agent: info.userAgent,
+      });
+      return null;
+    }
+    await client.query('UPDATE refresh_tokens SET used_at = COALESCE(used_at, clock_timestamp()) WHERE token_hash = $1', [
+      hashSecret(refreshToken),
+    ]);
+    const updated = await client.query<{ expires_at: Date }>(
+      `UPDATE user_sessions
+          SET last_used_at = NOW(),
+              expires_at = LEAST(NOW() + make_interval(days => $2), created_at + make_interval(days => $3)),
+              ip_address = COALESCE($4, ip_address)
+        WHERE id = $1 RETURNING expires_at`,
+      [row.session_id, IDLE_DAYS, MAX_DAYS, info.ipAddress ?? null],
+    );
+    const session = await issueTokens(client, toUser(row), row.session_id, updated.rows[0].expires_at);
+    await client.query('COMMIT');
+    return session;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Ends the session a refresh token belongs to. Unknown tokens are ignored. */
+export async function endSessionOf(refreshToken: string): Promise<void> {
+  await getPgPool().query(
+    `UPDATE user_sessions s SET revoked_at = NOW()
+       FROM refresh_tokens t
+      WHERE t.token_hash = $1 AND s.id = t.session_id AND s.revoked_at IS NULL`,
+    [hashSecret(refreshToken)],
+  );
+}
+
+/** Ends one of the user's own sessions. */
+export async function endSession(userId: string, sessionId: string): Promise<void> {
+  const { rowCount } = await getPgPool().query(
+    'UPDATE user_sessions SET revoked_at = NOW() WHERE id::text = $1 AND user_id::text = $2 AND revoked_at IS NULL',
+    [sessionId, userId],
+  );
+  if (!rowCount) throw new AppError('Sesi tidak ditemukan', 404);
+}
+
+/** Ends every session of a user, optionally keeping the one in use. Returns how many ended. */
+export async function endAllSessions(client: Queryable, userId: string, keepSessionId?: string): Promise<number> {
+  const { rowCount } = await client.query(
+    `UPDATE user_sessions SET revoked_at = NOW()
+      WHERE user_id::text = $1 AND revoked_at IS NULL AND id::text IS DISTINCT FROM $2`,
+    [userId, keepSessionId ?? null],
+  );
+  return rowCount ?? 0;
+}
+
+export async function listSessions(userId: string, currentSessionId?: string): Promise<SessionListItem[]> {
+  const { rows } = await getPgPool().query<{
+    id: string;
+    created_at: Date;
+    last_used_at: Date;
+    ip_address: string | null;
+    user_agent: string | null;
+  }>(
+    `SELECT id::text AS id, created_at, last_used_at, ip_address, user_agent
+       FROM user_sessions
+      WHERE user_id::text = $1 AND revoked_at IS NULL AND expires_at > NOW()
+      ORDER BY last_used_at DESC, id`,
+    [userId],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    createdAt: row.created_at.toISOString(),
+    lastUsedAt: row.last_used_at.toISOString(),
+    ipAddress: row.ip_address,
+    userAgent: row.user_agent,
+    current: row.id === currentSessionId,
+  }));
+}
+
+/** Removes what no longer serves a purpose. Run daily. */
+export async function purgeExpiredCredentials(): Promise<void> {
+  const pool = getPgPool();
+  await pool.query("DELETE FROM user_sessions WHERE COALESCE(revoked_at, expires_at) < NOW() - INTERVAL '30 days'");
+  await pool.query("DELETE FROM password_reset_tokens WHERE expires_at < NOW() - INTERVAL '1 day'");
+  await pool.query("DELETE FROM login_attempts WHERE last_failed_at < NOW() - INTERVAL '1 day'");
+}

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import { asyncHandler } from '../../utils/async-handler';
-import { requireAuth, requireRole } from '../../middleware/auth';
+import { allowVisitors, requireAuth, requireRole } from '../../middleware/auth';
 import { defisitwatchService } from '../../services/defisitwatch-service';
 import { requestParam } from '../../utils/request-param';
 import { AppError } from '../../utils/app-error';
@@ -10,7 +10,7 @@ import { periodParam, revenueFilter, uuidParam } from '../../utils/revenue-reque
 export const defisitwatchRouter = Router();
 
 // GET /defisitwatch/watchlist?periode=YYYY-MM
-defisitwatchRouter.get('/watchlist', requireAuth, asyncHandler(async (req, res) => {
+defisitwatchRouter.get('/watchlist', allowVisitors, asyncHandler(async (req, res) => {
   const data = await defisitwatchService.getWatchlist(periodParam(req, 'periode'), revenueFilter(req));
   res.json({ data });
 }));

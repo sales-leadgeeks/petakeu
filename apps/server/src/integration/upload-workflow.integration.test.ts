@@ -292,14 +292,7 @@ describe("upload workflow", () => {
     it("does not restrict admins or operators without scope rows", async () => {
       await confirmUpload(await stage([line(BANDUNG, "2026-01", 1)], admin), admin);
       await confirmUpload(await stage([line(BANDUNG, "2026-02", 1)]), operator);
-      // A token claim alone neither grants nor narrows anything.
-      await confirmUpload(await stage([line(BANDUNG, "2026-03", 1)]), { ...operator, regionIds: [await regionId(SURABAYA)] });
-      expect(await payments()).toHaveLength(3);
-    });
-
-    it("lets a token claim narrow a stored scope", async () => {
-      const uploadId = await stage([line(MALANG, "2026-01", 1)], jatimOperator);
-      await expect(confirmUpload(uploadId, { ...jatimOperator, regionIds: [await regionId(SURABAYA)] })).rejects.toMatchObject({ statusCode: 403 });
+      expect(await payments()).toHaveLength(2);
     });
 
     it("allows correcting an unknown region, but only to one inside the scope", async () => {

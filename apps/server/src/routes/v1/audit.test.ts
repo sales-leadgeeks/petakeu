@@ -60,6 +60,7 @@ function item(overrides: Partial<AuditLogItem> = {}): AuditLogItem {
     event: "post.uploads",
     request_id: "req-1",
     user_id: "operator-1",
+    user_name: "Budi Santoso",
     action: "post",
     resource: "uploads",
     resource_id: "up-1",
@@ -213,7 +214,7 @@ describe("GET /api/v1/audit-logs/export", () => {
     }
     expect(row.getCell(1).value).toBe("2026-10-25T03:00:00.000Z");
     expect(row.getCell(6).value).toBe(201);
-    const detail = String(row.getCell(13).value);
+    const detail = String(row.getCell(14).value);
     expect(detail).toHaveLength(EXCEL_MAX_CELL_CHARS);
     expect(detail.endsWith(CELL_TRUNCATION_MARKER)).toBe(true);
 

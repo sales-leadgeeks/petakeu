@@ -14,18 +14,8 @@ export interface ScopeRegion {
 
 export interface MeResponse {
   sub: string;
+  email: string;
+  name: string;
   role: string;
   scope: UserScope & { regions: ScopeRegion[] };
-}
-
-export interface RegionScopeListItem {
-  userSub: string;
-  scoped: boolean;
-  lastSeenAt: string | null;
-  regions: ScopeRegion[];
-}
-
-export interface RegionScopeDetail {
-  userSub: string;
-  regions: ScopeRegion[];
 }
