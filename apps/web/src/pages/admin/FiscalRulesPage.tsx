@@ -39,15 +39,20 @@ function rangeText(rule: Pick<FiscalRule, "effectiveFrom" | "effectiveTo">): str
   return `${from} – ${rule.effectiveTo ? formatPeriod(rule.effectiveTo) : "seterusnya"}`;
 }
 
-type RuleState = "current" | "future" | "ended";
-const STATE_LABELS: Record<RuleState, string> = { current: "Berlaku", future: "Akan berlaku", ended: "Berakhir" };
+type RuleState = "current" | "future" | "ended" | "voided";
+const STATE_LABELS: Record<RuleState, string> = { current: "Berlaku", future: "Akan berlaku", ended: "Berakhir", voided: "Dibatalkan" };
 const STATE_CLASSES: Record<RuleState, string> = {
   current: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
   future: "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300",
-  ended: "border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+  ended: "border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  voided: "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
 };
 
+/** Neither will be applied to anything uploaded from now on. */
+const isPast = (state: RuleState) => state === "ended" || state === "voided";
+
 function ruleState(rule: FiscalRule, today: string): RuleState {
+  if (rule.voided) return "voided";
   if (rule.effectiveFrom > today) return "future";
   return rule.effectiveTo !== null && rule.effectiveTo < today ? "ended" : "current";
 }
@@ -72,7 +77,8 @@ function PreviewPanel({ input, preview, saving, onSave }: { input: FiscalRuleInp
       <ul className="list-disc space-y-1 pl-5 text-xs text-slate-600 dark:text-slate-300">
         {supersedes && (
           <li>
-            Versi {supersedes.version} ({ratePercent(supersedes.rate)}) berakhir sebelum {formatPeriod(input.effectiveFrom)}
+            Versi {supersedes.version} ({ratePercent(supersedes.rate)}){" "}
+            {supersedes.effectiveFrom === input.effectiveFrom ? "dibatalkan dan diganti seluruhnya" : `berakhir sebelum ${formatPeriod(input.effectiveFrom)}`}
             {resumesFrom ? ` dan berlaku lagi mulai ${formatPeriod(resumesFrom)}` : ""}.
           </li>
         )}
@@ -249,8 +255,8 @@ export function FiscalRulesPage() {
   const [showEnded, setShowEnded] = useState(false);
   const today = currentMonth();
   const rules = useMemo(() => query.data ?? [], [query.data]);
-  const visible = showEnded ? rules : rules.filter((rule) => ruleState(rule, today) !== "ended");
-  const endedCount = rules.length - rules.filter((rule) => ruleState(rule, today) !== "ended").length;
+  const visible = showEnded ? rules : rules.filter((rule) => !isPast(ruleState(rule, today)));
+  const endedCount = rules.length - rules.filter((rule) => !isPast(ruleState(rule, today))).length;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 pb-12">

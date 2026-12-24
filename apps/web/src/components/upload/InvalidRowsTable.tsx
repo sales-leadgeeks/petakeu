@@ -26,7 +26,7 @@ function downloadCsv(items: InvalidRowItem[], uploadId: string) {
   URL.revokeObjectURL(url);
 }
 
-/** Every validation finding of the upload as a table (Baris / Kolom / Alasan / Tingkat) plus a CSV download. */
+/** Every validation finding of the upload as a table (Letak / Kolom / Alasan / Tingkat) plus a CSV download. */
 export function InvalidRowsTable({ items, uploadId, className = "" }: InvalidRowsTableProps) {
   return (
     <section aria-labelledby="invalid-rows-heading" className={`rounded-2xl border border-slate-200 bg-white p-4 ${className}`}>
@@ -45,7 +45,7 @@ export function InvalidRowsTable({ items, uploadId, className = "" }: InvalidRow
             <caption className="sr-only">Temuan validasi per baris berkas unggahan</caption>
             <thead className="sticky top-0 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
               <tr>
-                <th scope="col" className="px-3 py-2 text-right">Baris</th>
+                <th scope="col" className="px-3 py-2">Letak</th>
                 <th scope="col" className="px-3 py-2">Kolom</th>
                 <th scope="col" className="px-3 py-2">Alasan</th>
                 <th scope="col" className="px-3 py-2">Tingkat</th>
@@ -54,7 +54,7 @@ export function InvalidRowsTable({ items, uploadId, className = "" }: InvalidRow
             <tbody className="divide-y divide-slate-100">
               {items.map((item, index) => (
                 <tr key={`${item.rowNumber}-${index}`} data-testid="invalid-row" className="align-top">
-                  <td className="px-3 py-2 text-right font-mono font-bold tabular-nums text-slate-600">{item.rowNumber}</td>
+                  <td className="px-3 py-2 font-bold tabular-nums text-slate-600">{item.place}</td>
                   <td className="px-3 py-2 font-mono text-[11px] text-slate-600">{item.column}</td>
                   <td className="px-3 py-2 text-slate-800">{item.message}</td>
                   <td className="px-3 py-2">

@@ -76,6 +76,8 @@ export interface AnalyticsTrendPoint {
   period: string;
   actual: number | null;
   target: number | null;
+  /** Gross revenue of just what has a target; what the target should be compared with. */
+  targetedGross: number | null;
   variance: number | null;
   reportedRegencies: number;
 }
@@ -140,7 +142,7 @@ export interface AnalyticsReportingMatrix {
 }
 
 export interface AnalyticsOverview {
-  filters: { period: string; from: string; to: string; amountBasis: AnalyticsAmountBasis };
+  filters: { period: string; from: string; to: string; amountBasis: AnalyticsAmountBasis; rankingCriterion: AnalyticsRankingCriterion };
   kpis: AnalyticsKpis;
   yearToDate: AnalyticsYearToDate;
   monthlyTrend: AnalyticsTrendPoint[];

@@ -8,7 +8,7 @@ import type { FiscalRule, FiscalRuleInput, FiscalRulePreview } from "../types/fi
 const seedRules = (): FiscalRule[] => [
   {
     id: "rule-national", revenueType: null, revenueTypeName: null, regionId: null, regionName: null, regionLevel: null, rate: 0.15,
-    effectiveFrom: "1900-01", effectiveTo: null, version: 1, reason: "Bagian provinsi 15% sesuai ADR-003", createdBy: "system:migration",
+    effectiveFrom: "1900-01", effectiveTo: null, version: 1, voided: false, reason: "Bagian provinsi 15% sesuai ADR-003", createdBy: "system:migration",
     createdAt: "2025-01-01T00:00:00.000Z", endedBy: null, endedAt: null, endReason: null
   }
 ];
@@ -23,7 +23,7 @@ export function resetFiscalRules(): void {
 const sameScope = (rule: FiscalRule, input: FiscalRuleInput) => rule.revenueType === input.revenueType && rule.regionId === input.regionId;
 
 function superseded(input: FiscalRuleInput): FiscalRule | null {
-  return rules.find((rule) => sameScope(rule, input) && rule.effectiveFrom < input.effectiveFrom && (rule.effectiveTo === null || rule.effectiveTo >= input.effectiveFrom)) ?? null;
+  return rules.find((rule) => !rule.voided && sameScope(rule, input) && rule.effectiveFrom <= input.effectiveFrom && (rule.effectiveTo === null || rule.effectiveTo >= input.effectiveFrom)) ?? null;
 }
 
 function resumesFrom(rule: FiscalRule | null, input: FiscalRuleInput): string | null {
@@ -63,7 +63,8 @@ function add(input: FiscalRuleInput, version: number): FiscalRule {
     regionName: region?.name ?? null,
     regionLevel: region ? (region.level === "province" ? 1 : 2) : null,
     version,
-    createdBy: "admin-1",
+    voided: false,
+    createdBy: "Dewi Lestari",
     createdAt: new Date().toISOString(),
     endedBy: null,
     endedAt: null,
@@ -80,13 +81,18 @@ export const fiscalRuleHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
   http.post(`${prefix}/fiscal-rules`, async ({ request }) => {
     const input = (await request.json()) as FiscalRuleInput;
     const replaced = superseded(input);
-    const later = rules.some((rule) => sameScope(rule, input) && rule !== replaced && rule.effectiveFrom >= input.effectiveFrom && (!input.effectiveTo || rule.effectiveFrom <= input.effectiveTo));
+    const later = rules.some((rule) => !rule.voided && sameScope(rule, input) && rule !== replaced && rule.effectiveFrom >= input.effectiveFrom && (!input.effectiveTo || rule.effectiveFrom <= input.effectiveTo));
     if (later) return HttpResponse.json({ error: "Sudah ada aturan untuk wilayah dan jenis yang sama pada periode tersebut" }, { status: 409 });
     const version = Math.max(0, ...rules.filter((rule) => sameScope(rule, input)).map((rule) => rule.version)) + 1;
     const resumes = resumesFrom(replaced, input);
     const previousEnd = replaced?.effectiveTo ?? null;
     if (replaced) {
-      rules = rules.map((rule) => (rule === replaced ? { ...rule, effectiveTo: addPeriodMonths(input.effectiveFrom, -1), endReason: `Digantikan oleh versi ${version}` } : rule));
+      rules = rules.map((rule) => {
+        if (rule !== replaced) return rule;
+        return rule.effectiveFrom === input.effectiveFrom
+          ? { ...rule, voided: true, endReason: `Dibatalkan dan digantikan oleh versi ${version}` }
+          : { ...rule, effectiveTo: addPeriodMonths(input.effectiveFrom, -1), endReason: `Digantikan oleh versi ${version}` };
+      });
     }
     const rule = add(input, version);
     if (replaced && resumes) add({ ...input, rate: replaced.rate, effectiveFrom: resumes, effectiveTo: previousEnd, reason: `Lanjutan versi ${replaced.version} setelah versi ${version} berakhir` }, version + 1);
@@ -96,7 +102,7 @@ export const fiscalRuleHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     const body = (await request.json()) as { effectiveTo: string; reason: string };
     const rule = rules.find((item) => item.id === params.id);
     if (!rule) return HttpResponse.json({ error: "Aturan tidak ditemukan" }, { status: 404 });
-    const ended = { ...rule, effectiveTo: body.effectiveTo, endReason: body.reason, endedBy: "admin-1", endedAt: new Date().toISOString() };
+    const ended = { ...rule, effectiveTo: body.effectiveTo, endReason: body.reason, endedBy: "Dewi Lestari", endedAt: new Date().toISOString() };
     rules = rules.map((item) => (item === rule ? ended : item));
     return HttpResponse.json({ data: ended });
   })

@@ -60,7 +60,7 @@ export function DefisitWatchPanel({ status, onRetry, watchlist, onOpenDetails }:
           ))}
           {unreported > 0 && (
             <p className="text-[11px] text-slate-500 dark:text-slate-400" data-testid="watchlist-unreported">
-              {formatNumber(unreported)} wilayah belum lapor dan tidak dinilai.
+              {formatNumber(unreported)} wilayah {onOpenDetails === undefined ? "belum memiliki data publik" : "belum lapor"} dan tidak dinilai.
             </p>
           )}
         </PanelBody>

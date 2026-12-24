@@ -164,11 +164,11 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
         <TargetVarianceChart data={data.targetVsActual.regions} />
       </div>
 
-      <RegionComparison topRegions={data.topRegions} bottomRegions={data.bottomRegions} criterion={values.ranking} />
+      <RegionComparison topRegions={data.topRegions} bottomRegions={data.bottomRegions} criterion={data.filters.rankingCriterion} />
       <ProvinceComparison data={data.crossProvinceComparison} amountBasis={data.filters.amountBasis} />
       <YearOverYear data={data.yoyComparison} />
       <ReportingMatrixTable data={data.reportingMatrix} onSelect={setSelectedCell} />
-      <ReportingDetailDrawer selection={selectedCell} onClose={() => setSelectedCell(null)} />
+      <ReportingDetailDrawer selection={selectedCell} revenueTypes={values.revenueTypes} onClose={() => setSelectedCell(null)} />
     </div>
   );
 }

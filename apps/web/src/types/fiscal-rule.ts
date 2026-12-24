@@ -19,6 +19,8 @@ export interface FiscalRule extends FiscalRuleInput {
   regionName: string | null;
   regionLevel: number | null;
   version: number;
+  /** Replaced in the month it started, because it was wrong. */
+  voided: boolean;
   createdBy: string;
   createdAt: string;
   endedBy: string | null;

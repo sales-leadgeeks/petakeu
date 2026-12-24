@@ -4,7 +4,7 @@ import { Building2, ChevronDown, ChevronUp } from "lucide-react";
 import { formatCurrency } from "../../lib/format";
 import { UNPUBLISHED_LABEL } from "../../lib/labels";
 import { formatPercent, portionOf } from "../analytics/analytics-utils";
-import { UNREPORTED_LABEL, type RegionStat } from "../map/region-stat";
+import { missingLabel, type RegionStat } from "../map/region-stat";
 
 interface InfoCardProps {
   region: RegionStat | null;
@@ -17,7 +17,7 @@ export function InfoCard({ region, restricted = false }: InfoCardProps) {
 
   const amountText = (value: number | null): string => {
     if (!region) return "—";
-    if (!region.reported) return UNREPORTED_LABEL;
+    if (!region.reported) return missingLabel(restricted);
     if (restricted) return "Data terbatas";
     return value === null ? "—" : formatCurrency(value);
   };

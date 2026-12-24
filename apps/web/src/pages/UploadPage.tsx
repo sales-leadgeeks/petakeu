@@ -24,8 +24,9 @@ import { formatPeriod } from "../components/analytics/analytics-utils";
 import { formatNumber } from "../lib/format";
 import { hasMinimumRouteRole } from "../config/routes";
 import { useAuth } from "../lib/auth";
+import { refreshRevenueQueries } from "../lib/revenue-queries";
 import { APPROVAL_STATUS_LABELS, UPLOAD_PHASE_LABELS } from "../lib/labels";
-import { collectInvalidRows } from "../lib/upload-errors";
+import { collectInvalidRows, comparedFigures, rowPlace } from "../lib/upload-errors";
 import { useUrlFilters } from "../lib/url-filters";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -44,7 +45,6 @@ import type { UploadPhase } from "./upload-workflow";
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const PAGE_SIZE = 25;
 /** Query keys whose data depends on persisted payments; refreshed after a confirmed upload. */
-const MAP_DATA_QUERY_KEYS = ["periods", "choropleth", "watchlist", "league", "analytics-overview", "regions", "freshness"] as const;
 
 type UploadTab = "unggah" | "riwayat";
 
@@ -200,13 +200,15 @@ export function UploadPage() {
   const warnings = allFindings.filter((finding) => finding.severity === "warning");
   // A remark about the whole file repeats on every row; one checkbox covers all of them.
   const warningGroups = useMemo(() => {
-    const groups = new Map<string, { message: string; rowNumbers: number[]; findings: UploadValidationFinding[] }>();
+    const groups = new Map<string, { message: string; places: string[]; findings: UploadValidationFinding[]; figures: string[] }>();
     for (const row of allRows) {
       for (const finding of row.findings) {
         if (finding.severity !== "warning") continue;
-        const group = groups.get(finding.message) ?? { message: finding.message, rowNumbers: [], findings: [] };
-        group.rowNumbers.push(row.rowNumber);
+        const group = groups.get(finding.message) ?? { message: finding.message, places: [], findings: [], figures: [] };
+        group.places.push(rowPlace(row));
         group.findings.push(finding);
+        const compared = comparedFigures(finding);
+        if (compared) group.figures.push(`${row.regionName ?? row.regionRaw ?? rowPlace(row)}${row.period ? `, ${formatPeriod(row.period)}` : ""}: ${compared}`);
         groups.set(finding.message, group);
       }
     }
@@ -299,9 +301,8 @@ export function UploadPage() {
   const confirmMutation = useMutation({
     mutationFn: () =>
       apiClient.confirmUpload(uploadId as string, {
-        acknowledgedFindingIds: [...acknowledged],
-        acknowledgedWarningIds,
-        ...(allWarningsAcknowledged ? { acknowledgeWarnings: true } : {})
+        // Only what is on screen: a warning that appeared since must be read first.
+        acknowledgedWarningIds
       }),
     onSuccess: () => {
       setConfirmedLocally(true);
@@ -312,9 +313,7 @@ export function UploadPage() {
       void queryClient.invalidateQueries({ queryKey: ["upload", uploadId] });
       void queryClient.invalidateQueries({ queryKey: ["uploads"] });
       // A confirmed upload can add a month or change totals; refresh map data so /map shows it without a reload.
-      for (const key of MAP_DATA_QUERY_KEYS) {
-        void queryClient.invalidateQueries({ queryKey: [key] });
-      }
+      void refreshRevenueQueries(queryClient);
     },
     onError: (error) => {
       const locked = lockedPeriodsFromError(error);
@@ -345,7 +344,8 @@ export function UploadPage() {
   });
 
   const hasRows = allRows.length > 0 || (allRowsQuery.data?.meta.total ?? rowsQuery.data?.meta.total ?? 0) > 0;
-  const canConfirm = Boolean(uploadId) && isReviewStatus(status) && hasRows && !allRowsQuery.isError && Boolean(allRowsQuery.data) && blockingErrors.length === 0 && missingWarningAcknowledgements.length === 0 && lockedStagedPeriods.length === 0 && !confirmMutation.isPending && !cancelMutation.isPending;
+  const unsavedRows = allRows.filter((row) => Object.keys(drafts[row.rowId] ?? {}).length > 0);
+  const canConfirm = unsavedRows.length === 0 && Boolean(uploadId) && isReviewStatus(status) && hasRows && !allRowsQuery.isError && Boolean(allRowsQuery.data) && blockingErrors.length === 0 && missingWarningAcknowledgements.length === 0 && lockedStagedPeriods.length === 0 && !confirmMutation.isPending && !cancelMutation.isPending;
   const confirmLockedPeriods = lockedPeriodsFromError(confirmMutation.error);
   const confirmScopeError = regionScopeErrorMessage(confirmMutation.error);
 
@@ -375,6 +375,12 @@ export function UploadPage() {
   };
 
   const clearLocalState = () => {
+    // Otherwise an error about the previous file would stay on screen for this one.
+    confirmMutation.reset();
+    cancelMutation.reset();
+    updateRowMutation.reset();
+    submitApprovalMutation.reset();
+    setAliasStatus({});
     setFile(null);
     setDrafts({});
     setAcknowledged(new Set());
@@ -718,10 +724,15 @@ export function UploadPage() {
                       Setujui semua {formatNumber(warnings.length)} peringatan
                     </label>
                     <div className="max-h-72 space-y-2 overflow-y-auto" tabIndex={0} aria-label="Daftar peringatan">
-                    {warningGroups.map(({ message: warning, rowNumbers, findings }) => {
-                      const rowsLabel = rowNumbers.length > 5 ? `${formatNumber(rowNumbers.length)} baris` : `Baris ${rowNumbers.join(", ")}`;
+                    {warningGroups.map(({ message: warning, places, findings, figures }) => {
+                      const rowsLabel = places.length > 5
+                        ? `${formatNumber(places.length)} baris`
+                        : places.every((place) => place.startsWith("Baris "))
+                          ? `Baris ${places.map((place) => place.slice(6)).join(", ")}`
+                          : places.join("; ");
                       return (
-                        <label key={warning} className="flex items-start gap-2 text-xs text-amber-900">
+                        <div key={warning} className="text-xs text-amber-900">
+                        <label className="flex items-start gap-2">
                           <input
                             type="checkbox"
                             checked={findings.every((finding) => finding.acknowledged || acknowledged.has(finding.findingId))}
@@ -740,6 +751,15 @@ export function UploadPage() {
                           />
                           <span><span className="font-bold">{rowsLabel}:</span> {warning}</span>
                         </label>
+                        {figures.length > 0 && (
+                          <details className="ml-6 mt-1" open={figures.length <= 5}>
+                            <summary className="cursor-pointer font-bold">Lihat {formatNumber(figures.length)} nilai</summary>
+                            <ul className="mt-1 space-y-0.5 tabular-nums">
+                              {figures.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}
+                            </ul>
+                          </details>
+                        )}
+                        </div>
                       );
                     })}
                     </div>
@@ -751,6 +771,12 @@ export function UploadPage() {
                   {unchangedRowCount > 0 && <> · sudah tersimpan: {formatNumber(unchangedRowCount)}</>}
                   {excludedRowCount > 0 && <> · diabaikan: {formatNumber(excludedRowCount)}</>}
                 </p>
+                {unsavedRows.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900" role="alert" data-testid="upload-unsaved-notice">
+                    <span>Perubahan belum disimpan: {unsavedRows.slice(0, 5).map(rowPlace).join("; ")}{unsavedRows.length > 5 && ", …"}. Simpan barisnya sebelum konfirmasi.</span>
+                    <Button type="button" size="sm" variant="outline" onClick={() => setDrafts({})}>Buang perubahan</Button>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                   <button type="button" className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 underline" onClick={() => setShowFindings((value) => !value)}>
                     <AlertCircle className="h-4 w-4" aria-hidden="true" />{showFindings ? "Sembunyikan rincian validasi" : "Lihat Rincian Validasi"}
@@ -763,7 +789,7 @@ export function UploadPage() {
                 {cancelMutation.isError && <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">Pembatalan gagal. Status mungkin berubah di sesi lain; coba lagi setelah memuat status.</p>}
                 {outOfScopeRows.length > 0 && (
                   <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900" role="alert" data-testid="upload-scope-warning">
-                    {outOfScopeRows.length} baris berada di luar cakupan wilayah Anda (baris {outOfScopeRows.map((row) => row.rowNumber).join(", ")}). Konfirmasi akan ditolak server.
+                    {outOfScopeRows.length} baris berada di luar cakupan wilayah Anda ({outOfScopeRows.slice(0, 5).map(rowPlace).join("; ")}{outOfScopeRows.length > 5 && ", …"}). Konfirmasi akan ditolak server.
                   </p>
                 )}
                 {lockedStagedPeriods.length > 0 && (

@@ -364,8 +364,8 @@ export const apiClient = {
     });
     return fetchJson<{ data: AnalyticsOverview }>(url, options).then((res) => res.data);
   },
-  getReportingMatrixDetail(regionId: string, period: string, options?: RequestOptions) {
-    const url = buildUrl(`/analytics/reporting-matrix/${encodeURIComponent(regionId)}/${encodeURIComponent(period)}`);
+  getReportingMatrixDetail(regionId: string, period: string, revenueTypes: string[] = [], options?: RequestOptions) {
+    const url = buildUrl(`/analytics/reporting-matrix/${encodeURIComponent(regionId)}/${encodeURIComponent(period)}`, { revenueTypes: listParam(revenueTypes) });
     return fetchJson<{ data: ReportingMatrixDetail }>(url, options).then((res) => res.data);
   },
   /** Create or replace the note of one reporting-matrix cell (operator+). */
@@ -452,7 +452,7 @@ export const apiClient = {
     return fetchJson<{ data: StagedRowPayload }>(url, { ...options, method: "PATCH", headers, body: JSON.stringify(patch) }).then((res) => toStagedRow(res.data));
   },
   /** Saves every row that is not left out, or none. */
-  confirmUpload(uploadId: string, input: UploadConfirmationInput = {}, options?: RequestOptions) {
+  confirmUpload(uploadId: string, input: UploadConfirmationInput, options?: RequestOptions) {
     return postJson<{ data: UploadRecord }>(buildUrl(`/uploads/${encodeURIComponent(uploadId)}/confirm`), input, options).then((res) => res.data);
   },
   cancelUpload(uploadId: string, options?: RequestOptions) {

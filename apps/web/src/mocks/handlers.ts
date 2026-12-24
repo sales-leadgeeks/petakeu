@@ -159,6 +159,7 @@ interface StagedMockRow {
   province: string;
   period: string;
   revenueType: string;
+  revenueTypeRaw: string | null;
   grossAmount: number | null;
   shareAmount: number | null;
   netAmount: number | null;
@@ -519,6 +520,7 @@ const handlePostUploads: ResponseResolver<RestRequest, RestContext> = async (req
       province: "Jawa Tengah",
       period: "2024-09",
       revenueType: "setoran",
+      revenueTypeRaw: null,
       grossAmount: hasErrors ? null : 1_500_000_000,
       shareAmount: hasErrors ? null : 225_000_000,
       netAmount: hasErrors ? null : 1_275_000_000,
@@ -623,6 +625,13 @@ const handleGetUploadRows: ResponseResolver<RestRequest, RestContext> = (req, re
   return res(ctx.status(200), ctx.json({ data: rows.slice((page - 1) * pageSize, page * pageSize), meta: { page, pageSize, total: rows.length, totalPages: Math.ceil(rows.length / pageSize) || 1 } }));
 };
 
+/** "." groups thousands and "," starts the decimals, but "1250.5" can only be a decimal point. */
+function parseTypedAmount(value: string): number {
+  const digits = value.replace(/^rp\.?\s*/i, "").replace(/\s/g, "");
+  if (/^\d+\.\d{1,2}$/.test(digits)) return Number(digits);
+  return Number(digits.replace(/\./g, "").replace(",", "."));
+}
+
 const handlePatchUploadRow: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
   const { id, rowId } = req.params as { id: string; rowId: string };
   const row = stagedRowsStore.get(id)?.find((item) => item.rowId === rowId);
@@ -646,14 +655,17 @@ const handlePatchUploadRow: ResponseResolver<RestRequest, RestContext> = async (
   const amounts = Object.fromEntries(
     (["grossAmount", "shareAmount", "netAmount", "targetAmount"] as const)
       .filter((field) => patch[field] !== undefined)
-      .map((field) => [field, patch[field] === null ? null : Number(String(patch[field]).replace(/\./g, "").replace(",", "."))])
+      .map((field) => [field, patch[field] === null ? null : parseTypedAmount(String(patch[field]))])
   );
-  const findings = patch.excluded || patch.grossAmount !== undefined || row.grossAmount !== null ? [] : row.findings;
+  const grossAmount = amounts.grossAmount === undefined ? row.grossAmount : amounts.grossAmount;
+  const findings: StagedMockRow["findings"] = patch.excluded || grossAmount !== null
+    ? []
+    : [{ id: `${row.rowId}-empty-${row.revision + 1}`, severity: "warning", code: "missing_amount", column: "gross_amount", message: "Nominal kosong; wilayah ini tetap tercatat belum lapor" }];
   Object.assign(row, patch, amounts, { revision: row.revision + 1, findings, ...(patch.regionName ? { regionRaw: patch.regionName } : {}) });
   return res(ctx.status(200), ctx.json({ data: row }));
 };
 
-const handleConfirmUpload: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+const handleConfirmUpload: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
   const { id } = req.params as { id: string };
   const upload = uploadsStore.find((item) => item.id === id);
   if (!upload) return res(ctx.status(404), ctx.json({ error: "Unggahan tidak ditemukan" }));
@@ -675,6 +687,14 @@ const handleConfirmUpload: ResponseResolver<RestRequest, RestContext> = (req, re
   ].sort();
   if (lockedPeriods.length > 0) {
     return lockedPeriodResponse(res, ctx, lockedPeriods, "; unggahan tidak dapat dikonfirmasi");
+  }
+  const findings = (stagedRowsStore.get(id) ?? []).filter((row) => !row.excluded).flatMap((row) => row.findings);
+  if (findings.some((finding) => finding.severity === "error")) {
+    return res(ctx.status(409), ctx.json({ error: "Unggahan berisi kesalahan validasi yang harus diperbaiki" }));
+  }
+  const { acknowledgedWarningIds = [] } = ((await req.json().catch(() => null)) ?? {}) as { acknowledgedWarningIds?: string[] };
+  if (findings.some((finding) => finding.severity === "warning" && !acknowledgedWarningIds.includes(finding.id))) {
+    return res(ctx.status(409), ctx.json({ error: "Semua peringatan harus disetujui sebelum konfirmasi" }));
   }
   upload.status = "persisted";
   freshnessOverride = { dataAsOf: new Date().toISOString(), lastUploadId: id };
@@ -793,7 +813,7 @@ const handleDeleteRegionAlias: ResponseResolver<RestRequest, RestContext> = (req
 
 const handleGetReportingMatrix: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   const { regionId, period } = req.params as { regionId: string; period: string };
-  const detail = buildReportingDetail(getScenarioDataset(getScenarioKey(req)), regionId, period);
+  const detail = buildReportingDetail(getScenarioDataset(getScenarioKey(req)), regionId, period, parseFilter(req.url.searchParams).revenueTypes);
   if (!detail) return res(ctx.status(404), ctx.json({ error: "Wilayah tidak ditemukan" }));
   return res(ctx.status(200), ctx.json({ data: detail }));
 };
@@ -944,6 +964,7 @@ const handleGetRecentAlerts: ResponseResolver<RestRequest, RestContext> = (req, 
 const handleGetAnalyticsOverview: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   const dataset = getScenarioDataset(getScenarioKey(req));
   const params = parseOverviewParams(req.url.searchParams, dataset);
+  if (params.from > params.to) return res(ctx.status(400), ctx.json({ error: "Rentang periode tidak valid" }));
   return res(ctx.status(200), ctx.json({ data: buildAnalyticsOverview(dataset, params) }));
 };
 

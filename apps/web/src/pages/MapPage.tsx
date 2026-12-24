@@ -20,6 +20,7 @@ import { useMonthOverview } from "../hooks/useAnalytics";
 import { useLeague, useWatchlist } from "../hooks/useMapPanels";
 import { useRegions } from "../hooks/useRegions";
 import { useAuth } from "../lib/auth";
+import { refreshRevenueQueries } from "../lib/revenue-queries";
 
 import type { LegendItem } from "../components/dashboard/LegendCard";
 import type { ClassificationMethod } from "../lib/classify";
@@ -52,7 +53,6 @@ interface MapPageProps {
 }
 
 const ALL_TYPES: string[] = [];
-const REFRESHED_QUERIES = ["periods", "choropleth", "watchlist", "league", "analytics-overview"];
 
 export function MapPage({
   period,
@@ -227,7 +227,7 @@ export function MapPage({
               periodLabel={periodLabel}
               totals={totals}
               dataUpdatedAt={dataUpdatedAt}
-              onReload={() => REFRESHED_QUERIES.forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }))}
+              onReload={() => void refreshRevenueQueries(queryClient)}
             />
           </div>
         </div>

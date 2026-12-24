@@ -19,6 +19,8 @@ export interface UploadValidationFinding {
   severity: ValidationSeverity;
   column?: string | null;
   message: string;
+  /** The figures a warning is about, by finding code. */
+  details?: Record<string, unknown> | null;
   acknowledged?: boolean;
 }
 
@@ -39,6 +41,8 @@ export interface StagedUploadRow {
   province: string | null;
   period: string | null;
   revenueType: string | null;
+  /** As the file or the operator put it; null when nobody said. */
+  revenueTypeRaw: string | null;
   grossAmount: number | null;
   shareAmount: number | null;
   netAmount: number | null;
@@ -79,9 +83,7 @@ export interface UploadRowPatch {
 
 export interface UploadConfirmationInput {
   /** IDs of warning findings explicitly checked by the operator. */
-  acknowledgedWarningIds?: string[];
-  acknowledgedFindingIds?: string[];
-  acknowledgeWarnings?: boolean;
+  acknowledgedWarningIds: string[];
 }
 
 export interface RegionAlias {

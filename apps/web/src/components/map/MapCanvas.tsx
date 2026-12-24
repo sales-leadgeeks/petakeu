@@ -6,7 +6,7 @@ import { formatCurrency } from "../../lib/format";
 import { UNPUBLISHED_LABEL } from "../../lib/labels";
 import { BOUNDARY_ATTRIBUTION_HTML, getTileConfig } from "../../lib/map-tiles";
 
-import { UNREPORTED_COLOR, UNREPORTED_LABEL, toRegionStat, type RegionStat } from "./region-stat";
+import { UNREPORTED_COLOR, missingLabel, toRegionStat, type RegionStat } from "./region-stat";
 import { useIsDarkClass } from "./useIsDarkClass";
 
 import type { Feature, GeoJsonObject } from "geojson";
@@ -85,7 +85,7 @@ function InvalidateOnResize({ data }: { data: ChoroplethResponse }) {
 }
 
 function tooltipHtml(region: RegionStat, isPublic: boolean): string {
-  const value = !region.reported ? UNREPORTED_LABEL : !isPublic && region.value !== null ? formatCurrency(region.value) : region.classLabel;
+  const value = !region.reported ? missingLabel(isPublic) : !isPublic && region.value !== null ? formatCurrency(region.value) : region.classLabel;
   const note = region.unpublished ? UNPUBLISHED_LABEL : region.reported ? "Klik untuk memilih wilayah" : "Tidak ada laporan pada periode ini";
   return `<div class="p-1.5">
     <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-['Outfit']">${escapeHtml(region.name)}</div>

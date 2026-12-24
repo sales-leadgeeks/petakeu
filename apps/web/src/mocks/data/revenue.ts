@@ -106,7 +106,7 @@ export function parseOverviewParams(search: URLSearchParams, dataset: ScenarioDa
   return {
     ...parseFilter(search),
     period,
-    from: from <= to ? from : to,
+    from,
     to,
     amountBasis: (search.get("amountBasis") as AnalyticsAmountBasis | null) ?? "gross",
     ranking: (search.get("ranking") as AnalyticsRankingCriterion | null) ?? "total"
@@ -473,7 +473,7 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
     .sort((left, right) => left.provinceName.localeCompare(right.provinceName, "id"));
 
   return {
-    filters: params,
+    filters: { ...params, rankingCriterion: params.ranking },
     kpis: {
       nationalTotal: total(current, basis),
       grossTotal: total(current, "gross"),
@@ -490,7 +490,7 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
     monthlyTrend: listMonths(params.from, params.to).map((period) => {
       const windows = at(period);
       const monthTargets = targetTotals(windows);
-      return { period, actual: total(windows, basis), target: monthTargets.target, variance: monthTargets.variance, reportedRegencies: windows.filter((window) => window.gross !== null).length };
+      return { period, actual: total(windows, basis), target: monthTargets.target, targetedGross: monthTargets.gross, variance: monthTargets.variance, reportedRegencies: windows.filter((window) => window.gross !== null).length };
     }),
     topRegions: rank(rangeMetrics, params.ranking).slice(0, TOP_LIMIT),
     bottomRegions: rank(rangeMetrics, params.ranking, true).slice(0, TOP_LIMIT),
@@ -517,9 +517,9 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
 }
 
 /** `GET /analytics/reporting-matrix/:regionId/:period`; null for an unknown region. */
-export function buildReportingDetail(dataset: ScenarioDataset, regionId: string, period: string, now: Date = new Date()): ReportingMatrixDetail | null {
+export function buildReportingDetail(dataset: ScenarioDataset, regionId: string, period: string, revenueTypes: string[] = [], now: Date = new Date()): ReportingMatrixDetail | null {
   if (!regencies([]).some((regency) => regency.regionId === regionId)) return null;
-  const window = windowOf(dataset, regionId, period, period, { revenueTypes: [], provinceIds: [] });
+  const window = windowOf(dataset, regionId, period, period, { revenueTypes, provinceIds: [] });
   return {
     status: reportingStatus(period, window.gross !== null, now),
     grossAmount: window.gross,
@@ -527,7 +527,7 @@ export function buildReportingDetail(dataset: ScenarioDataset, regionId: string,
     netAmount: window.net,
     targetAmount: window.target,
     isPublished: window.isPublished ?? undefined,
-    importMetadata: window.gross === null ? null : { filename: "laporan-demo.xlsx", importedBy: "operator-demo", importedAt: "2025-09-01T02:00:00.000Z" },
+    importMetadata: window.gross === null ? null : { filename: "laporan-demo.xlsx", importedBy: "Budi Santoso", importedAt: "2025-09-01T02:00:00.000Z" },
     validationFindings: [],
     note: getReportingNote(regionId, period)
   };

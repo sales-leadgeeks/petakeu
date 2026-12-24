@@ -14,7 +14,7 @@ interface AchievementPanelProps {
 
 /** The month's realization against target, for the regions that have a target. */
 export function AchievementPanel({ status, onRetry, analytics, periodLabel }: AchievementPanelProps) {
-  const achievement = analytics.data?.targetVsActual.achievementPercentage ?? null;
+  const { achievementPercentage: achievement = null, totalTarget = null } = analytics.data?.targetVsActual ?? {};
   return (
     <div className={`${PANEL_CARD} flex flex-col items-center text-center justify-between space-y-4`}>
       <div className="w-full text-left">
@@ -33,7 +33,7 @@ export function AchievementPanel({ status, onRetry, analytics, periodLabel }: Ac
             {formatPercent(achievement)}
           </span>
           <p className="text-[11px] text-slate-500 font-semibold dark:text-slate-400">
-            {achievement === null ? "Belum ada target untuk periode ini" : "Tercapai dari target"}
+            {achievement !== null ? "Tercapai dari target" : totalTarget === null ? "Belum ada target untuk periode ini" : "Wilayah yang bertarget belum melapor"}
           </p>
         </div>
       </PanelBody>

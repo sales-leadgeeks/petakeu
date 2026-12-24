@@ -31,7 +31,7 @@ vi.mock("../../api/client", () => ({
 function overview(): AnalyticsOverview {
   return {
     ...emptyOverview("2025-08"),
-    monthlyTrend: [{ period: "2025-08", actual: 100, target: 200, variance: -100, reportedRegencies: 1 }],
+    monthlyTrend: [{ period: "2025-08", actual: 100, target: 200, targetedGross: 100, variance: -100, reportedRegencies: 1 }],
     topRegions: [regionMetric({ regionName: "Kota Contoh", rankingValue: 12.5 })],
     crossProvinceComparison: [
       {
@@ -74,7 +74,13 @@ describe("AnalyticsPage", () => {
     expect(screen.getByRole("combobox", { name: "Jenis penerimaan" })).toBeInTheDocument();
   });
 
-  it("describes missing figures as missing and labels the chosen criterion", () => {
+  it("describes missing figures as missing and labels the criterion of the figures shown", () => {
+    // Until the new ranking has arrived, the old one keeps its own label.
+    const { unmount } = renderWithProviders(<AnalyticsPage period="2025-08" />, { initialEntries: ["/analytics?rank=growth"] });
+    expect(screen.queryByText(/menurut pertumbuhan pada rentang terpilih/)).not.toBeInTheDocument();
+    unmount();
+    const shown = analyticsState.result.data as AnalyticsOverview;
+    ready({ ...shown, filters: { ...shown.filters, rankingCriterion: "growth" } });
     renderWithProviders(<AnalyticsPage period="2025-08" />, { initialEntries: ["/analytics?rank=growth"] });
     expect(screen.getByText("Belum lapor", { selector: "p" })).toBeInTheDocument();
     const bali = within(screen.getByLabelText("Tabel perbandingan analitik")).getByRole("row", { name: /Bali/ });

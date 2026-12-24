@@ -7,8 +7,8 @@ import { InvalidRowsTable } from "../InvalidRowsTable";
 import type { InvalidRowItem } from "../../../lib/upload-errors";
 
 const items: InvalidRowItem[] = [
-  { rowNumber: 2, column: "kode_daerah", code: "REGION_NOT_FOUND", severity: "error", message: "Wilayah tidak dikenal" },
-  { rowNumber: 11, column: "—", code: "—", severity: "warning", message: "Nominal tidak wajar" }
+  { rowNumber: 2, place: "Baris 2", column: "kode_daerah", code: "REGION_NOT_FOUND", severity: "error", message: "Wilayah tidak dikenal" },
+  { rowNumber: 11, place: "Baris 11", column: "—", code: "—", severity: "warning", message: "Nominal tidak wajar" }
 ];
 
 describe("InvalidRowsTable", () => {
@@ -27,16 +27,16 @@ describe("InvalidRowsTable", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("renders one row per finding with Baris / Kolom / Alasan / Tingkat", () => {
+  it("renders one row per finding with Letak / Kolom / Alasan / Tingkat", () => {
     render(<InvalidRowsTable items={items} uploadId="up-1" />);
     expect(screen.getByRole("heading", { name: "Rincian Baris Tidak Valid" })).toBeInTheDocument();
     const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
-    expect(headers).toEqual(["Baris", "Kolom", "Alasan", "Tingkat"]);
+    expect(headers).toEqual(["Letak", "Kolom", "Alasan", "Tingkat"]);
     const rows = screen.getAllByTestId("invalid-row");
     expect(rows).toHaveLength(2);
     const firstCells = within(rows[0]).getAllByRole("cell");
     expect(firstCells[0]).toHaveTextContent("2");
-    expect(firstCells[0]).toHaveClass("tabular-nums", "text-right");
+    expect(firstCells[0]).toHaveClass("tabular-nums");
     expect(firstCells[1]).toHaveTextContent("kode_daerah");
     expect(firstCells[2]).toHaveTextContent("Wilayah tidak dikenal");
     expect(firstCells[3]).toHaveTextContent("Kesalahan");

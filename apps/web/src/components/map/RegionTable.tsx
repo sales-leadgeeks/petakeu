@@ -7,7 +7,7 @@ import { cn } from "../../lib/utils";
 import { UNPUBLISHED_LABEL } from "../../lib/labels";
 import { sortRows, useSortState } from "../../lib/table";
 
-import { UNREPORTED_LABEL } from "./region-stat";
+import { missingLabel } from "./region-stat";
 
 import type { LegendItem } from "../dashboard/LegendCard";
 import type { ChoroplethFeature } from "../../types/geo";
@@ -234,7 +234,7 @@ export function RegionTable({
                           style={{ background: item?.color }}
                           aria-hidden="true"
                         />
-                        <span>{row.classIndex === null ? UNREPORTED_LABEL : `Kelas ${row.classIndex + 1}`}</span>
+                        <span>{row.classIndex === null ? missingLabel(isPublic) : `Kelas ${row.classIndex + 1}`}</span>
                       </span>
                     </td>
                   </tr>

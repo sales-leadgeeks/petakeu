@@ -15,7 +15,7 @@ vi.mock("../../hooks/useRevenueTypes", () => ({ useRevenueTypes: () => ({ data: 
 vi.mock("../../hooks/useMe", () => ({ useMe: () => ({ data: undefined }) }));
 vi.mock("../../hooks/useApprovals", () => ({
   usePeriodLocks: () => ({ data: [], refetch: vi.fn() }),
-  useApprovalActions: () => ({ submit: { mutate: vi.fn(), isPending: false, isError: false, error: null } })
+  useApprovalActions: () => ({ submit: { mutate: vi.fn(), isPending: false, isError: false, error: null, reset: vi.fn() } })
 }));
 
 type QueryStub<T> = { data: T | undefined; isLoading: boolean; isError: boolean; isFetching: boolean; error: unknown; refetch: () => Promise<unknown> };
@@ -49,6 +49,7 @@ function stagedRow(rowNumber: number, findings: StagedUploadRow["findings"] = []
     province: "Jawa Tengah",
     period: "2026-07",
     revenueType: "setoran",
+    revenueTypeRaw: null,
     grossAmount: 1000,
     shareAmount: 100,
     netAmount: 900,
@@ -237,7 +238,7 @@ describe("UploadPage review layout and invalid rows", () => {
     await userEvent.click(screen.getAllByRole("button", { name: /Lihat Rincian Validasi/ })[0]);
     expect(screen.getAllByText("Rincian Baris Tidak Valid")).toHaveLength(1);
     const items = screen.getAllByTestId("invalid-row");
-    expect(items.map((item) => within(item).getAllByRole("cell")[0].textContent)).toEqual(["2", "40"]);
+    expect(items.map((item) => within(item).getAllByRole("cell")[0].textContent)).toEqual(["Baris 2", "Baris 40"]);
     expect(screen.getByRole("button", { name: "Unduh CSV baris tidak valid" })).toBeEnabled();
     expect(screen.getByTestId("upload-validation-summary")).toHaveTextContent("Validasi menemukan 1 kesalahan");
   });
@@ -302,10 +303,45 @@ describe("UploadPage row decisions", () => {
     expect(save).toBeDisabled();
     await userEvent.click(screen.getByRole("checkbox", { name: "Setujui semua 2 peringatan" }));
     await userEvent.click(save);
-    expect(confirm).toHaveBeenCalledWith("up-1", expect.objectContaining({ acknowledgeWarnings: true }));
+    expect(confirm).toHaveBeenCalledWith("up-1", { acknowledgedWarningIds: ["w1", "w2"] });
     expect(await screen.findByTestId("upload-confirm-error")).toHaveTextContent("1 baris perlu ditinjau lagi");
     expect(screen.getByRole("checkbox", { name: "Setujui semua 2 peringatan" })).not.toBeChecked();
     expect(allRowsState.refetch).toHaveBeenCalled();
+  });
+
+  it("does not save while a typed correction is not stored yet", async () => {
+    setUpload("awaiting_confirmation", [stagedRow(1), stagedRow(2)]);
+    renderPage();
+    const save = screen.getByRole("button", { name: "Konfirmasi & simpan" });
+    expect(save).toBeEnabled();
+    await userEvent.type(screen.getByRole("textbox", { name: "Nominal bruto baris 2" }), "9");
+    expect(save).toBeDisabled();
+    expect(screen.getByTestId("upload-unsaved-notice")).toHaveTextContent("Perubahan belum disimpan: Baris 2.");
+    await userEvent.click(screen.getByRole("button", { name: "Buang perubahan" }));
+    expect(save).toBeEnabled();
+    expect(screen.getByRole("textbox", { name: "Nominal bruto baris 2" })).toHaveValue("1.000");
+  });
+
+  it("shows both figures before something stored is replaced", () => {
+    const overwrite = { findingId: "w1", severity: "warning" as const, code: "duplicate_overwrite", column: "region", message: "Sudah ada data", details: { existingGross: 9_000_000, newGross: 5 } };
+    setUpload("awaiting_confirmation", [stagedRow(1, [overwrite])]);
+    renderPage();
+    expect(within(screen.getByLabelText("Daftar peringatan")).getByText("Cilacap, Jul 2026: Rp 9.000.000 → Rp 5")).toBeInTheDocument();
+    expect(screen.getAllByText("Rp 9.000.000 → Rp 5")).toHaveLength(1);
+  });
+
+  it("names the sheet and column where a figure stands, and lets an unknown type be replaced by Setoran", async () => {
+    const unknown = { findingId: "e1", severity: "error" as const, code: "unknown_revenue_type", column: "revenue_type", message: "Jenis tidak dikenal" };
+    setUpload("awaiting_confirmation", [stagedRow(7, [unknown], { location: "Lembar PKB, baris 3, kolom Jan", revenueTypeRaw: "Retribusi" }), stagedRow(8)]);
+    const update = vi.spyOn(apiClient, "updateUploadRow").mockResolvedValue(stagedRow(7));
+    renderPage();
+    expect(screen.getByText("Lembar PKB, baris 3, kolom Jan")).toBeInTheDocument();
+    const type = screen.getByRole("combobox", { name: "Jenis penerimaan baris 7" });
+    expect(type).toHaveDisplayValue("Retribusi (tidak dikenal)");
+    expect(screen.getByRole("combobox", { name: "Jenis penerimaan baris 8" })).toHaveDisplayValue("Setoran (bawaan)");
+    await userEvent.selectOptions(type, "setoran");
+    await userEvent.click(screen.getByRole("button", { name: "Simpan perubahan baris 7" }));
+    expect(update).toHaveBeenLastCalledWith("up-1", "row-7", { revenueType: "setoran", revision: 1 });
   });
 
   it("explains why a file failed and what to do with an old .xls", async () => {

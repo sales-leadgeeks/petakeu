@@ -1,5 +1,6 @@
 import { EyeOff, RefreshCw, RotateCcw, Save } from "lucide-react";
 
+import { comparedFigures } from "../../lib/upload-errors";
 import { Button } from "../ui/button";
 
 import type { RevenueType } from "../../types/revenue";
@@ -88,14 +89,19 @@ export function RowFieldInput({ row, field, editor }: { row: StagedUploadRow; fi
   const label = `${field.inputLabel} baris ${row.rowNumber}`;
   const value = draft === undefined ? storedText(row, field.field) : draft ?? "";
   if (field.type === "type") {
+    const unknown = row.findings.some((finding) => finding.code === "unknown_revenue_type");
+    const stored = unknown ? row.revenueTypeRaw ?? "" : row.revenueTypeRaw === null ? "" : row.revenueType ?? "";
     return (
       <select
         aria-label={label}
-        value={value}
+        value={draft ?? stored}
         disabled={row.excluded}
         onChange={(event) => editor.onPatch(row, field.field, event.target.value)}
         className="w-full min-w-24 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:text-slate-400"
       >
+        {/* What the file says when it is not one of the types, so that choosing any of them is a change. */}
+        {stored === "" && <option value="">Setoran (bawaan)</option>}
+        {unknown && stored !== "" && <option value={stored}>{stored} (tidak dikenal)</option>}
         {editor.revenueTypes.map((type) => (
           <option key={type.code} value={type.code}>{type.name}</option>
         ))}
@@ -128,13 +134,12 @@ export function RowRegionEditor({ row, editor }: { row: StagedUploadRow; editor:
   );
 }
 
-/** Row number, plus where the amount stands when one line of the file holds several. */
+/** The row number in Excel, or the sheet, row and column when one line of the file holds several amounts. */
 export function RowPosition({ row }: { row: StagedUploadRow }) {
-  return (
-    <>
-      <span className="font-mono tabular-nums">{row.rowNumber}</span>
-      {row.location && <span className="block font-sans text-[10px] font-normal text-slate-500">{row.location}</span>}
-    </>
+  return row.location ? (
+    <span className="font-sans text-[11px] font-semibold">{row.location}</span>
+  ) : (
+    <span className="font-mono tabular-nums">{row.rowNumber}</span>
   );
 }
 
@@ -146,6 +151,7 @@ export function RowFindings({ row }: { row: StagedUploadRow }) {
       {row.findings.map((finding) => (
         <p key={finding.findingId} className={`rounded-lg border px-2 py-1 text-[10px] ${findingClasses(finding.severity)}`}>
           {finding.message}
+          {comparedFigures(finding) && <span className="block font-bold tabular-nums">{comparedFigures(finding)}</span>}
         </p>
       ))}
     </div>

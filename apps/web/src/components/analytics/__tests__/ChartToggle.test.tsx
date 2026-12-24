@@ -21,7 +21,7 @@ function expectAccessibleTable(caption: RegExp) {
 
 describe("chart table toggle", () => {
   it("MonthlyTrendChart switches to a captioned table and back", () => {
-    render(<MonthlyTrendChart data={[{ period: "2025-08", actual: 1_000_000, target: 2_000_000, variance: -1_000_000, reportedRegencies: 3 }]} />);
+    render(<MonthlyTrendChart data={[{ period: "2025-08", actual: 1_000_000, target: 2_000_000, targetedGross: 1_000_000, variance: -1_000_000, reportedRegencies: 3 }]} />);
     const showTable = screen.getByRole("button", { name: "Tampilkan tabel" });
     const showChart = screen.getByRole("button", { name: "Grafik" });
     expect(showTable).toHaveAttribute("aria-pressed", "false");
@@ -48,7 +48,7 @@ describe("chart table toggle", () => {
   });
 
   it("compares targets with gross revenue only", () => {
-    render(<MonthlyTrendChart amountBasis="net" data={[{ period: "2025-08", actual: 850, target: 1000, variance: 0, reportedRegencies: 1 }]} />);
+    render(<MonthlyTrendChart amountBasis="net" data={[{ period: "2025-08", actual: 850, target: 1000, targetedGross: 850, variance: 0, reportedRegencies: 1 }]} />);
     fireEvent.click(screen.getByRole("button", { name: "Tampilkan tabel" }));
     expect(screen.queryByRole("columnheader", { name: "Target" })).not.toBeInTheDocument();
     expect(screen.getByText(/Target hanya tersedia untuk basis bruto/)).toBeInTheDocument();

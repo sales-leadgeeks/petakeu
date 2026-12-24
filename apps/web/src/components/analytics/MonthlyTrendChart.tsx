@@ -20,6 +20,8 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
   const hasData = data.some((point) => point.actual !== null || point.target !== null);
   // Targets are set on gross revenue; next to share or net they would mislead.
   const showTarget = amountBasis === "gross";
+  // Revenue without a target is not progress towards one, so the two lines cannot simply be compared.
+  const partlyTargeted = showTarget && data.some((point) => point.target !== null && point.targetedGross !== point.actual);
 
   return (
     <AnalyticsSection
@@ -27,7 +29,7 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
       title="Tren pendapatan bulanan"
       description={
         showTarget
-          ? "Realisasi setoran dan target tiap bulan. Bulan tanpa laporan dibiarkan kosong."
+          ? `Realisasi setoran dan target tiap bulan. Bulan tanpa laporan dibiarkan kosong.${partlyTargeted ? " Sebagian realisasi belum memiliki target; lihat tabel untuk realisasi yang bertarget." : ""}`
           : `Realisasi ${AMOUNT_BASIS_LABELS[amountBasis].toLowerCase()} tiap bulan. Target hanya tersedia untuk basis bruto.`
       }
       eyebrow="Tren"
@@ -46,6 +48,9 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
             { key: "actual", header: "Realisasi", numeric: true, render: (row) => <Rupiah value={row.actual} compact={false} /> },
             ...(showTarget
               ? [{ key: "target", header: "Target", numeric: true, render: (row: AnalyticsTrendPoint) => <Rupiah value={row.target} compact={false} /> }]
+              : []),
+            ...(partlyTargeted
+              ? [{ key: "targeted", header: "Realisasi yang bertarget", numeric: true, render: (row: AnalyticsTrendPoint) => <Rupiah value={row.targetedGross} compact={false} /> }]
               : []),
             { key: "reported", header: "Wilayah melapor", numeric: true, render: (row) => row.reportedRegencies }
           ]}

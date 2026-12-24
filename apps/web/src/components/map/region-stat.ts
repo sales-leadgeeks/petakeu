@@ -33,4 +33,7 @@ export function toRegionStat(properties: ChoroplethFeatureProperties): RegionSta
 
 /** Fill of regions without a report: outside the class palette, so it is never read as "low". */
 export const UNREPORTED_COLOR = "#cbd5e1";
-export const UNREPORTED_LABEL = "Belum lapor";
+const UNREPORTED_LABEL = "Belum lapor";
+/** Visitors cannot be told that a region did not report: it may have, and await publication. */
+const NO_PUBLIC_DATA_LABEL = "Belum ada data publik";
+export const missingLabel = (isPublic: boolean) => (isPublic ? NO_PUBLIC_DATA_LABEL : UNREPORTED_LABEL);

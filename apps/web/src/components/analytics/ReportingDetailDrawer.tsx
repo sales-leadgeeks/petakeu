@@ -17,11 +17,11 @@ import { ReportingNotePanel } from "./ReportingNotePanel";
 
 import type { SelectedReportingCell } from "./ReportingMatrixTable";
 
-export function ReportingDetailDrawer({ selection, onClose }: { selection: SelectedReportingCell | null; onClose: () => void }) {
+export function ReportingDetailDrawer({ selection, revenueTypes, onClose }: { selection: SelectedReportingCell | null; revenueTypes: string[]; onClose: () => void }) {
   const { role } = useAuth();
   const detailQuery = useQuery({
-    queryKey: reportingDetailQueryKey(selection?.regionId, selection?.period),
-    queryFn: () => apiClient.getReportingMatrixDetail(selection?.regionId as string, selection?.period as string),
+    queryKey: [...reportingDetailQueryKey(selection?.regionId, selection?.period), revenueTypes],
+    queryFn: () => apiClient.getReportingMatrixDetail(selection?.regionId as string, selection?.period as string, revenueTypes),
     enabled: Boolean(selection),
     staleTime: 5 * 60 * 1000
   });

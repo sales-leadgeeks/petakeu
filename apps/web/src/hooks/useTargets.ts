@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiClient } from "../api/client";
+import { refreshRevenueQueries } from "../lib/revenue-queries";
 
 import type { RevenueTargetInput, RevenueTargetListParams } from "../types/analytics";
 
@@ -24,7 +25,7 @@ export function useRegisterTarget() {
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: TARGETS_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: ["analytics-overview"] })
+        refreshRevenueQueries(queryClient)
       ])
   });
 }

@@ -79,7 +79,12 @@ export function FiscalRankingPanel({ status, onRetry, analytics, periodLabel }: 
                     <th scope="row" className="px-3 py-2.5 text-left font-bold text-slate-900 dark:text-slate-100">{row.regionName}</th>
                     <td className="px-3 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{formatAmountFull(row.target)}</td>
                     <td className="px-3 py-2.5 font-bold tabular-nums text-emerald-800 dark:text-emerald-300">{formatAmountFull(row.grossAmount)}</td>
-                    <td className="px-3 py-2.5 font-extrabold tabular-nums text-slate-800 dark:text-slate-200">{formatPercent(row.achievementPercentage)}</td>
+                    <td className="px-3 py-2.5 font-extrabold tabular-nums text-slate-800 dark:text-slate-200">
+                      {formatPercent(row.achievementPercentage)}
+                      {row.achievementPercentage !== null && row.targetedGross !== row.grossAmount && (
+                        <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">dari {formatAmountFull(row.targetedGross)} yang bertarget</span>
+                      )}
+                    </td>
                     <td
                       className={`px-3 py-2.5 font-semibold tabular-nums ${
                         row.growthPercentage === null ? "" : row.growthPercentage < 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"

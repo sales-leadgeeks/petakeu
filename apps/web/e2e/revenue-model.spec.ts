@@ -37,7 +37,7 @@ test.describe("missing, zero, unpublished and per-type figures", () => {
     await page.goto(`/map?${PARTIAL}&public=1`);
     await expect(page.getByTestId("kpi-regions")).toHaveText("4/6");
     await page.getByRole("radio", { name: "Tabel" }).click();
-    await expect(page.getByTestId("region-row").filter({ hasText: "Kota Surabaya" })).toContainText("Belum lapor");
+    await expect(page.getByTestId("region-row").filter({ hasText: "Kota Surabaya" })).toContainText("Belum ada data publik");
     await expect(page.getByTestId("unpublished-count")).toHaveCount(0);
   });
 

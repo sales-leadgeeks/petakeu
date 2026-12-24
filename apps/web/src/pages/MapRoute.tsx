@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
-import { UNREPORTED_COLOR, UNREPORTED_LABEL, type MapStatus } from "../components/map/region-stat";
+import { UNREPORTED_COLOR, missingLabel, type MapStatus } from "../components/map/region-stat";
 import { useChoropleth } from "../hooks/useChoropleth";
 import { useRevenueTypeFilter } from "../hooks/useRevenueTypes";
 import { buildLegendRanges, classIndexFor, jenksBreaks, type ClassificationMethod } from "../lib/classify";
@@ -131,7 +131,7 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
       };
     });
     if (featureCollection.features.some((feature) => !feature.properties.reported)) {
-      items.push({ classIndex: null, color: UNREPORTED_COLOR, label: UNREPORTED_LABEL });
+      items.push({ classIndex: null, color: UNREPORTED_COLOR, label: missingLabel(effectivePublic) });
     }
     return items;
   }, [featureCollection, jenks, effectivePublic]);

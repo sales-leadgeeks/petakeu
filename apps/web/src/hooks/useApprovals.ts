@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiClient } from "../api/client";
 import { hasMinimumRouteRole } from "../config/routes";
+import { refreshRevenueQueries } from "../lib/revenue-queries";
 
 import type { UserRole } from "../lib/auth";
 import type { ApprovalListParams } from "../types/approval";
@@ -41,6 +42,7 @@ function useInvalidateApprovalData() {
 }
 
 export function useApprovalActions() {
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateApprovalData();
   const onSuccess = () => {
     void invalidate();
@@ -60,7 +62,10 @@ export function useApprovalActions() {
     }),
     publish: useMutation({
       mutationFn: (workflowId: string) => apiClient.publishApproval(workflowId),
-      onSuccess
+      onSuccess: () => {
+        onSuccess();
+        void refreshRevenueQueries(queryClient);
+      }
     })
   };
 }
