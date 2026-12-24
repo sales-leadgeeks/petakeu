@@ -40,12 +40,12 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
-| 2.1 | Accounts and sessions | todo | | |
-| 2.2 | Web sign-in | todo | | |
-| 2.3 | User management | todo | | |
+| 2.1 | Accounts and sessions | done | `23f2295` | 20 HTTP tests in `accounts.integration.test.ts`: lockout with parallel guesses, token rotation and reuse, reset, invitations, same answer for unknown addresses |
+| 2.2 | Web sign-in | done | `125e8b1` | `e2e/sign-in.spec.ts` (return path, other tabs, unreachable server), `lib/__tests__/auth.test.ts`, screenshots at 360 and 1440 px in both themes; `pnpm test:fullstack` signs everyone in for real |
+| 2.3 | User management | done | `23f2295`, `125e8b1` | `users.integration.test.ts`: two admins demoting each other leave one, disabling ends access at once, links sent through a local mail server; `e2e/users.spec.ts` |
 | 2.4 | TOTP two-factor | todo | | |
 | 2.5 | OIDC | todo | | |
-| 2.6 | No accidental admin (F4) | todo | | |
+| 2.6 | No accidental admin (F4) | done | `23f2295` | `config/env.test.ts`, `middleware/auth.test.ts`: no secret, no start; `AUTH_DISABLED=true` refused in production |
 | 2.7 | Scope everywhere (F5) | todo | | |
 | 2.8 | Hardening (F6) | todo | | |
 | 2.9 | Audit integrity | todo | | |
@@ -117,6 +117,9 @@ Choices made where the mission left room. Newest last.
 | 2026-12-24 | Overwriting a published figure makes the new one unpublished; visitors keep the previous published figure | The alternative was to show visitors "Belum lapor" for a region that did report |
 | 2026-12-24 | Files that count in thousands or millions are scaled, with a warning on every row | Rejecting them would send operators back to edit every amount by hand, which causes more errors than an acknowledged conversion |
 | 2026-12-24 | Removed the choropleth and region-summary "caching" browser specs | They asserted Redis behaviour against the mock API. The server integration suite tests the real cache |
+| 2026-12-24 | Every request looks up its session and account | One primary-key read (well under 1 ms) buys immediate effect of role changes, disabling and sign-out |
+| 2026-12-24 | The Cakupan Wilayah page became part of Pengguna | Its list of users was guessed from uploads and audit rows; real accounts replace it |
+| 2026-12-24 | Without a mail server, or when sending fails, the admin receives the invitation or reset link to pass on | Many offices have no SMTP access; refusing would leave them without accounts |
 
 ## Differences from the mission text
 
