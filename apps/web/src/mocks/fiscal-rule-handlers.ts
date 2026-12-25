@@ -22,12 +22,21 @@ export function resetFiscalRules(): void {
 
 const sameScope = (rule: FiscalRule, input: FiscalRuleInput) => rule.revenueType === input.revenueType && rule.regionId === input.regionId;
 
-function superseded(input: FiscalRuleInput): FiscalRule | null {
-  return rules.find((rule) => !rule.voided && sameScope(rule, input) && rule.effectiveFrom <= input.effectiveFrom && (rule.effectiveTo === null || rule.effectiveTo >= input.effectiveFrom)) ?? null;
-}
+const CONTINUATION = "Lanjutan versi";
 
-function resumesFrom(rule: FiscalRule | null, input: FiscalRuleInput): string | null {
-  return rule && input.effectiveTo !== null && (rule.effectiveTo === null || rule.effectiveTo > input.effectiveTo) ? addPeriodMonths(input.effectiveTo, 1) : null;
+/** Same outcome as `planRule` on the server. */
+function plan(input: FiscalRuleInput) {
+  const live = rules.filter((rule) => !rule.voided && sameScope(rule, input));
+  const replaced = live.find((rule) => rule.effectiveFrom <= input.effectiveFrom && (rule.effectiveTo === null || rule.effectiveTo >= input.effectiveFrom)) ?? null;
+  if (!replaced) return { replaced, voids: false, dropped: null, resumes: null, resumesUntil: null };
+  const voids = replaced.effectiveFrom === input.effectiveFrom;
+  const next = live.find((rule) => replaced.effectiveTo && rule.effectiveFrom === addPeriodMonths(replaced.effectiveTo, 1) && rule.reason.startsWith(CONTINUATION));
+  const dropped = next && (!input.effectiveTo || input.effectiveTo >= next.effectiveFrom) ? next : null;
+  const last = dropped ?? replaced;
+  const covered = input.effectiveTo === null || (last.effectiveTo !== null && last.effectiveTo <= input.effectiveTo);
+  const before = dropped ?? (voids ? live.find((rule) => rule.effectiveTo === addPeriodMonths(replaced.effectiveFrom, -1)) : replaced);
+  const resumes = !covered && before ? { from: addPeriodMonths(input.effectiveTo!, 1), rate: before.rate, version: before.version } : null;
+  return { replaced, voids, dropped, resumes, resumesUntil: last.effectiveTo };
 }
 
 function preview(input: FiscalRuleInput): FiscalRulePreview {
@@ -43,11 +52,11 @@ function preview(input: FiscalRuleInput): FiscalRulePreview {
     );
   });
   const gross = covered.reduce((total, payment) => total + payment.amount, 0);
-  const replaced = superseded(input);
+  const { replaced, resumes } = plan(input);
   const [currentShare, newShare] = [Math.round(gross * 0.15), Math.round(gross * input.rate)];
   return {
     supersedes: replaced,
-    resumesFrom: resumesFrom(replaced, input),
+    resumes: resumes && { from: resumes.from, rate: resumes.rate },
     estimate: { from, to, affectedRegions: new Set(covered.map((payment) => payment.regionId)).size, gross, currentShare, newShare, difference: newShare - currentShare },
     unchangedPayments: covered.filter((payment) => payment.period >= input.effectiveFrom && (!input.effectiveTo || payment.period <= input.effectiveTo)).length
   };
@@ -80,22 +89,16 @@ export const fiscalRuleHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
   http.post(`${prefix}/fiscal-rules/preview`, async ({ request }) => HttpResponse.json({ data: preview((await request.json()) as FiscalRuleInput) })),
   http.post(`${prefix}/fiscal-rules`, async ({ request }) => {
     const input = (await request.json()) as FiscalRuleInput;
-    const replaced = superseded(input);
-    const later = rules.some((rule) => !rule.voided && sameScope(rule, input) && rule !== replaced && rule.effectiveFrom >= input.effectiveFrom && (!input.effectiveTo || rule.effectiveFrom <= input.effectiveTo));
+    const { replaced, voids, dropped, resumes, resumesUntil } = plan(input);
+    const later = rules.some((rule) => !rule.voided && sameScope(rule, input) && rule !== replaced && rule !== dropped && rule.effectiveFrom >= input.effectiveFrom && (!input.effectiveTo || rule.effectiveFrom <= input.effectiveTo));
     if (later) return HttpResponse.json({ error: "Sudah ada aturan untuk wilayah dan jenis yang sama pada periode tersebut" }, { status: 409 });
     const version = Math.max(0, ...rules.filter((rule) => sameScope(rule, input)).map((rule) => rule.version)) + 1;
-    const resumes = resumesFrom(replaced, input);
-    const previousEnd = replaced?.effectiveTo ?? null;
-    if (replaced) {
-      rules = rules.map((rule) => {
-        if (rule !== replaced) return rule;
-        return rule.effectiveFrom === input.effectiveFrom
-          ? { ...rule, voided: true, endReason: `Dibatalkan dan digantikan oleh versi ${version}` }
-          : { ...rule, effectiveTo: addPeriodMonths(input.effectiveFrom, -1), endReason: `Digantikan oleh versi ${version}` };
-      });
-    }
+    rules = rules.map((rule) => {
+      if (rule === dropped || (rule === replaced && voids)) return { ...rule, voided: true, endReason: `Dibatalkan dan digantikan oleh versi ${version}` };
+      return rule === replaced ? { ...rule, effectiveTo: addPeriodMonths(input.effectiveFrom, -1), endReason: `Digantikan oleh versi ${version}` } : rule;
+    });
     const rule = add(input, version);
-    if (replaced && resumes) add({ ...input, rate: replaced.rate, effectiveFrom: resumes, effectiveTo: previousEnd, reason: `Lanjutan versi ${replaced.version} setelah versi ${version} berakhir` }, version + 1);
+    if (resumes) add({ ...input, rate: resumes.rate, effectiveFrom: resumes.from, effectiveTo: resumesUntil, reason: `${CONTINUATION} ${resumes.version} setelah versi ${version} berakhir` }, version + 1);
     return HttpResponse.json({ data: rule }, { status: 201 });
   }),
   http.post(`${prefix}/fiscal-rules/:id/end`, async ({ request, params }) => {

@@ -490,7 +490,7 @@ export function UploadPage() {
     onPatch: patchDraft,
     onSave: saveDraft,
     onRetry: retrySave,
-    onSaveAlias: (row) => void saveAlias(row),
+    onSaveAlias: myScope && !myScope.unrestricted ? undefined : (row) => void saveAlias(row),
     onToggleExcluded: toggleExcluded,
     revenueTypes,
     aliasStatus,

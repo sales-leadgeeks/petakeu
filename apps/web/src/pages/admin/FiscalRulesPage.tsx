@@ -58,7 +58,7 @@ function ruleState(rule: FiscalRule, today: string): RuleState {
 }
 
 function PreviewPanel({ input, preview, saving, onSave }: { input: FiscalRuleInput; preview: FiscalRulePreview; saving: boolean; onSave: () => void }) {
-  const { estimate, supersedes, resumesFrom, unchangedPayments } = preview;
+  const { estimate, supersedes, resumes, unchangedPayments } = preview;
   return (
     <section aria-labelledby="rule-preview-title" className="mt-5 space-y-4 rounded-2xl border border-cyan-200 bg-cyan-50/50 p-4 dark:border-cyan-900 dark:bg-cyan-950/20" data-testid="rule-preview">
       <h3 id="rule-preview-title" className="text-sm font-extrabold text-slate-900 dark:text-slate-100">Perkiraan dampak</h3>
@@ -79,9 +79,11 @@ function PreviewPanel({ input, preview, saving, onSave }: { input: FiscalRuleInp
           <li>
             Versi {supersedes.version} ({ratePercent(supersedes.rate)}){" "}
             {supersedes.effectiveFrom === input.effectiveFrom ? "dibatalkan dan diganti seluruhnya" : `berakhir sebelum ${formatPeriod(input.effectiveFrom)}`}
-            {resumesFrom ? ` dan berlaku lagi mulai ${formatPeriod(resumesFrom)}` : ""}.
+.
           </li>
         )}
+        {resumes && <li>Mulai {formatPeriod(resumes.from)} tarifnya kembali {ratePercent(resumes.rate)}.</li>}
+        {input.effectiveTo && !resumes && supersedes && <li>Setelah {formatPeriod(input.effectiveTo)} berlaku aturan yang lebih umum.</li>}
         <li>
           {unchangedPayments > 0
             ? `${formatNumber(unchangedPayments)} data yang sudah tersimpan pada masa berlaku ini tetap memakai aturan lamanya. Unggah ulang datanya bila harus dihitung dengan tarif baru.`

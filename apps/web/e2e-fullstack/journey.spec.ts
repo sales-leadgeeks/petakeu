@@ -78,7 +78,9 @@ test("a messy workbook travels from upload to published figures and exports", as
     // Row numbers are those shown in Excel.
     await operator.getByLabel("Nama wilayah baris 7").fill("Kota Semarang");
     await operator.getByRole("button", { name: "Simpan perubahan baris 7" }).click();
-    await expect(operator.getByRole("button", { name: /Ingat .Kota Semarangg. sebagai Kota Semarang/ })).toBeVisible();
+    await expect(operator.getByText("3374", { exact: true })).toBeVisible();
+    // Remembered names apply to everyone, so someone limited to two provinces is not offered that.
+    await expect(operator.getByRole("button", { name: /^Ingat / })).toHaveCount(0);
     await operator.getByLabel("Nominal bruto baris 8").fill("900.000.000,00");
     await operator.getByRole("button", { name: "Simpan perubahan baris 8" }).click();
     await expect(operator.getByLabel("Nominal bruto baris 8")).toHaveValue("900.000.000");

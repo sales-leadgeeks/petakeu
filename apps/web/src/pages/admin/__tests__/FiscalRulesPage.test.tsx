@@ -43,7 +43,8 @@ describe("FiscalRulesPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Lihat dampak" }));
 
     const preview = within(await screen.findByTestId("rule-preview"));
-    expect(preview.getByText(/Versi 1 \(15%\) berakhir sebelum Jan 2026 dan berlaku lagi mulai Apr 2026/)).toBeInTheDocument();
+    expect(preview.getByText(/Versi 1 \(15%\) berakhir sebelum Jan 2026/)).toBeInTheDocument();
+    expect(preview.getByText("Mulai Apr 2026 tarifnya kembali 15%.")).toBeInTheDocument();
     expect(preview.getByText("Selisih").nextSibling).toHaveTextContent(/Rp/);
 
     // A change after the preview makes it outdated.

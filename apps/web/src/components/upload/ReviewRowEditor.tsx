@@ -14,7 +14,8 @@ export interface ReviewRowsProps {
   onSave: (row: StagedUploadRow) => void;
   onRetry: (row: StagedUploadRow) => void;
   /** Teach the import that the name in the file means the corrected region. */
-  onSaveAlias: (row: StagedUploadRow) => void;
+  /** Left out for people limited to some regions: a remembered name applies to everyone. */
+  onSaveAlias?: (row: StagedUploadRow) => void;
   /** Leave a row out of what is saved, or take it back in. */
   onToggleExcluded: (row: StagedUploadRow) => void;
   revenueTypes: RevenueType[];
@@ -124,8 +125,8 @@ export function RowRegionEditor({ row, editor }: { row: StagedUploadRow; editor:
         disabled={row.excluded}
         onChange={(value) => editor.onPatch(row, "regionName", value)}
       />
-      {corrected && !editor.aliasStatus[row.rowId] && (
-        <button type="button" className="mt-1 text-left text-[10px] font-bold text-cyan-700 underline" onClick={() => editor.onSaveAlias(row)}>
+      {editor.onSaveAlias && corrected && !editor.aliasStatus[row.rowId] && (
+        <button type="button" className="mt-1 text-left text-[10px] font-bold text-cyan-700 underline" onClick={() => editor.onSaveAlias?.(row)}>
           Ingat “{row.regionInFile}” sebagai {row.regionName}
         </button>
       )}
