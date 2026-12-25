@@ -20,7 +20,7 @@ test.describe("Reports Summary & About Documentation Features", () => {
     await expect(page.getByText("3.340.000.000", { exact: false })).toHaveCount(0);
   });
 
-  test("should render About Page documentation and system features", async ({ page }) => {
+  test("the about page tells readers where figures come from, and nothing about libraries", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
@@ -28,8 +28,8 @@ test.describe("Reports Summary & About Documentation Features", () => {
     const aboutBtn = page.getByRole("button", { name: "Tentang" }).first();
     await aboutBtn.click();
 
-    // Verify system architecture items
-    await expect(page.getByText("Platform Internal").first()).toBeVisible();
+    await expect(page.getByText("Asal angka")).toBeVisible();
+    await expect(page.locator("#main-content")).not.toContainText(/React|PostGIS|Redis|Platform internal/i);
     await expect(page.getByText("aturan bagi hasil yang berlaku", { exact: false })).toBeVisible();
     // No fabricated telemetry card (there is no API for these figures).
     await expect(page.getByText("Status Performa & Infrastruktur Telemetri")).toHaveCount(0);

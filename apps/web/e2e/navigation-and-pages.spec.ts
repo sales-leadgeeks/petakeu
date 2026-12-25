@@ -59,7 +59,8 @@ test.describe("Navigation and Page Layout Visual Tests", () => {
     await aboutBtn.click();
 
     // Verify About Page elements
-    await expect(page.getByText("Platform Internal").first()).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /^Petakeu/ })).toBeVisible();
+    await expect(page.getByText("Yang dilihat umum")).toBeVisible();
   });
 
   test("should toggle sidebar collapse state", async ({ page }) => {

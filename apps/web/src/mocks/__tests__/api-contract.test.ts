@@ -91,7 +91,7 @@ describe("the mocks", () => {
     await call(viewer, "GET /analytics/overview", { query: `from=${period}&to=${period}&period=${period}&provinceIds=${province.id}` });
     await call(viewer, "GET /analytics/forecast", { query: `period=${period}` });
     await call(viewer, "GET /analytics/targets", { query: `period=${period}` });
-    await call(operator, "POST /analytics/targets", { body: { regionId, period, revenueType: "pkb", target: 5_000_000 } });
+    await call(admin, "POST /analytics/targets", { body: { regionId, period, revenueType: "pkb", target: 5_000_000 } });
     const cell = { params: { regionId, period } };
     await call(operator, "PUT /analytics/reporting-matrix/:regionId/:period/note", { ...cell, body: { note: "Menunggu bukti setor" } });
     await call(viewer, "GET /analytics/reporting-matrix/:regionId/:period", cell);
