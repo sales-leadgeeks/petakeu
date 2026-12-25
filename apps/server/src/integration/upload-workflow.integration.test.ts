@@ -274,7 +274,7 @@ describe("upload workflow", () => {
     const stream = new PassThrough();
     const chunks: Buffer[] = [];
     stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-    await writeExcelReport(await loadReportData({ from: "2026-01", to: "2026-01", amountBasis: "gross", rankingCriterion: "total" }), layoutOfType("full", "total"), stream);
+    await writeExcelReport(await loadReportData({ from: "2026-01", to: "2026-01", amountBasis: "gross", rankingCriterion: "total" }), layoutOfType("full"), stream);
     const again = await stageFile(Buffer.concat(chunks));
     expect(await stagedRows(again)).toMatchObject([{ unchanged: true, targetAmount: 5000, findings: [] }]);
     await confirmUpload(again, operator);

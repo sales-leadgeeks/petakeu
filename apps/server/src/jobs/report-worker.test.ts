@@ -113,7 +113,7 @@ describe("the browser that draws PDFs", () => {
 });
 
 describe("writePdfReport", () => {
-  const plain = layoutOfType("full", "total");
+  const plain = layoutOfType("full");
   const render = async (layout = plain, notice?: string) => {
     const stream = new PassThrough();
     const [file] = await Promise.all([drain(stream), writePdfReport(data, layout, stream, notice)]);
@@ -121,14 +121,14 @@ describe("writePdfReport", () => {
   };
 
   it("adds the letterhead, logo and signature only when they are given", async () => {
-    const branded = await render(layoutOfType("full", "total", { organizationName: "Bapenda", header: "Jl. Pemuda", footer: "Resmi", signatureText: "Kepala", logo: { dataUri: PNG } }));
+    const branded = await render(layoutOfType("full", { organizationName: "Bapenda", header: "Jl. Pemuda", footer: "Resmi", signatureText: "Kepala", logo: { dataUri: PNG } }));
     expect((await render()).toString("latin1")).not.toContain("/Subtype /Image");
     expect(branded.toString("latin1")).toContain("/Subtype /Image");
     expect(branded.length).toBeGreaterThan((await render()).length);
   });
 
   it("writes only the requested sections", async () => {
-    expect((await render(layoutOfType("rankings", "total"))).length).toBeLessThan((await render()).length);
+    expect((await render(layoutOfType("rankings"))).length).toBeLessThan((await render()).length);
   });
 
   it("accepts a logo only when its bytes are really an image", () => {

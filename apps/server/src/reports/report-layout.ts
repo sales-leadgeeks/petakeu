@@ -1,8 +1,7 @@
-import { CRITERION_LABELS, SECTION_TITLES, type ReportSection } from './report-sections';
+import { SECTION_TITLES, type ReportSection } from './report-sections';
 
 import type { ReportBranding, ReportType } from '../types/report';
 import type { ReportSectionType, ReportTemplate } from '../types/report-template';
-import type { RankingCriterion } from '../types/revenue';
 
 /** What stands in a report, in which order, and on whose paper. Every writer follows it: visual PDF, plain PDF and Excel. */
 
@@ -44,12 +43,12 @@ function longDate(day: Date): string {
   return day.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-export function layoutOfType(type: ReportType, criterion: RankingCriterion, branding: ReportBranding = {}): ReportLayout {
+export function layoutOfType(type: ReportType, branding: ReportBranding = {}): ReportLayout {
   const { organizationName = '', header = '', footer = '', signatureText = '', logo } = branding;
   return {
     title: DEFAULT_TITLE,
     letterhead: organizationName || header || logo ? { organization: organizationName, address: header, logo: logo?.dataUri ?? '' } : null,
-    sections: SECTIONS_BY_TYPE[type].map((kind) => ({ kind, title: kind === 'ranking' ? `${SECTION_TITLES.ranking}: ${CRITERION_LABELS[criterion].toLowerCase()}` : SECTION_TITLES[kind] })),
+    sections: SECTIONS_BY_TYPE[type].map((kind) => ({ kind, title: SECTION_TITLES[kind] })),
     footer,
     signature: signatureText ? { heading: 'Penandatangan Resmi', position: '', name: signatureText, nip: '' } : null,
   };

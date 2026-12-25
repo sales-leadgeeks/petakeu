@@ -45,7 +45,7 @@ export async function loadReportContent(row: ReportRow): Promise<{ data: ReportD
   assertRequestedRegions(scope, [...(query.regionIds ?? []), ...(query.provinceIds ?? [])]);
   const [data, layout] = await Promise.all([
     loadReportData({ ...query, ...(scope.unrestricted ? {} : { scope: scope.regionIds }) }),
-    row.template_id ? getReportTemplate(row.template_id).then((template) => layoutOfTemplate(template)) : layoutOfType(row.report_type, row.ranking_criterion, parseReportBranding(row.branding)),
+    row.template_id ? getReportTemplate(row.template_id).then((template) => layoutOfTemplate(template)) : layoutOfType(row.report_type, parseReportBranding(row.branding)),
   ]);
   return { data, layout };
 }
@@ -76,5 +76,5 @@ export async function getPrintableReport(token: string): Promise<PrintableReport
 /** One month of real figures, for the preview of a template. */
 export async function getPreviewData(period: string, scope: UserScope): Promise<PrintableReport> {
   const data = await loadReportData({ from: period, to: period, amountBasis: 'gross', rankingCriterion: 'total', ...(scope.unrestricted ? {} : { scope: scope.regionIds }) });
-  return printable(data, layoutOfType('full', 'total'));
+  return printable(data, layoutOfType('full'));
 }

@@ -8,7 +8,7 @@ import { COVER_SHEET, parseUploadSheets } from '../services/upload-layout';
 
 import { writeExcelReport } from './report-excel';
 import cases from './report-layout-cases.json';
-import { layoutOfTemplate } from './report-layout';
+import { layoutOfTemplate, layoutOfType } from './report-layout';
 
 import type { ReportData, ReportPayment } from './report-data';
 import type { ReportTemplate } from '../types/report-template';
@@ -71,9 +71,12 @@ describe('an Excel file with a template', () => {
   });
 
   it('can be uploaded again: whatever the sheets are called, only the data sheet counts', async () => {
-    const rows = parseUploadSheets(await readUploadFile(await workbookOf()), (name) => name.includes('Kudus'));
-    expect(rows).toHaveLength(1);
-    expect(rows[0].notices ?? []).toEqual([]);
+    const plain = { ...branding, instansiName: '', address: '', logo: '', footer: '', pejabatName: '', pejabatJabatan: '' };
+    for (const layout of [layoutOfTemplate(template), layoutOfTemplate({ ...template, branding: plain }), layoutOfType('full')]) {
+      const rows = parseUploadSheets(await readUploadFile(await workbookOf(layout)), (name) => name.includes('Kudus'));
+      expect(rows).toHaveLength(1);
+      expect(rows[0].notices ?? []).toEqual([]);
+    }
   });
 
   it('has no cover without letterhead and signature', async () => {

@@ -62,6 +62,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      - name: Install Chromium, which draws the PDF reports
+        run: pnpm --filter @petakeu/server exec playwright-core install --with-deps chromium
       - name: Run migrations twice and all service-backed integration contracts
         run: pnpm test:integration
       - name: Upload integration evidence

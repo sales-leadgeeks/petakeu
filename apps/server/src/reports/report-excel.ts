@@ -12,6 +12,7 @@ import {
   NOT_REPORTED,
   NO_TARGET,
   SCOPE_NOTE,
+  SECTION_TITLES,
   isPercentCriterion,
   rangeLabel,
   type ReportSection,
@@ -216,7 +217,9 @@ export async function writeExcelReport(data: ReportData, layout: ReportLayout, s
   // Names that Excel or the importer give a meaning of their own.
   const taken = new Set([CANONICAL_SHEET, COVER_SHEET, 'History'].map((name) => name.toLowerCase()));
   const sheets = layout.sections.flatMap(({ kind, ...section }) => (kind === 'map' ? [] : [{ kind, section: { kind, ...section }, name: sheetName(section.title, taken) }]));
-  if (layout.letterhead || layout.signature || layout.footer) writeCover(workbook, data, layout, sheets.map((sheet) => sheet.name));
+  // The cover also tells the importer which sheets only show what is in "Data Impor", when their names do not.
+  const renamed = sheets.some(({ kind, name }) => name !== SECTION_TITLES[kind]);
+  if (layout.letterhead || layout.signature || layout.footer || renamed) writeCover(workbook, data, layout, sheets.map((sheet) => sheet.name));
   for (const { kind, section, name } of sheets) SECTION_WRITERS[kind](workbook, data, name, section);
 
   const sheet = workbook.addWorksheet(CANONICAL_SHEET);

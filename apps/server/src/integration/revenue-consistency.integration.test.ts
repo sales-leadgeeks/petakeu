@@ -46,7 +46,7 @@ async function excelOf(query: ReportQuery): Promise<{ buffer: Buffer; workbook: 
   const stream = new PassThrough();
   const chunks: Buffer[] = [];
   stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-  await writeExcelReport(await loadReportData(query), layoutOfType("full", "total"), stream);
+  await writeExcelReport(await loadReportData(query), layoutOfType("full"), stream);
   const buffer = Buffer.concat(chunks);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as never);
@@ -184,7 +184,7 @@ describe("revenue figures", () => {
     const stream = new PassThrough();
     const chunks: Buffer[] = [];
     stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-    await writePdfReport(await loadReportData(reportQuery()), layoutOfType("full", "total"), stream);
+    await writePdfReport(await loadReportData(reportQuery()), layoutOfType("full"), stream);
     expect(Buffer.concat(chunks).subarray(0, 5).toString()).toBe("%PDF-");
   });
 
