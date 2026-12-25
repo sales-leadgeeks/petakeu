@@ -2,7 +2,8 @@
 
 /**
  * Run the real PostgreSQL/PostGIS, Redis, object storage and BullMQ
- * integration gate against a disposable Compose project.
+ * integration gate against a disposable Compose project. The unit tests run
+ * along, because coverage is that of both together.
  */
 
 import { readdir } from "node:fs/promises";
@@ -26,7 +27,7 @@ try {
     composeFile,
     ports,
     migrationCommand: "pnpm --filter @petakeu/server migrate (twice)",
-    integrationCommand: "vitest src/integration (serialized)"
+    integrationCommand: "vitest, all tests of the server, with coverage"
   });
 
   await runCommand("pnpm", ["--filter", "@petakeu/server", "migrate"], {
@@ -83,8 +84,8 @@ try {
       "exec",
       "vitest",
       "run",
-      "src/integration/",
-      "--no-file-parallelism",
+      "--coverage",
+      `--coverage.reportsDirectory=${path.join(evidenceDir, "coverage")}`,
       "--reporter=json",
       `--outputFile=${integrationReport}`
     ],

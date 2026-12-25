@@ -1,0 +1,4484 @@
+{
+ "routes": [
+  "DELETE /analytics/reporting-matrix/:regionId/:period/note",
+  "DELETE /api-keys/:id",
+  "DELETE /auth/sessions/:sessionId",
+  "DELETE /failed-work/:kind/:id",
+  "DELETE /region-aliases/:aliasId",
+  "DELETE /report-schedules/:id",
+  "DELETE /report-templates/:id",
+  "DELETE /saved-views/:id",
+  "DELETE /users/invites/:id",
+  "DELETE /webhooks/:id",
+  "GET /alerts/",
+  "GET /alerts/:id/assignees",
+  "GET /analytics/forecast",
+  "GET /analytics/overview",
+  "GET /analytics/rankings",
+  "GET /analytics/reporting-matrix",
+  "GET /analytics/reporting-matrix/:regionId/:period",
+  "GET /analytics/targets",
+  "GET /api-keys/",
+  "GET /approvals/",
+  "GET /approvals/periods/locks",
+  "GET /approvals/uploads/:workflowId",
+  "GET /audit-logs/",
+  "GET /audit-logs/export",
+  "GET /auth/options",
+  "GET /auth/sessions",
+  "GET /auth/two-factor",
+  "GET /defisitwatch/daerah/:id/penjelasan",
+  "GET /defisitwatch/watchlist",
+  "GET /failed-work/",
+  "GET /fiscal-rules/",
+  "GET /geo/boundaries",
+  "GET /geo/choropleth",
+  "GET /geo/periods",
+  "GET /me/",
+  "GET /meta/freshness",
+  "GET /meta/health",
+  "GET /notifications/",
+  "GET /notifications/preferences",
+  "GET /notifications/summary",
+  "GET /print/report",
+  "GET /rank",
+  "GET /rankfin/league",
+  "GET /region-aliases/",
+  "GET /regions/",
+  "GET /regions/:id/summary",
+  "GET /report-schedules/",
+  "GET /report-templates/",
+  "GET /report-templates/:id",
+  "GET /report-templates/preview-data",
+  "GET /reports/",
+  "GET /reports/:id",
+  "GET /reports/:id/file",
+  "GET /revenue-types/",
+  "GET /saved-views/",
+  "GET /surplus-defisit",
+  "GET /uploads/",
+  "GET /uploads/:id",
+  "GET /uploads/:id/file",
+  "GET /uploads/:id/rows",
+  "GET /uploads/template",
+  "GET /users/",
+  "GET /users/invites",
+  "GET /webhooks/",
+  "PATCH /me/",
+  "PATCH /region-aliases/:aliasId",
+  "PATCH /saved-views/:id",
+  "PATCH /uploads/:id/rows/:rowId",
+  "PATCH /users/:id",
+  "POST /alerts/:id/acknowledge",
+  "POST /alerts/:id/assign",
+  "POST /alerts/:id/reopen",
+  "POST /alerts/read",
+  "POST /analytics/targets",
+  "POST /api-keys/",
+  "POST /approvals/periods/:period/lock",
+  "POST /approvals/periods/:period/unlock",
+  "POST /approvals/uploads/:uploadId/submit",
+  "POST /approvals/uploads/:workflowId/approve",
+  "POST /approvals/uploads/:workflowId/publish",
+  "POST /approvals/uploads/:workflowId/review",
+  "POST /auth/accept-invite",
+  "POST /auth/change-password",
+  "POST /auth/forgot-password",
+  "POST /auth/invite",
+  "POST /auth/login",
+  "POST /auth/logout",
+  "POST /auth/logout-all",
+  "POST /auth/oidc/finish",
+  "POST /auth/oidc/start",
+  "POST /auth/refresh",
+  "POST /auth/reset-password",
+  "POST /auth/second-factor",
+  "POST /auth/two-factor/disable",
+  "POST /auth/two-factor/enable",
+  "POST /auth/two-factor/recovery-codes",
+  "POST /auth/two-factor/recovery-codes/kept",
+  "POST /auth/two-factor/setup",
+  "POST /client-errors/",
+  "POST /failed-work/:kind/:id/retry",
+  "POST /failed-work/retry",
+  "POST /fiscal-rules/",
+  "POST /fiscal-rules/:id/end",
+  "POST /fiscal-rules/preview",
+  "POST /notifications/read",
+  "POST /region-aliases/",
+  "POST /report-schedules/",
+  "POST /report-schedules/:id/run",
+  "POST /report-templates/",
+  "POST /reports/:id/repeat",
+  "POST /reports/export",
+  "POST /saved-views/",
+  "POST /uploads/",
+  "POST /uploads/:id/cancel",
+  "POST /uploads/:id/confirm",
+  "POST /users/:id/end-sessions",
+  "POST /users/:id/reset-password",
+  "POST /users/:id/reset-two-factor",
+  "POST /users/invites",
+  "POST /users/invites/:id/renew",
+  "POST /webhooks/",
+  "POST /webhooks/:id/ping",
+  "PUT /analytics/reporting-matrix/:regionId/:period/note",
+  "PUT /notifications/preferences/:kind",
+  "PUT /report-schedules/:id",
+  "PUT /report-templates/:id",
+  "PUT /users/:id/regions"
+ ],
+ "answers": {
+  "DELETE /analytics/reporting-matrix/:regionId/:period/note": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "DELETE /api-keys/:id": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "DELETE /auth/sessions/:sessionId": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "DELETE /failed-work/:kind/:id": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "DELETE /region-aliases/:aliasId": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "aliasId": "string",
+       "alias": "string",
+       "normalizedAlias": "string",
+       "regionId": "string",
+       "level": "number",
+       "parentId": "string",
+       "active": "boolean",
+       "createdBy": "string",
+       "updatedBy": "string",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "DELETE /report-schedules/:id": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "DELETE /report-templates/:id": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "DELETE /saved-views/:id": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "DELETE /users/invites/:id": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "DELETE /webhooks/:id": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "GET /alerts/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "assignee": {
+         "is": "null|object",
+         "keys": {
+          "id": "string",
+          "name": "string"
+         }
+        },
+        "category": "string",
+        "createdAt": "datetime",
+        "id": "string",
+        "irf": "number",
+        "period": "period",
+        "provinceName": "string",
+        "read": "boolean",
+        "reasons": {
+         "is": "list",
+         "items": "string"
+        },
+        "regionId": "string",
+        "regionName": "string",
+        "status": "string",
+        "statusChangedAt": "datetime|null",
+        "statusChangedBy": "null|string",
+        "statusNote": "null|string"
+       }
+      }
+     },
+     "meta": {
+      "is": "object",
+      "keys": {
+       "counts": {
+        "is": "object",
+        "keys": {
+         "acknowledged": "number",
+         "closed": "number",
+         "open": "number"
+        }
+       },
+       "page": "number",
+       "pageSize": "number",
+       "total": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /alerts/:id/assignees": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "id": "string",
+        "name": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /analytics/forecast": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "period": "period",
+       "regions": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "achievement": {
+           "is": "null|object",
+           "keys": {
+            "high": "number",
+            "low": "number",
+            "projected": "number"
+           }
+          },
+          "error": "null|number",
+          "high": "null|number",
+          "low": "null|number",
+          "projected": "null|number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "reason": "null|string",
+          "regionId": "string",
+          "regionName": "string",
+          "target": "null|number",
+          "toDate": "null|number",
+          "usualShare": "null|number",
+          "years": {
+           "is": "list",
+           "items": "number"
+          }
+         }
+        }
+       },
+       "total": {
+        "is": "null|object",
+        "keys": {
+         "achievementPercentage": "number",
+         "projected": "number",
+         "regions": "number",
+         "target": "number"
+        }
+       },
+       "withoutTarget": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /analytics/overview": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "anomalies": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "amount": "number",
+          "direction": "string",
+          "months": "number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "regionId": "string",
+          "regionName": "string",
+          "score": "number",
+          "usual": "number",
+          "usualHigh": "number",
+          "usualLow": "number"
+         }
+        }
+       },
+       "bottomRegions": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "achievementPercentage": "null|number",
+          "actual": "number",
+          "averageMonthly": "number",
+          "deficit": "null|number",
+          "expectedMonths": "number",
+          "grossAmount": "number",
+          "growthPercentage": "null|number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "rank": "number",
+          "rankingValue": "number",
+          "regionCode": "string",
+          "regionId": "string",
+          "regionName": "string",
+          "reportedMonths": "number",
+          "surplus": "null|number",
+          "target": "null|number",
+          "targetedGross": "null|number",
+          "variance": "null|number"
+         }
+        }
+       },
+       "comparison": {
+        "is": "object",
+        "keys": {
+         "current": {
+          "is": "object",
+          "keys": {
+           "from": "period",
+           "to": "period"
+          }
+         },
+         "mode": "string",
+         "previous": {
+          "is": "object",
+          "keys": {
+           "from": "period",
+           "to": "period"
+          }
+         },
+         "regions": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "current": "null|number",
+            "percentage": "null|number",
+            "previous": "null|number",
+            "provinceId": "string",
+            "provinceName": "string",
+            "reason": "null|string",
+            "regionId": "string",
+            "regionName": "string"
+           }
+          }
+         },
+         "total": {
+          "is": "object",
+          "keys": {
+           "current": "null|number",
+           "differing": "number?",
+           "percentage": "null|number",
+           "previous": "null|number",
+           "reason": "null|string"
+          }
+         }
+        }
+       },
+       "crossProvinceComparison": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "achievementPercentage": "null|number",
+          "actual": "null|number",
+          "comparison": {
+           "is": "object",
+           "keys": {
+            "current": "null|number",
+            "percentage": "null|number",
+            "previous": "null|number",
+            "reason": "null|string"
+           }
+          },
+          "coveragePercentage": "number",
+          "expectedReports": "number",
+          "grossAmount": "null|number",
+          "netAmount": "null|number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "shareAmount": "null|number",
+          "submittedReports": "number",
+          "target": "null|number",
+          "variance": "null|number"
+         }
+        }
+       },
+       "filters": {
+        "is": "object",
+        "keys": {
+         "amountBasis": "string",
+         "cmp": "string?",
+         "comparison": "string?",
+         "from": "period",
+         "period": "period",
+         "provinceIds": {
+          "is": "list",
+          "items": "string"
+         },
+         "rankingCriterion": "string",
+         "revenueTypes": {
+          "is": "list",
+          "items": "string"
+         },
+         "to": "period"
+        }
+       },
+       "kpis": {
+        "is": "object",
+        "keys": {
+         "grossTotal": "null|number",
+         "momGrowth": "null|number",
+         "nationalTotal": "null|number",
+         "netTotal": "null|number",
+         "reportingCoverage": "number",
+         "reportingExpected": "number",
+         "reportingSubmitted": "number",
+         "shareTotal": "null|number",
+         "unpublishedRegencies": "number"
+        }
+       },
+       "monthlyTrend": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "actual": "null|number",
+          "cumulative": {
+           "is": "object",
+           "keys": {
+            "actual": "null|number",
+            "target": "null|number",
+            "targetedGross": "null|number"
+           }
+          },
+          "period": "period",
+          "reportedRegencies": "number",
+          "target": "null|number",
+          "targetedGross": "null|number",
+          "variance": "null|number"
+         }
+        }
+       },
+       "reportingMatrix": {
+        "is": "object",
+        "keys": {
+         "periods": {
+          "is": "list",
+          "items": "period"
+         },
+         "regions": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "months": {
+             "is": "list",
+             "items": {
+              "is": "object",
+              "keys": {
+               "actual": "null|number",
+               "grossAmount": "null|number",
+               "hasNote": "boolean",
+               "hasValidationWarnings": "boolean",
+               "isPublished": "boolean?",
+               "netAmount": "null|number",
+               "period": "period",
+               "shareAmount": "null|number",
+               "status": "string",
+               "target": "null|number"
+              }
+             }
+            },
+            "provinceId": "string",
+            "provinceName": "string",
+            "regionId": "string",
+            "regionName": "string",
+            "total": "null|number"
+           }
+          }
+         },
+         "summary": {
+          "is": "object",
+          "keys": {
+           "coveragePercentage": "number",
+           "delayed": "number",
+           "expected": "number",
+           "missing": "number",
+           "pending": "number",
+           "reported": "number"
+          }
+         }
+        }
+       },
+       "targetVsActual": {
+        "is": "object",
+        "keys": {
+         "achievementPercentage": "null|number",
+         "from": "period",
+         "regions": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "achievementPercentage": "null|number",
+            "actual": "null|number",
+            "averageMonthly": "null|number",
+            "deficit": "null|number",
+            "expectedMonths": "number",
+            "grossAmount": "null|number",
+            "growthPercentage": "null|number",
+            "provinceId": "string",
+            "provinceName": "string",
+            "regionCode": "string",
+            "regionId": "string",
+            "regionName": "string",
+            "reportedMonths": "number",
+            "surplus": "null|number",
+            "target": "null|number",
+            "targetedGross": "null|number",
+            "variance": "null|number"
+           }
+          }
+         },
+         "to": "period",
+         "totalActual": "null|number",
+         "totalTarget": "null|number",
+         "variance": "null|number"
+        }
+       },
+       "topRegions": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "achievementPercentage": "null|number",
+          "actual": "number",
+          "averageMonthly": "number",
+          "deficit": "null|number",
+          "expectedMonths": "number",
+          "grossAmount": "number",
+          "growthPercentage": "null|number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "rank": "number",
+          "rankingValue": "number",
+          "regionCode": "string",
+          "regionId": "string",
+          "regionName": "string",
+          "reportedMonths": "number",
+          "surplus": "null|number",
+          "target": "null|number",
+          "targetedGross": "null|number",
+          "variance": "null|number"
+         }
+        }
+       },
+       "yearToDate": {
+        "is": "object",
+        "keys": {
+         "achievementPercentage": "null|number",
+         "from": "period",
+         "to": "period",
+         "totalActual": "null|number",
+         "totalTarget": "null|number"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /analytics/rankings": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "filters": {
+        "is": "object",
+        "keys": {
+         "period": "period",
+         "from": "period",
+         "to": "period",
+         "provinceIds": {
+          "is": "list",
+          "items": "string"
+         },
+         "revenueTypes": {
+          "is": "list",
+          "items": "string"
+         },
+         "amountBasis": "string",
+         "rankingCriterion": "string",
+         "limit": "number"
+        }
+       },
+       "rankings": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "achievementPercentage": "null|number",
+          "actual": "number",
+          "averageMonthly": "number",
+          "deficit": "null|number",
+          "expectedMonths": "number",
+          "grossAmount": "number",
+          "growthPercentage": "number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "rank": "number",
+          "rankingValue": "number",
+          "regionCode": "string",
+          "regionId": "string",
+          "regionName": "string",
+          "reportedMonths": "number",
+          "surplus": "null|number",
+          "target": "null|number",
+          "targetedGross": "null|number",
+          "variance": "null|number"
+         }
+        }
+       },
+       "unranked": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /analytics/reporting-matrix": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "periods": {
+        "is": "list",
+        "items": "period"
+       },
+       "regions": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "months": {
+           "is": "list",
+           "items": {
+            "is": "object",
+            "keys": {
+             "actual": "null|number",
+             "grossAmount": "null|number",
+             "hasNote": "boolean",
+             "hasValidationWarnings": "boolean",
+             "isPublished": "boolean?",
+             "netAmount": "null|number",
+             "period": "period",
+             "shareAmount": "null|number",
+             "status": "string",
+             "target": "null|number"
+            }
+           }
+          },
+          "provinceId": "string",
+          "provinceName": "string",
+          "regionId": "string",
+          "regionName": "string",
+          "total": "null|number"
+         }
+        }
+       },
+       "summary": {
+        "is": "object",
+        "keys": {
+         "expected": "number",
+         "reported": "number",
+         "missing": "number",
+         "delayed": "number",
+         "pending": "number",
+         "coveragePercentage": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /analytics/reporting-matrix/:regionId/:period": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "bpsCode": "string",
+       "grossAmount": "number",
+       "importMetadata": {
+        "is": "object",
+        "keys": {
+         "filename": "string",
+         "importedAt": "datetime",
+         "importedBy": "string",
+         "uploadId": "string"
+        }
+       },
+       "isPublished": "boolean",
+       "netAmount": "number",
+       "note": {
+        "is": "null|object",
+        "keys": {
+         "note": "string",
+         "updatedAt": "datetime",
+         "updatedBy": "string"
+        }
+       },
+       "period": "period",
+       "provinceId": "string",
+       "provinceName": "string",
+       "regionId": "string",
+       "regionName": "string",
+       "shareAmount": "number",
+       "status": "string",
+       "targetAmount": "null|number",
+       "validationFindings": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "code": "string",
+          "severity": "string",
+          "message": "string",
+          "column": "string",
+          "row": "number"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /analytics/targets": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "createdAt": "datetime",
+        "createdBy": "string",
+        "id": "string",
+        "period": "period",
+        "provinceId": "string",
+        "provinceName": "string",
+        "regionId": "string",
+        "regionLevel": "number",
+        "regionName": "string",
+        "revenueType": "string",
+        "target": "number",
+        "updatedAt": "datetime",
+        "updatedBy": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /api-keys/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "createdAt": "datetime",
+        "createdBy": "string",
+        "creatorDisabled": "boolean",
+        "expiresAt": "datetime",
+        "hint": "string",
+        "id": "string",
+        "lastUsedAt": "datetime|null",
+        "name": "string",
+        "permissions": {
+         "is": "list",
+         "items": "string"
+        },
+        "regions": {
+         "is": "list",
+         "items": {
+          "is": "object",
+          "keys": {
+           "level": "number",
+           "name": "string",
+           "regionId": "string"
+          }
+         }
+        },
+        "requestsPerMinute": "number",
+        "status": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /approvals/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "approvedAt": "datetime|null",
+        "approvedBy": "null|string",
+        "approvedByName": "null|string",
+        "createdAt": "datetime",
+        "id": "string",
+        "period": "null|period",
+        "publishedAt": "datetime|null",
+        "publishedBy": "null|string",
+        "publishedByName": "null|string",
+        "reviewMetadata": {
+         "is": "object",
+         "keys": {}
+        },
+        "reviewNotes": "null|string",
+        "reviewedAt": "datetime|null",
+        "reviewedBy": "null|string",
+        "reviewedByName": "null|string",
+        "status": "string",
+        "submittedAt": "datetime|null",
+        "submittedBy": "null|string",
+        "submittedByName": "null|string",
+        "updatedAt": "datetime",
+        "upload": {
+         "is": "object",
+         "keys": {
+          "confirmedAt": "datetime|null",
+          "createdBy": "string",
+          "filename": "string",
+          "rowCount": "number"
+         }
+        },
+        "uploadId": "string"
+       }
+      }
+     },
+     "page": "number",
+     "pageSize": "number",
+     "total": "number"
+    }
+   }
+  },
+  "GET /approvals/periods/locks": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "period": "period",
+        "lockedAt": "datetime",
+        "lockedBy": "string",
+        "reason": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /approvals/uploads/:workflowId": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "approvedAt": "datetime|null",
+       "approvedBy": "null|string",
+       "createdAt": "datetime",
+       "id": "string",
+       "period": "period",
+       "publishedAt": "datetime|null",
+       "publishedBy": "null|string",
+       "reviewMetadata": {
+        "is": "object",
+        "keys": {}
+       },
+       "reviewNotes": "null|string",
+       "reviewedAt": "datetime|null",
+       "reviewedBy": "null|string",
+       "status": "string",
+       "submittedAt": "datetime",
+       "submittedBy": "string",
+       "updatedAt": "datetime",
+       "uploadId": "string"
+      }
+     }
+    }
+   }
+  },
+  "GET /audit-logs/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "action": "string",
+        "details": "any",
+        "endpoint": "string",
+        "event": "string",
+        "id": "string",
+        "ip_address": "string",
+        "method": "string",
+        "request_id": "null|string",
+        "resource": "null|string",
+        "resource_id": "null|string",
+        "status_code": "null|number",
+        "timestamp": "datetime",
+        "user_agent": "string",
+        "user_id": "null|string",
+        "user_name": "null|string"
+       }
+      }
+     },
+     "total": "number"
+    }
+   }
+  },
+  "GET /auth/options": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "passwordResetByEmail": "boolean",
+       "sso": {
+        "is": "null|object",
+        "keys": {
+         "decidesAccess": "boolean",
+         "label": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /auth/sessions": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "id": "string",
+        "createdAt": "datetime",
+        "lastUsedAt": "datetime",
+        "ipAddress": "string",
+        "userAgent": "string",
+        "current": "boolean"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /auth/two-factor": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "available": "boolean",
+       "enabled": "boolean",
+       "recoveryCodesKept": "boolean",
+       "recoveryCodesLeft": "number",
+       "required": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "GET /defisitwatch/daerah/:id/penjelasan": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "regionId": "string",
+       "regionName": "string",
+       "irf": "number",
+       "category": "string",
+       "reasons": {
+        "is": "list",
+        "items": "string"
+       },
+       "history": {
+        "is": "object",
+        "keys": {
+         "periods": {
+          "is": "list",
+          "items": "period"
+         },
+         "target": {
+          "is": "list",
+          "items": "number"
+         },
+         "realization": {
+          "is": "list",
+          "items": "number"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /defisitwatch/watchlist": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "category": "string",
+        "irf": "null|number",
+        "regionId": "string",
+        "regionName": "string",
+        "topReason": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /failed-work/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "detail": "string",
+        "failedAt": "datetime",
+        "id": "string",
+        "kind": "string",
+        "mayHaveArrived": "boolean",
+        "person": "string",
+        "title": "string"
+       }
+      }
+     },
+     "meta": {
+      "is": "object",
+      "keys": {
+       "waiting": {
+        "is": "object",
+        "keys": {
+         "upload": "number",
+         "report": "number",
+         "mail": "number",
+         "webhook": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /fiscal-rules/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "createdAt": "datetime",
+        "createdBy": "string",
+        "effectiveFrom": "period",
+        "effectiveTo": "null|period",
+        "endReason": "null|string",
+        "endedAt": "datetime|null",
+        "endedBy": "null|string",
+        "id": "string",
+        "rate": "number",
+        "reason": "string",
+        "regionId": "null|string",
+        "regionLevel": "null|number",
+        "regionName": "null|string",
+        "revenueType": "null|string",
+        "revenueTypeName": "null|string",
+        "version": "number",
+        "voided": "boolean"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /geo/boundaries": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "map",
+      "values": {
+       "is": "object",
+       "keys": {
+        "coordinates": {
+         "is": "list",
+         "items": {
+          "is": "list",
+          "items": {
+           "is": "list",
+           "items": {
+            "is": "list|number",
+            "items": "number"
+           }
+          }
+         }
+        },
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /geo/choropleth": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "features": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "geometry": {
+         "is": "object",
+         "keys": {
+          "coordinates": {
+           "is": "list",
+           "items": {
+            "is": "list",
+            "items": {
+             "is": "list",
+             "items": {
+              "is": "list",
+              "items": "number"
+             }
+            }
+           }
+          },
+          "type": "string"
+         }
+        },
+        "id": "string",
+        "properties": {
+         "is": "object",
+         "keys": {
+          "anomaly": {
+           "is": "object?",
+           "keys": {
+            "amount": "number",
+            "direction": "string",
+            "months": "number",
+            "score": "number",
+            "usual": "number",
+            "usualHigh": "number",
+            "usualLow": "number"
+           }
+          },
+          "centroid": {
+           "is": "list",
+           "items": "number"
+          },
+          "classIndex": "null|number",
+          "classLabel": "string",
+          "code": "string",
+          "comparison": {
+           "is": "object?",
+           "keys": {
+            "current": "null|number",
+            "percentage": "null|number",
+            "previous": "null|number",
+            "reason": "null|string"
+           }
+          },
+          "expectedRegencies": "number?",
+          "isPublished": "boolean|null?",
+          "name": "string",
+          "netAmount": "null|number?",
+          "regionId": "string",
+          "reported": "boolean",
+          "reportedRegencies": "number?",
+          "shareAmount": "null|number?",
+          "value": "null|number?"
+         }
+        },
+        "type": "string"
+       }
+      }
+     },
+     "metadata": {
+      "is": "object",
+      "keys": {
+       "comparison": {
+        "is": "object?",
+        "keys": {
+         "current": {
+          "is": "object",
+          "keys": {
+           "from": "period",
+           "to": "period"
+          }
+         },
+         "mode": "string",
+         "previous": {
+          "is": "object",
+          "keys": {
+           "from": "period",
+           "to": "period"
+          }
+         },
+         "total": {
+          "is": "object",
+          "keys": {
+           "current": "number",
+           "differing": "number?",
+           "percentage": "null|number",
+           "previous": "number",
+           "reason": "null|string"
+          }
+         }
+        }
+       },
+       "legend": {
+        "is": "object",
+        "keys": {
+         "bins": {
+          "is": "list",
+          "items": "number"
+         },
+         "labels": {
+          "is": "list",
+          "items": "string"
+         },
+         "method": "string",
+         "ranges": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "label": "string",
+            "max": "number?",
+            "min": "number?"
+           }
+          }
+         }
+        }
+       },
+       "level": "number",
+       "period": "period",
+       "public": "boolean",
+       "totals": {
+        "is": "object",
+        "keys": {
+         "expectedRegencies": "number",
+         "gross": "number?",
+         "net": "number?",
+         "reportedRegencies": "number",
+         "share": "number?",
+         "unpublishedRegions": "number?"
+        }
+       }
+      }
+     },
+     "type": "string"
+    }
+   }
+  },
+  "GET /geo/periods": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": "period"
+     }
+    }
+   }
+  },
+  "GET /me/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "sub": "string",
+       "email": "string",
+       "name": "string",
+       "role": "string",
+       "scope": {
+        "is": "object",
+        "keys": {
+         "unrestricted": "boolean",
+         "regionIds": {
+          "is": "list",
+          "items": "string"
+         },
+         "regions": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "regionId": "string",
+            "name": "string",
+            "level": "number"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /meta/freshness": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "dataAsOf": "datetime",
+       "lastUploadId": "null|string",
+       "mvRefreshedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "GET /meta/health": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "status": "string",
+       "checks": {
+        "is": "object",
+        "keys": {
+         "database": {
+          "is": "object",
+          "keys": {
+           "status": "string",
+           "latencyMs": "number"
+          }
+         },
+         "redis": {
+          "is": "object",
+          "keys": {
+           "status": "string",
+           "latencyMs": "number"
+          }
+         },
+         "cache": {
+          "is": "object",
+          "keys": {
+           "status": "string",
+           "latencyMs": "number"
+          }
+         },
+         "storage": {
+          "is": "object",
+          "keys": {
+           "status": "string",
+           "latencyMs": "number"
+          }
+         },
+         "queue": {
+          "is": "object",
+          "keys": {
+           "status": "string",
+           "latencyMs": "number",
+           "error": "string?"
+          }
+         }
+        }
+       },
+       "timestamp": "datetime",
+       "uptime": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /notifications/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "body": "string",
+        "createdAt": "datetime",
+        "id": "string",
+        "kind": "string",
+        "link": "string",
+        "readAt": "datetime|null",
+        "title": "string"
+       }
+      }
+     },
+     "meta": {
+      "is": "object",
+      "keys": {
+       "hasMore": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "GET /notifications/preferences": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "description": "string",
+        "email": "boolean",
+        "inApp": "boolean|null",
+        "kind": "string",
+        "label": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /notifications/summary": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "messages": "number",
+       "alerts": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /print/report": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "expected": "number",
+       "layout": {
+        "is": "object",
+        "keys": {
+         "footer": "string",
+         "letterhead": {
+          "is": "null|object",
+          "keys": {
+           "address": "string",
+           "logo": "string",
+           "organization": "string"
+          }
+         },
+         "sections": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "annex": "boolean?",
+            "kind": "string",
+            "text": "string?",
+            "title": "string"
+           }
+          }
+         },
+         "signature": {
+          "is": "null|object",
+          "keys": {
+           "heading": "string",
+           "name": "string",
+           "nip": "string",
+           "position": "string"
+          }
+         },
+         "title": "string"
+        }
+       },
+       "madeAt": "datetime",
+       "map": {
+        "is": "object",
+        "keys": {
+         "classes": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "max": "number",
+            "min": "number"
+           }
+          }
+         },
+         "provinces": {
+          "is": "list",
+          "items": "string"
+         },
+         "regions": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "classIndex": "null|number",
+            "id": "string",
+            "name": "string",
+            "path": "string"
+           }
+          }
+         },
+         "viewBox": {
+          "is": "list",
+          "items": "number"
+         }
+        }
+       },
+       "missing": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "count": "number",
+          "provinceName": "string",
+          "regionName": "string",
+          "spans": {
+           "is": "list",
+           "items": "string"
+          }
+         }
+        }
+       },
+       "months": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "expected": "number",
+          "gross": "null|number",
+          "net": "null|number",
+          "period": "period",
+          "reported": "number",
+          "share": "null|number",
+          "target": "null|number"
+         }
+        }
+       },
+       "query": {
+        "is": "object",
+        "keys": {
+         "amountBasis": "string",
+         "from": "period",
+         "limited": "boolean",
+         "rankingCriterion": "string",
+         "to": "period"
+        }
+       },
+       "ranking": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "achievementPercentage": "null|number",
+          "actual": "number",
+          "averageMonthly": "number",
+          "deficit": "null|number",
+          "gross": "number",
+          "growthPercentage": "null|number",
+          "net": "number",
+          "previousActual": "null|number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "rank": "number",
+          "rankingValue": "number",
+          "regionCode": "string",
+          "regionId": "string",
+          "regionName": "string",
+          "reportedMonths": "number",
+          "share": "number",
+          "surplus": "null|number",
+          "target": "null|number",
+          "targetedGross": "null|number",
+          "variance": "null|number"
+         }
+        }
+       },
+       "received": "number",
+       "regions": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "achievementPercentage": "null|number",
+          "actual": "null|number",
+          "averageMonthly": "null|number",
+          "deficit": "null|number",
+          "gross": "null|number",
+          "growthPercentage": "null|number",
+          "net": "null|number",
+          "previousActual": "null|number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "regionCode": "string",
+          "regionId": "string",
+          "regionName": "string",
+          "reportedMonths": "number",
+          "share": "null|number",
+          "surplus": "null|number",
+          "target": "null|number",
+          "targetedGross": "null|number",
+          "variance": "null|number"
+         }
+        }
+       },
+       "totals": {
+        "is": "object",
+        "keys": {
+         "achievementPercentage": "null|number",
+         "gross": "null|number",
+         "net": "null|number",
+         "share": "null|number",
+         "target": "null|number"
+        }
+       },
+       "unranked": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /rank": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "percentage": "null|number",
+        "rank": "number",
+        "realization": "number?",
+        "regionId": "string",
+        "regionName": "string",
+        "target": "null|number?",
+        "yoy": "number"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /rankfin/league": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "badges": {
+         "is": "list",
+         "items": "string"
+        },
+        "rank": "number",
+        "regionId": "string",
+        "regionName": "string",
+        "score": "number",
+        "tier": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /region-aliases/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "active": "boolean",
+        "alias": "string",
+        "aliasId": "string",
+        "createdAt": "datetime",
+        "createdBy": "string",
+        "id": "string",
+        "level": "number",
+        "normalizedAlias": "string",
+        "parentId": "null|string",
+        "region": {
+         "is": "object",
+         "keys": {
+          "code": "string",
+          "name": "string"
+         }
+        },
+        "regionId": "string",
+        "regionName": "string",
+        "updatedAt": "datetime",
+        "updatedBy": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /regions/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "code": "string",
+        "id": "string",
+        "level": "string",
+        "name": "string",
+        "parentId": "string?"
+       }
+      }
+     },
+     "meta": {
+      "is": "object",
+      "keys": {
+       "page": "number",
+       "pageSize": "number",
+       "total": "number",
+       "totalPages": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /regions/:id/summary": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "region": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "code": "string",
+       "name": "string",
+       "level": "string",
+       "parentId": "string"
+      }
+     },
+     "from": "period",
+     "to": "period",
+     "totalAmount": "number",
+     "shareAmount": "number",
+     "netAmount": "number",
+     "trend": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "amount": "number",
+        "period": "period"
+       }
+      }
+     },
+     "monthlyBreakdown": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "amount": "number",
+        "netAmount": "number",
+        "period": "period",
+        "shareAmount": "number"
+       }
+      }
+     },
+     "lastUpdated": "datetime"
+    }
+   }
+  },
+  "GET /report-schedules/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "amountBasis": "string",
+        "cadence": "string",
+        "day": "number",
+        "enabled": "boolean",
+        "format": "string",
+        "id": "string",
+        "lastError": "null",
+        "lastRunAt": "datetime|null",
+        "lastStatus": "null|string",
+        "name": "string",
+        "nextRunAt": "datetime",
+        "owner": {
+         "is": "object",
+         "keys": {
+          "id": "string",
+          "name": "string"
+         }
+        },
+        "provinceIds": {
+         "is": "list",
+         "items": "string"
+        },
+        "rankingCriterion": "string",
+        "recipients": {
+         "is": "list",
+         "items": "string"
+        },
+        "regionIds": {
+         "is": "list",
+         "items": "string"
+        },
+        "reportType": "string",
+        "revenueTypes": {
+         "is": "list",
+         "items": "string"
+        },
+        "templateId": "null|string",
+        "templateName": "null|string",
+        "time": "string",
+        "timezone": "string"
+       }
+      }
+     },
+     "meta": {
+      "is": "object",
+      "keys": {
+       "mailConfigured": "boolean",
+       "recipientDomains": {
+        "is": "list",
+        "items": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /report-templates/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "id": "string",
+        "name": "string",
+        "description": "string",
+        "isDefault": "boolean",
+        "updatedAt": "datetime"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /report-templates/:id": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "name": "string",
+       "description": "string",
+       "layout": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "id": "string",
+          "text": "string?",
+          "title": "string",
+          "type": "string"
+         }
+        }
+       },
+       "branding": {
+        "is": "object",
+        "keys": {
+         "documentTitle": "string",
+         "instansiName": "string",
+         "address": "string",
+         "logo": "string",
+         "footer": "string",
+         "city": "string",
+         "pejabatJabatan": "string",
+         "pejabatName": "string",
+         "pejabatNIP": "string",
+         "includeAnnexes": "boolean"
+        }
+       },
+       "isDefault": "boolean",
+       "createdBy": "string",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "GET /report-templates/preview-data": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "expected": "number",
+       "layout": {
+        "is": "object",
+        "keys": {
+         "footer": "string",
+         "letterhead": "null",
+         "sections": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "kind": "string",
+            "title": "string"
+           }
+          }
+         },
+         "signature": "null",
+         "title": "string"
+        }
+       },
+       "madeAt": "datetime",
+       "map": {
+        "is": "object",
+        "keys": {
+         "classes": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "max": "number",
+            "min": "number"
+           }
+          }
+         },
+         "provinces": {
+          "is": "list",
+          "items": "string"
+         },
+         "regions": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "classIndex": "null|number",
+            "id": "string",
+            "name": "string",
+            "path": "string"
+           }
+          }
+         },
+         "viewBox": {
+          "is": "list",
+          "items": "number"
+         }
+        }
+       },
+       "missing": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "count": "number",
+          "provinceName": "string",
+          "regionName": "string",
+          "spans": {
+           "is": "list",
+           "items": "string"
+          }
+         }
+        }
+       },
+       "months": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "expected": "number",
+          "gross": "null|number",
+          "net": "null|number",
+          "period": "period",
+          "reported": "number",
+          "share": "null|number",
+          "target": "null|number"
+         }
+        }
+       },
+       "query": {
+        "is": "object",
+        "keys": {
+         "amountBasis": "string",
+         "from": "period",
+         "limited": "boolean",
+         "rankingCriterion": "string",
+         "to": "period"
+        }
+       },
+       "ranking": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "achievementPercentage": "null|number",
+          "actual": "number",
+          "averageMonthly": "number",
+          "deficit": "null|number",
+          "gross": "number",
+          "growthPercentage": "null|number",
+          "net": "number",
+          "previousActual": "null|number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "rank": "number",
+          "rankingValue": "number",
+          "regionCode": "string",
+          "regionId": "string",
+          "regionName": "string",
+          "reportedMonths": "number",
+          "share": "number",
+          "surplus": "null|number",
+          "target": "null|number",
+          "targetedGross": "null|number",
+          "variance": "null|number"
+         }
+        }
+       },
+       "received": "number",
+       "regions": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "achievementPercentage": "null|number",
+          "actual": "null|number",
+          "averageMonthly": "null|number",
+          "deficit": "null|number",
+          "gross": "null|number",
+          "growthPercentage": "null|number",
+          "net": "null|number",
+          "previousActual": "null|number",
+          "provinceId": "string",
+          "provinceName": "string",
+          "regionCode": "string",
+          "regionId": "string",
+          "regionName": "string",
+          "reportedMonths": "number",
+          "share": "null|number",
+          "surplus": "null|number",
+          "target": "null|number",
+          "targetedGross": "null|number",
+          "variance": "null|number"
+         }
+        }
+       },
+       "totals": {
+        "is": "object",
+        "keys": {
+         "achievementPercentage": "null|number",
+         "gross": "null|number",
+         "net": "null|number",
+         "share": "null|number",
+         "target": "null|number"
+        }
+       },
+       "unranked": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /reports/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "amountBasis": "string",
+        "expiresAt": "datetime",
+        "fileAvailable": "boolean",
+        "format": "string",
+        "jobId": "string",
+        "period": "period",
+        "periodFrom": "period",
+        "periodTo": "period",
+        "provinceIds": {
+         "is": "list",
+         "items": "string"
+        },
+        "rankingCriterion": "string",
+        "regionIds": {
+         "is": "list",
+         "items": "string"
+        },
+        "reportType": "string",
+        "requestedAt": "datetime",
+        "requestedBy": "string",
+        "revenueTypes": {
+         "is": "list",
+         "items": "string"
+        },
+        "scheduleId": "string?",
+        "scheduleName": "string?",
+        "status": "string",
+        "templateId": "string?",
+        "templateName": "string?",
+        "updatedAt": "datetime"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /reports/:id": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "amountBasis": "string",
+       "expiresAt": "datetime",
+       "fileAvailable": "boolean",
+       "format": "string",
+       "jobId": "string",
+       "period": "period",
+       "periodFrom": "period",
+       "periodTo": "period",
+       "provinceIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "rankingCriterion": "string",
+       "regionIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "reportType": "string",
+       "requestedAt": "datetime",
+       "requestedBy": "string",
+       "revenueTypes": {
+        "is": "list",
+        "items": "string"
+       },
+       "status": "string",
+       "templateId": "string",
+       "templateName": "string",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "GET /revenue-types/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "code": "string",
+        "name": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /saved-views/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "id": "string",
+        "page": "string",
+        "name": "string",
+        "params": "any",
+        "visibility": "string",
+        "owner": {
+         "is": "object",
+         "keys": {
+          "id": "string",
+          "name": "string"
+         }
+        },
+        "editable": "boolean",
+        "createdAt": "datetime",
+        "updatedAt": "datetime"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /surplus-defisit": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "deficit": "null|number?",
+        "regionId": "string",
+        "regionName": "string",
+        "surplus": "null|number?",
+        "ytd": "null|number?",
+        "ytdTarget": "null|number?"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /uploads/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "approval": {
+         "is": "null|object",
+         "keys": {
+          "status": "string",
+          "workflowId": "string"
+         }
+        },
+        "cancelledAt": "datetime|null",
+        "cancelledBy": "null|string",
+        "committedAt": "datetime|null",
+        "confirmedAt": "datetime|null",
+        "confirmedBy": "null|string",
+        "createdAt": "datetime",
+        "createdBy": "string",
+        "createdByName": "string",
+        "errorCount": "number",
+        "errors": {
+         "is": "list",
+         "items": {
+          "is": "object",
+          "keys": {
+           "code": "string?",
+           "column": "string",
+           "details": "any",
+           "id": "string?",
+           "message": "string",
+           "row": "number",
+           "severity": "string?"
+          }
+         }
+        },
+        "fileAvailable": "boolean",
+        "filename": "string",
+        "hash": "string",
+        "mimetype": "string",
+        "rowCount": "number",
+        "size": "number",
+        "status": "string",
+        "summary": {
+         "is": "object?",
+         "keys": {
+          "errorCount": "number",
+          "excludedRows": "number",
+          "periodRange": {
+           "is": "object",
+           "keys": {
+            "from": "period",
+            "to": "period"
+           }
+          },
+          "totalAmount": "number",
+          "totalRows": "number",
+          "unchangedRows": "number",
+          "validRows": "number",
+          "warningCount": "number"
+         }
+        },
+        "updatedAt": "datetime",
+        "uploadId": "string",
+        "validRowCount": "number",
+        "warningCount": "number"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /uploads/:id": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "approval": {
+        "is": "null|object",
+        "keys": {
+         "status": "string",
+         "workflowId": "string"
+        }
+       },
+       "cancelledAt": "null",
+       "cancelledBy": "null",
+       "committedAt": "datetime|null",
+       "confirmedAt": "datetime|null",
+       "confirmedBy": "null|string",
+       "createdAt": "datetime",
+       "createdBy": "string",
+       "createdByName": "string",
+       "errorCount": "number",
+       "errors": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "code": "string?",
+          "column": "string",
+          "details": "any?",
+          "id": "string?",
+          "message": "string",
+          "row": "number",
+          "severity": "string?"
+         }
+        }
+       },
+       "fileAvailable": "boolean",
+       "filename": "string",
+       "hash": "string",
+       "mimetype": "string",
+       "rowCount": "number",
+       "size": "number",
+       "status": "string",
+       "summary": {
+        "is": "object?",
+        "keys": {
+         "errorCount": "number",
+         "excludedRows": "number",
+         "periodRange": {
+          "is": "object",
+          "keys": {
+           "from": "period",
+           "to": "period"
+          }
+         },
+         "totalAmount": "number",
+         "totalRows": "number",
+         "unchangedRows": "number",
+         "validRows": "number",
+         "warningCount": "number"
+        }
+       },
+       "updatedAt": "datetime",
+       "uploadId": "string",
+       "validRowCount": "number",
+       "warningCount": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /uploads/:id/rows": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "codeBpsRaw": "null|string",
+        "createdAt": "datetime",
+        "errorCount": "number",
+        "excluded": "boolean",
+        "findings": {
+         "is": "list",
+         "items": {
+          "is": "object",
+          "keys": {
+           "code": "string",
+           "column": "string",
+           "details": "any",
+           "id": "string",
+           "message": "string",
+           "row": "number",
+           "severity": "string"
+          }
+         }
+        },
+        "grossAmount": "null|number",
+        "id": "string",
+        "location": "null",
+        "netAmount": "null|number",
+        "period": "null|period",
+        "province": "null|string",
+        "provinceRaw": "null|string",
+        "provinceRegionId": "null|string",
+        "rawValues": "any",
+        "regionCode": "null|string",
+        "regionId": "null|string",
+        "regionInFile": "null|string",
+        "regionLevel": "null|number",
+        "regionName": "null|string",
+        "regionRaw": "null|string",
+        "revenueType": "string",
+        "revenueTypeRaw": "null|string",
+        "revision": "number",
+        "rowId": "string",
+        "rowNumber": "number",
+        "shareAmount": "null|number",
+        "source": "string",
+        "sourceRaw": "string",
+        "status": "string",
+        "targetAmount": "null|number",
+        "unchanged": "boolean",
+        "updatedAt": "datetime",
+        "uploadId": "string",
+        "warningCount": "number"
+       }
+      }
+     },
+     "meta": {
+      "is": "object",
+      "keys": {
+       "page": "number",
+       "pageSize": "number",
+       "total": "number",
+       "totalPages": "number"
+      }
+     }
+    }
+   }
+  },
+  "GET /users/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "activeSessions": "number",
+        "createdAt": "datetime",
+        "disabled": "boolean",
+        "email": "string",
+        "id": "string",
+        "lastLoginAt": "datetime",
+        "name": "string",
+        "regions": {
+         "is": "list",
+         "items": {
+          "is": "object",
+          "keys": {
+           "level": "number",
+           "name": "string",
+           "regionId": "string"
+          }
+         }
+        },
+        "role": "string",
+        "sso": "boolean",
+        "twoFactor": "boolean"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /users/invites": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "createdAt": "datetime",
+        "email": "string",
+        "expired": "boolean",
+        "expiresAt": "datetime",
+        "id": "string",
+        "invitedBy": "string",
+        "name": "string",
+        "regions": {
+         "is": "list",
+         "items": {
+          "is": "object",
+          "keys": {
+           "regionId": "string",
+           "name": "string",
+           "level": "number"
+          }
+         }
+        },
+        "role": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "GET /webhooks/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "createdAt": "datetime",
+        "createdBy": "string",
+        "deliveries": {
+         "is": "list",
+         "items": {
+          "is": "object",
+          "keys": {
+           "attempts": "number",
+           "createdAt": "datetime",
+           "id": "string",
+           "result": "null|string",
+           "status": "string",
+           "type": "string"
+          }
+         }
+        },
+        "id": "string",
+        "name": "string",
+        "url": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "PATCH /me/": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "email": "string",
+       "name": "string",
+       "role": "string"
+      }
+     }
+    }
+   }
+  },
+  "PATCH /region-aliases/:aliasId": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "aliasId": "string",
+       "alias": "string",
+       "normalizedAlias": "string",
+       "regionId": "string",
+       "level": "number",
+       "parentId": "string",
+       "active": "boolean",
+       "createdBy": "string",
+       "updatedBy": "string",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "PATCH /saved-views/:id": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "page": "string",
+       "name": "string",
+       "params": "any",
+       "visibility": "string",
+       "owner": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "name": "string"
+        }
+       },
+       "editable": "boolean",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "PATCH /uploads/:id/rows/:rowId": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "codeBpsRaw": "null|string",
+       "createdAt": "datetime",
+       "errorCount": "number",
+       "excluded": "boolean",
+       "findings": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "code": "string",
+          "column": "string",
+          "details": "any",
+          "id": "string",
+          "message": "string",
+          "row": "number",
+          "severity": "string"
+         }
+        }
+       },
+       "grossAmount": "number",
+       "id": "string",
+       "location": "null",
+       "netAmount": "number",
+       "period": "period",
+       "province": "null|string",
+       "provinceRaw": "null|string",
+       "provinceRegionId": "string",
+       "rawValues": "any",
+       "regionCode": "string",
+       "regionId": "string",
+       "regionInFile": "null|string",
+       "regionLevel": "number",
+       "regionName": "string",
+       "regionRaw": "null|string",
+       "revenueType": "string",
+       "revenueTypeRaw": "null|string",
+       "revision": "number",
+       "rowId": "string",
+       "rowNumber": "number",
+       "shareAmount": "number",
+       "source": "string",
+       "sourceRaw": "string",
+       "status": "string",
+       "targetAmount": "null|number",
+       "unchanged": "boolean",
+       "updatedAt": "datetime",
+       "uploadId": "string",
+       "warningCount": "number"
+      }
+     }
+    }
+   }
+  },
+  "PATCH /users/:id": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "activeSessions": "number",
+       "createdAt": "datetime",
+       "disabled": "boolean",
+       "email": "string",
+       "id": "string",
+       "lastLoginAt": "datetime",
+       "name": "string",
+       "regions": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "level": "number",
+          "name": "string",
+          "regionId": "string"
+         }
+        }
+       },
+       "role": "string",
+       "sso": "boolean",
+       "twoFactor": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "POST /alerts/:id/acknowledge": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "regionId": "string",
+       "regionName": "string",
+       "provinceName": "string",
+       "period": "period",
+       "category": "string",
+       "irf": "number",
+       "reasons": {
+        "is": "list",
+        "items": "string"
+       },
+       "createdAt": "datetime",
+       "status": "string",
+       "statusNote": "string",
+       "statusChangedAt": "datetime",
+       "statusChangedBy": "string",
+       "assignee": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "name": "string"
+        }
+       },
+       "read": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "POST /alerts/:id/assign": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "regionId": "string",
+       "regionName": "string",
+       "provinceName": "string",
+       "period": "period",
+       "category": "string",
+       "irf": "number",
+       "reasons": {
+        "is": "list",
+        "items": "string"
+       },
+       "createdAt": "datetime",
+       "status": "string",
+       "statusNote": "null",
+       "statusChangedAt": "null",
+       "statusChangedBy": "null",
+       "assignee": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "name": "string"
+        }
+       },
+       "read": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "POST /alerts/:id/reopen": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "regionId": "string",
+       "regionName": "string",
+       "provinceName": "string",
+       "period": "period",
+       "category": "string",
+       "irf": "number",
+       "reasons": {
+        "is": "list",
+        "items": "string"
+       },
+       "createdAt": "datetime",
+       "status": "string",
+       "statusNote": "null",
+       "statusChangedAt": "datetime",
+       "statusChangedBy": "string",
+       "assignee": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "name": "string"
+        }
+       },
+       "read": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "POST /alerts/read": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /analytics/targets": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "createdAt": "datetime",
+       "createdBy": "string",
+       "id": "string",
+       "period": "period",
+       "provinceId": "string",
+       "provinceName": "string",
+       "regionId": "string",
+       "regionLevel": "number",
+       "regionName": "string",
+       "revenueType": "string",
+       "target": "number",
+       "updatedAt": "datetime",
+       "updatedBy": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /api-keys/": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "apiKey": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "name": "string",
+         "hint": "string",
+         "permissions": {
+          "is": "list",
+          "items": "string"
+         },
+         "requestsPerMinute": "number",
+         "regions": {
+          "is": "list",
+          "items": {
+           "is": "object",
+           "keys": {
+            "regionId": "string",
+            "name": "string",
+            "level": "number"
+           }
+          }
+         },
+         "createdBy": "string",
+         "creatorDisabled": "boolean",
+         "createdAt": "datetime",
+         "expiresAt": "datetime",
+         "lastUsedAt": "null",
+         "status": "string"
+        }
+       },
+       "key": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /approvals/periods/:period/lock": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "period": "period",
+       "lockedAt": "datetime",
+       "lockedBy": "string",
+       "reason": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /approvals/periods/:period/unlock": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "period": "period",
+       "unlockedBy": "string",
+       "unlockedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /approvals/uploads/:uploadId/submit": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "uploadId": "string",
+       "period": "period",
+       "status": "string",
+       "submittedBy": "string",
+       "submittedAt": "datetime",
+       "reviewedBy": "null",
+       "reviewedAt": "null",
+       "reviewNotes": "null",
+       "reviewMetadata": {
+        "is": "object",
+        "keys": {}
+       },
+       "approvedBy": "null",
+       "approvedAt": "null",
+       "publishedBy": "null",
+       "publishedAt": "null",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /approvals/uploads/:workflowId/approve": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "uploadId": "string",
+       "period": "period",
+       "status": "string",
+       "submittedBy": "string",
+       "submittedAt": "datetime",
+       "reviewedBy": "string",
+       "reviewedAt": "datetime",
+       "reviewNotes": "string",
+       "reviewMetadata": {
+        "is": "object",
+        "keys": {}
+       },
+       "approvedBy": "string",
+       "approvedAt": "datetime",
+       "publishedBy": "null",
+       "publishedAt": "null",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /approvals/uploads/:workflowId/publish": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "uploadId": "string",
+       "period": "period",
+       "status": "string",
+       "submittedBy": "string",
+       "submittedAt": "datetime",
+       "reviewedBy": "string",
+       "reviewedAt": "datetime",
+       "reviewNotes": "string",
+       "reviewMetadata": {
+        "is": "object",
+        "keys": {}
+       },
+       "approvedBy": "string",
+       "approvedAt": "datetime",
+       "publishedBy": "string",
+       "publishedAt": "datetime",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /approvals/uploads/:workflowId/review": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "uploadId": "string",
+       "period": "period",
+       "status": "string",
+       "submittedBy": "string",
+       "submittedAt": "datetime",
+       "reviewedBy": "string",
+       "reviewedAt": "datetime",
+       "reviewNotes": "string",
+       "reviewMetadata": {
+        "is": "object",
+        "keys": {}
+       },
+       "approvedBy": "null",
+       "approvedAt": "null",
+       "publishedBy": "null",
+       "publishedAt": "null",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/accept-invite": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "accessToken": "string",
+       "expiresIn": "number",
+       "user": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "email": "string",
+         "name": "string",
+         "role": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/change-password": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "accessToken": "string",
+       "expiresIn": "number",
+       "user": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "email": "string",
+         "name": "string",
+         "role": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/forgot-password": {
+   "status": [
+    202
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "message": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/invite": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "email": "string",
+       "name": "string",
+       "role": "string",
+       "expiresAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/login": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "accessToken": "string?",
+       "expiresIn": "number?",
+       "twoFactor": {
+        "is": "object?",
+        "keys": {
+         "challenge": "string"
+        }
+       },
+       "user": {
+        "is": "object?",
+        "keys": {
+         "id": "string",
+         "email": "string",
+         "name": "string",
+         "role": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/logout": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /auth/logout-all": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /auth/refresh": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "null|object",
+      "keys": {
+       "accessToken": "string",
+       "expiresIn": "number",
+       "user": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "email": "string",
+         "name": "string",
+         "role": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/reset-password": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /auth/second-factor": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "accessToken": "string",
+       "expiresIn": "number",
+       "user": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "email": "string",
+         "name": "string",
+         "role": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/two-factor/disable": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /auth/two-factor/enable": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "recoveryCodes": {
+        "is": "list",
+        "items": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/two-factor/recovery-codes": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "recoveryCodes": {
+        "is": "list",
+        "items": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "POST /auth/two-factor/recovery-codes/kept": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /auth/two-factor/setup": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "secret": "string",
+       "uri": "string",
+       "token": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /client-errors/": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /failed-work/:kind/:id/retry": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /failed-work/retry": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "started": "number"
+      }
+     }
+    }
+   }
+  },
+  "POST /fiscal-rules/": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "createdAt": "datetime",
+       "createdBy": "string",
+       "effectiveFrom": "period",
+       "effectiveTo": "null|period",
+       "endReason": "null",
+       "endedAt": "null",
+       "endedBy": "null",
+       "id": "string",
+       "rate": "number",
+       "reason": "string",
+       "regionId": "string",
+       "regionLevel": "number",
+       "regionName": "string",
+       "revenueType": "null|string",
+       "revenueTypeName": "null|string",
+       "version": "number",
+       "voided": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "POST /fiscal-rules/:id/end": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "createdAt": "datetime",
+       "createdBy": "string",
+       "effectiveFrom": "period",
+       "effectiveTo": "period",
+       "endReason": "string",
+       "endedAt": "datetime",
+       "endedBy": "string",
+       "id": "string",
+       "rate": "number",
+       "reason": "string",
+       "regionId": "string",
+       "regionLevel": "number",
+       "regionName": "string",
+       "revenueType": "null|string",
+       "revenueTypeName": "null|string",
+       "version": "number",
+       "voided": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "POST /fiscal-rules/preview": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "supersedes": "null",
+       "resumes": "null",
+       "estimate": {
+        "is": "object",
+        "keys": {
+         "from": "period",
+         "to": "period",
+         "affectedRegions": "number",
+         "gross": "number",
+         "currentShare": "number",
+         "newShare": "number",
+         "difference": "number"
+        }
+       },
+       "unchangedPayments": "number"
+      }
+     }
+    }
+   }
+  },
+  "POST /notifications/read": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /region-aliases/": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "aliasId": "string",
+       "alias": "string",
+       "normalizedAlias": "string",
+       "regionId": "string",
+       "level": "number",
+       "parentId": "string",
+       "active": "boolean",
+       "createdBy": "string",
+       "updatedBy": "string",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /report-schedules/": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "name": "string",
+       "cadence": "string",
+       "day": "number",
+       "time": "string",
+       "timezone": "string",
+       "recipients": {
+        "is": "list",
+        "items": "string"
+       },
+       "format": "string",
+       "regionIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "provinceIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "revenueTypes": {
+        "is": "list",
+        "items": "string"
+       },
+       "rankingCriterion": "string",
+       "amountBasis": "string",
+       "reportType": "string",
+       "templateId": "string",
+       "templateName": "string",
+       "enabled": "boolean",
+       "owner": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "name": "string"
+        }
+       },
+       "nextRunAt": "datetime",
+       "lastRunAt": "null",
+       "lastStatus": "null",
+       "lastError": "null"
+      }
+     }
+    }
+   }
+  },
+  "POST /report-schedules/:id/run": {
+   "status": [
+    202
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "reportId": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /report-templates/": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "name": "string",
+       "description": "string",
+       "layout": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "id": "string",
+          "text": "string?",
+          "title": "string",
+          "type": "string"
+         }
+        }
+       },
+       "branding": {
+        "is": "object",
+        "keys": {
+         "documentTitle": "string",
+         "instansiName": "string",
+         "address": "string",
+         "logo": "string",
+         "footer": "string",
+         "city": "string",
+         "pejabatJabatan": "string",
+         "pejabatName": "string",
+         "pejabatNIP": "string",
+         "includeAnnexes": "boolean"
+        }
+       },
+       "isDefault": "boolean",
+       "createdBy": "string",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /reports/:id/repeat": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "jobId": "string",
+       "period": "period",
+       "regionIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "format": "string",
+       "status": "string",
+       "fileAvailable": "boolean",
+       "requestedAt": "datetime",
+       "updatedAt": "datetime",
+       "expiresAt": "datetime",
+       "periodFrom": "period",
+       "periodTo": "period",
+       "provinceIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "revenueTypes": {
+        "is": "list",
+        "items": "string"
+       },
+       "rankingCriterion": "string",
+       "amountBasis": "string",
+       "reportType": "string",
+       "requestedBy": "string",
+       "templateId": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /reports/export": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "amountBasis": "string",
+       "expiresAt": "datetime",
+       "fileAvailable": "boolean",
+       "format": "string",
+       "jobId": "string",
+       "period": "period",
+       "periodFrom": "period",
+       "periodTo": "period",
+       "provinceIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "rankingCriterion": "string",
+       "regionIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "reportType": "string",
+       "requestedAt": "datetime",
+       "requestedBy": "string",
+       "revenueTypes": {
+        "is": "list",
+        "items": "string"
+       },
+       "status": "string",
+       "templateId": "string?",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /saved-views/": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "page": "string",
+       "name": "string",
+       "params": "any",
+       "visibility": "string",
+       "owner": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "name": "string"
+        }
+       },
+       "editable": "boolean",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "POST /uploads/": {
+   "status": [
+    202
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "alreadyUploaded": "boolean",
+     "hash": "string",
+     "status": "string",
+     "uploadId": "string"
+    }
+   }
+  },
+  "POST /uploads/:id/cancel": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "uploadId": "string",
+       "filename": "string",
+       "mimetype": "string",
+       "size": "number",
+       "status": "string",
+       "hash": "string",
+       "errorCount": "number",
+       "errors": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "code": "string",
+          "column": "string",
+          "details": "any",
+          "id": "string",
+          "message": "string",
+          "row": "number",
+          "severity": "string"
+         }
+        }
+       },
+       "summary": {
+        "is": "object",
+        "keys": {
+         "totalRows": "number",
+         "validRows": "number",
+         "errorCount": "number",
+         "periodRange": {
+          "is": "object",
+          "keys": {
+           "to": "period",
+           "from": "period"
+          }
+         },
+         "totalAmount": "number",
+         "excludedRows": "number",
+         "warningCount": "number",
+         "unchangedRows": "number"
+        }
+       },
+       "createdAt": "datetime",
+       "updatedAt": "datetime",
+       "createdBy": "string",
+       "createdByName": "null",
+       "confirmedBy": "null",
+       "confirmedAt": "null",
+       "cancelledBy": "string",
+       "cancelledAt": "datetime",
+       "committedAt": "null",
+       "rowCount": "number",
+       "validRowCount": "number",
+       "warningCount": "number"
+      }
+     }
+    }
+   }
+  },
+  "POST /uploads/:id/confirm": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "uploadId": "string",
+       "filename": "string",
+       "mimetype": "string",
+       "size": "number",
+       "status": "string",
+       "hash": "string",
+       "errorCount": "number",
+       "errors": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "code": "string",
+          "column": "string",
+          "details": "any",
+          "id": "string",
+          "message": "string",
+          "row": "number",
+          "severity": "string"
+         }
+        }
+       },
+       "summary": {
+        "is": "object",
+        "keys": {
+         "totalRows": "number",
+         "validRows": "number",
+         "errorCount": "number",
+         "periodRange": {
+          "is": "object",
+          "keys": {
+           "to": "period",
+           "from": "period"
+          }
+         },
+         "totalAmount": "number",
+         "excludedRows": "number",
+         "warningCount": "number",
+         "unchangedRows": "number"
+        }
+       },
+       "createdAt": "datetime",
+       "updatedAt": "datetime",
+       "createdBy": "string",
+       "createdByName": "null",
+       "confirmedBy": "string",
+       "confirmedAt": "datetime",
+       "cancelledBy": "null",
+       "cancelledAt": "null",
+       "committedAt": "datetime",
+       "rowCount": "number",
+       "validRowCount": "number",
+       "warningCount": "number"
+      }
+     },
+     "persistedRows": "number"
+    }
+   }
+  },
+  "POST /users/:id/end-sessions": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "ended": "number"
+      }
+     }
+    }
+   }
+  },
+  "POST /users/:id/reset-password": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "sent": "boolean",
+       "link": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /users/:id/reset-two-factor": {
+   "status": [
+    204
+   ],
+   "body": null
+  },
+  "POST /users/invites": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "link": "string",
+       "sent": "boolean"
+      }
+     }
+    }
+   }
+  },
+  "POST /users/invites/:id/renew": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "sent": "boolean",
+       "link": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /webhooks/": {
+   "status": [
+    201
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "webhook": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "name": "string",
+         "url": "string",
+         "createdBy": "string",
+         "createdAt": "datetime",
+         "deliveries": {
+          "is": "list"
+         }
+        }
+       },
+       "secret": "string"
+      }
+     }
+    }
+   }
+  },
+  "POST /webhooks/:id/ping": {
+   "status": [
+    202
+   ],
+   "body": null
+  },
+  "PUT /analytics/reporting-matrix/:regionId/:period/note": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "note": "string",
+       "updatedBy": "string",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "PUT /notifications/preferences/:kind": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "list",
+      "items": {
+       "is": "object",
+       "keys": {
+        "description": "string",
+        "email": "boolean",
+        "inApp": "boolean|null",
+        "kind": "string",
+        "label": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "PUT /report-schedules/:id": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "name": "string",
+       "cadence": "string",
+       "day": "number",
+       "time": "string",
+       "timezone": "string",
+       "recipients": {
+        "is": "list",
+        "items": "string"
+       },
+       "format": "string",
+       "regionIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "provinceIds": {
+        "is": "list",
+        "items": "string"
+       },
+       "revenueTypes": {
+        "is": "list",
+        "items": "string"
+       },
+       "rankingCriterion": "string",
+       "amountBasis": "string",
+       "reportType": "string",
+       "templateId": "null",
+       "templateName": "null",
+       "enabled": "boolean",
+       "owner": {
+        "is": "object",
+        "keys": {
+         "id": "string",
+         "name": "string"
+        }
+       },
+       "nextRunAt": "datetime",
+       "lastRunAt": "null",
+       "lastStatus": "null",
+       "lastError": "null"
+      }
+     }
+    }
+   }
+  },
+  "PUT /report-templates/:id": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "name": "string",
+       "description": "null",
+       "layout": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "id": "string",
+          "text": "string?",
+          "title": "string",
+          "type": "string"
+         }
+        }
+       },
+       "branding": {
+        "is": "object",
+        "keys": {
+         "documentTitle": "string",
+         "instansiName": "string",
+         "address": "string",
+         "logo": "string",
+         "footer": "string",
+         "city": "string",
+         "pejabatJabatan": "string",
+         "pejabatName": "string",
+         "pejabatNIP": "string",
+         "includeAnnexes": "boolean"
+        }
+       },
+       "isDefault": "boolean",
+       "createdBy": "string",
+       "createdAt": "datetime",
+       "updatedAt": "datetime"
+      }
+     }
+    }
+   }
+  },
+  "PUT /users/:id/regions": {
+   "status": [
+    200
+   ],
+   "body": {
+    "is": "object",
+    "keys": {
+     "data": {
+      "is": "object",
+      "keys": {
+       "id": "string",
+       "email": "string",
+       "name": "string",
+       "role": "string",
+       "disabled": "boolean",
+       "twoFactor": "boolean",
+       "sso": "boolean",
+       "lastLoginAt": "datetime",
+       "createdAt": "datetime",
+       "activeSessions": "number",
+       "regions": {
+        "is": "list",
+        "items": {
+         "is": "object",
+         "keys": {
+          "level": "number",
+          "name": "string",
+          "regionId": "string"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

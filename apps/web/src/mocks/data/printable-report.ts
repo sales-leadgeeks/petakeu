@@ -9,14 +9,15 @@ import type { PrintableReport, ReportRegionRow } from "../../types/printable-rep
 export function mockPrintableReport(): PrintableReport {
   const dataset = getScenarioDataset("normal");
   const period = dataset.defaultPeriod;
-  const choropleth = buildChoropleth(dataset, period, parseFilter(new URLSearchParams()), false, "normal");
+  const choropleth = buildChoropleth(dataset, period, parseFilter(new URLSearchParams()), false);
   const { features } = choropleth;
   const ringsOf = (geometry: GeoJSON.Geometry | null | undefined) => (geometry?.type === "Polygon" ? geometry.coordinates : geometry?.type === "MultiPolygon" ? geometry.coordinates.flat() : []);
   const points = features.flatMap(({ geometry }) => ringsOf(geometry).flat());
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => -y)];
   const [x, y] = [Math.min(...xs), Math.min(...ys)];
   const regions = features.map(({ properties }): ReportRegionRow => ({
-    regionId: properties.regionId, regionCode: properties.code, regionName: properties.name, provinceName: "Contoh", gross: properties.value ?? null, share: properties.shareAmount ?? null,
+    regionId: properties.regionId, regionCode: properties.code, regionName: properties.name, provinceId: "contoh", provinceName: "Contoh", reportedMonths: properties.value == null ? 0 : 1,
+    actual: properties.value ?? null, averageMonthly: properties.value ?? null, surplus: null, deficit: null, gross: properties.value ?? null, share: properties.shareAmount ?? null,
     net: properties.netAmount ?? null, target: null, targetedGross: null, achievementPercentage: null, variance: null, previousActual: null, growthPercentage: null
   }));
   const sum = (field: "gross" | "share" | "net") => {
@@ -31,7 +32,7 @@ export function mockPrintableReport(): PrintableReport {
     totals, regions,
     ranking: regions.flatMap((region) => (region.gross === null ? [] : [{ ...region, rankingValue: region.gross }])).sort((a, b) => b.rankingValue - a.rankingValue).slice(0, 10).map((region, index) => ({ ...region, rank: index + 1 })),
     unranked: missing.length,
-    months: [{ period, ...totals, reported: regions.length - missing.length, expected: regions.length }],
+    months: [{ period, gross: totals.gross, share: totals.share, net: totals.net, target: null, reported: regions.length - missing.length, expected: regions.length }],
     missing, received: regions.length - missing.length, expected: regions.length,
     map: {
       viewBox: [x, y, Math.max(...xs) - x, Math.max(...ys) - y],

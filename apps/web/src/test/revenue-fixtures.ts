@@ -11,7 +11,7 @@ export function regionMetric(overrides: Partial<AnalyticsRankedRegion> = {}): An
 /** `/analytics/overview` of a month without any report. */
 export function emptyOverview(period = "2025-08"): AnalyticsOverview {
   return {
-    filters: { period, from: period, to: period, amountBasis: "gross", rankingCriterion: "total" },
+    filters: { period, from: period, to: period, amountBasis: "gross", provinceIds: [], revenueTypes: [], rankingCriterion: "total" },
     kpis: {
       nationalTotal: null, grossTotal: null, shareTotal: null, netTotal: null, momGrowth: null, reportingCoverage: 0, reportingExpected: 514, reportingSubmitted: 0,
       unpublishedRegencies: 0

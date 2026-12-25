@@ -7,7 +7,7 @@ import { ReportDocument } from "../ReportDocument";
 import type { PrintableReport, ReportRegionRow } from "../../../types/printable-report";
 
 const region = (id: string, name: string, gross: number | null): ReportRegionRow => ({
-  regionId: id, regionCode: id, regionName: name, provinceName: "Jawa Tengah", gross, share: gross === null ? null : gross * 0.15, net: gross === null ? null : gross * 0.85,
+  regionId: id, regionCode: id, regionName: name, provinceId: "33", provinceName: "Jawa Tengah", reportedMonths: gross === null ? 0 : 1, actual: gross, averageMonthly: gross, surplus: null, deficit: null, gross, share: gross === null ? null : gross * 0.15, net: gross === null ? null : gross * 0.85,
   target: null, targetedGross: null, achievementPercentage: null, variance: null, previousActual: null, growthPercentage: null
 });
 const kudus = region("3319", "Kabupaten Kudus", 5e9);

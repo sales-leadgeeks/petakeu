@@ -147,7 +147,7 @@ export interface AnalyticsReportingMatrix {
 }
 
 export interface AnalyticsOverview {
-  filters: { period: string; from: string; to: string; amountBasis: AnalyticsAmountBasis; rankingCriterion: AnalyticsRankingCriterion };
+  filters: { period: string; from: string; to: string; amountBasis: AnalyticsAmountBasis; provinceIds: string[]; revenueTypes: string[]; rankingCriterion: AnalyticsRankingCriterion };
   kpis: AnalyticsKpis;
   yearToDate: AnalyticsYearToDate;
   monthlyTrend: AnalyticsTrendPoint[];
@@ -182,6 +182,11 @@ export interface ReportingValidationFinding {
 
 /** One matrix cell (`GET /analytics/reporting-matrix/:regionId/:period`). */
 export interface ReportingMatrixDetail {
+  regionId: string;
+  regionName: string;
+  provinceId: string | null;
+  provinceName: string | null;
+  period: string;
   bpsCode?: string;
   status: ReportingStatus;
   grossAmount: number | null;
@@ -189,7 +194,7 @@ export interface ReportingMatrixDetail {
   netAmount: number | null;
   targetAmount: number | null;
   isPublished?: boolean;
-  importMetadata?: { filename?: string; importedBy?: string; importedAt?: string } | null;
+  importMetadata?: { uploadId?: string; filename?: string; importedBy?: string; importedAt?: string } | null;
   validationFindings: ReportingValidationFinding[];
   /** Free-text note for this cell (`reporting_matrix_notes`); null when none. */
   note: ReportingMatrixNote | null;

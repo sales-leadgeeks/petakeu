@@ -33,6 +33,9 @@ function refusal(input: ReportScheduleInput, own: string): string | null {
   return wrong.length > 0 ? `Alamat ${wrong.join(", ")} tidak termasuk domain yang diizinkan (${DOMAINS.join(", ")})` : null;
 }
 
+/** The address is only for the mock itself. */
+const answer = ({ ownerEmail: _email, ...schedule }: StoredSchedule): ReportSchedule => schedule;
+
 /** `makeReport` puts the report of a run on the list, and answers its id. */
 export const reportScheduleHandlers = (makeReport: (request: Request, schedule: ReportSchedule) => string) => ["/api", "/api/v1"].flatMap((prefix) => {
   const find = (request: Request, id: unknown) => {
@@ -45,7 +48,7 @@ export const reportScheduleHandlers = (makeReport: (request: Request, schedule: 
       if (actor.role !== "operator" && actor.role !== "admin") return fail(403, "Peran Anda tidak memiliki izin untuk tindakan ini");
       // A run that was started has finished by the time anyone asks again.
       schedules = schedules.map((schedule) => (schedule.lastStatus === "running" && Date.now() - Date.parse(schedule.lastRunAt!) > 1_000 ? { ...schedule, lastStatus: "sent" } : schedule));
-      return HttpResponse.json({ data: schedules.filter((schedule) => find(request, schedule.id)), meta: { mailConfigured: true, recipientDomains: DOMAINS } });
+      return HttpResponse.json({ data: schedules.filter((schedule) => find(request, schedule.id)).map(answer), meta: { mailConfigured: true, recipientDomains: DOMAINS } });
     }),
     http.post(`${prefix}/report-schedules`, async ({ request }) => {
       const actor = actorOf(request.headers);
@@ -57,7 +60,7 @@ export const reportScheduleHandlers = (makeReport: (request: Request, schedule: 
         ...input, ownerEmail: actor.email, templateName: mockTemplateName(input.templateId), id: `c3e00000-0000-4000-8000-${String(sequence).padStart(12, "0")}`, owner: { id: actor.sub, name: actor.name }, nextRunAt: nextRunAt(input), lastRunAt: null, lastStatus: null, lastError: null
       };
       schedules = [...schedules, schedule];
-      return HttpResponse.json({ data: schedule }, { status: 201 });
+      return HttpResponse.json({ data: answer(schedule) }, { status: 201 });
     }),
     http.put(`${prefix}/report-schedules/:id`, async ({ request, params }) => {
       const existing = find(request, params.id);
@@ -67,7 +70,7 @@ export const reportScheduleHandlers = (makeReport: (request: Request, schedule: 
       if (problem) return fail(400, problem);
       const updated = { ...existing, ...input, templateName: mockTemplateName(input.templateId), nextRunAt: nextRunAt(input) };
       schedules = schedules.map((schedule) => (schedule.id === existing.id ? updated : schedule));
-      return HttpResponse.json({ data: updated });
+      return HttpResponse.json({ data: answer(updated) });
     }),
     http.delete(`${prefix}/report-schedules/:id`, ({ request, params }) => {
       if (!find(request, params.id)) return fail(404, "Jadwal laporan tidak ditemukan");

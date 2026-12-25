@@ -174,8 +174,8 @@ describe('messages to people', () => {
 
     it('stay for the next start when the server is being stopped', async () => {
       for (let n = 0; n < 12; n += 1) await queue(`a${n}@contoh.go.id`);
-      await sendDueMails(async () => undefined, () => mail.received.length > 0);
-      expect(mail.received).toHaveLength(5);
+      const sent = await sendDueMails(async () => undefined, () => mail.received.length > 0);
+      expect([sent, mail.received.map(({ to }) => to).sort(), (await outbox()).map(({ status, attempts }) => `${status} ${attempts}`)]).toMatchObject([5, { length: 5 }, { length: 12 }]);
       expect((await outbox()).filter((row) => row.status === 'waiting')).toHaveLength(7);
     });
 

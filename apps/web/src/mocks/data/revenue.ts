@@ -367,7 +367,7 @@ export function buildBoundaries(level: 1 | 2, parent?: string): Record<string, G
   return Object.fromEntries(shapes.flatMap(([id, geometry]) => (geometry ? [[id, geometry]] : [])));
 }
 
-export function buildChoropleth(dataset: ScenarioDataset, period: string, filter: MockFilter, isPublic: boolean, scenario: string, { level = 2, parent }: { level?: 1 | 2; parent?: string } = {}): ChoroplethResponse {
+export function buildChoropleth(dataset: ScenarioDataset, period: string, filter: MockFilter, isPublic: boolean, { level = 2, parent }: { level?: 1 | 2; parent?: string } = {}): ChoroplethResponse {
   const visible = { ...filter, ...(parent ? { provinceIds: [parent] } : {}), publishedOnly: isPublic };
   const members = regencies(visible.provinceIds);
   const groups = level === 2
@@ -387,19 +387,16 @@ export function buildChoropleth(dataset: ScenarioDataset, period: string, filter
   const amounts = shown.flatMap(({ window }) => (window.gross ? [window.gross] : []));
   const edges = buildQuantileLegend(amounts);
   const labels = edges.map((_, index) => `Kelas ${index + 1}`);
-  const warnings = [...(dataset.warnings ?? [])];
   const features = shown.flatMap(({ regency, members: own, parts, window }): ChoroplethResponse["features"] => {
     const geometry = level === 1 ? provinceGeometry(own) : getRegionGeometry(regency.regionId)?.geometry;
-    if (!geometry) {
-      warnings.push(`${regency.regionName} tidak memiliki boundary, data tidak tampil di peta.`);
-      return [];
-    }
+    if (!geometry) return [];
     const classIndex = window.gross === null ? null : window.gross === 0 && !isPublic ? -1 : classifyQuantile(window.gross, edges);
     const anomaly = level === 2 && !isPublic ? anomalyOf(seriesOf(dataset, regency.regionId, visible), period, addPeriodMonths) : null;
     return [{
       type: "Feature",
       id: regency.regionId,
-      geometry,
+      // Every boundary of the server is a MultiPolygon.
+      geometry: geometry.type === "MultiPolygon" ? geometry : { type: "MultiPolygon", coordinates: [geometry.coordinates] },
       properties: {
         regionId: regency.regionId,
         code: regency.regionCode,
@@ -425,8 +422,6 @@ export function buildChoropleth(dataset: ScenarioDataset, period: string, filter
       ...(parent ? { parent: { id: parent, name: provinceRegions.find((province) => province.id === parent)?.name ?? parent } } : {}),
       ...(windows ? { comparison: { mode: filter.comparison!, ...windows, total: change(members) } } : {}),
       public: isPublic,
-      warnings,
-      scenario,
       totals: {
         reportedRegencies: rows.filter(({ window }) => window.gross !== null).length,
         expectedRegencies: rows.length,
@@ -450,9 +445,10 @@ function buildMatrix(dataset: ScenarioDataset, regions: Regency[], params: MockO
   return {
     periods,
     summary: { ...counts, expected: rows.length, coveragePercentage: percentOf(counts.reported, rows.length) ?? 0 },
-    regions: regions.map(({ regionId, regionName, provinceName }) => ({
+    regions: regions.map(({ regionId, regionName, provinceId, provinceName }) => ({
       regionId,
       regionName,
+      provinceId: provinceId ?? null,
       provinceName,
       total: windowOf(dataset, regionId, params.from, params.to, params)[params.amountBasis],
       months: periods.map((period) => {
@@ -461,6 +457,10 @@ function buildMatrix(dataset: ScenarioDataset, regions: Regency[], params: MockO
           period,
           status: reportingStatus(period, window.gross !== null, now),
           actual: window[params.amountBasis],
+          grossAmount: window.gross,
+          shareAmount: window.share,
+          netAmount: window.net,
+          target: window.target,
           hasValidationWarnings: false,
           isPublished: window.isPublished ?? undefined,
           hasNote: notesStore.has(noteKey(regionId, period))
@@ -518,7 +518,7 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
     .sort((left, right) => left.provinceName.localeCompare(right.provinceName, "id"));
 
   return {
-    filters: { ...params, rankingCriterion: params.ranking },
+    filters: { period: params.period, from: params.from, to: params.to, provinceIds: params.provinceIds, revenueTypes: params.revenueTypes, amountBasis: params.amountBasis, rankingCriterion: params.ranking },
     kpis: {
       nationalTotal: total(range, basis),
       grossTotal: total(range, "gross"),
@@ -586,9 +586,15 @@ export function buildForecast(dataset: ScenarioDataset, period: string, filter: 
 
 /** `GET /analytics/reporting-matrix/:regionId/:period`; null for an unknown region. */
 export function buildReportingDetail(dataset: ScenarioDataset, regionId: string, period: string, revenueTypes: string[] = [], now: Date = new Date()): ReportingMatrixDetail | null {
-  if (!regencies([]).some((regency) => regency.regionId === regionId)) return null;
+  const regency = regencies([]).find((item) => item.regionId === regionId);
+  if (!regency) return null;
   const window = windowOf(dataset, regionId, period, period, { revenueTypes, provinceIds: [] });
   return {
+    regionId,
+    regionName: regency.regionName,
+    provinceId: regency.provinceId ?? null,
+    provinceName: regency.provinceName ?? null,
+    period,
     bpsCode: allRegions.find((region) => region.id === regionId)?.code,
     status: reportingStatus(period, window.gross !== null, now),
     grossAmount: window.gross,
@@ -596,7 +602,7 @@ export function buildReportingDetail(dataset: ScenarioDataset, regionId: string,
     netAmount: window.net,
     targetAmount: window.target,
     isPublished: window.isPublished ?? undefined,
-    importMetadata: window.gross === null ? null : { filename: "laporan-demo.xlsx", importedBy: "Budi Santoso", importedAt: "2025-09-01T02:00:00.000Z" },
+    importMetadata: window.gross === null ? null : { uploadId: "mock-upload-1", filename: "laporan-demo.xlsx", importedBy: "Budi Santoso", importedAt: "2025-09-01T02:00:00.000Z" },
     validationFindings: [],
     note: getReportingNote(regionId, period)
   };

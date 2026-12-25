@@ -67,7 +67,5 @@ export interface ChoroplethResponse {
     };
     legend: LegendDefinition;
     public: boolean;
-    warnings?: string[];
-    scenario?: string;
   };
 }

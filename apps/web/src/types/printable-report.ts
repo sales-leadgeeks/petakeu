@@ -23,7 +23,14 @@ export interface ReportRegionRow {
   regionId: string;
   regionCode: string;
   regionName: string;
+  provinceId: string | null;
   provinceName: string;
+  reportedMonths: number;
+  /** By the amount the report is about. */
+  actual: number | null;
+  averageMonthly: number | null;
+  surplus: number | null;
+  deficit: number | null;
   gross: number | null;
   share: number | null;
   net: number | null;

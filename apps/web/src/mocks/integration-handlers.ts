@@ -10,7 +10,7 @@ import type { ApiKey, ApiKeyInput, Webhook } from "../types/integration";
 const days = (count: number) => new Date(Date.now() + count * 86_400_000).toISOString();
 const seedKeys = (): ApiKey[] => [
   { id: "a1c00000-0000-4000-8000-000000000001", name: "Dasbor Bappeda", hint: "x7Qk", permissions: ["revenue:read", "targets:read"], regions: [], requestsPerMinute: 120, createdBy: "Akun Contoh", creatorDisabled: false, createdAt: days(-80), expiresAt: days(10), lastUsedAt: days(-0.1), status: "active" },
-  { id: "a1c00000-0000-4000-8000-000000000002", name: "Portal data lama", hint: "9fTz", permissions: ["revenue:read"], regions: [], requestsPerMinute: 60, createdBy: null, creatorDisabled: false, createdAt: days(-400), expiresAt: days(-35), lastUsedAt: days(-36), status: "expired" }
+  { id: "a1c00000-0000-4000-8000-000000000002", name: "Portal data lama", hint: "9fTz", permissions: ["revenue:read"], regions: [], requestsPerMinute: 60, createdBy: "Rudi Hartono", creatorDisabled: true, createdAt: days(-400), expiresAt: days(-35), lastUsedAt: days(-36), status: "expired" }
 ];
 const seedWebhooks = (): Webhook[] => [
   {
@@ -59,7 +59,7 @@ export const integrationHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     if (refusal) return refusal;
     const { name, url } = (await request.json()) as Pick<Webhook, "name" | "url">;
     if (!url.startsWith("https://")) return fail(400, "Alamat webhook harus memakai https://");
-    const webhook: Webhook = { id: nextId(), name, url, createdBy: null, createdAt: days(0), deliveries: [] };
+    const webhook: Webhook = { id: nextId(), name, url, createdBy: actorOf(request.headers).name, createdAt: days(0), deliveries: [] };
     webhooks = [...webhooks, webhook];
     return HttpResponse.json({ data: { webhook, secret: "whsec_contohrahasia" } }, { status: 201 });
   }),
