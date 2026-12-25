@@ -218,7 +218,7 @@ describe("MapPage", () => {
 
     it("switches the tile layer when the dark class toggles on <html>", async () => {
       renderPage();
-      expect(screen.getByTestId("tile-layer")).toHaveAttribute("data-url", DEFAULT_LIGHT_TILES.url);
+      expect(await screen.findByTestId("tile-layer")).toHaveAttribute("data-url", DEFAULT_LIGHT_TILES.url);
       await act(async () => {
         document.documentElement.classList.add("dark");
         await new Promise((resolve) => setTimeout(resolve, 0));

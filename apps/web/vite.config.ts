@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { brotliCompressSync } from "node:zlib";
 
 import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
@@ -34,6 +36,25 @@ function serviceWorker(): Plugin {
   };
 }
 
+/** A smaller copy beside each text file, for the web server to send. Making it takes too long while a visitor waits. */
+function compressed(): Plugin {
+  let outDir = "";
+  return {
+    name: "petakeu-compressed",
+    apply: "build",
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      for (const name of readdirSync(outDir, { recursive: true, encoding: "utf8" })) {
+        if (!/\.(?:js|css|html|svg|webmanifest)$/.test(name)) continue;
+        const content = readFileSync(path.join(outDir, name));
+        if (content.length > 1024) writeFileSync(path.join(outDir, `${name}.br`), brotliCompressSync(content));
+      }
+    }
+  };
+}
+
 /** The headers that Caddy sends in production, so that tests of the built app notice what they block. */
 function productionHeaders(env: Record<string, string | undefined>): Record<string, string> {
   const caddyfile = readFileSync(new URL("./Caddyfile", import.meta.url), "utf8")
@@ -52,7 +73,7 @@ export default defineConfig(({ mode }) => {
     preview: { proxy, headers: productionHeaders(env) },
     // Small files would otherwise become data: addresses, which the content policy refuses for fonts.
     build: { assetsInlineLimit: 0 },
-    plugins: [react(), serviceWorker()],
+    plugins: [react(), serviceWorker(), compressed()],
     // Named by whoever builds a release; otherwise each build is one of its own.
     define: { __RELEASE__: JSON.stringify(process.env.PETAKEU_RELEASE || Date.now().toString(36)) },
     test: {

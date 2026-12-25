@@ -9,5 +9,6 @@ const queryScenario = searchParams?.get("scenario") ?? undefined;
 
 export const appConfig = {
   publicMode: envPublic || queryPublic,
-  scenario: queryScenario ?? envScenario ?? "normal"
+  /** Which example data the mocks answer with. A real server has none to choose from. */
+  scenario: import.meta.env.DEV ? queryScenario ?? envScenario : undefined
 };

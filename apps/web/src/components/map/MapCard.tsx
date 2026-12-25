@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { Suspense, lazy, useEffect, useMemo } from "react";
 import { Filter, MapPin, RefreshCcw } from "lucide-react";
 
 import { useRegions } from "../../hooks/useRegions";
@@ -9,7 +9,6 @@ import { RevenueTypeSelect } from "../ui/RevenueTypeSelect";
 
 import { CLASSIFICATION_LABELS } from "./ClassificationToggle";
 import { MapBreadcrumb } from "./MapBreadcrumb";
-import { MapCanvas } from "./MapCanvas";
 import { PANEL_CARD } from "./MapPanel";
 import { MapViewToggle } from "./MapViewToggle";
 import { RegionTable } from "./RegionTable";
@@ -19,6 +18,10 @@ import type { MapViewState } from "../../hooks/useMapView";
 import type { ClassificationMethod } from "../../lib/classify";
 import type { ComparisonMode } from "../../types/comparison";
 import type { ChoroplethResponse } from "../../types/geo";
+
+// Leaflet is a fifth of the app's code. The rest shows before it arrives.
+const loadCanvas = () => import("./MapCanvas").then((module) => ({ default: module.MapCanvas }));
+const MapCanvas = lazy(loadCanvas);
 
 const QUICK_PILL_COUNT = 8;
 const PILL = "rounded-full px-3 py-1 text-xs font-bold transition shrink-0";
@@ -86,6 +89,8 @@ export function MapCard({
   onRetry,
   onUpload
 }: MapCardProps) {
+  // Together with the data, not after it.
+  useEffect(() => { loadCanvas().catch(() => undefined); }, []);
   const { view, setView, level, comparison, setComparison } = mapView;
   const provinceLevel = data?.metadata.level === 1;
   /** A province opens; a kabupaten/kota is selected. */
@@ -236,17 +241,19 @@ export function MapCard({
 
         {data && view === "peta" && (
           <div className="h-full w-full" data-testid="map-surface" aria-hidden={!ready || undefined} inert={!ready || undefined}>
-            <MapCanvas
-              data={data}
-              layerKey={`${contentKey}:${classification}:${versionOf(data)}`}
-              fitKey={contentKey}
-              isPublic={isPublic}
-              legend={legend}
-              legendHighlight={legendHighlight}
-              selectedRegionName={selectedRegionName}
-              onRegionHover={onRegionHover}
-              onSelectRegion={choose}
-            />
+            <Suspense fallback={<div className="h-full w-full animate-pulse bg-slate-100 dark:bg-slate-800" />}>
+              <MapCanvas
+                data={data}
+                layerKey={`${contentKey}:${classification}:${versionOf(data)}`}
+                fitKey={contentKey}
+                isPublic={isPublic}
+                legend={legend}
+                legendHighlight={legendHighlight}
+                selectedRegionName={selectedRegionName}
+                onRegionHover={onRegionHover}
+                onSelectRegion={choose}
+              />
+            </Suspense>
           </div>
         )}
         </div>
