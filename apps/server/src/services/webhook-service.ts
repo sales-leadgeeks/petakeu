@@ -183,7 +183,7 @@ export async function sendDueWebhooks(stopped: () => boolean = () => false): Pro
   while (!stopped()) {
     const { rows } = await getPgPool().query<ClaimedDelivery>(
       `UPDATE webhook_deliveries d SET status = 'sending', claimed_at = NOW(), attempts = d.attempts + 1 FROM webhooks w
-        WHERE w.id = d.webhook_id AND d.id IN (SELECT id FROM webhook_deliveries WHERE status = 'waiting' AND next_attempt_at <= NOW() ORDER BY next_attempt_at LIMIT 5 FOR UPDATE SKIP LOCKED)
+        WHERE w.id = d.webhook_id AND d.id = ANY(ARRAY(SELECT id FROM webhook_deliveries WHERE status = 'waiting' AND next_attempt_at <= NOW() ORDER BY next_attempt_at LIMIT 5 FOR UPDATE SKIP LOCKED))
         RETURNING d.id::text, d.type, d.payload, d.attempts, w.url, w.secret`,
     );
     if (rows.length === 0) break;

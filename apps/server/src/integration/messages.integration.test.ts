@@ -205,6 +205,8 @@ describe('messages to people', () => {
     });
 
     it('stay for the next start when the server is being stopped', async () => {
+      // With the statistics of a table that was empty PostgreSQL chooses another plan, and the limit must hold there as well.
+      await getPgPool().query('ANALYZE outgoing_mails');
       for (let n = 0; n < 12; n += 1) await queue(`a${n}@contoh.go.id`);
       const sent = await sendDueMails(async () => undefined, () => mail.received.length > 0);
       expect([sent, mail.received.map(({ to }) => to).sort(), (await outbox()).map(({ status, attempts }) => `${status} ${attempts}`)]).toMatchObject([5, { length: 5 }, { length: 12 }]);

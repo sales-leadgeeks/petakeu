@@ -19,8 +19,8 @@ export async function purgeAuditLogs(): Promise<number> {
       await client.query('BEGIN');
       await client.query("SET LOCAL petakeu.audit_retention = 'on'");
       const { rowCount } = await client.query(
-        `DELETE FROM audit_logs WHERE id IN (
-           SELECT id FROM audit_logs WHERE timestamp < $1::timestamptz ORDER BY timestamp LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)`,
+        `DELETE FROM audit_logs WHERE id = ANY(ARRAY(
+           SELECT id FROM audit_logs WHERE timestamp < $1::timestamptz ORDER BY timestamp LIMIT ${BATCH} FOR UPDATE SKIP LOCKED))`,
         [before],
       );
       await client.query('COMMIT');

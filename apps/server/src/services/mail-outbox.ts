@@ -62,10 +62,11 @@ export async function queueMails(db: Queryable, mails: readonly OutgoingMail[]):
   return rowCount ?? 0;
 }
 
+/** `= ANY(ARRAY(...))`, never `IN (...)`: that one PostgreSQL may run again for each row, and then the limit does not hold. */
 async function claim(limit: number): Promise<ClaimedMail[]> {
   const { rows } = await getPgPool().query<ClaimedMail>(
     `UPDATE outgoing_mails SET status = 'sending', claimed_at = NOW(), attempts = attempts + 1
-      WHERE id IN (SELECT id FROM outgoing_mails WHERE status = 'waiting' AND next_attempt_at <= NOW() ORDER BY next_attempt_at LIMIT $1 FOR UPDATE SKIP LOCKED)
+      WHERE id = ANY(ARRAY(SELECT id FROM outgoing_mails WHERE status = 'waiting' AND next_attempt_at <= NOW() ORDER BY next_attempt_at LIMIT $1 FOR UPDATE SKIP LOCKED))
       RETURNING id::text, recipient, subject, paragraphs, link_label, link, report_id::text, attempts`,
     [limit],
   );
