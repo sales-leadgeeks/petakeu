@@ -5,6 +5,7 @@ import { inTransaction } from '../db/transaction';
 import { MAX_REQUEUES, VANISHED, getQueue, isOnItsWay, putInQueue } from '../jobs/queues';
 import { enqueueAlertEvaluation } from '../jobs/alert-evaluation-queue';
 import { AppError } from '../utils/app-error';
+import { isUnavailable } from '../utils/unavailable';
 import { logger } from '../utils/logger';
 import { dbPeriod } from '../utils/db-period';
 import { uploadsTotal } from '../utils/metrics';
@@ -205,7 +206,11 @@ export async function enqueueUpload(request: UploadRequest): Promise<UploadResul
 
   // The name comes from the sender, so it is no part of the address; the record keeps it.
   const storageKey = `${randomUUID()}.${detectUploadKind(request.buffer)}`;
-  await storeUploadObject(storageKey, request.buffer, request.mimetype);
+  await storeUploadObject(storageKey, request.buffer, request.mimetype).catch((err: unknown) => {
+    if (!isUnavailable(err)) throw err;
+    logger.error({ err }, '[uploads] The file storage does not take files');
+    throw new AppError('Penyimpanan berkas sedang tidak dapat dihubungi. Berkas ini belum diterima; unggah lagi beberapa menit lagi', 503, { code: 'UNAVAILABLE' });
+  });
   const { rows } = await pool.query(
     `INSERT INTO uploads(filename, mimetype, size_bytes, hash, status, storage_path, created_by)
      VALUES($1, $2, $3, $4, 'queued', $5, $6)

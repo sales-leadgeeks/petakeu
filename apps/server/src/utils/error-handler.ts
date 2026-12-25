@@ -1,6 +1,8 @@
 import { NextFunction, Request, Response } from "express";
 
 import { AppError } from "./app-error";
+import { logger } from "./logger";
+import { isUnavailable } from "./unavailable";
 
 const CHECK_VIOLATION = "23514";
 const PERIOD_LOCK_TRIGGER_MESSAGE = /^Fiscal period (\d{4}-\d{2}) is locked/;
@@ -64,6 +66,14 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     return;
   }
 
-  console.error("[petakeu] Unhandled error:", err);
+  if (isUnavailable(err)) {
+    logger.error({ err }, "[http] A service that the request needs is away");
+    res.setHeader("Retry-After", "30");
+    // The web app then shows what it has kept, if there is any.
+    res.status(503).json({ error: "Layanan sedang tidak dapat dihubungi. Coba lagi beberapa menit lagi", details: { code: "UNAVAILABLE" } });
+    return;
+  }
+
+  logger.error({ err }, "[http] Unhandled error");
   res.status(500).json({ error: "Terjadi kesalahan pada server" });
 }

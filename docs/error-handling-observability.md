@@ -9,6 +9,7 @@ Every error of the API has the same form, with a message in Indonesian that peop
 ```
 
 - Services throw `AppError(message, status, details)`. `utils/error-handler.ts` turns it into the answer. It also translates mistakes that only the body parser or the database notices.
+- When the database, Redis or the storage is away the answer is a 503 with `Retry-After` and the code `UNAVAILABLE`. The web app then shows the figures it has kept on the device, and says from when they are.
 - Anything else is a mistake of ours: the answer is a 500 without details, and the log has the cause.
 - `details.code` is for programs. The web app uses `NOT_SIGNED_IN`, `REGION_SCOPE`, `RATE_LIMITED` and a few more.
 

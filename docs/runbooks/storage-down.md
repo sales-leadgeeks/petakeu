@@ -1,6 +1,6 @@
 # File Storage Down
 
-**Alert**: `PetakeuDependencyDown` for `storage`. Figures, map and accounts work. Uploading files, and downloading or making reports, do not.
+**Alert**: `PetakeuDependencyDown` for `storage`. Figures, map and accounts work. Uploading files, and downloading or making reports, do not. An upload is refused with "Penyimpanan berkas sedang tidak dapat dihubungi", so whoever sent it has to do so again.
 
 1. ```bash
    pk ps --all storage && pk logs --tail 50 storage
@@ -12,4 +12,4 @@
 
 3. Check that a file can be read: open "Laporan" and download an old report.
 
-4. Uploads and reports that failed meanwhile are on `/admin/failed-work`. Choose "Coba semua lagi".
+4. Reports, and uploads that were sent just before, may have failed meanwhile. They are on `/admin/failed-work`. Choose "Coba semua lagi".

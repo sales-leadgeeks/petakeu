@@ -1,6 +1,6 @@
 # Database Down
 
-**Alert**: `PetakeuDependencyDown` for `database`. The site answers with errors; nothing is lost. Work that was under way is done again afterwards.
+**Alert**: `PetakeuDependencyDown` for `database`. Nothing is lost, and work that was under way is done again afterwards. Meanwhile people who are signed in see the figures that their browser has kept, with a notice from when they are; everything else says that the service cannot be reached.
 
 1. Look at the container and its last lines:
 
