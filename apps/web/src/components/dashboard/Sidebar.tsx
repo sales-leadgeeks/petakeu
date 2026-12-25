@@ -155,7 +155,7 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
 
         {/* Live system status (GET /meta/health); the API does not tell visitors. */}
         {!user ? null : collapsed ? (
-          <SystemStatus compact onShowDetails={() => onSelect("about")} />
+          <SystemStatus compact />
         ) : (
           <div className="relative overflow-hidden rounded-2xl bg-brand-primary p-4 text-white shadow-md space-y-3 mt-4 dark:ring-1 dark:ring-emerald-900">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white backdrop-blur-md">
@@ -165,7 +165,7 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
               <h4 className="text-xs font-bold leading-tight font-heading">Kesehatan Sistem</h4>
               <p className="text-[11px] text-emerald-100/80 mt-0.5">Basis data, Redis, penyimpanan &amp; antrean pekerjaan.</p>
             </div>
-            <SystemStatus onShowDetails={() => onSelect("about")} />
+            <SystemStatus />
           </div>
         )}
       </div>

@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { Info, Map as MapIcon } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -32,12 +31,6 @@ describe("Sidebar", () => {
     renderSidebar();
     expect(screen.getByRole("status")).toHaveTextContent("Sistem normal");
     expect(screen.queryByText("Cek Status Sistem")).not.toBeInTheDocument();
-  });
-
-  it("opens the About page from Lihat detail", async () => {
-    const onSelect = renderSidebar();
-    await userEvent.click(screen.getByRole("button", { name: "Lihat detail" }));
-    expect(onSelect).toHaveBeenCalledWith("about");
   });
 
   it("keeps a dot-only status when collapsed", () => {
