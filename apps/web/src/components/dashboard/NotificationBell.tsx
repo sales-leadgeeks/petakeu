@@ -22,12 +22,12 @@ export function NotificationBell() {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
-        className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+        className="ls-card ls-pill inline-flex h-11 w-11 shrink-0 items-center justify-center"
         aria-label={total > 0 ? `Pemberitahuan, ${formatNumber(total)} belum dibaca` : "Pemberitahuan"}
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {total > 0 && (
-          <span aria-hidden="true" data-testid="unread-badge" className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[11px] font-bold leading-5 text-white">
+          <span aria-hidden="true" data-testid="unread-badge" className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-linear-to-b from-rose-600 to-rose-800 px-1 text-[11px] font-bold leading-5 text-white shadow-[inset_0_1px_0_rgb(255_255_255/.55),0_4px_8px_-2px_rgb(190_18_60/.6)]">
             {total > 99 ? "99+" : total}
           </span>
         )}
@@ -38,12 +38,12 @@ export function NotificationBell() {
           sideOffset={8}
           collisionPadding={8}
           aria-label="Pemberitahuan"
-          className="z-[9999] flex max-h-[min(34rem,80vh)] w-[min(24rem,calc(100vw-1rem))] flex-col rounded-2xl border border-slate-200 bg-white shadow-xl outline-none dark:border-slate-700 dark:bg-slate-900"
+          className="z-[9999] flex max-h-[min(34rem,80vh)] w-[min(24rem,calc(100vw-1rem))] flex-col ls-card outline-none [--r:24px]"
         >
           <Link
             to="/alerts"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-3 rounded-t-2xl border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500 dark:border-slate-800 dark:text-slate-100 dark:hover:bg-slate-800"
+            className="flex items-center gap-3 rounded-t-3xl border-b border-(--ink)/10 px-5 py-4 text-sm font-semibold hover:bg-(--c2)/12"
           >
             <AlertTriangle className={`h-4 w-4 shrink-0 ${alerts > 0 ? "text-rose-600 dark:text-rose-400" : "text-slate-400"}`} aria-hidden="true" />
             <span className="flex-1">{alerts > 0 ? `${formatNumber(alerts)} peringatan fiskal belum dibaca` : "Tidak ada peringatan fiskal baru"}</span>

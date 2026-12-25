@@ -38,12 +38,13 @@ describe("Sidebar", () => {
     expect(screen.getByRole("button", { name: "Sistem normal. Lihat detail" })).toBeInTheDocument();
   });
 
-  it("styles the shell container for dark mode", () => {
+  it("has no background of its own, so that the ground of the app shows in both themes", () => {
     const { container } = render(
       <Sidebar items={items} activeKey="map" onSelect={() => undefined} collapsed={false} onCollapsedChange={() => undefined} />
     );
     const aside = container.querySelector("aside");
-    expect(aside).toHaveClass("dark:bg-slate-900", "dark:border-slate-800", "dark:text-slate-300");
+    expect(aside?.className).not.toMatch(/\bbg-/);
+    expect(aside).toHaveClass("text-(--ink)");
   });
 });
 

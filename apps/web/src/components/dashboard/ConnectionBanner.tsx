@@ -43,13 +43,13 @@ export function ConnectionBanner() {
 
   if (!away) return null;
   return (
-    <div role="status" data-testid="connection-banner" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-      <CloudOff className="h-5 w-5 shrink-0" aria-hidden="true" />
+    <div role="status" data-testid="connection-banner" className="ls-card mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 text-sm">
+      <span className="ls-icon is-small shrink-0 [--a:#ffe08a] [--b:#ffa94d]" aria-hidden="true"><CloudOff className="h-4.5 w-4.5" /></span>
       <p className="min-w-0 flex-1 basis-60">
         <strong>Tidak terhubung ke server.</strong>{" "}
         {keptSince === null ? "Hanya data yang pernah dibuka di perangkat ini yang dapat tampil." : `Angka yang tampil tersimpan pada ${formatDateTime(new Date(keptSince).toISOString())} dan mungkin sudah berubah.`}
       </p>
-      <button type="button" onClick={() => void reconnect()} disabled={trying} className="min-h-9 rounded-full border border-amber-400 px-3 text-xs font-bold hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 disabled:opacity-60 dark:border-amber-600 dark:hover:bg-amber-900/50">
+      <button type="button" onClick={() => void reconnect()} disabled={trying} className="ls-well ls-pill min-h-11 px-5 text-sm font-semibold disabled:opacity-60">
         {trying ? "Menghubungkan…" : "Coba lagi"}
       </button>
     </div>

@@ -2,11 +2,12 @@ import { useMemo } from "react";
 
 import { COMPARISON_LABELS } from "../../lib/comparison";
 import { sortRows, useSortState } from "../../lib/table";
+import { cn } from "../../lib/utils";
 import { ChangeValue } from "../ui/ChangeValue";
 import { SortableHeader } from "../ui/SortableHeader";
 import { formatAmountFull, formatPercent } from "../analytics/analytics-utils";
 
-import { PANEL_CARD, PanelBody, PanelMessage } from "./MapPanel";
+import { CHIP, PANEL_CARD, PanelBody, PanelMessage } from "./MapPanel";
 
 import type { useAnalytics } from "../../hooks/useAnalytics";
 import type { AnalyticsRegionMetric } from "../../types/analytics";
@@ -48,13 +49,13 @@ export function FiscalRankingPanel({ status, onRetry, analytics, periodLabel }: 
   const sorted = useMemo(() => sortRows(rows, sort.key, sort.dir, (row, key) => SORT_VALUES[key](row)), [rows, sort.key, sort.dir]);
 
   return (
-    <div className={`${PANEL_CARD} space-y-4`}>
-      <div className="flex items-center justify-between gap-3">
+    <div className={cn(PANEL_CARD, "space-y-5 [--r:32px]")}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">Peringkat Realisasi Penerimaan (FiscalView)</h2>
-          <p className="text-xs text-slate-500 font-medium dark:text-slate-400">Realisasi bruto dan target per kabupaten/kota, {periodLabel}.</p>
+          <h2 className="font-heading text-2xl font-bold leading-tight tracking-tight">Peringkat Realisasi Penerimaan (FiscalView)</h2>
+          <p className="mt-0.5 text-sm text-(--ink)/75">Realisasi bruto dan target per kabupaten/kota, {periodLabel}.</p>
         </div>
-        <span className="shrink-0 text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+        <span className={CHIP}>
           {ROW_LIMIT} Daerah Teratas
         </span>
       </div>
@@ -63,32 +64,32 @@ export function FiscalRankingPanel({ status, onRetry, analytics, periodLabel }: 
         {rows.length === 0 ? (
           <PanelMessage>Belum ada wilayah yang melapor.</PanelMessage>
         ) : (
-          <div className="overflow-x-auto" tabIndex={0} aria-label="Tabel peringkat realisasi terhadap target">
-            <table className="w-full text-left text-xs font-medium text-slate-600 dark:text-slate-300">
-              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-y border-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">
+          <div className="ls-well overflow-x-auto px-2 py-1 sm:px-3" tabIndex={0} aria-label="Tabel peringkat realisasi terhadap target">
+            <table className="w-full text-left text-sm font-medium text-(--ink)/85">
+              <thead className="text-xs font-semibold text-(--ink)/80">
                 <tr>
-                  <SortableHeader label="Peringkat" sortKey="rank" sort={sort} onSort={toggleSort} className="px-3 py-2.5" />
-                  <SortableHeader label="Daerah" sortKey="name" sort={sort} onSort={toggleSort} className="px-3 py-2.5" />
-                  <SortableHeader label="Target (Rp)" sortKey="target" sort={sort} onSort={toggleSort} firstDir="desc" className="px-3 py-2.5" />
-                  <SortableHeader label="Realisasi (Rp)" sortKey="actual" sort={sort} onSort={toggleSort} firstDir="desc" className="px-3 py-2.5" />
-                  <SortableHeader label="% Capai" sortKey="achievement" sort={sort} onSort={toggleSort} firstDir="desc" className="px-3 py-2.5" />
-                  <SortableHeader label={COMPARISON_LABELS[analytics.data?.comparison.mode ?? "yoy"].short} sortKey="change" sort={sort} onSort={toggleSort} firstDir="desc" className="px-3 py-2.5" />
+                  <SortableHeader label="Peringkat" sortKey="rank" sort={sort} onSort={toggleSort} className="px-3 py-3" buttonClassName="normal-case" />
+                  <SortableHeader label="Daerah" sortKey="name" sort={sort} onSort={toggleSort} className="px-3 py-3" buttonClassName="normal-case" />
+                  <SortableHeader label="Target (Rp)" sortKey="target" sort={sort} onSort={toggleSort} firstDir="desc" className="px-3 py-3" buttonClassName="normal-case" />
+                  <SortableHeader label="Realisasi (Rp)" sortKey="actual" sort={sort} onSort={toggleSort} firstDir="desc" className="px-3 py-3" buttonClassName="normal-case" />
+                  <SortableHeader label="% Capai" sortKey="achievement" sort={sort} onSort={toggleSort} firstDir="desc" className="px-3 py-3" buttonClassName="normal-case" />
+                  <SortableHeader label={COMPARISON_LABELS[analytics.data?.comparison.mode ?? "yoy"].short} sortKey="change" sort={sort} onSort={toggleSort} firstDir="desc" className="px-3 py-3" buttonClassName="normal-case" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-(--ink)/10 border-t border-(--ink)/10">
                 {sorted.map((row) => (
-                  <tr key={row.regionId} className="hover:bg-slate-50/80 transition dark:hover:bg-slate-800/60">
-                    <td className="px-3 py-2.5 font-bold text-slate-900 dark:text-slate-100">#{row.rank}</td>
-                    <th scope="row" className="px-3 py-2.5 text-left font-bold text-slate-900 dark:text-slate-100">{row.regionName}</th>
-                    <td className="px-3 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{formatAmountFull(row.target)}</td>
-                    <td className="px-3 py-2.5 font-bold tabular-nums text-emerald-800 dark:text-emerald-300">{formatAmountFull(row.grossAmount)}</td>
-                    <td className="px-3 py-2.5 font-extrabold tabular-nums text-slate-800 dark:text-slate-200">
+                  <tr key={row.regionId} className="hover:bg-(--c2)/12">
+                    <td className="px-3 py-3 font-bold tabular-nums text-(--ink)">#{row.rank}</td>
+                    <th scope="row" className="px-3 py-3 text-left font-bold text-(--ink)">{row.regionName}</th>
+                    <td className="px-3 py-3 tabular-nums">{formatAmountFull(row.target)}</td>
+                    <td className="px-3 py-3 font-bold tabular-nums text-emerald-800 dark:text-emerald-300">{formatAmountFull(row.grossAmount)}</td>
+                    <td className="px-3 py-3 font-bold tabular-nums text-(--ink)">
                       {formatPercent(row.achievementPercentage)}
                       {row.achievementPercentage !== null && row.targetedGross !== row.grossAmount && (
-                        <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">dari {formatAmountFull(row.targetedGross)} yang bertarget</span>
+                        <span className="block text-xs font-medium text-(--ink)/80">dari {formatAmountFull(row.targetedGross)} yang bertarget</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 font-semibold"><ChangeValue value={row.comparison} /></td>
+                    <td className="px-3 py-3 font-semibold"><ChangeValue value={row.comparison} /></td>
                   </tr>
                 ))}
               </tbody>

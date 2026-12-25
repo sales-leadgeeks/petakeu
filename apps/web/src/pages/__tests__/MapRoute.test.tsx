@@ -294,6 +294,10 @@ describe("MapRoute", () => {
       await user.tab(); // the level: provinces or kabupaten/kota
       expect(screen.getByRole("radio", { name: "Kabupaten/Kota" })).toHaveFocus();
       await user.tab();
+      expect(screen.getByLabelText("Bandingkan dengan")).toHaveFocus();
+      await user.tab();
+      expect(screen.getByLabelText("Jenis penerimaan")).toHaveFocus();
+      await user.tab();
       expect(screen.getByRole("searchbox", { name: "Cari wilayah" })).toHaveFocus();
       await user.tab(); // skip the "Wilayah" sort button
       await user.tab(); // skip the "Nilai" sort button
@@ -310,7 +314,7 @@ describe("MapRoute", () => {
       await user.click(screen.getByRole("radio", { name: "Peta" }));
       const selected = screen.getAllByTestId("polygon").find((polygon) => polygon.getAttribute("data-weight") === "3");
       expect(selected).toHaveAttribute("data-name", "Kota Surabaya");
-      expect(screen.getByRole("button", { name: "Kota Surabaya" })).toHaveClass("bg-brand-primary");
+      expect(screen.getByRole("button", { name: "Kota Surabaya" })).toHaveAttribute("aria-pressed", "true");
     });
   });
 

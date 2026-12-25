@@ -198,7 +198,7 @@ test.describe("R5 serious/critical accessibility gate", () => {
 test.describe("UX rollout: mobile layout (390x844)", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("map renders above KPI cards, palette trigger is visible, icon buttons are 44px", async ({ page }) => {
+  test("the total comes first and the map after it, palette trigger is visible, icon buttons are 44px", async ({ page }) => {
     await page.goto("/map", { waitUntil: "domcontentloaded" });
     const mapCard = page.getByTestId("leaflet-map").or(page.locator(".leaflet-container")).first();
     await expect(mapCard).toBeVisible();
@@ -206,7 +206,7 @@ test.describe("UX rollout: mobile layout (390x844)", () => {
     await expect(kpi).toBeVisible();
     const mapBox = await mapCard.boundingBox();
     const kpiBox = await kpi.boundingBox();
-    expect(mapBox && kpiBox && mapBox.y < kpiBox.y).toBeTruthy();
+    expect(mapBox && kpiBox && kpiBox.y + kpiBox.height <= mapBox.y).toBeTruthy();
 
     await expect(page.getByRole("button", { name: "Cari wilayah atau halaman" })).toBeVisible();
 

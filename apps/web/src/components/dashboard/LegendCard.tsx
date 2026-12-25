@@ -1,5 +1,6 @@
-import classNames from "clsx";
+import { useLayoutEffect, useRef, useState } from "react";
 
+import { cn } from "../../lib/utils";
 import { ClassificationToggle } from "../map/ClassificationToggle";
 import { UNREPORTED_PATTERN } from "../map/region-stat";
 import { Term } from "../ui/Term";
@@ -19,6 +20,8 @@ interface LegendCardProps {
   onHoverItem?: (item: LegendItem | null) => void;
   /** The class that is pointed at. */
   active?: LegendItem | null;
+  /** Class of the region that is described below; undefined when there is none. */
+  current?: number | null;
   /** Current classification; the Kuantil | Jenks switch renders only with `onClassificationChange`. */
   classification?: ClassificationMethod;
   onClassificationChange?: (method: ClassificationMethod) => void;
@@ -26,14 +29,36 @@ interface LegendCardProps {
   classificationDisabledReason?: string | null;
 }
 
-/** The classes of the map, lowest first. Pointing at one, or tapping it, shows only its regions. */
-export function LegendCard({ items, onHoverItem, active, classification = "quantile", onClassificationChange, classificationDisabledReason }: LegendCardProps) {
+/**
+ * The classes of the map, lowest first. Pointing at one, or tapping it, shows
+ * only its regions. The lit tile lies under the class that is pointed at, or
+ * else under that of the described region, and glides from one to the other.
+ */
+export function LegendCard({ items, onHoverItem, active, current, classification = "quantile", onClassificationChange, classificationDisabledReason }: LegendCardProps) {
+  const list = useRef<HTMLUListElement>(null);
+  const [tile, setTile] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const lit = items.findIndex((item) => item.classIndex === (active ? active.classIndex : current));
+
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const measure = () => {
+      const row = lit < 0 ? undefined : element.querySelectorAll<HTMLElement>("li")[lit];
+      setTile(row ? { x: row.offsetLeft, y: row.offsetTop, width: row.offsetWidth, height: row.offsetHeight } : null);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [lit, items]);
+
   if (!items.length) return null;
   return (
-    <section aria-labelledby="map-legend-heading" className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
+    <section aria-labelledby="map-legend-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
-          <h3 id="map-legend-heading" className="text-sm font-bold text-slate-900 dark:text-slate-100">Legenda</h3>
+          <h3 id="map-legend-heading" className="font-heading text-lg font-bold">Legenda</h3>
           <Term id="kuantil" />
         </div>
         {onClassificationChange && (
@@ -45,26 +70,33 @@ export function LegendCard({ items, onHoverItem, active, classification = "quant
           />
         )}
       </div>
-      <ul className="mt-2 grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-1">
-        {items.map((item) => (
-          <li key={item.classIndex ?? "none"}>
-            <button
-              type="button"
-              onMouseEnter={() => onHoverItem?.(item)}
-              onFocus={() => onHoverItem?.(item)}
-              onMouseLeave={() => onHoverItem?.(null)}
-              onBlur={() => onHoverItem?.(null)}
-              className={classNames(
-                "flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500",
-                active?.classIndex === item.classIndex ? "bg-emerald-50 font-bold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-100" : "text-slate-700 dark:text-slate-200"
-              )}
-            >
-              <span className="h-4 w-6 shrink-0 rounded-sm border border-slate-500/40" style={{ background: item.classIndex === null ? UNREPORTED_PATTERN : item.color }} aria-hidden="true" />
-              <span className="tabular-nums">{item.label}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="relative mt-3">
+        {tile && (
+          <span
+            className="is-lit lit-tile absolute left-0 top-0 rounded-2xl"
+            style={{ width: tile.width, height: tile.height, transform: `translate(${tile.x}px, ${tile.y}px)` }}
+            aria-hidden="true"
+          />
+        )}
+        <ul ref={list} className="grid grid-cols-1 gap-1 min-[420px]:grid-cols-2 lg:grid-cols-1">
+          {items.map((item, index) => (
+            <li key={item.classIndex ?? "none"}>
+              <button
+                type="button"
+                aria-current={index === lit || undefined}
+                onMouseEnter={() => onHoverItem?.(item)}
+                onFocus={() => onHoverItem?.(item)}
+                onMouseLeave={() => onHoverItem?.(null)}
+                onBlur={() => onHoverItem?.(null)}
+                className={cn("relative flex min-h-10 w-full items-center gap-3 rounded-2xl px-3 py-1.5 text-left text-sm", index === lit ? "font-bold text-white" : "font-medium text-white/85 hover:text-white")}
+              >
+                <span className="h-5 w-7 shrink-0 rounded-md shadow-[inset_0_1px_0_rgb(255_255_255/.55),0_0_0_1px_rgb(255_255_255/.45)]" style={{ background: item.classIndex === null ? UNREPORTED_PATTERN : item.color }} aria-hidden="true" />
+                <span className="tabular-nums">{item.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

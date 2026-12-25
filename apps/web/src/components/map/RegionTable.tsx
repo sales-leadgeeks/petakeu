@@ -154,7 +154,7 @@ export function RegionTable({
     <div className={cn("flex h-full min-h-0 flex-col gap-3", className)}>
       <label className="relative block">
         <span className="sr-only">Cari wilayah</span>
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <Search className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-(--ink)/75" aria-hidden="true" />
         <input
           type="search"
           value={query}
@@ -163,24 +163,24 @@ export function RegionTable({
             setActiveIndex(0);
           }}
           placeholder="Cari wilayah"
-          className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="ls-well ls-pill well-field min-h-11 w-full py-2 pl-11 pr-4 text-sm text-(--ink) placeholder:text-(--ink)/70"
         />
       </label>
 
       <div
-        className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200/80 dark:border-slate-700"
+        className="min-h-0 flex-1 overflow-auto rounded-2xl"
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onRegionFocus(null);
         }}
         onMouseLeave={() => onRegionFocus(null)}
       >
-        <table role="grid" className="w-full text-left text-xs font-medium text-slate-600 dark:text-slate-300" data-testid="region-table">
+        <table role="grid" className="w-full text-left text-sm font-medium text-(--ink)/85" data-testid="region-table">
           <caption className="sr-only">
             Daftar wilayah dan kelas realisasi. Gunakan panah atas/bawah untuk berpindah baris, Enter untuk memilih wilayah.
           </caption>
-          <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:bg-slate-800 dark:text-slate-400">
+          <thead className="well-solid sticky top-0 z-10 text-xs font-semibold text-(--ink)/80">
             <tr>
-              <SortableHeader label={provinceLevel ? "Provinsi" : "Wilayah"} sortKey="name" sort={sort} onSort={toggleSort} className="px-3 py-2.5" />
+              <SortableHeader label={provinceLevel ? "Provinsi" : "Wilayah"} sortKey="name" sort={sort} onSort={toggleSort} className="px-3 py-2.5" buttonClassName="normal-case" />
               {provinceLevel && (
                 <th scope="col" className="px-3 py-2.5 text-right">
                   Melapor
@@ -199,6 +199,7 @@ export function RegionTable({
                   firstDir="desc"
                   align="right"
                   className="px-3 py-2.5 text-right"
+                  buttonClassName="normal-case"
                 />
               )}
               {comparison && (
@@ -210,6 +211,7 @@ export function RegionTable({
                   firstDir="desc"
                   align="right"
                   className="px-3 py-2.5 text-right"
+                  buttonClassName="normal-case"
                 />
               )}
               <th scope="col" className="px-3 py-2.5">
@@ -217,10 +219,10 @@ export function RegionTable({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          <tbody className="divide-y divide-(--ink)/10">
             {visibleRows.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
+                <td colSpan={5} className="px-3 py-6 text-center">
                   Tidak ada wilayah yang cocok.
                 </td>
               </tr>
@@ -245,18 +247,18 @@ export function RegionTable({
                     onClick={() => onSelectRegion(row.name)}
                     onKeyDown={(event) => handleRowKeyDown(event, index, row)}
                     className={cn(
-                      "cursor-pointer transition focus:outline-none focus-visible:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500/50 dark:focus-visible:bg-emerald-950/40",
+                      "cursor-pointer -outline-offset-3! focus-visible:bg-(--c2)/20",
                       selected
-                        ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
-                        : "hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        ? "bg-(--c2)/28 text-(--ink)"
+                        : "hover:bg-(--c2)/12"
                     )}
                   >
-                    <td className="px-3 py-2.5 font-bold text-slate-900 dark:text-slate-100">
+                    <td className="px-3 py-2.5 font-bold text-(--ink)">
                       {row.name}
-                      {row.unpublished && <span className="block text-[10px] font-semibold text-amber-800 dark:text-amber-300">{UNPUBLISHED_LABEL}</span>}
-                      {showProvince && row.province && <span className="block text-xs font-normal text-slate-600 dark:text-slate-300">{row.province}</span>}
+                      {row.unpublished && <span className="block text-xs font-semibold text-amber-800 dark:text-amber-200">{UNPUBLISHED_LABEL}</span>}
+                      {showProvince && row.province && <span className="block text-xs font-normal text-(--ink)/80">{row.province}</span>}
                       {row.anomaly && (
-                        <span className="mt-0.5 flex w-fit items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200" title={describeAnomaly(row.anomaly)}>
+                        <span className="mt-0.5 flex w-fit items-center gap-1 ls-card ls-pill px-2 py-0.5 text-xs font-semibold text-amber-900 dark:text-amber-200" title={describeAnomaly(row.anomaly)}>
                           <TriangleAlert className="h-3 w-3" aria-hidden="true" />
                           Tidak biasa
                           <span className="sr-only">: {describeAnomaly(row.anomaly)}</span>
@@ -264,7 +266,7 @@ export function RegionTable({
                       )}
                     </td>
                     {provinceLevel && <td className="px-3 py-2.5 text-right tabular-nums">{row.coverage ? `${formatNumber(row.coverage.reported)}/${formatNumber(row.coverage.expected)}` : "—"}</td>}
-                    <td className="px-3 py-2.5 text-right font-semibold text-slate-800 dark:text-slate-200">
+                    <td className="px-3 py-2.5 text-right font-semibold text-(--ink)">
                       {row.reported ? <Rupiah value={row.value} publicMode={isPublic} /> : "—"}
                     </td>
                     {comparison && <td className="px-3 py-2.5 text-right"><ChangeValue value={row.comparison} /></td>}

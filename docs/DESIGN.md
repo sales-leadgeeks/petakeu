@@ -7,6 +7,8 @@
 
 ---
 
+> The map page and the frame around every page (ground, sidebar, top bar, menus, messages) follow [section 10](#10-surfaces-of-the-map-page-and-the-frame) instead of the flat cards described in sections 1, 2.2 and 4. The other pages still use those.
+
 ## 1. Design Philosophy & Principles
 
 Petakeu is an executive-grade spatial & fiscal monitoring platform for regional revenue distributions (_Setoran Pemprov 15%_ and _Net Realisasi 85%_). The user interface is built upon the **Donezo Executive Dashboard** architectural framework, blending aesthetics and UX paradigms from world-class modern software:
@@ -217,6 +219,8 @@ Each page has its own period selector, beside the figures it changes.
 ## 5. Key Screens Specification
 
 ### 5.1 Dashboard Screen (`MapPage.tsx`)
+
+_The arrangement below was replaced; see [section 10](#10-surfaces-of-the-map-page-and-the-frame). What each panel says did not change._
 
 The main dashboard acts as the primary executive workspace, placing the interactive Leaflet map at the center, flanked by key KPI summaries and telemetry widgets.
 
@@ -561,3 +565,28 @@ export function cn(...inputs: ClassValue[]) {
 
 `components/ui` holds the building blocks (see [UI design system](UI-DESIGN-SYSTEM.md)), `components/<area>` the parts of one page, `layouts` the
 frame around all pages, and `pages` one file for each page.
+
+---
+
+## 10. Surfaces of the Map Page and the Frame
+
+One idea: this month's revenue is one tangible total, and you can see which regions it rises from.
+
+The materials are in `styles/living-surface.css`. That file stays as it is: only the variables in its `:root` change. What Petakeu adds (dark theme, smaller sizes, focus ring, motion) is in `styles/living-surface-app.css`.
+
+| Material | Where |
+| :-- | :-- |
+| `.ls-ground` | Once around the whole app. Nothing inside it has a background of its own |
+| `.ls-color` with `.ls-glass` in it | The total, and its two parts. The only such card on a page |
+| `.ls-card` | Raised: map, ranking, DefisitWatch, alert, menus, and quiet buttons as pills |
+| `.ls-well` | Pressed in: data within a card, fields, badges, and trays between two cards |
+| `.ls-stack` | RankFin Liga |
+| `.ls-night` | Legend and selected region, dark in both themes. `.is-lit` lies under the class of that region |
+| `.ls-btn` | The one main button of a page |
+| `.ls-icon`, `.ls-tube`, `.ls-dial`, `.ls-ink` | Icons, shares and achievement, coverage, and one word of the title |
+
+- **Neighbours differ.** Two cards beside or above each other do not share a material.
+- **An empty tube would say zero.** Without a figure there is none.
+- **Contrast** is measured on the pixels behind each text (`e2e/living-surface.spec.ts`), because axe cannot judge text on gradients.
+- **Motion**, once after the app opens and only without `prefers-reduced-motion`: cards land, the total counts while its tube fills, a light crosses the card, the pin arrives. Later only in answer to somebody: the light follows the pointer, the main button sends out a ring, the lit tile glides, the sheets of the stack fan out, and the total counts on when the month changes.
+- **The pin on coins** (`CoinPin.tsx`) and the empty map (`scripts/make-empty-map-lottie.mjs`) are drawn for Petakeu.

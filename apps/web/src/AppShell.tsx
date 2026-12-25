@@ -230,7 +230,7 @@ export function AppShell() {
   );
 
   return (
-    <div className="min-h-dvh bg-slate-50 text-slate-900 transition-colors selection:bg-emerald-500/30 dark:bg-slate-950 dark:text-slate-100 dark:selection:text-emerald-300">
+    <div className="ls-ground min-h-screen selection:bg-emerald-500/30" data-testid="app-shell">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-emerald-700 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
@@ -271,7 +271,7 @@ export function AppShell() {
               type="button"
               aria-label="Tutup menu navigasi"
               tabIndex={-1}
-              className="fixed inset-0 z-40 cursor-default bg-slate-950/80 backdrop-blur-md lg:hidden"
+              className="fixed inset-0 z-40 cursor-default bg-slate-950/70 lg:hidden"
               onClick={() => setMobileSidebarOpen(false)}
             />
           )}
@@ -280,7 +280,7 @@ export function AppShell() {
             data-testid="mobile-sidebar-drawer"
             {...(mobileSidebarOpen ? { role: "dialog", "aria-modal": true, "aria-label": "Menu navigasi" } : {})}
             inert={!mobileSidebarOpen}
-            className={`fixed inset-y-0 left-0 z-50 w-72 transform border-r border-slate-800 bg-slate-950 text-slate-100 shadow-2xl transition-transform lg:hidden ${
+            className={`ls-ground fixed inset-y-0 left-0 z-50 w-72 transform shadow-2xl transition-transform lg:hidden ${
               mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
             }`}
           >

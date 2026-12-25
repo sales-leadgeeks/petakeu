@@ -8,6 +8,7 @@ import { useToast } from "../../hooks/useToast";
 import { leaveDevice, useAuth } from "../../lib/auth";
 import { ROLE_LABELS } from "../../lib/labels";
 import { loginPath } from "../../lib/return-path";
+import { PressRing } from "../ui/PressRing";
 
 /** The server's identity while sign-in is switched off (AUTH_DISABLED). */
 const DEV_ACCOUNT_ID = "dev-user";
@@ -46,13 +47,15 @@ export function UserMenu({ themeLabel, onToggleTheme }: UserMenuProps) {
     return status === "loading" ? (
       <div className="h-10 w-10 animate-pulse rounded-full bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
     ) : (
-      <Link
-        to={loginPath(location)}
-        className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-emerald-700 px-3 text-sm sm:px-4 font-bold text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
-      >
-        <LogIn className="hidden h-4 w-4 sm:block" aria-hidden="true" />
-        Masuk
-      </Link>
+      <PressRing>
+        <Link
+          to={loginPath(location)}
+          className="ls-btn is-compact inline-flex shrink-0 items-center gap-2 text-sm"
+        >
+          <LogIn className="hidden h-4 w-4 sm:block" aria-hidden="true" />
+          Masuk
+        </Link>
+      </PressRing>
     );
   }
 
@@ -60,19 +63,19 @@ export function UserMenu({ themeLabel, onToggleTheme }: UserMenuProps) {
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
         aria-label={`Menu akun ${user.name}`}
-        className="flex shrink-0 items-center gap-2.5 rounded-full p-0.5 text-left outline-none transition hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-emerald-500 md:pr-3 dark:hover:bg-slate-800"
+        className="flex shrink-0 items-center gap-2.5 rounded-full p-0.5 text-left hover:bg-(--c2)/15 md:pr-3"
       >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-sm font-bold text-white" aria-hidden="true">
+        <span className="ls-icon is-round shrink-0 text-sm font-extrabold" aria-hidden="true">
           {initials(user.name)}
         </span>
         <span className="hidden min-w-0 flex-col md:flex">
-          <span className="max-w-40 truncate text-xs font-bold leading-tight text-slate-900 dark:text-slate-100">{user.name}</span>
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{ROLE_LABELS[user.role]}</span>
+          <span className="max-w-40 truncate text-sm font-bold leading-tight">{user.name}</span>
+          <span className="text-xs font-medium text-(--ink)/80">{ROLE_LABELS[user.role]}</span>
         </span>
-        <ChevronDown className="hidden h-4 w-4 text-slate-400 md:block" aria-hidden="true" />
+        <ChevronDown className="hidden h-4 w-4 opacity-70 md:block" aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={8} className="z-[9999] w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <DropdownMenu.Content align="end" sideOffset={8} className="ls-card z-[9999] w-64 p-2 [--r:24px]">
           <DropdownMenu.Label className="px-3 py-2">
             <span className="block truncate text-sm font-bold text-slate-900 dark:text-slate-100">{user.name}</span>
             <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</span>

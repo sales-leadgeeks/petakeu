@@ -72,15 +72,6 @@ export function hasAnalyticsData(data: AnalyticsOverview): boolean {
   );
 }
 
-/** SVG path of the filled arc on a 0-100% semicircle (centre 50,50, radius 40). */
-export function gaugeArcPath(percentage: number): string {
-  const clamped = Math.max(0, Math.min(100, percentage));
-  const angle = Math.PI * (1 - clamped / 100);
-  const x = 50 + 40 * Math.cos(angle);
-  const y = 50 - 40 * Math.sin(angle);
-  return `M 10 50 A 40 40 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)}`;
-}
-
 /** Share of a total in percent for display ("15%", "14,8%"); null when unknown. */
 export function portionOf(part: number | null | undefined, total: number | null | undefined): number | null {
   if (part === null || part === undefined || !total) return null;

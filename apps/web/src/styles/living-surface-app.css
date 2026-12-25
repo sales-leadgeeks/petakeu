@@ -1,0 +1,120 @@
+/*
+ * What Petakeu adds to living-surface.css: the dark theme, smaller sizes, the
+ * focus ring, and the motion of the map page. The materials themselves stay in
+ * that file, word for word; here they only get other variables or a dark base.
+ */
+
+/* Someone may choose the theme, so it hangs on a class. Inside the night panel the class is set as well. */
+.dark { --ink: #e9f7f2; --tint: 0 0 0; }
+/* These stay bright in the dark, so what lies on them stays dark. */
+.ls-color, .ls-btn, .ls-icon { --ink: var(--on); --tint: 10 70 80; }
+
+.dark .ls-ground { background:
+  radial-gradient(60rem 40rem at 88% -12%, color-mix(in srgb, var(--c2) 20%, transparent), transparent 70%),
+  radial-gradient(52rem 38rem at -8% 24%, color-mix(in srgb, var(--c1) 11%, transparent), transparent 70%),
+  radial-gradient(56rem 44rem at 60% 112%, color-mix(in srgb, var(--c3) 22%, transparent), transparent 70%),
+  repeating-linear-gradient(90deg, rgb(255 255 255 / .028) 0 1px, transparent 1px 44px),
+  repeating-linear-gradient(rgb(255 255 255 / .028) 0 1px, transparent 1px 44px), #070b10; }
+/* Raised cards are night glass here, as .ls-night is. */
+.dark .ls-card { color: #f6f3ff;
+  background: radial-gradient(26rem 16rem at 0 0, color-mix(in srgb, var(--c2) 26%, transparent), transparent 70%), radial-gradient(24rem 18rem at 100% 100%, color-mix(in srgb, var(--c3) 28%, transparent), transparent 70%), linear-gradient(180deg, #1c1630, #0b0815);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), inset 0 0 0 1px rgb(255 255 255 / .08), 0 30px 60px -24px rgb(0 0 0 / .8); }
+.dark .ls-well { background: color-mix(in srgb, var(--c3) 9%, #06080d); box-shadow: inset 0 2px 6px rgb(0 0 0 / .7), inset 0 -1px 0 rgb(255 255 255 / .12); }
+.dark .ls-tube { background: rgb(255 255 255 / .13); box-shadow: inset 0 2px 4px rgb(0 0 0 / .6), 0 1px 0 rgb(255 255 255 / .12); }
+.dark .ls-color .ls-tube { background: rgb(var(--tint) / .16); box-shadow: inset 0 2px 4px rgb(var(--tint) / .28), 0 1px 0 #fff; }
+.dark .ls-dial {
+  background: radial-gradient(closest-side, #0e1119 68%, transparent 69%), conic-gradient(from 210deg, rgb(255 255 255 / .5), transparent 14% 38%, rgb(255 255 255 / .4) 52%, transparent 66%), conic-gradient(var(--c1), var(--c2) calc(var(--p) * 1%), rgb(255 255 255 / .14) 0);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .5), 0 16px 34px -14px rgb(var(--glow) / .55); }
+
+/* On white the gradient of a word is too light for this green; a deeper c2 brings it to 4.5:1. */
+.ls-ink { --c2: #27a87b; --c3: #3aa6d8; }
+.dark .ls-ink { --c2: #4fd6a0; --c3: #5cc3f0; }
+
+/* Smaller blocks, pills, and the clearing that a drawing needs. */
+.ls-icon.is-small { width: 38px; height: 38px; border-radius: 13px; }
+.ls-icon.is-tiny { width: 30px; height: 30px; border-radius: 10px; }
+/* Large where there is room. */
+@media (width < 40rem) { .ls-icon.is-fluid { width: 40px; height: 40px; border-radius: 14px; } }
+.ls-icon.is-round { width: 42px; height: 42px; border-radius: 50%; }
+.ls-pill { --r: 99px; }
+.ls-btn.is-compact { min-height: 44px; padding: 11px 22px; font-size: .9375rem; }
+.ls-btn:disabled { cursor: not-allowed; opacity: .6; }
+
+/* The map covers the bottom of its well, so the pressed edge is drawn once more above it. */
+.map-well { overflow: hidden; }
+.map-well::after { content: ""; position: absolute; inset: 0; z-index: 1001; border-radius: inherit; box-shadow: inherit; pointer-events: none; }
+.map-veil { background: color-mix(in srgb, var(--c3) 9%, rgb(255 255 255 / .9)); }
+.dark .map-veil { background: rgb(6 9 14 / .9); }
+.night-line { border-color: rgb(255 255 255 / .14); }
+
+/* Seen on every material: dark on light and on color, light on night. */
+:where(.ls-ground) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline-color: var(--ink) !important; }
+.ls-color :focus-visible { outline-color: var(--on) !important; }
+.dark :where(.ls-ground) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible,
+.ls-night :focus-visible { outline-color: #b9f7dc !important; }
+
+/* ---- Motion. Everything is in place without it; these only say how it got there. ---- */
+@media (prefers-reduced-motion: no-preference) {
+  /* 1. Cards land in reading order. Backwards only: a transform that stays would lift the sheets of a stack above its card. */
+  .is-landing { animation: ls-land 420ms cubic-bezier(.22,1,.36,1) calc(var(--i, 0) * 60ms) backwards; }
+  /* 3. When the total has counted (Figure.tsx), one band of light crosses the color card, once. */
+  .is-settled .ls-sheen { animation: ls-sheen 1300ms cubic-bezier(.45,.05,.35,1) 80ms backwards; }
+  /* 5. The lit tile glides to the class of the region that is described. */
+  .lit-tile { transition: transform 320ms cubic-bezier(.22,1,.36,1); }
+  /* 6. The pin floats in last, and its coins feel it arrive. */
+  .is-waiting :is(.pin-body, .pin-shade) { opacity: 0; }
+  .is-settled .pin-body { animation: pin-in 900ms cubic-bezier(.3,1.35,.5,1) 1150ms backwards; }
+  .is-settled .pin-shade { animation: pin-shade 900ms cubic-bezier(.22,1,.36,1) 1150ms backwards; }
+}
+.ls-sheen { position: absolute; z-index: -1; inset: 0 auto 0 0; width: 34%; opacity: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / .6) 50%, transparent); }
+.pin-body, .pin-shade { transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes ls-land { from { opacity: .4; transform: translateY(28px) scale(.94); } }
+@keyframes ls-sheen { from { opacity: 0; transform: translateX(-110%) skewX(-14deg); } 20%, 80% { opacity: 1; } to { opacity: 0; transform: translateX(320%) skewX(-14deg); } }
+@keyframes pin-in { from { opacity: 0; transform: translateY(-34px) rotate(-7deg); } 45% { opacity: 1; } }
+@keyframes pin-shade { from { opacity: 0; transform: scale(.5); } }
+
+/* 4. One ring leaves the gloss button when it is pressed. */
+.press { position: relative; display: inline-flex; isolation: isolate; }
+.press-ring { position: absolute; inset: 0; z-index: -1; border-radius: 99px; opacity: 0; pointer-events: none; border: 3px solid var(--c2); }
+
+@media (forced-colors: active) {
+  .ls-card, .ls-color, .ls-glass, .ls-well, .ls-night, .ls-btn { border: 1px solid CanvasText; }
+}
+
+/* The one large figure: the number leads, currency and unit follow in small. Measured by its card, not by the window. */
+.figure { margin-top: .1em; font-size: clamp(3.6rem, 18.5cqi, 8.25rem); line-height: .98; white-space: nowrap; }
+.figure-unit { font-size: .4em; font-weight: 700; letter-spacing: -.02em; }
+.figure-words { margin-top: .35em; font-size: clamp(2rem, 9cqi, 3.75rem); line-height: 1.05; max-width: 72%; }
+
+/* Once a page has scrolled, the top bar casts a soft shadow on what passes below it. */
+.bar-shadow { position: relative; z-index: 20; height: 0; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.bar-shadow::after { content: ""; position: absolute; inset: 0 0 auto; height: 14px; background: linear-gradient(rgb(var(--tint) / .2), transparent); }
+.bar-shadow[data-scrolled="true"] { opacity: 1; }
+
+/* A pill that is chosen stays pressed in, and takes some of the brand colour. */
+.ls-well.is-pressed { background: color-mix(in srgb, var(--c2) 38%, #fff); }
+.dark .ls-well.is-pressed { background: color-mix(in srgb, var(--c2) 30%, #06080d); }
+
+/* The one word of the title that is not about figures. Room for the overhang of the slanted letters, which the clipped gradient would cut off. */
+.word-serif { padding: 0 .08em .06em .02em; margin-right: -.08em; font-family: var(--font-serif); font-style: italic; font-weight: 600; letter-spacing: -.02em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* What stands still over rows that scroll has to be opaque: the colour of the well itself. */
+.well-solid { background: color-mix(in srgb, var(--c3) 9%, #fff); }
+.dark .well-solid { background: color-mix(in srgb, var(--c3) 9%, #06080d); }
+/* A field within a well is a little lighter than its surroundings. */
+.ls-well.well-field { background: #fff; }
+.dark .ls-well.well-field { background: rgb(255 255 255 / .06); }
+.figure-unit:last-child { margin-left: .16em; }
+
+/* Out of the round corner, which would cut off its end. */
+.map-well .leaflet-container .leaflet-control-attribution { margin: 0 12px 10px; border-radius: 10px; padding: 2px 9px; background: rgb(255 255 255 / .88); color: var(--ink); }
+.map-well .leaflet-top.leaflet-left { top: 6px; left: 6px; }
+
+/* A select of the browser, with an arrow that keeps clear of the round end. */
+.well-select { appearance: none; padding: 0 42px 0 18px; background-repeat: no-repeat; background-position: right 16px center; background-size: 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%230b2a2a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 5 4 4 4-4'/%3E%3C/svg%3E"); }
+.dark .well-select { background-repeat: no-repeat; background-position: right 16px center; background-size: 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23e9f7f2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 5 4 4 4-4'/%3E%3C/svg%3E"); }
+.well-select option { background: #fff; color: #0b2a2a; }
+.dark .well-select option { background: #120f20; color: #e9f7f2; }
