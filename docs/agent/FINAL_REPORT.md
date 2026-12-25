@@ -27,7 +27,7 @@ and real files.
 | Asked for | Shown by |
 | --- | --- |
 | 1. Every item done or blocked on a person | [PROGRESS.md](PROGRESS.md): 51 done, none blocked. What needs a person is listed below |
-| 2. CI green, nothing skipped | All jobs green for the code of this version ([run](https://github.com/sales-leadgeeks/petakeu/actions/runs/51835637440)), and the workflow "Release" takes no commit without that. CI fails when a test is skipped |
+| 2. CI green, nothing skipped | All seven jobs green on the last pushes ([runs](https://github.com/sales-leadgeeks/petakeu/actions/workflows/ci.yml?query=branch%3Amain)), and the workflow "Release" takes no commit without that. CI fails when a test is skipped |
 | 3. Production starts from the documented steps, and the first administrator signs in | `pnpm test:production`, 11 of 11: from nothing over HTTPS, in CI on every push. The deployment guide was followed from a fresh clone of `main` up to the first sign-in with a second factor, and the README for development, both ways |
 | 4. The journey against it, for each role | The same run: a messy workbook from upload over correction, approval and publication to map, PDF and Excel, as operator, administrator, viewer and visitor |
 | 5. Budgets | `pnpm test:performance`, all met with five years of figures and 50 people at once on two processors: ranking 137 ms and matrix 65 ms of 200, map 14 ms of 300 cached and 85 ms of 1,000 not, import of 500 rows 0.6 s of 3, first load of the map 1.7 s of 2.5 on slow 4G, scripts 203 kB of 250. No serious or critical accessibility finding, and no known hole in production dependencies. [Performance](../performance.md) |
