@@ -118,6 +118,8 @@ Every page opened as visitor, viewer, limited operator and administrator on the 
 
 The round after these fixes, on the build that has them: 1,372 controls on the desktop and 808 on the phone, nothing new.
 
+A last independent look at the corrections of the security review and of this sweep found a crafted file that could still end the worker, and three smaller things: `931f960`, `cf20693`, `3505935`.
+
 ## Decisions
 
 Choices made where the mission left room. Newest last.

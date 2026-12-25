@@ -35,7 +35,7 @@ and real files.
 | 7. Final sweep | As visitor, viewer, limited operator and administrator, at 1440 and 390 px: 2,180 controls pressed on the production stack in the last round, with up to eight choices of each list, without a new finding. Of controls that look the same, such as the cells of the matrix, six on each page were pressed. Every page in light and dark is checked for accessibility in CI. The first round found nine things, all fixed; they are listed in [PROGRESS.md](PROGRESS.md#final-sweep). The PRD was compared line by line: [where the product differs](../PRD.md#9-where-the-product-differs) |
 
 Reviews by somebody who had not written the code were made of imports, accounts, analysis, operations and security. Each found something, also
-the last one, which looked at the corrections of the one before.
+the last two, which looked at the corrections of the one before; the last found nothing that affects ordinary use.
 
 ## Decisions made for you
 
