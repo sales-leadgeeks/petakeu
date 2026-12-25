@@ -5,7 +5,8 @@ import { PASSWORD_MAX_LENGTH } from '../utils/password';
 const email = z.string().trim().min(3).max(254).email('Alamat email tidak valid');
 /** Only bounded here; new passwords are judged by `assertStrongPassword`. */
 const password = z.string().min(1, 'Kata sandi wajib diisi').max(PASSWORD_MAX_LENGTH * 4);
-const token = z.string().regex(/^[\w-]{20,200}$/, 'Tautan tidak valid');
+/** Whatever a mail program has made of the link: one that does not exist gets the answer that says what to do. */
+const token = z.string().max(400);
 export const personName = z
   .string()
   .trim()

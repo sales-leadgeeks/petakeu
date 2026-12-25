@@ -82,6 +82,12 @@ describe('accounts and sessions', { timeout: 30_000 }, () => {
 
       const again = await new Browser(app.baseUrl).send('POST', '/auth/accept-invite', { token: tokenIn(link), name: 'X Y', password: PASSWORD });
       expect(again).toMatchObject({ status: 410, body: { details: { code: 'LINK_INVALID' } } });
+      // What a mail program leaves of a link is as good as none, and gets the same advice.
+      for (const token of ['', 'terpotong', 'a%20b"<']) {
+        for (const [path, more] of [['invite', {}], ['accept-invite', { name: 'Ani', password: NEW_PASSWORD }], ['reset-password', { password: NEW_PASSWORD }]] as const) {
+          expect((await new Browser(app.baseUrl).send('POST', `/auth/${path}`, { token, ...more })).status, `${path} ${token}`).toBe(410);
+        }
+      }
     });
 
     it('a new invitation replaces the earlier one, and an expired one is refused', async () => {

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useMonthOverview } from "../../../hooks/useAnalytics";
@@ -46,6 +46,19 @@ describe("DataFreshness coverage badge", () => {
     setAnalytics(undefined);
     renderFreshness();
     expect(screen.getByTestId("data-freshness")).toHaveTextContent(/^Data per /);
+  });
+
+  it("explains itself when it is pressed, as people with a touch screen do", () => {
+    setAnalytics(undefined);
+    render(<DataFreshness period="2025-08" role="viewer" />);
+    // jsdom has none, and the arrow of the tooltip wants to know its size.
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const button = screen.getByTestId("data-freshness");
+    fireEvent.pointerDown(button, { pointerType: "touch" });
+    fireEvent.pointerUp(button, { pointerType: "touch" });
+    fireEvent.click(button);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Tampilan diperbarui otomatis setiap 15 menit");
+    vi.unstubAllGlobals();
   });
 
   it("asks for the month and revenue types the pages show", () => {

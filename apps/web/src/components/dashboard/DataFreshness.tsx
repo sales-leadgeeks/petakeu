@@ -1,6 +1,7 @@
 import * as Tooltip from "@radix-ui/react-tooltip";
 import classNames from "clsx";
 import { Clock } from "lucide-react";
+import { useState } from "react";
 
 import { appConfig } from "../../config/app";
 import { hasMinimumRouteRole } from "../../config/routes";
@@ -51,6 +52,7 @@ interface DataFreshnessProps {
  * coverage badge for the selected period from `/analytics/overview` (viewer+, not in public mode).
  */
 export function DataFreshness({ period, role = null }: DataFreshnessProps) {
+  const [open, setOpen] = useState(false);
   const freshness = useFreshness();
   const dataAsOf = freshness.data?.dataAsOf ?? null;
   const label = dataAsOf ? `Data per ${formatUpdatedAt(dataAsOf)}` : "Data per —";
@@ -65,8 +67,9 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
   return (
     <div className="inline-flex items-center gap-2">
       <Tooltip.Provider delayDuration={200}>
-        <Tooltip.Root>
-          <Tooltip.Trigger asChild>
+        <Tooltip.Root open={open} onOpenChange={setOpen}>
+          {/* By itself it opens for a mouse only, and closes when it is pressed. */}
+          <Tooltip.Trigger asChild onPointerDown={(event) => event.preventDefault()} onClick={(event) => { event.preventDefault(); setOpen(true); }}>
             <button
               type="button"
               data-testid="data-freshness"

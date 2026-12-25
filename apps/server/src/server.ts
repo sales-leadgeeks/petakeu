@@ -23,7 +23,11 @@ const env = loadEnv();
 const HEALTH_AGE_MS = env.nodeEnv === "test" ? 0 : 3_000;
 
 // Checks without a message of their own.
-z.config(z.locales.id());
+z.config({
+  ...z.locales.id(),
+  // The library's own words for this are not Indonesian.
+  customError: (issue) => (issue.code === "unrecognized_keys" ? `Isian tidak dikenal: ${issue.keys.join(", ")}` : undefined)
+});
 
 /** `/health`, `/healthz`, `/live`, `/ready` and `/metrics`, the same in every kind of process. */
 function serveHealth(app: Express): void {
