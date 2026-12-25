@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FiscalRuleBook } from "./fiscal-rule-service";
 import { RegionDirectory } from "./region-directory";
 import { MERGED_AMOUNT, UNCALCULATED_FORMULA } from "./upload-amount";
-import { parseCurrency, paymentKey, validateUploadRow, validateUploadRows, type ParsedUploadRow, type UploadValidationContext } from "./upload-validation";
+import { parseCurrency, paymentKey, repeatedSheets, validateUploadRow, validateUploadRows, type ParsedUploadRow, type UploadValidationContext } from "./upload-validation";
 
 import type { FiscalRule } from "../types/fiscal-rule";
 
@@ -175,7 +175,10 @@ describe("figures the file states ambiguously", () => {
   it("are warnings when they were read through a unit, a title or a code alone", () => {
     expect(codes(uploadRow({ notices: [{ code: "amount_scaled", column: "gross_amount", message: "x" }] }))).toEqual(["warning:amount_scaled"]);
     expect(codes(uploadRow({ regionRaw: "" }))).toEqual(["warning:region_by_code_only"]);
-    expect(validateUploadRow(context(), uploadRow({ typeHints: ["TAHUN 2026", "PKB"] }))).toMatchObject({ revenueType: "pkb", findings: [expect.objectContaining({ code: "type_from_title" })] });
+    expect(validateUploadRow(context(), uploadRow({ typeHints: ["TAHUN 2026", "PKB"] }))).toMatchObject({ revenueType: "pkb", findings: [] });
+    expect(validateUploadRow(context(), uploadRow({ typeHints: ["TUNGGAKAN PKB TAHUN 2026"] }))).toMatchObject({ revenueType: "pkb", findings: [expect.objectContaining({ code: "type_from_title" })] });
+    expect(validateUploadRow(context(), uploadRow({ typeHints: ["PKB dan Pajak Rokok"] }))).toMatchObject({ revenueType: "setoran", findings: [expect.objectContaining({ code: "type_unclear" })] });
+    expect(validateUploadRow(context(), uploadRow({ typeHints: ["PBB-KB 2026"] })).revenueType).toBe("setoran");
     expect(validateUploadRow(context(), uploadRow({ typeHints: ["Realisasi Pajak Bumi dan Bangunan Tahun 2026", "PKB"] })).revenueType).toBe("pbb_p2");
     // Two types in the title do not say which one a row is.
     expect(validateUploadRow(context(), uploadRow({ typeHints: ["PKB dan PBB-P2"] }))).toMatchObject({ revenueType: "setoran", findings: [expect.objectContaining({ code: "type_unclear" })] });
@@ -187,9 +190,9 @@ describe("validateUploadRows", () => {
   const found = (rows: ReturnType<typeof file>) => rows.map((row) => row.findings.map((finding) => `${finding.severity}:${finding.code}`));
 
   it("does not add a summary to the types it sums up", () => {
-    expect(found(file({ grossRaw: 300 }, { revenueTypeRaw: "PKB", grossRaw: 100 }, { revenueTypeRaw: "PBB", grossRaw: 200 }))).toEqual([["error:total_beside_types"], [], []]);
-    expect(found(file({ revenueTypeRaw: "Setoran", grossRaw: 300 }, { revenueTypeRaw: "PKB", grossRaw: 100 }))[0]).toEqual(["warning:total_beside_types"]);
-    expect(found(file({ grossRaw: 300 }, { revenueTypeRaw: "PKB", grossRaw: 100, periodRaw: "2026-02" }))).toEqual([[], []]);
+    expect(found(file({ grossRaw: 300e6 }, { revenueTypeRaw: "PKB", grossRaw: 100e6 }, { revenueTypeRaw: "PBB", grossRaw: 200e6 }))).toEqual([["error:total_beside_types"], [], []]);
+    expect(found(file({ revenueTypeRaw: "Setoran", grossRaw: 300e6 }, { revenueTypeRaw: "PKB", grossRaw: 100e6 }))[0]).toEqual(["warning:total_beside_types"]);
+    expect(found(file({ grossRaw: 300e6 }, { revenueTypeRaw: "PKB", grossRaw: 100e6, periodRaw: "2026-02" }))).toEqual([[], []]);
     const stored = new Map([[paymentKey("r1", "2026-01", "setoran"), [{ source: "PAD", gross: 5, share: 1, net: 4, published: true }]]]);
     expect(codes(uploadRow({ revenueTypeRaw: "PKB" }), context({ existingPayments: stored }))).toEqual(["warning:total_beside_types"]);
   });
@@ -205,9 +208,9 @@ describe("validateUploadRows", () => {
   });
 
   it("accepts one target per region, month and type, whatever the number of sources", () => {
-    const rows = (target: number) => validateUploadRows(context(), [uploadRow({ targetRaw: 1000 }), uploadRow({ rowNumber: 3, sourceRaw: "Bapenda", targetRaw: target })]);
-    expect(rows(1000)[1].findings).toEqual([]);
-    expect(rows(200)[1].findings).toEqual([expect.objectContaining({ code: "target_conflict", severity: "error" })]);
+    const rows = (target: number) => validateUploadRows(context(), [uploadRow({ targetRaw: 1000e6 }), uploadRow({ rowNumber: 3, sourceRaw: "Bapenda", targetRaw: target })]);
+    expect(rows(1000e6)[1].findings).toEqual([]);
+    expect(rows(200e6)[1].findings).toEqual([expect.objectContaining({ code: "target_conflict", severity: "error" })]);
   });
 
   it("rejects the second row for the same region, month, type and source", () => {
@@ -215,5 +218,26 @@ describe("validateUploadRows", () => {
     expect(rows.map((row) => row.findings.map((finding) => finding.message))).toEqual([
       [], ["Kabupaten Cilacap periode 2026-01 sudah ada di baris 2. Hapus atau perbaiki salah satunya."], []
     ]);
+  });
+});
+
+describe("sheets that repeat others", () => {
+  const repeats = (rows: Array<Partial<ParsedUploadRow>>) => [...repeatedSheets(validateUploadRows(context(), rows.map((row, index) => uploadRow({ rowNumber: index + 2, ...row })))).keys()];
+  const amount = (sheet: string, grossRaw: unknown, more: Partial<ParsedUploadRow> = {}) => ({ sheet, grossRaw, revenueTypeRaw: "", ...more });
+
+  it("are summaries by name, or add up several sheets", () => {
+    expect(repeats([amount("Januari", 5e9), amount("REKAP", 5e9)])).toEqual(["REKAP"]);
+    expect(repeats([amount("A", 5e9, { revenueTypeRaw: "PKB" }), amount("B", 4e9, { revenueTypeRaw: "PBB-P2" }), amount("C", 9e9)])).toEqual(["C"]);
+  });
+
+  it("are not two equal instalments, nor sheets with anything of their own", () => {
+    expect(repeats([amount("Tahap I", 5e9), amount("Tahap II", 5e9)])).toEqual([]);
+    expect(repeats([amount("Tahap I", 5e9, { sourceRaw: "DBH I" }), amount("Rekap Tahap II", 5e9, { sourceRaw: "DBH II" })])).toEqual([]);
+    // A summary without a source covers all of them.
+    expect(repeats([amount("Tahap I", 5e9, { sourceRaw: "DBH I" }), amount("Tahap II", 4e9, { sourceRaw: "DBH II" }), amount("REKAP", 9e9, { sourceRaw: "Setoran" })])).toEqual(["REKAP"]);
+    expect(repeats([amount("Januari", 5e9), amount("REKAP", 5e9), amount("REKAP", "1,5 M", { periodRaw: "2026-02" })])).toEqual([]);
+    expect(repeats([amount("Januari", 5e9), amount("REKAP", 5e9), amount("REKAP", 1e9, { periodRaw: "2026-02" })])).toEqual([]);
+    expect(repeats([amount("Januari", 5e9), amount("REKAP", 5e9, { targetRaw: 6e9 })])).toEqual([]);
+    expect(repeats([amount("Januari", 5e9), amount("REKAP", 5_000_000_001)])).toEqual([]);
   });
 });

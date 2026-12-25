@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 
 import { UNCALCULATED_FORMULA } from './upload-amount';
+import { assertReasonableWorkbook } from './workbook-guard';
 
 /** A cell as the spreadsheet stores it. Numbers and dates are never turned into text, which would lose their meaning. */
 export type CellValue = string | number | Date | null;
@@ -11,6 +12,9 @@ export interface UploadSheet {
   rows: CellValue[][];
   /** Excel hides these from the person who made the file, so they are not imported. */
   hidden?: boolean;
+  /** Lines and columns that Excel hides or filters out, from 0. */
+  hiddenRows?: ReadonlySet<number>;
+  hiddenColumns?: ReadonlySet<number>;
   /** Merged cells by "row:column" (from 0): which area they belong to. Every cell shows the area's value. */
   merged?: ReadonlyMap<string, string>;
   /** Of a text file. It has no cells beyond the header: more values than titles mean a line was split wrongly. */
@@ -35,8 +39,12 @@ export function detectUploadKind(buffer: Buffer): UploadKind {
   return /[,;\t]/.test(buffer.subarray(0, 4096).toString('utf8')) ? 'csv' : 'unknown';
 }
 
+const MAX_COLUMNS = 400;
+const MAX_ROWS = 100_000;
+
 export const LEGACY_XLS_MESSAGE =
   'Format .xls lama tidak didukung. Buka berkas di Excel, pilih Simpan Sebagai "Excel Workbook (.xlsx)", lalu unggah lagi.';
+export const ENCRYPTED_MESSAGE = 'Berkas dilindungi kata sandi. Hapus kata sandinya di Excel (Info > Proteksi Buku Kerja), simpan, lalu unggah lagi.';
 export const UNKNOWN_FILE_MESSAGE = 'Berkas bukan Excel (.xlsx) atau CSV yang valid.';
 
 function cellValue(value: ExcelJS.CellValue): CellValue {
@@ -75,32 +83,56 @@ function isCalculated(workbook: ExcelJS.Workbook): boolean {
 }
 
 async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
+  await assertReasonableWorkbook(buffer);
   const workbook = new ExcelJS.Workbook();
   try {
     await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
   } catch {
-    throw new UploadParseError('Berkas Excel rusak atau dilindungi kata sandi, sehingga tidak dapat dibaca.');
+    throw new UploadParseError('Berkas Excel rusak, sehingga tidak dapat dibaca.');
   }
   const calculated = isCalculated(workbook);
   return workbook.worksheets.map((sheet) => {
     const rows: CellValue[][] = [];
     const merged = new Map<string, string>();
-    sheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+    const hiddenRows = new Set<number>();
+    sheet.eachRow((row, rowNumber) => {
       const cells: CellValue[] = [];
-      for (let column = 1; column <= row.cellCount; column += 1) {
-        const cell = row.getCell(column);
+      // Formatting can reach the last column and row of the sheet; only cells with content count.
+      row.eachCell((cell, column) => {
+        // A title may be merged over the full width of the sheet.
+        if (column > MAX_COLUMNS && cell.isMerged && cell.master !== cell) return;
+        if (column > MAX_COLUMNS) throw new UploadParseError(`Lembar "${sheet.name}" memiliki lebih dari ${MAX_COLUMNS} kolom. Hapus kolom yang bukan bagian dari tabel.`);
         if (cell.isMerged) merged.set(`${rowNumber - 1}:${column - 1}`, cell.master.address);
-        cells.push(readCell(cell, calculated));
-      }
+        const value = readCell(cell, calculated);
+        if (value === null) return;
+        while (cells.length < column - 1) cells.push(null);
+        cells[column - 1] = value;
+      });
+      if (cells.length === 0) return;
+      if (rowNumber > MAX_ROWS) throw new UploadParseError(`Lembar "${sheet.name}" memiliki data di bawah baris ${MAX_ROWS.toLocaleString('id-ID')}. Pisahkan berkasnya.`);
+      while (rows.length < rowNumber - 1) rows.push([]);
+      if (row.hidden) hiddenRows.add(rowNumber - 1);
       rows.push(cells);
     });
-    return { name: sheet.name, rows, merged, hidden: sheet.state !== undefined && sheet.state !== 'visible' };
+    const hiddenColumns = new Set((sheet.columns ?? []).flatMap((column, index) => (column.hidden ? [index] : [])));
+    return { name: sheet.name, rows, merged, hiddenRows, hiddenColumns, hidden: sheet.state !== undefined && sheet.state !== 'visible' };
   });
 }
 
-/** The character that cuts most lines into the same number of cells. Titles above the table have none of them. */
+/** A cell that is the heading of the regions, not a title with the word in it. */
+const REGION_HEADING = /^"*(?:nama[\s_]+)?(?:kode[\s_]*\w*|(?:pemerintah[\s_]+)?(?:wilayah|daerah|pemda|kab(?:upaten)?|kota|region\w*)(?:[\s_]*(?:\/|dan|_)[\s_]*(?:kab(?:upaten)?|kota))*(?:[\s_]*(?:name|code))?)"*$/i;
+
+/**
+ * The character between the headings, which hold no figures. In lines of figures a
+ * comma may be part of "1,234,567". Without such a line, the character that cuts
+ * most lines into the same number of cells.
+ */
 function findDelimiter(content: string): string {
-  const lines = content.split(/\r?\n/, 50).map((line) => line.replace(/"[^"]*"/g, ''));
+  const lines = content.split(/\r?\n/, 50).map((line) => line.replace(/"[^"]*"/g, '""'));
+  const headings = lines.flatMap((line) => [';', '\t', ','].map((candidate) => ({ candidate, cells: line.split(candidate).map((cell) => cell.trim()) })))
+    .filter(({ cells }) => cells.length >= 2 && cells.some((cell) => REGION_HEADING.test(cell)) && !cells.some((cell) => /^[\s\d.,]*\d[\s\d.,]*$/.test(cell) && !/^(?:19|20)\d{2}$/.test(cell)))
+    .sort((a, b) => b.cells.length - a.cells.length);
+  if (headings.length > 0) return headings[0].candidate;
   const score = (candidate: string) => {
     const counts = new Map<number, number>();
     for (const line of lines) {
@@ -143,14 +175,21 @@ export function parseCsv(text: string): { rows: string[][]; delimiter: string } 
   return { rows, delimiter };
 }
 
+function limited(csv: ReturnType<typeof parseCsv>): ReturnType<typeof parseCsv> {
+  if (csv.rows.length > MAX_ROWS) throw new UploadParseError(`Berkas CSV memiliki lebih dari ${MAX_ROWS.toLocaleString('id-ID')} baris. Pisahkan berkasnya.`);
+  if (csv.rows.some((row) => row.length > MAX_COLUMNS)) throw new UploadParseError(`Berkas CSV memiliki lebih dari ${MAX_COLUMNS} kolom.`);
+  return csv;
+}
+
 export async function readUploadFile(buffer: Buffer): Promise<UploadSheet[]> {
   switch (detectUploadKind(buffer)) {
     case 'xlsx':
       return readXlsx(buffer);
     case 'csv':
-      return [{ name: 'CSV', ...parseCsv(buffer.toString('utf8')) }];
+      return [{ name: 'CSV', ...limited(parseCsv(buffer.toString('utf8'))) }];
     case 'xls':
-      throw new UploadParseError(LEGACY_XLS_MESSAGE);
+      // Excel wraps a workbook with a password in the old container format.
+      throw new UploadParseError(buffer.includes(Buffer.from('EncryptedPackage', 'utf16le')) ? ENCRYPTED_MESSAGE : LEGACY_XLS_MESSAGE);
     default:
       throw new UploadParseError(UNKNOWN_FILE_MESSAGE);
   }

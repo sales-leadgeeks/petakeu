@@ -24,7 +24,8 @@ const HEADER = ["kode_bps", "nama_wilayah", "periode", "nominal", "sumber"];
 
 describe("processUpload", () => {
   beforeEach(() => {
-    pool.query.mockReset().mockResolvedValue({ rows: [{ id: "upload-1" }] });
+    // The list of regions is empty here; everything else on the pool is about the upload.
+    pool.query.mockReset().mockImplementation(async (sql: string) => ({ rows: /FROM region/.test(sql) ? [] : [{ id: "upload-1" }] }));
     client.query.mockReset().mockResolvedValue({ rows: [] });
     client.release.mockReset();
     pool.connect.mockReset().mockResolvedValue(client);

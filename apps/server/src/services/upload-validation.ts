@@ -4,7 +4,7 @@ import { currentPeriod } from '../utils/period';
 
 import { FiscalRuleBook, listRevenueTypes, ratePercent, shareOf } from './fiscal-rule-service';
 import { RegionDirectory, type DirectoryRegion } from './region-directory';
-import { typeOfHeading, typesMentioned } from './revenue-type-names';
+import { otherLevies, qualifierIn, typeOfHeading, typesMentioned } from './revenue-type-names';
 import { AMBIGUOUS_AMOUNT, MERGED_AMOUNT, UNCALCULATED_FORMULA, isBlankAmount, parseCurrency } from './upload-amount';
 import { DEFAULT_SOURCE, normalizePeriod, type ParsedUploadRow } from './upload-layout';
 
@@ -122,6 +122,9 @@ export function resolveRevenueType(value: string, types: readonly RevenueType[])
   return types.find((type) => type.code === wanted || normalizeAlias(type.code) === key || normalizeAlias(type.name) === key)?.code ?? null;
 }
 
+/** What the first template called `jenis_penerimaan`: where the money was booked, not a type. */
+const LEGACY_SOURCES = new Set(['pad', 'pendapatanaslidaerah', 'setoran', 'lainnya', 'lainlain', 'danaperimbangan']);
+
 const COLUMN_LABELS: Record<string, string> = {
   gross_amount: 'Nominal bruto', share_amount: 'Bagian provinsi', net_amount: 'Nominal netto', target_amount: 'Target',
 };
@@ -130,7 +133,7 @@ function parseField(value: unknown, column: string, findings: UploadFinding[]): 
   if (isBlankAmount(value)) return null;
   const label = COLUMN_LABELS[column];
   // "Nihil" is how reports state that nothing was collected: a reported zero.
-  if (typeof value === 'string' && /^nihil$/i.test(value.trim())) return 0;
+  if (typeof value === 'string' && /^nihil[\s.*)]*$/i.test(value.trim())) return 0;
   if (value === MERGED_AMOUNT) {
     findings.push({ severity: 'error', code: 'merged_amount', column, message: `${label} berada di sel gabungan yang mencakup beberapa wilayah atau bulan. Isi nilai baris ini.` });
     return null;
@@ -229,15 +232,23 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
   else if (period > context.currentPeriod) add('warning', 'future_period', 'period', 'Periode berada di masa depan');
 
   // "jenis_penerimaan" of older templates holds a source such as "PAD", which is not a type.
-  const typeIsSource = input.revenueTypeRaw !== '' && input.revenueTypeRaw === input.sourceRaw;
+  const typeIsSource = input.revenueTypeRaw !== '' && input.revenueTypeRaw === input.sourceRaw && LEGACY_SOURCES.has(normalizeAlias(input.sourceRaw));
   let resolvedType = resolveRevenueType(input.revenueTypeRaw, context.revenueTypes);
   if (!input.revenueTypeRaw) {
-    // The nearest title that names a type decides: a table's own heading before the sheet's.
-    const mentioned = (input.typeHints ?? []).map(typesMentioned).find((codes) => codes.length > 0) ?? [];
-    const type = mentioned.length === 1 ? context.revenueTypes.find((candidate) => candidate.code === mentioned[0]) : undefined;
+    // The nearest block of titles that names a type decides: a table's own heading before the sheet's.
+    const hint = (input.typeHints ?? []).find((title) => typesMentioned(title).length > 0 || otherLevies(title).length > 0) ?? '';
+    const lines = hint.split('\n');
+    const mentioned = [...new Set(lines.flatMap(typesMentioned))];
+    // Another levy counts when it shares the line with the type, or when no line names a type.
+    const others = [...new Set(lines.filter((line) => mentioned.length === 0 || typesMentioned(line).length > 0).flatMap(otherLevies))];
+    const type = mentioned.length === 1 && others.length === 0 ? context.revenueTypes.find((candidate) => candidate.code === mentioned[0]) : undefined;
+    const qualifier = qualifierIn(hint);
     if (type) {
+      // Each row shows its type, so a plain title needs no approval.
       resolvedType = type.code;
-      add('warning', 'type_from_title', 'revenue_type', `Jenis ${type.name} diambil dari judul atau nama lembar`);
+      if (qualifier) add('warning', 'type_from_title', 'revenue_type', `Judul menyebut ${qualifier} ${type.name}. Pastikan angkanya penerimaan ${type.name}; bila bukan, jangan simpan berkas ini`);
+    } else if (others.length > 0) {
+      add('warning', 'type_unclear', 'revenue_type', `Judul menyebut ${others.join(', ')}, yang belum menjadi jenis tersendiri di Petakeu. Nominal disimpan sebagai Setoran; pilih jenis lain bila keliru`);
     } else if (mentioned.length > 1) {
       add('warning', 'type_unclear', 'revenue_type', 'Judul menyebut beberapa jenis penerimaan, sehingga nominal disimpan sebagai Setoran. Pilih jenisnya bila hanya untuk satu jenis');
     }
@@ -294,7 +305,7 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
       add('warning', 'target_overwrite', 'target_amount', `Target ${rupiah(storedTarget)} akan diganti menjadi ${rupiah(targetAmount)}`);
     }
     if (grossAmount === null) {
-      if (!findings.some((finding) => finding.severity === 'error' && finding.column === 'gross_amount')) {
+      if (!input.targetsOnly && !findings.some((finding) => finding.severity === 'error' && finding.column === 'gross_amount')) {
         add('warning', 'missing_amount', 'gross_amount', same
           ? `Nominal kosong; ${rupiah(same.gross)} yang sudah tersimpan tidak berubah`
           : 'Nominal kosong; wilayah ini tetap tercatat belum lapor');
@@ -342,18 +353,17 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
 }
 
 const TINY_AMOUNT = 1_000_000;
-const TINY_MIN_ROWS = 5;
 
 /** A month of regional revenue is never below a million rupiah everywhere; the file probably counts in thousands or millions. */
-function warnAboutTinyAmounts(rows: readonly ValidatedUploadRow[]): void {
-  const positive = rows.filter((row) => (row.grossAmount ?? 0) > 0);
-  if (positive.length < TINY_MIN_ROWS || positive.some((row) => row.grossAmount! >= TINY_AMOUNT)) return;
+function warnAboutTinyAmounts(rows: readonly ValidatedUploadRow[], field: 'grossAmount' | 'targetAmount'): void {
+  const positive = rows.filter((row) => (row[field] ?? 0) > 0);
+  if (positive.some((row) => row[field]! >= TINY_AMOUNT) || positive.every((row) => row.unchanged)) return;
   for (const row of positive) {
     row.findings.push({
       severity: 'warning',
       code: 'amounts_tiny',
-      column: 'gross_amount',
-      message: 'Semua nominal di berkas ini di bawah Rp 1 juta. Bila berkasnya dalam ribuan atau jutaan rupiah, batalkan, tulis satuannya di atas tabel (misalnya "dalam jutaan rupiah"), lalu unggah lagi',
+      column: field === 'grossAmount' ? 'gross_amount' : 'target_amount',
+      message: `Semua ${field === 'grossAmount' ? 'nominal' : 'target'} di berkas ini di bawah Rp 1 juta. Bila berkasnya dalam ribuan atau jutaan rupiah, batalkan, tulis satuannya di atas tabel (misalnya "dalam jutaan rupiah"), lalu unggah lagi`,
     });
   }
 }
@@ -364,7 +374,8 @@ export function validateUploadRows(context: UploadValidationContext, inputs: rea
   const firstTarget = new Map<string, ValidatedUploadRow>();
   const place = (input: ParsedUploadRow) => input.location ?? `baris ${input.rowNumber}`;
   const rows = inputs.map((input) => validateUploadRow(context, input));
-  warnAboutTinyAmounts(rows);
+  warnAboutTinyAmounts(rows, 'grossAmount');
+  warnAboutTinyAmounts(rows, 'targetAmount');
   const typed = new Map<string, Set<string>>();
   for (const row of rows) {
     if (!row.regionId || row.grossAmount === null || row.revenueType === DEFAULT_REVENUE_TYPE) continue;
@@ -389,7 +400,9 @@ export function validateUploadRows(context: UploadValidationContext, inputs: rea
     const key = paymentKey(row.regionId, row.period, row.revenueType);
     const sourceKey = `${key}|${row.source.toLowerCase()}`;
     const first = firstRow.get(sourceKey);
-    if (first) {
+    if (input.targetsOnly && row.grossAmount === null) {
+      // A table of targets beside one of revenue: two halves of the same figures.
+    } else if (first) {
       row.findings.push({
         severity: 'error',
         code: 'duplicate_in_file',
@@ -410,4 +423,55 @@ export function validateUploadRows(context: UploadValidationContext, inputs: rea
     } else if (row.targetAmount !== null) firstTarget.set(key, row);
     return row;
   });
+}
+
+/** Errors that come from the repetition itself. Any other means that a row could not be read, so nobody knows what it repeats. */
+const ERRORS_OF_REPEATS = new Set(['duplicate_in_file', 'total_beside_types', 'target_conflict', 'locked_period']);
+
+/**
+ * Sheets that only repeat others, such as "REKAP" beside a sheet for every month
+ * or type: each of their amounts is the same as, or the sum of, amounts elsewhere.
+ * Equal amounts alone do not make a repeat: two instalments may be equal. Then the
+ * sheet has to be called a summary, or has to add up several others.
+ */
+export function repeatedSheets(rows: readonly ValidatedUploadRow[]): Map<string, number> {
+  const bySheet = new Map<string, ValidatedUploadRow[]>();
+  for (const row of rows) if (row.input.sheet) bySheet.set(row.input.sheet, [...(bySheet.get(row.input.sheet) ?? []), row]);
+  const repeats = new Map<string, number>();
+  if (bySheet.size < 2) return repeats;
+  const isSummary = (sheet: string) => /rekap|ringkas|total|gabung|summary/i.test(sheet);
+  const order = [...bySheet.keys()].reverse().sort((a, b) => Number(isSummary(b)) - Number(isSummary(a)));
+  const placeOf = (row: ValidatedUploadRow) => `${row.regionId}|${row.period}`;
+  const keyOf = (row: ValidatedUploadRow) => `${paymentKey(row.regionId!, row.period!, row.revenueType)}|${row.source.toLowerCase()}`;
+
+  for (const sheet of order) {
+    const exact = new Map<string, number>();
+    const sums = new Map<string, { total: bigint; parts: number }>();
+    for (const [other, others] of bySheet) {
+      if (other === sheet || repeats.has(other)) continue;
+      for (const row of others) {
+        if (!row.regionId || !row.period || row.grossAmount === null) continue;
+        exact.set(keyOf(row), row.grossAmount);
+        for (const place of [placeOf(row), `${placeOf(row)}|${row.source.toLowerCase()}`]) {
+          const { total, parts } = sums.get(place) ?? { total: 0n, parts: 0 };
+          sums.set(place, { total: total + toSen(row.grossAmount)!, parts: parts + 1 });
+        }
+      }
+    }
+    const own = bySheet.get(sheet)!;
+    const amounts = own.filter((row) => row.grossAmount !== null);
+    const covered = own.every((row) => {
+      if (row.targetAmount !== null || row.findings.some((finding) => finding.severity === 'error' && !ERRORS_OF_REPEATS.has(finding.code))) return false;
+      if (row.grossAmount === null) return true;
+      if (!row.regionId || !row.period) return false;
+      if (isSummary(sheet) && exact.get(keyOf(row)) === row.grossAmount) return true;
+      // A summary seldom names a source and then covers all of them.
+      return row.revenueType === DEFAULT_REVENUE_TYPE && [`${placeOf(row)}|${row.source.toLowerCase()}`, ...(row.source === DEFAULT_SOURCE ? [placeOf(row)] : [])].some((place) => {
+        const sum = sums.get(place);
+        return sum !== undefined && (sum.parts > 1 || isSummary(sheet)) && sum.total === toSen(row.grossAmount);
+      });
+    });
+    if (amounts.length > 0 && covered) repeats.set(sheet, amounts.length);
+  }
+  return repeats;
 }

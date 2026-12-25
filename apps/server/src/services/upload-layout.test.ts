@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 
 import { AMBIGUOUS_AMOUNT, MERGED_AMOUNT, UNCALCULATED_FORMULA } from "./upload-amount";
-import { LEGACY_XLS_MESSAGE, UNKNOWN_FILE_MESSAGE, detectUploadKind, parseCsv, readUploadFile, type CellValue, type UploadSheet } from "./upload-file";
+import { ENCRYPTED_MESSAGE, LEGACY_XLS_MESSAGE, UNKNOWN_FILE_MESSAGE, detectUploadKind, parseCsv, readUploadFile, type CellValue, type UploadSheet } from "./upload-file";
 import { normalizePeriod, parseUploadSheets } from "./upload-layout";
 
 const parse = (rows: CellValue[][], name = "Sheet1") => parseUploadSheets([{ name, rows }]);
@@ -228,14 +228,16 @@ describe("what surrounds the figures", () => {
   it("reads stacked tables with the title directly above each of them", () => {
     const rows = parse([["PKB TAHUN 2025"], ...table, ["Jumlah", 1], [], ["BBNKB TAHUN 2026"], ...table, ["Catatan: sementara"], ["Kab/Kota", "Jan"], ["Jepara", 3]]);
     expect(rows.map((row) => [row.regionRaw, row.periodRaw, row.typeHints?.[0]])).toEqual([
-      ["Kudus", "2025-01", "PKB TAHUN 2025"], ["Kudus", "2026-01", "BBNKB TAHUN 2026"], ["Jepara", "2026-01", "Catatan: sementara"]
+      ["Kudus", "2025-01", "PKB TAHUN 2025"], ["Kudus", "2026-01", "BBNKB TAHUN 2026"], ["Jepara", "2026-01", "BBNKB TAHUN 2026"]
     ]);
   });
 
   it("takes the month of a table without one from its title or sheet name, and says so", () => {
     const rows: CellValue[][] = [["Kab/Kota", "Realisasi"], ["Kudus", 5]];
-    expect(parse([["BULAN JANUARI 2026"], ...rows])[0]).toMatchObject({ periodRaw: "2026-01", notices: [{ code: "period_from_title" }] });
-    expect(parse([["TAHUN 2026"], ...rows], "Februari")[0].periodRaw).toBe("2026-02");
+    expect(parse([["BULAN JANUARI 2026"], ...rows])[0]).toMatchObject({ periodRaw: "2026-01" });
+    expect(parse([["BULAN JANUARI 2026"], ...rows])[0].notices).toBeUndefined();
+    // Sheets are often copied without being renamed.
+    expect(parse([["TAHUN 2026"], ...rows], "Februari")[0]).toMatchObject({ periodRaw: "2026-02", notices: [{ code: "period_from_title" }] });
     expect(() => parse([["JANUARI S.D. MARET 2026"], ...rows])).toThrow(/Bulan untuk data/);
     expect(() => parse(rows)).toThrow(/Bulan untuk data/);
   });
@@ -245,7 +247,9 @@ describe("what surrounds the figures", () => {
     expect(targets[0]).toMatchObject({ grossRaw: null, targetRaw: 1, notices: [{ code: "read_as_target" }] });
     expect(() => parse([["TARGET DAN REALISASI TAHUN 2026"], ...table])).toThrow(/yang mana/);
     expect(() => parse([["REALISASI KUMULATIF TAHUN 2026"], ...table])).toThrow(/kumulatif/);
-    expect(parse([["REALISASI S.D. MARET 2026"], ...table])[0].notices).toMatchObject([{ code: "maybe_cumulative" }]);
+    expect(parse([["REALISASI S.D. MARET 2026"], ["Kab/Kota", "Realisasi"], ["Kudus", 1]])[0].notices).toMatchObject([{ code: "maybe_cumulative" }]);
+    // Above a column for every month it only says how far the table goes.
+    expect(parse([["REALISASI S.D. MARET 2026"], ...table])[0].notices).toBeUndefined();
     expect(parse([["REALISASI JANUARI S.D. MARET 2026"], ...table])[0].notices).toBeUndefined();
   });
 
@@ -333,7 +337,9 @@ describe("file content", () => {
   it("explains how to convert a legacy .xls and rejects anything else", async () => {
     await expect(readUploadFile(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))).rejects.toThrow(LEGACY_XLS_MESSAGE);
     await expect(readUploadFile(Buffer.from([0x25, 0x50, 0x44, 0x46, 0]))).rejects.toThrow(UNKNOWN_FILE_MESSAGE);
-    await expect(readUploadFile(Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from("rusak")]))).rejects.toThrow(/rusak atau dilindungi/);
+    await expect(readUploadFile(Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from("rusak")]))).rejects.toThrow(/Excel rusak/);
+    const encrypted = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.from("EncryptedPackage", "utf16le")]);
+    await expect(readUploadFile(encrypted)).rejects.toThrow(ENCRYPTED_MESSAGE);
   });
 
   it("finds the separator of a CSV below titles that do not contain it", () => {

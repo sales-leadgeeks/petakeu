@@ -2,6 +2,7 @@ import { AppError } from '../utils/app-error';
 
 import {
   loadValidationContext,
+  repeatedSheets,
   validateUploadRows,
   type ParsedUploadRow,
   type ValidatedUploadRow,
@@ -79,7 +80,19 @@ function toRecord({ id, row, excluded }: StagedRecord): Record<string, unknown> 
 
 /** First staging of a freshly read file. */
 export async function stageRows(client: PoolClient, uploadId: string, inputs: readonly ParsedUploadRow[]): Promise<void> {
-  const rows = validateUploadRows(await loadValidationContext(client, inputs), inputs);
+  const context = await loadValidationContext(client, inputs);
+  const all = validateUploadRows(context, inputs);
+  const repeats = repeatedSheets(all);
+  const isRepeat = (input: ParsedUploadRow) => input.sheet !== undefined && repeats.has(input.sheet);
+  const notices = [...repeats].map(([sheet, amounts]) => ({
+    code: 'sheet_repeats' as const, column: 'region',
+    message: `Lembar "${sheet}" hanya mengulang ${amounts} angka dari lembar lain atau jumlahnya, sehingga barisnya diabaikan`,
+  }));
+  // Left out, the repeats no longer count against the rows they repeat. The operator can still take them back in.
+  const kept = repeats.size === 0 ? all : validateUploadRows(
+    context, inputs.filter((input) => !isRepeat(input)).map((input) => ({ ...input, notices: [...(input.notices ?? []), ...notices] })),
+  );
+  const rows = [...kept.map((row) => ({ row, excluded: false })), ...all.filter((row) => repeats.size > 0 && isRepeat(row.input)).map((row) => ({ row, excluded: true }))];
   await client.query(
     `WITH incoming AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(${RECORD_COLUMNS})),
           saved AS (
@@ -87,7 +100,7 @@ export async function stageRows(client: PoolClient, uploadId: string, inputs: re
             SELECT $1, row_number, ${DATA.map(([, expression]) => expression).join(', ')} FROM incoming
             RETURNING id, row_number, revision)
      ${INSERT_FINDINGS}`,
-    [uploadId, JSON.stringify(rows.map((row) => toRecord({ id: null, row, excluded: false }))), null],
+    [uploadId, JSON.stringify(rows.map(({ row, excluded }) => toRecord({ id: null, row, excluded }))), null],
   );
   await updateUploadTotals(client, uploadId);
 }

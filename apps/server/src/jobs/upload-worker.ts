@@ -1,6 +1,7 @@
 import { Queue, Worker, Job } from 'bullmq';
 
 import { getPgPool } from '../db/postgres';
+import { RegionDirectory } from '../services/region-directory';
 import { stageRows } from '../services/staged-rows';
 import { UploadParseError, readUploadFile } from '../services/upload-file';
 import { parseUploadSheets, type ParsedUploadRow } from '../services/upload-layout';
@@ -81,7 +82,9 @@ export async function processUpload(job: Job): Promise<void> {
     }
 
     const sheets = await readUploadFile(Buffer.from(bufferB64, 'base64'));
-    if (!(await stageUpload(pool, uploadId, parseUploadSheets(sheets)))) {
+    const directory = await RegionDirectory.load(pool);
+    const rows = parseUploadSheets(sheets, (name) => directory.findByName(name).some((region) => region.level === 2));
+    if (!(await stageUpload(pool, uploadId, rows))) {
       outcome = 'skipped';
       return;
     }
