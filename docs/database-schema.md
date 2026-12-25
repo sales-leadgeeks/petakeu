@@ -1,7 +1,7 @@
 # Database Schema
 
 Every table, view and rule, written from a migrated database. What they mean is in [Data model](data-model.md). Do not edit this page: after a
-new migration, `UPDATE_SCHEMA_DOC=1` with `database-schema.integration.test.ts` writes it again, and CI fails until that is done.
+new migration, `UPDATE_SCHEMA_DOC=1 pnpm test:integration` writes it again, from a new database. CI fails until that is done.
 
 ## _migrations
 
@@ -377,6 +377,7 @@ Indexes:
 | --- | --- | --- | --- | --- |
 | `id` | uuid |  | `gen_random_uuid()` | primary key |
 | `kind` | text |  |  |  |
+| `user_id` | uuid | yes |  | → users(id) ON DELETE CASCADE |
 | `dedupe_key` | text | yes |  | unique |
 | `recipient` | text |  |  |  |
 | `subject` | text |  |  |  |
@@ -391,7 +392,6 @@ Indexes:
 | `sent_at` | timestamp with time zone | yes |  |  |
 | `last_error` | text | yes |  |  |
 | `created_at` | timestamp with time zone |  | `now()` |  |
-| `user_id` | uuid | yes |  | → users(id) ON DELETE CASCADE |
 
 Rules:
 
@@ -707,12 +707,12 @@ Indexes:
 | `template_id` | uuid | yes |  | → report_templates(id) ON DELETE SET NULL |
 | `enabled` | boolean |  | `true` |  |
 | `next_run_at` | timestamp with time zone |  |  |  |
+| `retry_at` | timestamp with time zone | yes |  |  |
 | `last_run_at` | timestamp with time zone | yes |  |  |
 | `last_status` | text | yes |  |  |
 | `last_error` | text | yes |  |  |
 | `created_at` | timestamp with time zone |  | `now()` |  |
 | `updated_at` | timestamp with time zone |  | `now()` |  |
-| `retry_at` | timestamp with time zone | yes |  |  |
 
 Rules:
 

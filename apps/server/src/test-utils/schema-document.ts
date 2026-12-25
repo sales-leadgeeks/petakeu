@@ -55,7 +55,7 @@ export async function schemaDocument(): Promise<string> {
   return `# Database Schema
 
 Every table, view and rule, written from a migrated database. What they mean is in [Data model](data-model.md). Do not edit this page: after a
-new migration, \`UPDATE_SCHEMA_DOC=1\` with \`database-schema.integration.test.ts\` writes it again, and CI fails until that is done.
+new migration, \`UPDATE_SCHEMA_DOC=1 pnpm test:integration\` writes it again, from a new database. CI fails until that is done.
 
 ${sections.join('\n')}`;
 }

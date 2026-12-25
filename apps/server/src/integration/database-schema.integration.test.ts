@@ -21,7 +21,7 @@ describe('the documents about the database', () => {
     if (!gate.available) skip(gate.reason);
     const written = await schemaDocument();
     if (process.env.UPDATE_SCHEMA_DOC === '1') writeFileSync(FILE, written);
-    expect(readFileSync(FILE, 'utf8'), 'write it again with UPDATE_SCHEMA_DOC=1').toBe(written);
+    expect(readFileSync(FILE, 'utf8'), 'write it again: UPDATE_SCHEMA_DOC=1 pnpm test:integration').toBe(written);
   });
 
   it('explain every table and every migration', () => {
