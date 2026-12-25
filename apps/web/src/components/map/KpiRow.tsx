@@ -1,3 +1,4 @@
+import { COMPARISON_LABELS, comparisonGap, describeWindows } from "../../lib/comparison";
 import { formatNumber } from "../../lib/format";
 import { formatAmount, formatPercent, portionOf } from "../analytics/analytics-utils";
 
@@ -14,9 +15,10 @@ interface KpiRowProps {
   status: MapStatus;
   isPublic: boolean;
   totals: ChoroplethResponse["metadata"]["totals"] | undefined;
-  /** Change against the same month a year earlier; null when it cannot be computed. */
-  yoyGrowth: number | null;
-  provinceCount: string;
+  /** Against the chosen earlier period. */
+  comparison: ChoroplethResponse["metadata"]["comparison"];
+  /** "38 provinsi", or the province that is open. */
+  area: string;
   periodLabel: string;
   /** Shown on hover while older figures stay visible after a failed refresh. */
   title?: string;
@@ -32,7 +34,7 @@ function LightCard({ label, value, testId, title, children }: { label: string; v
   );
 }
 
-export function KpiRow({ status, isPublic, totals, yoyGrowth, provinceCount, periodLabel, title }: KpiRowProps) {
+export function KpiRow({ status, isPublic, totals, comparison, area, periodLabel, title }: KpiRowProps) {
   const statusText =
     status === "loading" ? "—" : status === "error" ? "Gagal memuat" : status === "empty" || !totals ? "Belum ada data" : null;
   // The public role never sees rupiah, whatever is cached.
@@ -48,16 +50,20 @@ export function KpiRow({ status, isPublic, totals, yoyGrowth, provinceCount, per
         <span className="text-xs sm:text-sm font-semibold text-emerald-100/90">Total Realisasi Bruto</span>
         <span className={VALUE} data-testid="kpi-gross">{amount(totals?.gross)}</span>
         <div className="flex flex-wrap items-center gap-2">
-          {yoyGrowth !== null && (
+          {comparison && (
             <span
-              role="img"
-              title="Tahun ke tahun"
-              aria-label={`Pertumbuhan tahun ke tahun ${formatPercent(yoyGrowth, true)}`}
-              className={`${PILL} gap-1 border-emerald-400/20 bg-brand-primary-hover text-emerald-200`}
-              data-testid="kpi-yoy"
+              title={describeWindows(comparison)}
+              className={comparison.total.percentage === null ? "text-xs font-medium text-emerald-100/80" : `${PILL} gap-1 border-emerald-400/20 bg-brand-primary-hover text-emerald-200`}
+              data-testid="kpi-change"
             >
-              <span>{formatPercent(yoyGrowth, true)}</span>
-              <span>YoY</span>
+              {comparison.total.percentage === null ? (
+                `${COMPARISON_LABELS[comparison.mode].short}: ${comparisonGap(comparison.total)?.toLowerCase()}`
+              ) : (
+                <>
+                  <span>{formatPercent(comparison.total.percentage, true)}</span>
+                  <span>{COMPARISON_LABELS[comparison.mode].short}</span>
+                </>
+              )}
             </span>
           )}
           <span className="text-xs text-emerald-100/80 font-medium">Total periode {periodLabel}</span>
@@ -88,7 +94,7 @@ export function KpiRow({ status, isPublic, totals, yoyGrowth, provinceCount, per
         testId="kpi-regions"
         title={title}
       >
-        <span>kabupaten/kota di {provinceCount}</span>
+        <span>kabupaten/kota di {area}</span>
       </LightCard>
     </div>
   );

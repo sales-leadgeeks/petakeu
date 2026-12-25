@@ -1,18 +1,22 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Search } from "lucide-react";
+import { Search, TriangleAlert } from "lucide-react";
 
+import { ChangeValue } from "../ui/ChangeValue";
 import { Rupiah } from "../ui/Rupiah";
 import { SortableHeader } from "../ui/SortableHeader";
+import { COMPARISON_LABELS, describeAnomaly } from "../../lib/comparison";
+import { formatNumber } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import { UNPUBLISHED_LABEL } from "../../lib/labels";
 import { sortRows, useSortState } from "../../lib/table";
 
-import { missingLabel } from "./region-stat";
+import { UNREPORTED_PATTERN, missingLabel } from "./region-stat";
 
 import type { LegendItem } from "../dashboard/LegendCard";
+import type { Anomaly, Comparison, ComparisonMode, ComparisonWindows } from "../../types/comparison";
 import type { ChoroplethFeature } from "../../types/geo";
 
-type RegionSortKey = "name" | "value";
+type RegionSortKey = "name" | "value" | "change";
 
 interface RegionRow {
   regionId: string;
@@ -22,6 +26,9 @@ interface RegionRow {
   value: number | null;
   classIndex: number | null;
   unpublished: boolean;
+  comparison: Comparison | null;
+  anomaly: Anomaly | null;
+  coverage: { reported: number; expected: number } | null;
 }
 
 export interface RegionTableProps {
@@ -34,20 +41,25 @@ export interface RegionTableProps {
   onSelectRegion: (name: string) => void;
   /** Keyboard/pointer focus moved to a row; null when focus or the pointer leaves the table. */
   onRegionFocus: (name: string | null) => void;
-  /** Optional regionId → province name lookup; "—" when unknown. */
+  /** Optional regionId → province name lookup, shown under the name. */
   provinceNames?: Record<string, string>;
+  /** Rows are provinces, and choosing one opens it. */
+  provinceLevel?: boolean;
+  /** Every row belongs to the same province. */
+  hideProvince?: boolean;
+  /** What the change is measured against; absent for the public. */
+  comparison?: ComparisonWindows & { mode: ComparisonMode };
   className?: string;
 }
 
 function sortValue(row: RegionRow, key: RegionSortKey) {
-  return key === "name" ? row.name : row.value;
+  return key === "name" ? row.name : key === "value" ? row.value : row.comparison?.percentage ?? null;
 }
 
 /**
  * Accessible alternative to the choropleth canvas: one tab stop for the rows
  * (roving `tabindex`), ArrowUp/ArrowDown/Home/End to move, Enter/Space to
- * select. Prop surface is kept small so `.plans/analysis-ux.md` Step 7 can
- * extend it (delta and anomaly columns, a view URL parameter) instead of recreating it.
+ * select.
  */
 export function RegionTable({
   features,
@@ -57,6 +69,9 @@ export function RegionTable({
   onSelectRegion,
   onRegionFocus,
   provinceNames,
+  provinceLevel = false,
+  hideProvince = false,
+  comparison,
   className
 }: RegionTableProps) {
   const [query, setQuery] = useState("");
@@ -64,6 +79,7 @@ export function RegionTable({
   const [activeIndex, setActiveIndex] = useState(0);
   const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
 
+  const showProvince = !provinceLevel && !hideProvince;
   const rows = useMemo<RegionRow[]>(
     () =>
       features.map((feature) => ({
@@ -73,7 +89,10 @@ export function RegionTable({
         reported: feature.properties.reported,
         value: isPublic ? null : feature.properties.value ?? null,
         classIndex: feature.properties.classIndex,
-        unpublished: feature.properties.isPublished === false
+        unpublished: feature.properties.isPublished === false,
+        comparison: feature.properties.comparison ?? null,
+        anomaly: feature.properties.anomaly ?? null,
+        coverage: feature.properties.expectedRegencies === undefined ? null : { reported: feature.properties.reportedRegencies ?? 0, expected: feature.properties.expectedRegencies }
       })),
     [features, isPublic, provinceNames]
   );
@@ -161,10 +180,12 @@ export function RegionTable({
           </caption>
           <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:bg-slate-800 dark:text-slate-400">
             <tr>
-              <SortableHeader label="Wilayah" sortKey="name" sort={sort} onSort={toggleSort} className="px-3 py-2.5" />
-              <th scope="col" className="px-3 py-2.5">
-                Provinsi
-              </th>
+              <SortableHeader label={provinceLevel ? "Provinsi" : "Wilayah"} sortKey="name" sort={sort} onSort={toggleSort} className="px-3 py-2.5" />
+              {provinceLevel && (
+                <th scope="col" className="px-3 py-2.5 text-right">
+                  Melapor
+                </th>
+              )}
               {isPublic ? (
                 <th scope="col" className="px-3 py-2.5 text-right">
                   Nilai
@@ -180,6 +201,17 @@ export function RegionTable({
                   className="px-3 py-2.5 text-right"
                 />
               )}
+              {comparison && (
+                <SortableHeader
+                  label={COMPARISON_LABELS[comparison.mode].short}
+                  sortKey="change"
+                  sort={sort}
+                  onSort={toggleSort}
+                  firstDir="desc"
+                  align="right"
+                  className="px-3 py-2.5 text-right"
+                />
+              )}
               <th scope="col" className="px-3 py-2.5">
                 Kelas
               </th>
@@ -188,7 +220,7 @@ export function RegionTable({
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {visibleRows.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
+                <td colSpan={5} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
                   Tidak ada wilayah yang cocok.
                 </td>
               </tr>
@@ -222,16 +254,25 @@ export function RegionTable({
                     <td className="px-3 py-2.5 font-bold text-slate-900 dark:text-slate-100">
                       {row.name}
                       {row.unpublished && <span className="block text-[10px] font-semibold text-amber-800 dark:text-amber-300">{UNPUBLISHED_LABEL}</span>}
+                      {showProvince && row.province && <span className="block text-xs font-normal text-slate-600 dark:text-slate-300">{row.province}</span>}
+                      {row.anomaly && (
+                        <span className="mt-0.5 flex w-fit items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200" title={describeAnomaly(row.anomaly)}>
+                          <TriangleAlert className="h-3 w-3" aria-hidden="true" />
+                          Tidak biasa
+                          <span className="sr-only">: {describeAnomaly(row.anomaly)}</span>
+                        </span>
+                      )}
                     </td>
-                    <td className="px-3 py-2.5">{row.province ?? "—"}</td>
+                    {provinceLevel && <td className="px-3 py-2.5 text-right tabular-nums">{row.coverage ? `${formatNumber(row.coverage.reported)}/${formatNumber(row.coverage.expected)}` : "—"}</td>}
                     <td className="px-3 py-2.5 text-right font-semibold text-slate-800 dark:text-slate-200">
                       {row.reported ? <Rupiah value={row.value} publicMode={isPublic} /> : "—"}
                     </td>
+                    {comparison && <td className="px-3 py-2.5 text-right"><ChangeValue value={row.comparison} /></td>}
                     <td className="px-3 py-2.5">
-                      <span className="inline-flex items-center gap-2" title={item?.label}>
+                      <span className="inline-flex items-center gap-2 whitespace-nowrap" title={item?.label}>
                         <span
                           className="h-3 w-3 shrink-0 rounded-full border border-black/10"
-                          style={{ background: item?.color }}
+                          style={{ background: row.classIndex === null ? UNREPORTED_PATTERN : item?.color }}
                           aria-hidden="true"
                         />
                         <span>{row.classIndex === null ? missingLabel(isPublic) : `Kelas ${row.classIndex + 1}`}</span>

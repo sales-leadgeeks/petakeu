@@ -42,7 +42,7 @@ function setup(overrides: Partial<RegionTableProps> = {}) {
   return { onSelectRegion, onRegionFocus };
 }
 
-const names = () => screen.getAllByTestId("region-row").map((row) => row.querySelector("td")?.textContent);
+const names = () => screen.getAllByTestId("region-row").map((row) => row.querySelector("td")?.firstChild?.textContent);
 
 describe("RegionTable", () => {
   it("keeps regions without a report apart from low values and marks unpublished data", () => {
@@ -70,8 +70,8 @@ describe("RegionTable", () => {
     expect(within(surabaya).getByText("Jawa Timur")).toBeInTheDocument();
     expect(within(surabaya).getByText(formatCurrencyCompact(16_840_000_000))).toHaveAttribute("title", formatCurrency(16_840_000_000));
     expect(within(surabaya).getByText("Kelas 5")).toBeInTheDocument();
-    // Unknown province falls back to a dash.
-    expect(within(screen.getAllByTestId("region-row")[1]).getByText("—")).toBeInTheDocument();
+    // Without a known province there is just the name.
+    expect(screen.getAllByTestId("region-row")[1].querySelector("td")).toHaveTextContent(/^Kota Denpasar$/);
   });
 
   it("sorts by value and by name with aria-sort", async () => {

@@ -4,6 +4,8 @@
  * Null means "cannot be known": the region did not report, has no target, or
  * has no earlier figure. It never means zero, so the UI shows "—" for it.
  */
+import type { Anomaly, Comparison, ComparisonMode, ComparisonWindows } from "./comparison";
+
 export type AnalyticsAmountBasis = "gross" | "share" | "net";
 
 /** `monthly_average` is the URL and saved-view name of the server's `average_monthly`. */
@@ -38,14 +40,11 @@ export interface AnalyticsRankedRegion extends AnalyticsRegionMetric {
   rankingValue: number;
 }
 
-export interface AnalyticsOutlier {
+export interface AnalyticsAnomaly extends Anomaly {
   regionId: string;
   regionName: string;
+  provinceId?: string;
   provinceName?: string;
-  actual: number;
-  previousActual: number;
-  growthPercentage: number;
-  direction: "up" | "down" | "flat";
 }
 
 export interface AnalyticsKpis {
@@ -60,7 +59,6 @@ export interface AnalyticsKpis {
   reportingSubmitted: number;
   /** Reporting kabupaten/kota whose data is confirmed but not published yet. */
   unpublishedRegencies: number;
-  outlierRegions: AnalyticsOutlier[];
 }
 
 /** January up to the selected month, for the months and types that have a target. */
@@ -103,19 +101,17 @@ export interface AnalyticsProvinceMetric {
   target: number | null;
   variance: number | null;
   achievementPercentage: number | null;
-  /** Against the same month a year earlier. */
+  /** Against the period of `comparison`; null when it cannot be compared. */
   growthPercentage: number | null;
   expectedRegencies: number;
   reportedRegencies: number;
   coveragePercentage: number;
 }
 
-export interface AnalyticsYoyComparison {
-  period: string;
-  comparisonPeriod: string;
-  currentTotal: number | null;
-  previousTotal: number | null;
-  growthPercentage: number | null;
+export interface AnalyticsComparison extends ComparisonWindows {
+  mode: ComparisonMode;
+  total: Comparison;
+  regions: Array<Comparison & { regionId: string; regionName: string; provinceId?: string; provinceName?: string }>;
 }
 
 export interface AnalyticsReportingCell {
@@ -150,7 +146,9 @@ export interface AnalyticsOverview {
   bottomRegions: AnalyticsRankedRegion[];
   targetVsActual: AnalyticsTargetVsActual;
   crossProvinceComparison: AnalyticsProvinceMetric[];
-  yoyComparison: AnalyticsYoyComparison;
+  comparison: AnalyticsComparison;
+  /** The furthest from usual first. */
+  anomalies: AnalyticsAnomaly[];
   reportingMatrix: AnalyticsReportingMatrix;
 }
 
@@ -163,6 +161,8 @@ export interface AnalyticsOverviewParams {
   revenueTypes?: string[];
   ranking?: AnalyticsRankingCriterion;
   amountBasis?: AnalyticsAmountBasis;
+  /** Year on year unless asked otherwise. */
+  comparison?: ComparisonMode;
 }
 
 export interface ReportingValidationFinding {

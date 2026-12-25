@@ -7,16 +7,16 @@ test.describe("Dasbor peta", () => {
     await page.goto("/map");
 
     await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Tutup legenda" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Legenda" })).toBeVisible();
     // With nothing selected the panel describes the region with the highest value.
-    await expect(page.getByText("Wilayah Dipilih")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: /Jakarta/ })).toBeVisible();
+    await expect(page.getByText("Wilayah dipilih")).toBeVisible();
+    await expect(page.getByRole("region", { name: /Jakarta/ })).toBeVisible();
   });
 
   test("switching the period updates the URL and the figures", async ({ page }) => {
     await signInAs(page, "viewer");
     await page.goto("/map?period=2025-08");
-    const infoCard = page.getByText("Wilayah Dipilih").locator("xpath=ancestor::*[contains(., 'Rp')][1]");
+    const infoCard = page.getByText("Wilayah dipilih").locator("xpath=ancestor::*[contains(., 'Rp')][1]");
     await expect(infoCard).toContainText("Rp");
     const before = await infoCard.innerText();
 
@@ -48,5 +48,39 @@ test.describe("Dasbor peta", () => {
     await clearMockFailure(page);
     await retry.click();
     await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
+  });
+
+  test("opens a province from the map and keeps place, view and comparison in the URL", async ({ page }) => {
+    await signInAs(page, "viewer");
+    await page.goto("/map?period=2025-08");
+    await page.getByRole("radio", { name: "Provinsi" }).click();
+    await expect(page).toHaveURL(/level=1/);
+    await expect(page.getByRole("region", { name: "DKI Jakarta" })).toContainText("kabupaten/kota melapor");
+    await page.getByRole("radio", { name: "Tabel" }).click();
+    await page.getByTestId("region-table").getByText("Jawa Timur").click();
+    await expect(page).toHaveURL(/parent=prov-35/);
+    await expect(page.getByTestId("kpi-regions")).toContainText("1/1");
+    await page.getByLabel("Bandingkan dengan").selectOption("mom");
+    await expect(page.getByRole("columnheader", { name: /MoM/ })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole("navigation", { name: "Wilayah pada peta" })).toContainText("Jawa Timur");
+    await expect(page.getByTestId("region-row")).toHaveCount(1);
+    await page.getByRole("button", { name: "Indonesia" }).click();
+    await expect(page.getByTestId("region-row").first()).toContainText("Bali");
+  });
+
+  test("sends the boundaries once, not with every month", async ({ page }) => {
+    await signInAs(page, "viewer");
+    const seen: string[] = [];
+    page.on("response", (response) => /\/geo\/(boundaries|choropleth)/.test(response.url()) && seen.push(response.url()));
+    await page.goto("/map?period=2025-08");
+    await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
+    await page.getByRole("combobox", { name: "Pilih periode" }).click();
+    await page.getByRole("option", { name: "Jul 2025" }).click();
+    await expect.poll(() => seen.filter((url) => url.includes("period=2025-07")).length).toBeGreaterThan(0);
+    await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
+    expect(seen.filter((url) => url.includes("/geo/boundaries"))).toHaveLength(1);
+    expect(seen.filter((url) => url.includes("choropleth")).every((url) => url.includes("geometry=0"))).toBe(true);
   });
 });

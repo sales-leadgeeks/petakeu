@@ -1,8 +1,11 @@
 import { normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
 
-import type { AnalyticsAmountBasis, AnalyticsRankingCriterion } from "../types/analytics";
+import { parseComparisonMode } from "./comparison";
 
-/** Analytics filters as stored in the URL (`from`, `to`, `prov`, `rank`, `basis`, `jenis`). */
+import type { AnalyticsAmountBasis, AnalyticsRankingCriterion } from "../types/analytics";
+import type { ComparisonMode } from "../types/comparison";
+
+/** Analytics filters as stored in the URL (`from`, `to`, `prov`, `rank`, `basis`, `jenis`, `cmp`). */
 export interface AnalyticsParamValues {
   /** YYYY-MM, or "" for no lower bound. */
   from: string;
@@ -13,9 +16,10 @@ export interface AnalyticsParamValues {
   amountBasis: AnalyticsAmountBasis;
   /** Empty means every type. */
   revenueTypes: string[];
+  comparison: ComparisonMode;
 }
 
-export const ANALYTICS_PARAM_KEYS = ["from", "to", "prov", "rank", "basis", "jenis"] as const;
+export const ANALYTICS_PARAM_KEYS = ["from", "to", "prov", "rank", "basis", "jenis", "cmp"] as const;
 
 const RANKING_VALUES: readonly AnalyticsRankingCriterion[] = [
   "total",
@@ -35,7 +39,7 @@ const MAX_PROVINCE_IDS = 100;
 
 export function analyticsParamDefaults(defaultPeriod: string | undefined): AnalyticsParamValues {
   const period = normalizeAnalyticsPeriod(defaultPeriod) ?? "";
-  return { from: period, to: period, provinceIds: [], ranking: "total", amountBasis: "gross", revenueTypes: [] };
+  return { from: period, to: period, provinceIds: [], ranking: "total", amountBasis: "gross", revenueTypes: [], comparison: "yoy" };
 }
 
 function parseMonth(raw: string | null, fallback: string): string {
@@ -71,7 +75,8 @@ export function parseAnalyticsParams(searchParams: URLSearchParams, defaultPerio
     provinceIds: parseProvinceIds(searchParams.get("prov")),
     ranking: RANKING_VALUES.includes(rank as AnalyticsRankingCriterion) ? (rank as AnalyticsRankingCriterion) : defaults.ranking,
     amountBasis: BASIS_VALUES.includes(basis as AnalyticsAmountBasis) ? (basis as AnalyticsAmountBasis) : defaults.amountBasis,
-    revenueTypes: parseRevenueTypes(searchParams.get("jenis"))
+    revenueTypes: parseRevenueTypes(searchParams.get("jenis")),
+    comparison: parseComparisonMode(searchParams.get("cmp")) ?? defaults.comparison
   };
 }
 
@@ -84,6 +89,7 @@ export function serializeAnalyticsParams(values: AnalyticsParamValues, defaults:
   if (values.ranking !== defaults.ranking) entries.rank = values.ranking;
   if (values.amountBasis !== defaults.amountBasis) entries.basis = values.amountBasis;
   if (values.revenueTypes.length > 0) entries.jenis = values.revenueTypes.join(",");
+  if (values.comparison !== defaults.comparison) entries.cmp = values.comparison;
   return entries;
 }
 

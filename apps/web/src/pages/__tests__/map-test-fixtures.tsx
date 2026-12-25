@@ -27,6 +27,8 @@ export const FIXTURE_REGIONS: Array<{ regionId: string; name: string; value: num
   { regionId: "city-surabaya", name: "Kota Surabaya", value: 1000 * B, quantileClass: 4 }
 ];
 
+export const FIXTURE_BOUNDARIES = Object.fromEntries(FIXTURE_REGIONS.map((region, index) => [region.regionId, square(index)]));
+
 export const QUANTILE_RANGES = [
   { min: 1 * B, max: 1.5 * B, label: "Kelas 1" },
   { min: 1.5 * B, max: 2.5 * B, label: "Kelas 2" },
@@ -41,7 +43,7 @@ export function makeChoropleth({ publicMode = false, empty = false }: { publicMo
     : FIXTURE_REGIONS.map((region, index) => ({
         type: "Feature",
         id: region.regionId,
-        geometry: square(index),
+        geometry: null,
         properties: {
           regionId: region.regionId,
           code: region.regionId,

@@ -6,6 +6,7 @@ import { useLocation } from "react-router-dom";
 import { DEFAULT_DARK_TILES, DEFAULT_LIGHT_TILES } from "../../lib/map-tiles";
 import { renderWithProviders } from "../../test/render";
 import { emptyOverview, regionMetric } from "../../test/revenue-fixtures";
+import { useMapView } from "../../hooks/useMapView";
 import { MapPage, type MapStatus } from "../MapPage";
 import { MAP_PALETTE } from "../../lib/map-palette";
 
@@ -44,6 +45,9 @@ vi.mock("react-leaflet", () => ({
     <div data-testid="tile-layer" data-url={url} data-attribution={attribution} />
   ),
   GeoJSON: () => <div data-testid="geojson" />,
+  CircleMarker: () => <i data-testid="flag" />,
+  ZoomControl: () => null,
+  useMapEvents: () => undefined,
   useMap: () => ({ fitBounds: vi.fn(), invalidateSize: vi.fn(), getContainer: () => document.createElement("div") })
 }));
 
@@ -59,11 +63,15 @@ function LocationProbe() {
   return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
 }
 
-function renderPage(overrides: Partial<ComponentProps<typeof MapPage>> = {}) {
+function PageWithUrl(props: Omit<ComponentProps<typeof MapPage>, "mapView">) {
+  return <MapPage {...props} mapView={useMapView()} />;
+}
+
+function renderPage(overrides: Partial<Omit<ComponentProps<typeof MapPage>, "mapView">> = {}) {
   const status: MapStatus = overrides.status ?? "success";
   return renderWithProviders(
     <>
-      <MapPage
+      <PageWithUrl
         period="2025-08"
         isPublic={false}
         status={status}
@@ -91,7 +99,6 @@ describe("MapPage", () => {
     overview.current = {
       ...base,
       yearToDate: { ...base.yearToDate, achievementPercentage: 90 },
-      yoyComparison: { ...base.yoyComparison, growthPercentage: 12.5 },
       targetVsActual: {
         ...base.targetVsActual,
         achievementPercentage: 81.5,
@@ -158,16 +165,24 @@ describe("MapPage", () => {
       expect(screen.getByRole("button", { name: /Target \(Rp\)/ })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Realisasi \(Rp\)/ })).toBeInTheDocument();
       expect(screen.getByText("1 Emas")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Tutup legenda" })).toBeInTheDocument();
-      const yoy = screen.getByTestId("kpi-yoy");
-      expect(yoy).toHaveAttribute("title", "Tahun ke tahun");
-      expect(yoy.getAttribute("aria-label")).toMatch(/^Pertumbuhan tahun ke tahun /);
+      expect(screen.getByRole("heading", { name: "Legenda" })).toBeInTheDocument();
+    });
+
+    it("says what the total is compared with, or why it is not", () => {
+      const choropleth = makeChoropleth();
+      const windows = { mode: "yoy" as const, current: { from: "2025-08", to: "2025-08" }, previous: { from: "2024-08", to: "2024-08" } };
+      const { unmount } = renderPage({ featureCollection: { ...choropleth, metadata: { ...choropleth.metadata, comparison: { ...windows, total: { current: 9, previous: 8, percentage: 12.5, reason: null } } } } });
+      expect(screen.getByTestId("kpi-change")).toHaveTextContent("+12,5%YoY");
+      expect(screen.getByTestId("kpi-change")).toHaveAttribute("title", "Agu 2025 dibanding Agu 2024");
+      unmount();
+      renderPage({ featureCollection: { ...choropleth, metadata: { ...choropleth.metadata, comparison: { ...windows, total: { current: 9, previous: 8, percentage: null, reason: "different_regions", differing: 12 } } } } });
+      expect(screen.getByTestId("kpi-change")).toHaveTextContent("YoY: 12 wilayah hanya melapor di salah satu periode");
     });
 
     it("does not mount the info/legend HUDs while not in the success state", () => {
       renderPage({ status: "loading" });
-      expect(screen.queryByText("Wilayah Dipilih")).not.toBeInTheDocument();
-      expect(screen.queryByText("Skala Kuantil Pendapatan")).not.toBeInTheDocument();
+      expect(screen.queryByText("Wilayah dipilih")).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Legenda" })).not.toBeInTheDocument();
     });
   });
 
@@ -177,21 +192,24 @@ describe("MapPage", () => {
       const mapCard = screen.getByTestId("map-card");
       expect(mapCard).toHaveClass("order-first", "lg:order-none");
       expect(screen.getByTestId("kpi-grid")).toHaveClass("grid-cols-2", "lg:grid-cols-4");
-      // The map card is a flex item of the same column as the KPI grid (display: contents in between).
       const layout = screen.getByTestId("map-layout");
       expect(layout).toHaveClass("flex", "flex-col");
+      expect(mapCard.parentElement).toBe(layout);
       expect(layout.contains(screen.getByTestId("kpi-grid"))).toBe(true);
-      expect(mapCard.parentElement).toHaveClass("contents");
-      expect(mapCard.parentElement?.parentElement).toHaveClass("contents");
-      expect(mapCard.parentElement?.parentElement?.parentElement).toBe(layout);
     });
 
-    it("gives every icon-only button in MapPage/LegendCard/InfoCard a 44px hit area", () => {
+    it("keeps legend and region details off the map, so they never cover it", () => {
       renderPage();
-      const buttons = iconOnlyButtons();
-      // The arrow buttons on the KPI cards are gone: they never did anything.
-      expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["Tutup legenda", "Tutup rincian"]));
-      for (const button of buttons) {
+      const canvas = screen.getByTestId("map-canvas");
+      for (const name of ["Legenda", "DKI Jakarta", "Kota Surabaya"]) {
+        for (const heading of screen.queryAllByRole("heading", { name })) expect(canvas).not.toContainElement(heading);
+      }
+      expect(screen.getByRole("region", { name: "Legenda" })).toBeInTheDocument();
+    });
+
+    it("gives every icon-only button of the page a 44px hit area", () => {
+      renderPage();
+      for (const button of iconOnlyButtons()) {
         const big = button.classList.contains("h-11") && button.classList.contains("w-11");
         const minBig = button.classList.contains("min-h-11") && button.classList.contains("min-w-11");
         expect(big || minBig, `${button.getAttribute("aria-label")} is under 44px`).toBe(true);
@@ -223,7 +241,7 @@ describe("MapPage", () => {
       const canvas = screen.getByTestId("map-canvas");
       expect(within(canvas).queryByTestId("leaflet-map")).not.toBeInTheDocument();
       expect(within(canvas).getByTestId("region-table")).toBeInTheDocument();
-      expect(within(canvas).queryByText("Skala Kuantil Pendapatan")).not.toBeInTheDocument();
+      expect(within(canvas).queryByRole("heading", { name: "Legenda" })).not.toBeInTheDocument();
     });
   });
 });

@@ -7,6 +7,7 @@ import { resetTargetsStore } from "../data/revenue";
 import { getScenarioDataset } from "../data/scenarios";
 
 import type { AnalyticsOverview } from "../../types/analytics";
+import type { Forecast } from "../../types/forecast";
 import type { ChoroplethResponse } from "../../types/geo";
 
 const ORIGIN = window.location.origin;
@@ -55,11 +56,24 @@ describe("MSW analytics handlers", () => {
     const response = await call(`/api/v1/analytics/overview?period=${PERIOD}&from=${PERIOD}&to=${PERIOD}`);
     const body = (await response.json()) as OverviewBody;
 
-    expect(body.data.yoyComparison.previousTotal).toBeGreaterThan(0);
+    expect(body.data.comparison).toMatchObject({ mode: "yoy", previous: { from: "2024-08" } });
+    expect(body.data.comparison.total.previous).toBeGreaterThan(0);
     expect(body.data.targetVsActual.regions.some((row) => (row.target ?? 0) > 0)).toBe(true);
     for (const province of body.data.crossProvinceComparison) {
       expect(province.shareAmount! + province.netAmount!).toBe(province.grossAmount);
     }
+  });
+
+  it("opens a province, compares, and projects with the server's rules", async () => {
+    const get = async <T,>(path: string) => (await (await call(path)).json()) as T;
+    const provinces = await get<ChoroplethResponse>(`/api/geo/choropleth?period=${PERIOD}&level=1&cmp=mom`);
+    const jatim = provinces.features.find((feature) => feature.id === "prov-35")!.properties;
+    const inside = await get<ChoroplethResponse>(`/api/geo/choropleth?period=${PERIOD}&parent=prov-35`);
+    expect(inside.metadata).toMatchObject({ level: 2, parent: { id: "prov-35", name: "Jawa Timur" }, totals: { gross: jatim.value } });
+    expect(jatim).toMatchObject({ reportedRegencies: inside.metadata.totals.reportedRegencies, comparison: { current: jatim.value } });
+    expect((await call(`/api/geo/choropleth?period=${PERIOD}&parent=city-surabaya`)).status).toBe(404);
+    const { data } = await get<{ data: Forecast }>(`/api/analytics/forecast?period=${PERIOD}`);
+    for (const region of data.regions) expect(region.reason === null).toBe(region.projected !== null);
   });
 
   it("filters the overview by provinceIds", async () => {

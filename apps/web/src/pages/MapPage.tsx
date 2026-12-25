@@ -24,6 +24,7 @@ import { refreshRevenueQueries } from "../lib/revenue-queries";
 import { ScopeNotice } from "../components/ui/ScopeNotice";
 
 import type { LegendItem } from "../components/dashboard/LegendCard";
+import type { MapViewState } from "../hooks/useMapView";
 import type { ClassificationMethod } from "../lib/classify";
 import type { ChoroplethResponse } from "../types/geo";
 
@@ -51,6 +52,7 @@ interface MapPageProps {
   selectedRegionName: string | null;
   onHoverLegend: (item: LegendItem | null) => void;
   onRetry: () => void;
+  mapView: MapViewState;
 }
 
 const ALL_TYPES: string[] = [];
@@ -71,7 +73,8 @@ export function MapPage({
   legendHighlight,
   selectedRegionName,
   onHoverLegend,
-  onRetry
+  onRetry,
+  mapView
 }: MapPageProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -80,9 +83,11 @@ export function MapPage({
   const canUpload = hasMinimumRouteRole(role, "operator");
   const canReport = hasMinimumRouteRole(role, "viewer");
 
-  const analytics = useMonthOverview(period, revenueTypes, { enabled: !isPublic });
-  const watchlist = useWatchlist(period, revenueTypes);
-  const league = useLeague(period, revenueTypes);
+  // Inside a province every panel is about that province.
+  const provinceIds = useMemo(() => (mapView.parent ? [mapView.parent] : undefined), [mapView.parent]);
+  const analytics = useMonthOverview(period, revenueTypes, { enabled: !isPublic, provinceIds });
+  const watchlist = useWatchlist(period, { revenueTypes, provinceIds });
+  const league = useLeague(period, { revenueTypes, provinceIds });
   const provinces = useRegions({ level: "province" });
 
   const regions = useMemo(
@@ -116,8 +121,9 @@ export function MapPage({
 
   const periodLabel = formatPeriod(period);
   const totals = status === "success" ? featureCollection?.metadata.totals : undefined;
-  const yoyGrowth = !isPublic && status === "success" && !analytics.isPlaceholderData ? analytics.data?.yoyComparison.growthPercentage ?? null : null;
-  const provinceCount = provinces.data ? `${provinces.data.length} provinsi` : "—";
+  const comparison = isPublic || status !== "success" ? undefined : featureCollection?.metadata.comparison;
+  const parentName = mapView.parent ? featureCollection?.metadata.parent?.name ?? provinces.data?.find((province) => province.id === mapView.parent)?.name ?? "Provinsi" : null;
+  const area = parentName ?? (provinces.data ? `${provinces.data.length} provinsi` : "—");
   const lastLoaded = dataUpdatedAt > 0 ? formatUpdatedAt(new Date(dataUpdatedAt).toISOString()) : null;
   const panel = { status, onRetry };
 
@@ -180,50 +186,49 @@ export function MapPage({
         </div>
       )}
 
-      {/* Below lg the map card is lifted above the KPI cards (the main grid and its
-          left column use display: contents so the card becomes a flex item here). */}
+      {/* Below lg the map card is lifted above the KPI cards. */}
       <div className="flex flex-col gap-6" data-testid="map-layout">
         <KpiRow
           status={status}
           isPublic={isPublic}
           totals={totals}
-          yoyGrowth={yoyGrowth}
-          provinceCount={provinceCount}
+          comparison={comparison}
+          area={area}
           periodLabel={periodLabel}
           title={staleError && lastLoaded ? `Data terakhir berhasil dimuat: ${lastLoaded}` : undefined}
         />
-        <div className="contents lg:grid lg:grid-cols-12 lg:gap-5">
-          <div className="contents lg:block lg:col-span-6 lg:space-y-5">
-            <MapCard
-              status={status}
-              data={featureCollection}
-              regions={regions}
-              isPublic={isPublic}
-              period={period}
-              periodLabel={periodLabel}
-              legend={legend}
-              legendHighlight={legendHighlight}
-              onHoverLegend={onHoverLegend}
-              classification={classification}
-              onClassificationChange={onClassificationChange}
-              classificationDisabledReason={classificationDisabledReason}
-              revenueTypes={revenueTypes}
-              onRevenueTypesChange={onRevenueTypesChange}
-              activeRegion={activeRegion}
-              selectedRegionName={selectedName}
-              onRegionHover={setHoveredRegion}
-              onSelectRegion={selectRegion}
-              onRetry={onRetry}
-              onUpload={canUpload ? () => openPage("/uploads") : undefined}
-            />
-            {!isPublic && <FiscalRankingPanel {...panel} analytics={analytics} periodLabel={periodLabel} />}
-          </div>
-          <div className="lg:col-span-3 space-y-5">
+        <MapCard
+          status={status}
+          data={featureCollection}
+          regions={regions}
+          isPublic={isPublic}
+          period={period}
+          periodLabel={periodLabel}
+          legend={legend}
+          legendHighlight={legendHighlight}
+          onHoverLegend={onHoverLegend}
+          classification={classification}
+          onClassificationChange={onClassificationChange}
+          classificationDisabledReason={classificationDisabledReason}
+          revenueTypes={revenueTypes}
+          onRevenueTypesChange={onRevenueTypesChange}
+          activeRegion={activeRegion}
+          selectedRegionName={selectedName}
+          onRegionHover={setHoveredRegion}
+          onSelectRegion={selectRegion}
+          mapView={mapView}
+          parentName={parentName}
+          onRetry={onRetry}
+          onUpload={canUpload ? () => openPage("/uploads") : undefined}
+        />
+        <div className={isPublic ? "grid gap-5 md:grid-cols-2" : "grid gap-5 md:grid-cols-2 xl:grid-cols-4"}>
+          {!isPublic && <div className="min-w-0 md:col-span-2"><FiscalRankingPanel {...panel} analytics={analytics} periodLabel={periodLabel} /></div>}
+          <div className="min-w-0 space-y-5">
             <DefisitWatchPanel {...panel} watchlist={watchlist} onOpenDetails={isPublic ? undefined : () => openPage("/analytics")} />
             {!isPublic && <AchievementPanel {...panel} analytics={analytics} periodLabel={periodLabel} />}
             {!isPublic && analytics.data && !analytics.isPlaceholderData && <YtdTargetGauge yearToDate={analytics.data.yearToDate} />}
           </div>
-          <div className="lg:col-span-3 space-y-5">
+          <div className="min-w-0 space-y-5">
             <LeaguePanel {...panel} league={league} />
             <DataStatusPanel
               periodLabel={periodLabel}

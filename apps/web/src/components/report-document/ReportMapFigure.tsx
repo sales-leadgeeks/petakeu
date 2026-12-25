@@ -1,8 +1,7 @@
 import { formatCurrencyCompact } from "../../lib/format";
-import { classColor } from "../../lib/map-palette";
+import { ZERO_CLASS, classColor } from "../../lib/map-palette";
 
 import type { PrintableReport } from "../../types/printable-report";
-
 
 /** Hatched, so that nobody reads it as a low amount. */
 const UNREPORTED_FILL = "url(#unreported)";
@@ -12,7 +11,8 @@ export function ReportMapFigure({ map, basis }: { map: NonNullable<PrintableRepo
   const [x, y, width, height] = map.viewBox;
   const hatch = width / 170;
   const unreported = map.regions.filter((region) => region.classIndex === null).length;
-  const coloured = map.regions.length - unreported;
+  const zeros = map.regions.filter((region) => region.classIndex === ZERO_CLASS).length;
+  const coloured = map.regions.length - unreported - zeros;
   return (
     <figure className="break-inside-avoid">
       <svg
@@ -28,7 +28,7 @@ export function ReportMapFigure({ map, basis }: { map: NonNullable<PrintableRepo
           </pattern>
         </defs>
         {map.regions.map((region) => (
-          <path key={region.id} d={region.path} fill={region.classIndex === null ? UNREPORTED_FILL : classColor(region.classIndex)} stroke="#ffffff" strokeWidth="0.6" vectorEffect="non-scaling-stroke" />
+          <path key={region.id} d={region.path} fill={region.classIndex === null ? UNREPORTED_FILL : classColor(region.classIndex)} stroke={region.classIndex === ZERO_CLASS ? "#94a3b8" : "#ffffff"} strokeWidth="0.6" vectorEffect="non-scaling-stroke" />
         ))}
         {map.provinces.map((path, index) => (
           <path key={index} d={path} fill="none" stroke="#475569" strokeWidth="0.7" vectorEffect="non-scaling-stroke" />
@@ -36,6 +36,12 @@ export function ReportMapFigure({ map, basis }: { map: NonNullable<PrintableRepo
       </svg>
       <figcaption className="mt-2 text-[8pt] text-slate-700">
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
+          {zeros > 0 && (
+            <li className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-sm border border-slate-400 bg-white" />
+              Rp 0 ({zeros})
+            </li>
+          )}
           {/* Fewer regions than classes give the same class twice. */}
           {map.classes.map((range, index) => coloured > 0 && (index === 0 || range.max > map.classes[index - 1].max) && (
             <li key={index} className="flex items-center gap-1.5">

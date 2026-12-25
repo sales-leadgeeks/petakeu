@@ -1,19 +1,23 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Filter, MapPin, RefreshCcw } from "lucide-react";
 
 import { useRegions } from "../../hooks/useRegions";
+import { COMPARISON_LABELS, COMPARISON_MODES } from "../../lib/comparison";
 import { InfoCard } from "../dashboard/InfoCard";
 import { LegendCard, type LegendItem } from "../dashboard/LegendCard";
 import { RevenueTypeSelect } from "../ui/RevenueTypeSelect";
 
 import { CLASSIFICATION_LABELS } from "./ClassificationToggle";
+import { MapBreadcrumb } from "./MapBreadcrumb";
 import { MapCanvas } from "./MapCanvas";
 import { PANEL_CARD } from "./MapPanel";
-import { MapViewToggle, type MapView } from "./MapViewToggle";
+import { MapViewToggle } from "./MapViewToggle";
 import { RegionTable } from "./RegionTable";
 
 import type { MapStatus, RegionStat } from "./region-stat";
+import type { MapViewState } from "../../hooks/useMapView";
 import type { ClassificationMethod } from "../../lib/classify";
+import type { ComparisonMode } from "../../types/comparison";
 import type { ChoroplethResponse } from "../../types/geo";
 
 const QUICK_PILL_COUNT = 8;
@@ -42,6 +46,9 @@ interface MapCardProps {
   selectedRegionName: string | null;
   onRegionHover: (region: RegionStat | null) => void;
   onSelectRegion: (name: string | null) => void;
+  mapView: MapViewState;
+  /** The province that is open. */
+  parentName: string | null;
   onRetry: () => void;
   /** Absent when the user may not upload. */
   onUpload?: () => void;
@@ -66,10 +73,15 @@ export function MapCard({
   selectedRegionName,
   onRegionHover,
   onSelectRegion,
+  mapView,
+  parentName,
   onRetry,
   onUpload
 }: MapCardProps) {
-  const [view, setView] = useState<MapView>("peta");
+  const { view, setView, level, comparison, setComparison } = mapView;
+  const provinceLevel = data?.metadata.level === 1;
+  /** A province opens; a kabupaten/kota is selected. */
+  const choose = (name: string) => (provinceLevel ? mapView.openProvince(regions.get(name)!.regionId) : onSelectRegion(name));
   const ready = status === "success";
   const classificationLabel = CLASSIFICATION_LABELS[classification];
 
@@ -93,18 +105,30 @@ export function MapCard({
     return names;
   }, [regions, selectedRegionName]);
 
-  const contentKey = `${period ?? ""}:${revenueTypes.join(",")}:${isPublic}`;
+  const contentKey = `${period ?? ""}:${revenueTypes.join(",")}:${isPublic}:${level}:${mapView.parent ?? ""}`;
 
   return (
-    <div className={`${PANEL_CARD} space-y-4 order-first lg:order-none`} data-testid="map-card">
+    <div className={`${PANEL_CARD} order-first space-y-4 lg:order-none`} data-testid="map-card">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">Peta Panas Realisasi Spasial</h2>
           <p className="text-xs text-slate-500 font-medium dark:text-slate-400">
-            Kelas {classificationLabel.toLowerCase()} realisasi per kabupaten/kota, {periodLabel}.
+            Kelas {classificationLabel.toLowerCase()} realisasi per {level === 1 ? "provinsi" : "kabupaten/kota"}, {periodLabel}.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!isPublic && (
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+              Bandingkan dengan
+              <select
+                value={comparison}
+                onChange={(event) => setComparison(event.target.value as ComparisonMode)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900"
+              >
+                {COMPARISON_MODES.map((mode) => <option key={mode} value={mode}>{COMPARISON_LABELS[mode].long}</option>)}
+              </select>
+            </label>
+          )}
           <RevenueTypeSelect value={revenueTypes} onChange={onRevenueTypesChange} labelHidden />
           <span
             className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
@@ -116,10 +140,19 @@ export function MapCard({
         </div>
       </div>
 
-      <div
-        className="relative h-[52vh] min-h-[320px] md:h-[60vh] lg:h-[calc(100vh-300px)] lg:min-h-[520px] w-full rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-50 dark:border-slate-700 dark:bg-slate-950"
-        data-testid="map-canvas"
-      >
+      <MapBreadcrumb
+        level={level}
+        parentName={parentName}
+        regionName={selectedRegionName}
+        onShowLevel={mapView.showLevel}
+        onClearRegion={() => onSelectRegion(null)}
+      />
+
+      <div className={ready && view === "peta" ? "grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]" : undefined}>
+        <div
+          className={`relative w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-50 ${view === "tabel" || !ready ? "h-[28rem]" : "h-72"} md:h-[28rem] lg:h-[32rem] dark:border-slate-700 dark:bg-slate-950`}
+          data-testid="map-canvas"
+        >
         {status === "loading" && (
           <div className={`${OVERLAY} gap-2 bg-white/80 backdrop-blur-xs dark:bg-slate-950/80`}>
             <div className="h-8 w-8 animate-spin rounded-full border-3 border-emerald-600 border-t-transparent" aria-hidden="true" />
@@ -183,9 +216,12 @@ export function MapCard({
               legend={legend}
               selectedRegionName={selectedRegionName}
               isPublic={isPublic}
-              onSelectRegion={onSelectRegion}
+              onSelectRegion={choose}
               onRegionFocus={(name) => onRegionHover(name ? regions.get(name) ?? null : null)}
               provinceNames={provinceNames}
+              provinceLevel={provinceLevel}
+              hideProvince={Boolean(parentName)}
+              comparison={data.metadata.comparison}
             />
           </div>
         )}
@@ -201,28 +237,25 @@ export function MapCard({
               legendHighlight={legendHighlight}
               selectedRegionName={selectedRegionName}
               onRegionHover={onRegionHover}
-              onSelectRegion={onSelectRegion}
+              onSelectRegion={choose}
             />
           </div>
         )}
+        </div>
 
-        {/* Only over a loaded map: never under the loading/empty/error overlays. */}
+        {/* Beside the map, below it on a small screen; never on top of it. */}
         {ready && view === "peta" && (
-          <>
-            <div className="absolute top-3 right-3 z-20 pointer-events-auto max-w-[240px]">
-              <InfoCard region={activeRegion} restricted={isPublic} />
-            </div>
-            <div className="absolute bottom-3 right-3 z-20 pointer-events-auto max-w-[240px]">
-              <LegendCard
-                items={legend}
-                onHoverItem={onHoverLegend}
-                activeLabel={legendHighlight?.label ?? null}
-                classification={classification}
-                onClassificationChange={onClassificationChange}
-                classificationDisabledReason={classificationDisabledReason}
-              />
-            </div>
-          </>
+          <div className="grid content-start gap-4 md:grid-cols-2 lg:grid-cols-1">
+            <LegendCard
+              items={legend}
+              onHoverItem={onHoverLegend}
+              active={legendHighlight}
+              classification={classification}
+              onClassificationChange={onClassificationChange}
+              classificationDisabledReason={classificationDisabledReason}
+            />
+            <InfoCard region={activeRegion} restricted={isPublic} comparison={data?.metadata.comparison?.mode} />
+          </div>
         )}
       </div>
 
@@ -235,7 +268,7 @@ export function MapCard({
           Semua Wilayah
         </button>
         {quickRegionNames.map((name) => (
-          <button key={name} type="button" onClick={() => onSelectRegion(name)} className={`${PILL} ${selectedRegionName === name ? PILL_ON : PILL_OFF}`}>
+          <button key={name} type="button" onClick={() => choose(name)} className={`${PILL} ${selectedRegionName === name ? PILL_ON : PILL_OFF}`}>
             {name}
           </button>
         ))}

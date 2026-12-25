@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { UNREPORTED_COLOR, missingLabel, type MapStatus } from "../components/map/region-stat";
-import { useChoropleth } from "../hooks/useChoropleth";
+import { ApiHttpError } from "../api/client";
+import { useIsDarkClass } from "../components/map/useIsDarkClass";
+import { useBoundaries, useChoropleth } from "../hooks/useChoropleth";
+import { useMapView } from "../hooks/useMapView";
 import { useRevenueTypeFilter } from "../hooks/useRevenueTypes";
 import { buildLegendRanges, classIndexFor, jenksBreaks, type ClassificationMethod } from "../lib/classify";
-import { formatCurrency } from "../lib/format";
-import { MAP_PALETTE, classColor } from "../lib/map-palette";
+import { formatCurrencyCompact } from "../lib/format";
+import { MAP_PALETTE, ZERO_CLASS, classColor } from "../lib/map-palette";
 
 import { MapPage } from "./MapPage";
 
@@ -43,7 +46,7 @@ function storeClassification(method: ClassificationMethod) {
 function reclassifyJenks(collection: ChoroplethResponse): { collection: ChoroplethResponse; ranges: LegendRange[] } | null {
   const values = collection.features
     .map((feature) => feature.properties.value)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+    .filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
   if (values.length === 0) return null;
   const breaks = jenksBreaks(values, MAP_PALETTE.length);
   const legend = buildLegendRanges(breaks, "jenks", Math.min(...values));
@@ -52,7 +55,7 @@ function reclassifyJenks(collection: ChoroplethResponse): { collection: Chorople
       ...collection,
       features: collection.features.map((feature) => {
         const value = feature.properties.value;
-        if (typeof value !== "number" || !Number.isFinite(value)) return feature;
+        if (typeof value !== "number" || !Number.isFinite(value) || value === 0) return feature;
         const classIndex = classIndexFor(value, breaks);
         return {
           ...feature,
@@ -83,7 +86,12 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
   const [legendHighlight, setLegendHighlight] = useState<LegendItem | null>(null);
   const [revenueTypes, setRevenueTypes] = useRevenueTypeFilter();
   const [classification, setClassificationState] = useState<ClassificationMethod>(readStoredClassification);
-  const choropleth = useChoropleth(period, { publicMode: isPublic, revenueTypes });
+  const mapView = useMapView();
+  const { level, parent, comparison, showLevel } = mapView;
+  const isDark = useIsDarkClass();
+  const choropleth = useChoropleth(period, { publicMode: isPublic, revenueTypes, level, parent, comparison: isPublic ? undefined : comparison });
+  // For the map below; asked for here so that they load beside the figures, not after them.
+  useBoundaries({ level, parent });
   const data = choropleth.data;
 
   // Order matters: a disabled TanStack v5 query stays `isPending`, so "no
@@ -120,23 +128,34 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
       const hasBounds = range.min !== undefined && range.max !== undefined;
       return {
         classIndex: index,
-        color: classColor(index),
+        color: classColor(index, isDark),
         range: hasBounds ? [range.min as number, range.max as number] : undefined,
         label:
           !effectivePublic && hasBounds
-            ? `${formatCurrency(range.min as number)} - ${formatCurrency(range.max as number)}`
+            ? `${formatCurrencyCompact(range.min as number)} – ${formatCurrencyCompact(range.max as number)}`
             : range.label
       };
     });
+    if (featureCollection.features.some((feature) => feature.properties.classIndex === ZERO_CLASS)) {
+      items.unshift({ classIndex: ZERO_CLASS, color: classColor(ZERO_CLASS, isDark), label: "Rp 0" });
+    }
     if (featureCollection.features.some((feature) => !feature.properties.reported)) {
       items.push({ classIndex: null, color: UNREPORTED_COLOR, label: missingLabel(effectivePublic) });
     }
     return items;
-  }, [featureCollection, jenks, effectivePublic]);
+  }, [featureCollection, jenks, effectivePublic, isDark]);
+
+  // An old link to a province that does not exist, or that this person may not open.
+  const parentRefused = Boolean(parent) && choropleth.error instanceof ApiHttpError && [400, 403, 404].includes(choropleth.error.status);
+  useEffect(() => {
+    if (!parentRefused) return;
+    showLevel(2);
+    onToast?.("info", "Provinsi pada tautan ini tidak dapat dibuka.");
+  }, [parentRefused, showLevel, onToast]);
 
   useEffect(() => {
     setLegendHighlight(null);
-  }, [period, revenueTypes, effectivePublic, appliedClassification]);
+  }, [period, revenueTypes, effectivePublic, appliedClassification, level, parent]);
 
   const handleClassificationChange = useCallback((method: ClassificationMethod) => {
     setClassificationState(method);
@@ -145,12 +164,12 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
 
   // Drop a ?region= that does not exist in this period's features.
   useEffect(() => {
-    if (!featureCollection || !selectedRegionName) return;
+    if (!featureCollection || !selectedRegionName || choropleth.isPlaceholderData) return;
     if (featureCollection.features.some((feature) => feature.properties.name === selectedRegionName)) return;
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("region");
     setSearchParams(nextParams, { replace: true });
-  }, [featureCollection, searchParams, selectedRegionName, setSearchParams]);
+  }, [featureCollection, searchParams, selectedRegionName, setSearchParams, choropleth.isPlaceholderData]);
 
   useEffect(() => {
     if (!onToast) return;
@@ -183,6 +202,7 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
       selectedRegionName={selectedRegionName}
       onHoverLegend={setLegendHighlight}
       onRetry={handleRetry}
+      mapView={mapView}
     />
   );
 }

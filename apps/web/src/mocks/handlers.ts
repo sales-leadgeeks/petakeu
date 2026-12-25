@@ -14,7 +14,9 @@ import { userHandlers } from "./user-handlers";
 import { mockTemplateName, reportTemplateHandlers } from "./report-template-handlers";
 import {
   buildAnalyticsOverview,
+  buildBoundaries,
   buildChoropleth,
+  buildForecast,
   buildLeague,
   buildPeriods,
   buildReportingDetail,
@@ -452,6 +454,14 @@ const handleGetFreshness: ResponseResolver<RestRequest, RestContext> = (req, res
   );
 };
 
+const handleGetBoundaries: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) =>
+  res(ctx.status(200), ctx.json({ data: buildBoundaries(req.url.searchParams.get("level") === "1" ? 1 : 2, req.url.searchParams.get("parent") ?? undefined) }));
+
+const handleGetForecast: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  const dataset = getScenarioDataset(getScenarioKey(req));
+  return res(ctx.status(200), ctx.json({ data: buildForecast(dataset, req.url.searchParams.get("period") ?? dataset.defaultPeriod, parseFilter(req.url.searchParams)) }));
+};
+
 const handleGetChoropleth: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   if (window.sessionStorage.getItem("petakeu.mock-fail") === "choropleth") {
     return res(ctx.status(500), ctx.json({ error: "Terjadi kesalahan pada server" }));
@@ -459,9 +469,11 @@ const handleGetChoropleth: ResponseResolver<RestRequest, RestContext> = (req, re
   const scenarioKey = getScenarioKey(req);
   const dataset = getScenarioDataset(scenarioKey);
   const period = req.url.searchParams.get("period") ?? dataset.defaultPeriod;
+  const parent = req.url.searchParams.get("parent") ?? undefined;
+  if (parent && !allRegions.some((region) => region.id === parent && region.level === "province")) return res(ctx.status(404), ctx.json({ error: "Provinsi tidak ditemukan" }));
   return res(
     ctx.status(200),
-    ctx.json(buildChoropleth(dataset, period, parseFilter(req.url.searchParams), isPublicRequest(req), scenarioKey))
+    ctx.json(buildChoropleth(dataset, period, parseFilter(req.url.searchParams), isPublicRequest(req), scenarioKey, { level: req.url.searchParams.get("level") === "1" ? 1 : 2, parent }))
   );
 };
 
@@ -1334,6 +1346,8 @@ export const handlers = [
   rest.get("/api/v1/healthz", handleGetHealthz),
 
   ...["/api", "/api/v1"].flatMap((prefix) => [
+    rest.get(`${prefix}/geo/boundaries`, handleGetBoundaries),
+    rest.get(`${prefix}/analytics/forecast`, handleGetForecast),
     rest.get(`${prefix}/defisitwatch/watchlist`, handleGetWatchlist),
     rest.get(`${prefix}/rankfin/league`, handleGetLeague)
   ])

@@ -1,4 +1,4 @@
-import { Activity, ArrowDownRight, ArrowUpRight, Landmark, MapPinned, Target, TrendingUp } from "lucide-react";
+import { Activity, ArrowDownRight, ArrowUpRight, Landmark, MapPinned, TrendingUp, TriangleAlert } from "lucide-react";
 
 import { Card } from "../ui/card";
 import { Rupiah } from "../ui/Rupiah";
@@ -13,6 +13,8 @@ interface KpiCardsProps {
   kpis: AnalyticsKpis;
   period: string;
   amountBasis: AnalyticsAmountBasis;
+  /** Amounts far from usual. */
+  anomalies: number;
 }
 
 function trendClasses(value: number | null) {
@@ -31,8 +33,7 @@ function TrendIcon({ value }: { value: number | null }) {
   );
 }
 
-export function KpiCards({ kpis, period, amountBasis }: KpiCardsProps) {
-  const outlier = kpis.outlierRegions[0];
+export function KpiCards({ kpis, period, amountBasis, anomalies }: KpiCardsProps) {
   const cards = [
     {
       label: `Total setoran (${AMOUNT_BASIS_LABELS[amountBasis].toLowerCase()})`,
@@ -47,7 +48,7 @@ export function KpiCards({ kpis, period, amountBasis }: KpiCardsProps) {
     {
       label: "Pertumbuhan MoM",
       value: formatPercent(kpis.momGrowth, true),
-      helper: "dibanding bulan sebelumnya",
+      helper: kpis.momGrowth === null ? "wilayah yang melapor tidak sama dengan bulan sebelumnya" : "dibanding bulan sebelumnya",
       icon: TrendingUp,
       tone: "bg-sky-50 text-sky-700",
       trend: kpis.momGrowth
@@ -60,10 +61,10 @@ export function KpiCards({ kpis, period, amountBasis }: KpiCardsProps) {
       tone: "bg-violet-50 text-violet-700"
     },
     {
-      label: "Perubahan terbesar",
-      value: outlier?.regionName ?? "—",
-      helper: outlier ? `${formatPercent(outlier.growthPercentage, true)} dari bulan sebelumnya` : "Belum ada dua bulan berurutan untuk dibandingkan",
-      icon: Target,
+      label: "Nilai tidak biasa",
+      value: formatNumber(anomalies),
+      helper: anomalies === 0 ? "tidak ada yang menyimpang jauh" : "wilayah perlu dicek",
+      icon: TriangleAlert,
       tone: "bg-amber-50 text-amber-700"
     }
   ];
@@ -85,7 +86,7 @@ export function KpiCards({ kpis, period, amountBasis }: KpiCardsProps) {
                     <Icon className="h-4.5 w-4.5" aria-hidden="true" />
                   </span>
                 </div>
-                <p className={cn("mt-4 min-h-9 text-2xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-slate-100", card.label === "Perubahan terbesar" && "text-lg leading-7")}>
+                <p className={cn("mt-4 min-h-9 text-2xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-slate-100")}>
                   {card.value}
                 </p>
                 <div className="mt-3 flex min-h-6 items-center gap-2 text-xs text-slate-500 dark:text-slate-400">

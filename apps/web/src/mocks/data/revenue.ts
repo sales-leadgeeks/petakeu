@@ -3,14 +3,15 @@
  * revenue endpoint of the mock is computed from the same payments and targets,
  * with the same rules. Null means "not reported", never zero.
  */
+import { parseComparisonMode } from "../../lib/comparison";
 import { buildQuantileLegend, classifyQuantile } from "../utils/math";
 
-import { getRegionGeometry } from "./regions";
+import { anomalyOf, compareSeries, comparisonWindows, projectYear } from "./analysis";
+import { getRegionGeometry, provinceRegions, type RegionGeoFeature } from "./regions";
 import { allRegions, type PaymentRecord, type ScenarioDataset } from "./scenarios";
 
 import type {
   AnalyticsAmountBasis,
-  AnalyticsKpis,
   AnalyticsOverview,
   AnalyticsProvinceMetric,
   AnalyticsRankedRegion,
@@ -21,7 +22,9 @@ import type {
   ReportingStatus,
   RevenueTarget
 } from "../../types/analytics";
+import type { ComparisonMode } from "../../types/comparison";
 import type { LeagueItem, WatchlistItem } from "../../types/fiscal";
+import type { Forecast } from "../../types/forecast";
 import type { ChoroplethResponse } from "../../types/geo";
 import type { RevenueType } from "../../types/revenue";
 
@@ -76,6 +79,7 @@ function percentChange(current: number | null, previous: number | null): number 
 export interface MockFilter {
   revenueTypes: string[];
   provinceIds: string[];
+  comparison?: ComparisonMode;
   publishedOnly?: boolean;
 }
 
@@ -92,7 +96,7 @@ function listOf(search: URLSearchParams, name: string): string[] {
 }
 
 export function parseFilter(search: URLSearchParams): MockFilter {
-  return { revenueTypes: listOf(search, "revenueTypes"), provinceIds: listOf(search, "provinceIds") };
+  return { revenueTypes: listOf(search, "revenueTypes"), provinceIds: listOf(search, "provinceIds"), comparison: parseComparisonMode(search.get("cmp")) ?? undefined };
 }
 
 export function parseOverviewParams(search: URLSearchParams, dataset: ScenarioDataset): MockOverviewParams {
@@ -272,6 +276,15 @@ function windowOf(dataset: ScenarioDataset, regionId: string, from: string, to: 
   };
 }
 
+/** Amounts by month; a month without a report is not there. */
+function seriesOf(dataset: ScenarioDataset, regionId: string, filter: MockFilter, basis: AnalyticsAmountBasis = "gross"): Map<string, number> {
+  const periods = new Set(dataset.payments.filter((record) => record.regionId === regionId).map((record) => record.period));
+  return new Map([...periods].flatMap((period) => {
+    const amount = windowOf(dataset, regionId, period, period, filter)[basis];
+    return amount === null ? [] : [[period, amount] as const];
+  }));
+}
+
 function targetTotals(windows: Window[]) {
   const gross = sumKnown(windows.map((window) => window.targetedGross));
   const target = sumKnown(windows.map((window) => window.target));
@@ -339,20 +352,50 @@ function centroidOf(coordinates: number[][][]): [number, number] {
 }
 
 /** `GET /geo/choropleth` for kabupaten/kota. */
-export function buildChoropleth(dataset: ScenarioDataset, period: string, filter: MockFilter, isPublic: boolean, scenario: string): ChoroplethResponse {
-  const visible = { ...filter, publishedOnly: isPublic };
-  const rows = regencies(filter.provinceIds).map((regency) => ({ regency, window: windowOf(dataset, regency.regionId, period, period, visible) }));
-  const amounts = rows.flatMap(({ window }) => (window.gross ? [window.gross] : []));
+/** Something to draw for a province: its kabupaten/kota side by side. */
+function provinceGeometry(members: Regency[]): RegionGeoFeature["geometry"] | GeoJSON.MultiPolygon | undefined {
+  const parts = members.flatMap((member) => getRegionGeometry(member.regionId)?.geometry.coordinates ?? []);
+  return parts.length === 0 ? undefined : { type: "MultiPolygon", coordinates: parts.map((ring) => [ring]) };
+}
+
+/** `GET /geo/boundaries`. */
+export function buildBoundaries(level: 1 | 2, parent?: string): Record<string, GeoJSON.Geometry> {
+  const members = regencies(parent ? [parent] : []);
+  const shapes = level === 2
+    ? members.map((member) => [member.regionId, getRegionGeometry(member.regionId)?.geometry] as const)
+    : provinceRegions.map((province) => [province.id, provinceGeometry(members.filter((member) => member.provinceId === province.id))] as const);
+  return Object.fromEntries(shapes.flatMap(([id, geometry]) => (geometry ? [[id, geometry]] : [])));
+}
+
+export function buildChoropleth(dataset: ScenarioDataset, period: string, filter: MockFilter, isPublic: boolean, scenario: string, { level = 2, parent }: { level?: 1 | 2; parent?: string } = {}): ChoroplethResponse {
+  const visible = { ...filter, ...(parent ? { provinceIds: [parent] } : {}), publishedOnly: isPublic };
+  const members = regencies(visible.provinceIds);
+  const groups = level === 2
+    ? members.map((regency) => ({ regency, members: [regency] }))
+    : provinceRegions
+      .map((province) => ({ regency: { regionId: province.id, regionCode: province.code, regionName: province.name }, members: members.filter((member) => member.provinceId === province.id) }))
+      .filter((group) => group.members.length > 0);
+  const sums = (windows: Window[]) => ({
+    gross: sumKnown(windows.map((window) => window.gross)), share: sumKnown(windows.map((window) => window.share)), net: sumKnown(windows.map((window) => window.net)),
+    isPublished: windows.every((window) => window.isPublished === null) ? null : windows.every((window) => window.isPublished !== false)
+  });
+  const windowFor = (regency: Regency) => windowOf(dataset, regency.regionId, period, period, visible);
+  const rows = members.map((regency) => ({ regency, window: windowFor(regency) }));
+  const shown = groups.map((group) => ({ ...group, parts: group.members.map(windowFor) })).map((group) => ({ ...group, window: sums(group.parts) }));
+  const windows = filter.comparison && !isPublic ? comparisonWindows(period, filter.comparison, addPeriodMonths) : null;
+  const change = (regions: Regency[]) => compareSeries(regions.map((regency) => seriesOf(dataset, regency.regionId, visible)), windows!, addPeriodMonths);
+  const amounts = shown.flatMap(({ window }) => (window.gross ? [window.gross] : []));
   const edges = buildQuantileLegend(amounts);
   const labels = edges.map((_, index) => `Kelas ${index + 1}`);
   const warnings = [...(dataset.warnings ?? [])];
-  const features = rows.flatMap(({ regency, window }): ChoroplethResponse["features"] => {
-    const geometry = getRegionGeometry(regency.regionId)?.geometry;
+  const features = shown.flatMap(({ regency, members: own, parts, window }): ChoroplethResponse["features"] => {
+    const geometry = level === 1 ? provinceGeometry(own) : getRegionGeometry(regency.regionId)?.geometry;
     if (!geometry) {
       warnings.push(`${regency.regionName} tidak memiliki boundary, data tidak tampil di peta.`);
       return [];
     }
-    const classIndex = window.gross === null ? null : classifyQuantile(window.gross, edges);
+    const classIndex = window.gross === null ? null : window.gross === 0 && !isPublic ? -1 : classifyQuantile(window.gross, edges);
+    const anomaly = level === 2 && !isPublic ? anomalyOf(seriesOf(dataset, regency.regionId, visible), period, addPeriodMonths) : null;
     return [{
       type: "Feature",
       id: regency.regionId,
@@ -361,11 +404,14 @@ export function buildChoropleth(dataset: ScenarioDataset, period: string, filter
         regionId: regency.regionId,
         code: regency.regionCode,
         name: regency.regionName,
-        centroid: centroidOf(geometry.coordinates),
+        centroid: centroidOf(geometry.type === "MultiPolygon" ? geometry.coordinates[0] : geometry.coordinates),
         reported: window.gross !== null,
+        ...(level === 1 ? { reportedRegencies: parts.filter((part) => part.gross !== null).length, expectedRegencies: parts.length } : {}),
         classIndex,
-        classLabel: classIndex === null ? "Belum lapor" : `Kelas ${classIndex + 1}`,
-        ...(isPublic ? {} : { isPublished: window.isPublished, value: window.gross, shareAmount: window.share, netAmount: window.net })
+        classLabel: classIndex === null ? "Belum lapor" : classIndex === -1 ? "Rp 0" : `Kelas ${classIndex + 1}`,
+        ...(isPublic ? {} : { isPublished: window.isPublished, value: window.gross, shareAmount: window.share, netAmount: window.net }),
+        ...(windows ? { comparison: change(own) } : {}),
+        ...(anomaly ? { anomaly } : {})
       }
     }];
   });
@@ -375,7 +421,9 @@ export function buildChoropleth(dataset: ScenarioDataset, period: string, filter
     features,
     metadata: {
       period,
-      level: 2,
+      level,
+      ...(parent ? { parent: { id: parent, name: provinceRegions.find((province) => province.id === parent)?.name ?? parent } } : {}),
+      ...(windows ? { comparison: { mode: filter.comparison!, ...windows, total: change(members) } } : {}),
       public: isPublic,
       warnings,
       scenario,
@@ -428,7 +476,6 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
   const january = `${params.period.slice(0, 4)}-01`;
 
   const current = at(params.period);
-  const previousMonth = at(addPeriodMonths(params.period, -1));
   const previousYear = at(lastYear);
   const range = at(params.from, params.to);
   const previousRange = at(addPeriodMonths(params.from, -months), addPeriodMonths(params.to, -months));
@@ -437,34 +484,30 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
   const rangeMetrics = regions.map((regency, index) => metricOf(regency, range[index], previousRange[index], basis, months));
   const reported = current.filter((window) => window.gross !== null);
 
-  const outlierRegions: AnalyticsKpis["outlierRegions"] = regions
-    .flatMap((regency, index) => {
-      const [actual, previousActual] = [current[index][basis], previousMonth[index][basis]];
-      const growthPercentage = percentChange(actual, previousActual);
-      if (actual === null || previousActual === null || growthPercentage === null) return [];
-      return [{ regionId: regency.regionId, regionName: regency.regionName, provinceName: regency.provinceName, actual, previousActual, growthPercentage, direction: (actual > previousActual ? "up" : actual < previousActual ? "down" : "flat") as "up" | "down" | "flat" }];
-    })
-    .sort((left, right) => Math.abs(right.growthPercentage) - Math.abs(left.growthPercentage))
-    .slice(0, TOP_LIMIT);
+  const mode = params.comparison ?? "yoy";
+  const windows = comparisonWindows(params.period, mode, addPeriodMonths);
+  const series = regions.map((regency) => seriesOf(dataset, regency.regionId, params, basis));
+  const change = (indexes: number[], within = windows) => compareSeries(indexes.map((index) => series[index]), within, addPeriodMonths);
+  const everyone = regions.map((_, index) => index);
 
   const provinceIds = [...new Set(regions.map((regency) => regency.provinceId))];
   const crossProvinceComparison = provinceIds
     .map((provinceId): AnalyticsProvinceMetric => {
       const members = regions.flatMap((regency, index) => (regency.provinceId === provinceId ? [index] : []));
-      const windows = members.map((index) => current[index]);
-      const provinceTargets = targetTotals(windows);
-      const reportedRegencies = windows.filter((window) => window.gross !== null).length;
+      const own = members.map((index) => current[index]);
+      const provinceTargets = targetTotals(own);
+      const reportedRegencies = own.filter((window) => window.gross !== null).length;
       return {
         provinceId,
         provinceName: regions[members[0]].provinceName ?? "Provinsi tidak diketahui",
-        actual: total(windows, basis),
-        grossAmount: total(windows, "gross"),
-        shareAmount: total(windows, "share"),
-        netAmount: total(windows, "net"),
+        actual: total(own, basis),
+        grossAmount: total(own, "gross"),
+        shareAmount: total(own, "share"),
+        netAmount: total(own, "net"),
         target: provinceTargets.target,
         variance: provinceTargets.variance,
         achievementPercentage: provinceTargets.achievementPercentage,
-        growthPercentage: percentChange(total(windows, basis), total(members.map((index) => previousYear[index]), basis)),
+        growthPercentage: change(members).percentage,
         expectedRegencies: members.length,
         reportedRegencies,
         coveragePercentage: percentOf(reportedRegencies, members.length) ?? 0
@@ -479,12 +522,11 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
       grossTotal: total(current, "gross"),
       shareTotal: total(current, "share"),
       netTotal: total(current, "net"),
-      momGrowth: percentChange(total(current, basis), total(previousMonth, basis)),
+      momGrowth: change(everyone, comparisonWindows(params.period, "mom", addPeriodMonths)).percentage,
       reportingCoverage: percentOf(reported.length, regions.length) ?? 0,
       reportingExpected: regions.length,
       reportingSubmitted: reported.length,
-      unpublishedRegencies: reported.filter((window) => window.isPublished === false).length,
-      outlierRegions
+      unpublishedRegencies: reported.filter((window) => window.isPublished === false).length
     },
     yearToDate: { from: january, to: params.period, totalActual: yearTargets.gross, totalTarget: yearTargets.target, achievementPercentage: yearTargets.achievementPercentage },
     monthlyTrend: listMonths(params.from, params.to).map((period) => {
@@ -505,15 +547,37 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
         .sort((left, right) => (right.grossAmount ?? -1) - (left.grossAmount ?? -1) || left.regionName.localeCompare(right.regionName, "id"))
     },
     crossProvinceComparison,
-    yoyComparison: {
-      period: params.period,
-      comparisonPeriod: lastYear,
-      currentTotal: total(current, basis),
-      previousTotal: total(previousYear, basis),
-      growthPercentage: percentChange(total(current, basis), total(previousYear, basis))
+    comparison: {
+      mode,
+      ...windows,
+      total: change(everyone),
+      regions: regions.map(({ regionId, regionName, provinceId, provinceName }, index) => ({ regionId, regionName, provinceId, provinceName, ...change([index]) }))
     },
+    anomalies: regions
+      .flatMap(({ regionId, regionName, provinceId, provinceName }, index) => {
+        const anomaly = anomalyOf(series[index], params.period, addPeriodMonths);
+        return anomaly ? [{ regionId, regionName, provinceId, provinceName, ...anomaly }] : [];
+      })
+      .sort((left, right) => Math.abs(right.score) - Math.abs(left.score)),
     reportingMatrix: buildMatrix(dataset, regions, params, now)
   };
+}
+
+/** `GET /analytics/forecast`. */
+export function buildForecast(dataset: ScenarioDataset, period: string, filter: MockFilter): Forecast {
+  const year = period.slice(0, 4);
+  ensureSeeded(dataset);
+  const targetsOf = (regionId: string) => [...targetsStore.values()].filter((target) => target.regionId === regionId && target.period.startsWith(year) && (filter.revenueTypes.length === 0 || filter.revenueTypes.includes(target.revenueType)));
+  const all = regencies(filter.provinceIds);
+  const regions = all.flatMap(({ regionId, regionName, provinceId, provinceName }) => {
+    const targets = targetsOf(regionId);
+    if (targets.length === 0) return [];
+    const target = new Set(targets.map((item) => item.period)).size === 12 ? sumKnown(targets.map((item) => item.target)) : null;
+    return [{ regionId, regionName, provinceId: provinceId ?? null, provinceName: provinceName ?? null, target, ...projectYear(seriesOf(dataset, regionId, filter), period, target) }];
+  });
+  const projected = regions.filter((region) => region.projected !== null);
+  const [sum, target] = [sumKnown(projected.map((region) => region.projected)), sumKnown(projected.map((region) => region.target))];
+  return { period, regions, withoutTarget: all.length - regions.length, total: sum === null || target === null ? null : { regions: projected.length, projected: sum, target, achievementPercentage: percentOf(sum, target) } };
 }
 
 /** `GET /analytics/reporting-matrix/:regionId/:period`; null for an unknown region. */
@@ -535,7 +599,7 @@ export function buildReportingDetail(dataset: ScenarioDataset, regionId: string,
 
 /** `GET /defisitwatch/watchlist`: the month against the average of the six before it. */
 export function buildWatchlist(dataset: ScenarioDataset, period: string, filter: MockFilter): WatchlistItem[] {
-  return regencies([])
+  return regencies(filter.provinceIds)
     .map((regency): WatchlistItem => {
       const base = { regionId: regency.regionId, regionName: regency.regionName };
       const amount = windowOf(dataset, regency.regionId, period, period, filter).gross;
@@ -558,7 +622,7 @@ export function buildWatchlist(dataset: ScenarioDataset, period: string, filter:
 
 /** `GET /rankfin/league`: the last three months, scored against the best region. */
 export function buildLeague(dataset: ScenarioDataset, period: string, filter: MockFilter): LeagueItem[] {
-  const ranked = regencies([])
+  const ranked = regencies(filter.provinceIds)
     .map((regency) => ({ regency, window: windowOf(dataset, regency.regionId, addPeriodMonths(period, -2), period, filter) }))
     .filter(({ window }) => window.gross !== null)
     .sort((left, right) => right.window.gross! - left.window.gross!);

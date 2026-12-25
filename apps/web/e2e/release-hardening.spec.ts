@@ -22,19 +22,18 @@ test.describe("release-hardening browser contracts", () => {
     await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
   });
 
-  test("toggles the mounted map legend layer without losing the map", async ({ page }) => {
+  test("points out one class of the legend on the map", async ({ page }) => {
     await page.goto("/");
 
-    const closeLegend = page.getByRole("button", { name: "Tutup legenda" });
-    await expect(closeLegend).toBeVisible();
-    await closeLegend.click();
-
-    await expect(page.getByRole("button", { name: "Buka legenda" })).toBeVisible();
-    await expect(page.getByText("Q1", { exact: true }).first()).toBeHidden();
-    await expect(page.locator(".leaflet-container")).toBeVisible();
-
-    await page.getByRole("button", { name: "Buka legenda" }).click();
-    await expect(page.getByText("Q1", { exact: true }).first()).toBeVisible();
+    const legend = page.getByRole("region", { name: "Legenda" });
+    const faded = page.locator('.leaflet-interactive[fill-opacity="0.15"]');
+    await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
+    await expect(faded).toHaveCount(0);
+    await legend.getByRole("listitem").first().getByRole("button").focus();
+    await expect(faded).not.toHaveCount(0);
+    await expect(page.locator('.leaflet-interactive[fill-opacity="0.8"]')).not.toHaveCount(0);
+    // The legend stands beside the map, not on it.
+    expect(await page.getByTestId("map-canvas").getByRole("region").count()).toBe(0);
   });
 
   test("@mocked selects a region and keeps it in the URL", async ({ page }) => {
@@ -43,7 +42,7 @@ test.describe("release-hardening browser contracts", () => {
 
     await page.getByRole("button", { name: /Denpasar/ }).first().click();
     await expect.poll(() => new URL(page.url()).searchParams.get("region")).toMatch(/Denpasar/);
-    await expect(page.getByRole("heading", { level: 2, name: /Denpasar/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: /Denpasar/ })).toBeVisible();
   });
 
   test("@mocked picking a region in the command palette stays on the map and keeps the period", async ({ page }) => {
@@ -58,7 +57,7 @@ test.describe("release-hardening browser contracts", () => {
     const url = new URL(page.url());
     expect(url.pathname).toBe("/map");
     expect(url.searchParams.get("period")).toBe("2025-07");
-    await expect(page.getByRole("heading", { level: 2, name: /Surabaya/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: /Surabaya/ })).toBeVisible();
   });
 
   test("downloads the Excel template through the browser download contract", async ({ page }) => {

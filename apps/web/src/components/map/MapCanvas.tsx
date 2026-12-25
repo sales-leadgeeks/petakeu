@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import L, { type LeafletMouseEvent } from "leaflet";
-import { GeoJSON, MapContainer, TileLayer, useMap } from "react-leaflet";
+import { CircleMarker, GeoJSON, MapContainer, TileLayer, ZoomControl, useMap, useMapEvents } from "react-leaflet";
 
+import { useBoundaries } from "../../hooks/useChoropleth";
+import { describeAnomaly } from "../../lib/comparison";
 import { formatCurrency } from "../../lib/format";
 import { UNPUBLISHED_LABEL } from "../../lib/labels";
-import { classColor } from "../../lib/map-palette";
+import { ZERO_CLASS, classColor } from "../../lib/map-palette";
 import { BOUNDARY_ATTRIBUTION_HTML, getTileConfig } from "../../lib/map-tiles";
+import { formatPercent } from "../analytics/analytics-utils";
 
-import { UNREPORTED_COLOR, missingLabel, toRegionStat, type RegionStat } from "./region-stat";
+import { missingLabel, toRegionStat, type RegionStat } from "./region-stat";
 import { useIsDarkClass } from "./useIsDarkClass";
 
 import type { Feature, GeoJsonObject } from "geojson";
@@ -16,6 +19,11 @@ import type { ChoroplethFeatureProperties, ChoroplethResponse } from "../../type
 
 const DEFAULT_CENTER: [number, number] = [-2.5, 118];
 const DEFAULT_ZOOM = 5;
+const PATTERN_ID = "belum-lapor";
+/** From here on the coarse boundaries of the whole country show their corners. */
+const DETAIL_ZOOM = 8;
+
+type Shapes = Omit<ChoroplethResponse, "metadata">;
 
 function escapeHtml(value: string): string {
   return value
@@ -26,21 +34,17 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-/** Fits the map to the polygons whenever the period/role (fitKey) changes. */
-function FitBounds({ data, fitKey }: { data: ChoroplethResponse; fitKey: string }) {
+/** Fits the map to the polygons when others are shown, once their boundaries are there. */
+function FitBounds({ shapes, fitKey }: { shapes: Shapes; fitKey: string }) {
   const map = useMap();
-  const dataRef = useRef(data);
-  useLayoutEffect(() => {
-    dataRef.current = data;
-  });
-
+  const fitted = useRef<string | null>(null);
   useEffect(() => {
-    const bounds = L.geoJSON(dataRef.current as unknown as GeoJsonObject).getBounds();
-    if (bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [16, 16] });
-    }
-  }, [map, fitKey]);
-
+    if (fitted.current === fitKey) return;
+    const bounds = L.geoJSON(shapes as GeoJsonObject).getBounds();
+    if (!bounds.isValid()) return;
+    map.fitBounds(bounds, { padding: [8, 8] });
+    fitted.current = fitKey;
+  }, [map, shapes, fitKey]);
   return null;
 }
 
@@ -51,11 +55,11 @@ function FitBounds({ data, fitKey }: { data: ChoroplethResponse; fitKey: string 
  * (sidebar collapse, rotation) also re-fits the polygons. Height-only changes
  * (mobile address bar) keep the user's pan/zoom.
  */
-function InvalidateOnResize({ data }: { data: ChoroplethResponse }) {
+function InvalidateOnResize({ shapes }: { shapes: Shapes }) {
   const map = useMap();
-  const dataRef = useRef(data);
+  const shapesRef = useRef(shapes);
   useLayoutEffect(() => {
-    dataRef.current = data;
+    shapesRef.current = shapes;
   });
 
   useEffect(() => {
@@ -70,8 +74,8 @@ function InvalidateOnResize({ data }: { data: ChoroplethResponse }) {
         const width = container.clientWidth;
         if (width === lastWidth) return;
         lastWidth = width;
-        const bounds = L.geoJSON(dataRef.current as unknown as GeoJsonObject).getBounds();
-        if (bounds.isValid()) map.fitBounds(bounds, { padding: [16, 16] });
+        const bounds = L.geoJSON(shapesRef.current as GeoJsonObject).getBounds();
+        if (bounds.isValid()) map.fitBounds(bounds, { padding: [8, 8] });
       });
     });
     observer.observe(container);
@@ -84,12 +88,24 @@ function InvalidateOnResize({ data }: { data: ChoroplethResponse }) {
   return null;
 }
 
+/** Tells when the user has come close enough to see the difference. */
+function WatchZoom({ onClose }: { onClose: () => void }) {
+  const map = useMapEvents({ zoomend: () => map.getZoom() >= DETAIL_ZOOM && onClose() });
+  return null;
+}
+
 function tooltipHtml(region: RegionStat, isPublic: boolean): string {
   const value = !region.reported ? missingLabel(isPublic) : !isPublic && region.value !== null ? formatCurrency(region.value) : region.classLabel;
-  const note = region.unpublished ? UNPUBLISHED_LABEL : region.reported ? "Klik untuk memilih wilayah" : "Tidak ada laporan pada periode ini";
+  const note = region.unpublished
+    ? UNPUBLISHED_LABEL
+    : region.coverage
+      ? `${region.coverage.reported} dari ${region.coverage.expected} kabupaten/kota melapor. Klik untuk membuka`
+      : region.reported ? "Klik untuk memilih wilayah" : "Tidak ada laporan pada periode ini";
+  const change = region.comparison?.percentage ?? null;
   return `<div class="p-1.5">
     <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-heading">${escapeHtml(region.name)}</div>
-    <div class="text-sm font-extrabold text-slate-900 font-mono mt-0.5">${escapeHtml(value)}</div>
+    <div class="text-sm font-extrabold text-slate-900 font-mono mt-0.5">${escapeHtml(value)}${change === null ? "" : ` <span class="text-xs font-bold">(${escapeHtml(formatPercent(change, true))})</span>`}</div>
+    ${region.anomaly ? `<div class="mt-1 max-w-56 whitespace-normal text-[11px] font-semibold text-amber-800">${escapeHtml(describeAnomaly(region.anomaly))}</div>` : ""}
     <div class="text-[10px] text-slate-500 mt-1 border-t border-slate-200 pt-1">${escapeHtml(note)}</div>
   </div>`;
 }
@@ -110,8 +126,18 @@ interface MapCanvasProps {
 
 /** The Leaflet choropleth. */
 export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHighlight, selectedRegionName, onRegionHover, onSelectRegion }: MapCanvasProps) {
-  const tiles = getTileConfig(useIsDarkClass() ? "dark" : "light");
+  const dark = useIsDarkClass();
+  const tiles = getTileConfig(dark ? "dark" : "light");
   const geoJsonRef = useRef<L.GeoJSON | null>(null);
+  const [close, setClose] = useState(false);
+  const { level, parent } = data.metadata;
+  /** All kabupaten/kota of the country at once. */
+  const crowded = level === 2 && !parent;
+  const boundaries = useBoundaries({ level, parent: parent?.id, detail: close && !parent });
+  const shapes = useMemo<Shapes>(
+    () => ({ type: "FeatureCollection", features: data.features.map((feature) => ({ ...feature, geometry: boundaries.data?.[feature.id] ?? null })) }),
+    [data, boundaries.data]
+  );
 
   const styleFor = useCallback(
     (properties: ChoroplethFeatureProperties | undefined): L.PathOptions => {
@@ -119,18 +145,17 @@ export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHigh
       const isSelected = selectedRegionName !== null && properties?.name === selectedRegionName;
       const inRange = legendHighlight ? legendHighlight.classIndex === classIndex : true;
       const fillColor =
-        classIndex === null ? UNREPORTED_COLOR : legend.find((item) => item.classIndex === classIndex)?.color ?? legend[0]?.color ?? classColor(0);
+        classIndex === null ? `url(#${PATTERN_ID})` : legend.find((item) => item.classIndex === classIndex)?.color ?? legend[0]?.color ?? classColor(0);
       return {
         fillColor,
-        color: isSelected ? "#0284c7" : classIndex === null ? "#94a3b8" : "#ffffff",
-        weight: isSelected ? 3 : 0.8,
-        // Dashed outline: regions without a report differ by more than colour.
-        dashArray: classIndex === null && !isSelected ? "3 3" : undefined,
-        fillOpacity: isSelected ? 0.85 : !inRange ? 0.15 : classIndex === null ? 0.45 : 0.75,
+        // Borders in the colour of the ground: small kabupaten/kota would otherwise be all border.
+        color: isSelected ? "#0284c7" : classIndex === null || classIndex === ZERO_CLASS ? "#94a3b8" : dark ? "#0f172a" : "#ffffff",
+        weight: isSelected ? 3 : crowded ? 0.4 : 0.8,
+        fillOpacity: isSelected ? 0.85 : !inRange ? 0.15 : classIndex === null ? 0.7 : 0.8,
         opacity: 0.95
       };
     },
-    [legend, legendHighlight, selectedRegionName]
+    [legend, legendHighlight, selectedRegionName, dark, crowded]
   );
 
   // Leaflet handlers are bound once per layer mount; read the latest state through refs.
@@ -144,7 +169,7 @@ export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHigh
       const path = layer as L.Path & { feature?: Feature };
       path.setStyle(styleFor(path.feature?.properties as ChoroplethFeatureProperties | undefined));
     });
-  }, [styleFor, data]);
+  }, [styleFor, shapes]);
 
   const bindFeature = (feature: Feature, layer: L.Layer) => {
     const path = layer as L.Path;
@@ -173,12 +198,25 @@ export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHigh
     });
   };
 
+  const flagged = data.features.filter((feature) => feature.properties.anomaly && !isPublic);
+
   return (
-    <MapContainer center={DEFAULT_CENTER} zoom={DEFAULT_ZOOM} className="h-full w-full" zoomControl={false}>
+    <>
+    {/* Leaflet draws SVG, and a pattern works from anywhere in the page. */}
+    <svg width="0" height="0" className="absolute" aria-hidden="true">
+      <defs>
+        <pattern id={PATTERN_ID} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="6" height="6" className="fill-slate-200 dark:fill-slate-700" />
+          <rect width="1.5" height="6" className="fill-slate-400 dark:fill-slate-500" />
+        </pattern>
+      </defs>
+    </svg>
+    <MapContainer center={DEFAULT_CENTER} zoom={DEFAULT_ZOOM} zoomSnap={0.25} zoomDelta={1} className="h-full w-full" zoomControl={false}>
+      <ZoomControl position="topleft" zoomInTitle="Perbesar peta" zoomOutTitle="Perkecil peta" />
       <TileLayer key={tiles.url} attribution={tiles.attribution} url={tiles.url} />
       <GeoJSON
-        key={layerKey}
-        data={data as unknown as GeoJsonObject}
+        key={`${layerKey}:${boundaries.dataUpdatedAt}:${boundaries.isPlaceholderData}:${close}`}
+        data={shapes as GeoJsonObject}
         attribution={BOUNDARY_ATTRIBUTION_HTML}
         style={(feature) => styleFor(feature?.properties as ChoroplethFeatureProperties | undefined)}
         onEachFeature={bindFeature}
@@ -186,8 +224,27 @@ export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHigh
           geoJsonRef.current = layer as unknown as L.GeoJSON | null;
         }}
       />
-      <FitBounds data={data} fitKey={fitKey} />
-      <InvalidateOnResize data={data} />
+      {/* The table names them for those who cannot see or point at these. */}
+      {flagged.map(({ properties }) => (
+        <CircleMarker
+          key={`${layerKey}:${properties.regionId}`}
+          center={[properties.centroid[1], properties.centroid[0]]}
+          radius={crowded ? 3.5 : 6}
+          interactive={false}
+          pane="markerPane"
+          pathOptions={{ color: "#ffffff", weight: crowded ? 1 : 2, fillColor: "#d97706", fillOpacity: 1 }}
+        />
+      ))}
+      <FitBounds shapes={shapes} fitKey={fitKey} />
+      <InvalidateOnResize shapes={shapes} />
+      <WatchZoom onClose={() => setClose(true)} />
     </MapContainer>
+    {!boundaries.data && (
+      <div role={boundaries.isError ? "alert" : "status"} className="absolute inset-x-0 bottom-8 z-[1000] mx-auto flex w-fit items-center gap-3 rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow dark:bg-slate-800 dark:text-slate-200">
+        {boundaries.isError ? "Batas wilayah gagal dimuat." : "Memuat batas wilayah…"}
+        {boundaries.isError && <button type="button" className="font-bold text-emerald-700 underline dark:text-emerald-400" onClick={() => void boundaries.refetch()}>Coba lagi</button>}
+      </div>
+    )}
+    </>
   );
 }

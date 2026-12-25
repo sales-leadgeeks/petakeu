@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import { COMPARISON_LABELS } from "../../lib/comparison";
 import { sortRows, useSortState } from "../../lib/table";
 import { AMOUNT_BASIS_LABELS } from "../../lib/labels";
 import { QueryState } from "../ui/QueryState";
@@ -10,6 +11,7 @@ import { AnalyticsSection } from "./AnalyticsSection";
 import { formatPercent } from "./analytics-utils";
 
 import type { AnalyticsAmountBasis, AnalyticsProvinceMetric } from "../../types/analytics";
+import type { ComparisonMode } from "../../types/comparison";
 
 type SortKey = "name" | "actual" | "target" | "achievement" | "growth" | "coverage";
 
@@ -22,7 +24,7 @@ const SORT_VALUES: Record<SortKey, (province: AnalyticsProvinceMetric) => string
   coverage: (province) => province.coveragePercentage
 };
 
-export function ProvinceComparison({ data, amountBasis }: { data: AnalyticsProvinceMetric[]; amountBasis: AnalyticsAmountBasis }) {
+export function ProvinceComparison({ data, amountBasis, comparison }: { data: AnalyticsProvinceMetric[]; amountBasis: AnalyticsAmountBasis; comparison: ComparisonMode }) {
   const { sort, toggleSort } = useSortState<SortKey>();
   const rows = useMemo(
     () => sortRows(data, sort.key, sort.dir, (province, key) => SORT_VALUES[key](province)),
@@ -45,7 +47,7 @@ export function ProvinceComparison({ data, amountBasis }: { data: AnalyticsProvi
                 <SortableHeader label={`Realisasi (${AMOUNT_BASIS_LABELS[amountBasis].toLowerCase()})`} sortKey="actual" sort={sort} onSort={toggleSort} firstDir="desc" align="right" className={headerClass} />
                 <SortableHeader label="Target" sortKey="target" sort={sort} onSort={toggleSort} firstDir="desc" align="right" className={headerClass} />
                 <SortableHeader label="Pencapaian" sortKey="achievement" sort={sort} onSort={toggleSort} firstDir="desc" align="right" className={headerClass} />
-                <SortableHeader label="YoY" sortKey="growth" sort={sort} onSort={toggleSort} firstDir="desc" align="right" className={headerClass} />
+                <SortableHeader label={COMPARISON_LABELS[comparison].short} sortKey="growth" sort={sort} onSort={toggleSort} firstDir="desc" align="right" className={headerClass} />
                 <SortableHeader label="Pelaporan" sortKey="coverage" sort={sort} onSort={toggleSort} firstDir="desc" align="right" className={headerClass} />
               </tr>
             </thead>

@@ -14,7 +14,7 @@ export interface RegionGeoFeature {
 
 
 
-const provinceRegions: Region[] = [
+export const provinceRegions: Region[] = [
   { id: "prov-31", code: "31", name: "DKI Jakarta", level: "province" },
   { id: "prov-32", code: "32", name: "Jawa Barat", level: "province" },
   { id: "prov-33", code: "33", name: "Jawa Tengah", level: "province" },

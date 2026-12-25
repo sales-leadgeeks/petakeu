@@ -7,14 +7,16 @@ import { __resetFocusTrapStackForTests } from "../../hooks/useFocusTrap";
 import { emptyOverview, regionMetric } from "../../test/revenue-fixtures";
 
 import type { AnalyticsOverview } from "../../types/analytics";
+import type { Forecast, RegionForecast } from "../../types/forecast";
 
-const analyticsState = vi.hoisted(() => ({ result: {} as Record<string, unknown>, params: undefined as unknown }));
+const analyticsState = vi.hoisted(() => ({ result: {} as Record<string, unknown>, params: undefined as unknown, forecast: {} as Record<string, unknown> }));
 
 vi.mock("../../hooks/useAnalytics", () => ({
   useAnalytics: (params: unknown) => {
     analyticsState.params = params;
     return analyticsState.result;
-  }
+  },
+  useForecast: () => analyticsState.forecast
 }));
 vi.mock("../../hooks/useRegions", () => ({ useRegions: () => ({ data: [] }) }));
 vi.mock("../../components/dashboard/SavedViewsMenu", () => ({ SavedViewsMenu: () => null }));
@@ -46,14 +48,16 @@ function overview(): AnalyticsOverview {
   };
 }
 
+const loaded = (data: AnalyticsOverview | Forecast) => ({ data, dataUpdatedAt: Date.UTC(2025, 8, 1), isLoading: false, isError: false, isFetching: false, error: null, refetch: vi.fn() });
 function ready(data: AnalyticsOverview) {
-  analyticsState.result = { data, dataUpdatedAt: Date.UTC(2025, 8, 1), isLoading: false, isError: false, isFetching: false, error: null, refetch: vi.fn() };
+  analyticsState.result = loaded(data);
 }
 
 describe("AnalyticsPage", () => {
   beforeEach(() => {
     __resetFocusTrapStackForTests();
     ready(overview());
+    analyticsState.forecast = loaded({ period: "2025-08", regions: [], total: null, withoutTarget: 514 });
   });
 
   it("shows QueryState loading and error instead of ad-hoc markup", () => {
@@ -94,6 +98,41 @@ describe("AnalyticsPage", () => {
     renderWithProviders(<AnalyticsPage period="2025-08" />, { initialEntries: ["/analytics?basis=net"] });
     fireEvent.change(screen.getByRole("combobox", { name: "Jenis penerimaan" }), { target: { value: "pkb" } });
     expect(analyticsState.params).toMatchObject({ revenueTypes: ["pkb"], amountBasis: "net" });
+  });
+
+  it("compares with the period of choice and gives a reason where it cannot", () => {
+    const base = overview();
+    const region = (regionId: string, regionName: string, percentage: number | null) => ({ regionId, regionName, current: 120, previous: 100, percentage, reason: percentage === null ? ("previous_zero" as const) : null });
+    ready({ ...base, comparison: { mode: "qoq", current: { from: "2025-07", to: "2025-08" }, previous: { from: "2025-04", to: "2025-05" }, total: { current: 240, previous: 200, percentage: null, reason: "different_regions", differing: 4 }, regions: [region("a", "Kota Naik", 20), region("b", "Kota Turun", -35), region("c", "Kota Nol", null)] } });
+    renderWithProviders(<AnalyticsPage period="2025-08" />, { initialEntries: ["/analytics"] });
+    expect(screen.getByText(/^Jul 2025 – Agu 2025 dibanding Apr 2025 – Mei 2025\./)).toBeInTheDocument();
+    expect(screen.getByText("4 wilayah hanya melapor di salah satu periode")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Kenaikan terbesar" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "Penurunan terbesar" })).toHaveTextContent("Kota Turun");
+    expect(screen.queryByText("Kota Nol")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Bandingkan dengan" }), { target: { value: "mom" } });
+    expect(analyticsState.params).toMatchObject({ comparison: "mom" });
+  });
+
+  it("explains unusual amounts in words and links to the map", () => {
+    ready({ ...overview(), anomalies: [{ regionId: "a", regionName: "Kota Aneh", provinceName: "Bali", score: -5, direction: "low", amount: 0, usual: 2_000_000_000, usualLow: 1_800_000_000, usualHigh: 2_100_000_000, months: 11 }] });
+    renderWithProviders(<AnalyticsPage period="2025-08" />);
+    expect(screen.getByText(/jauh di bawah kebiasaan\. Dalam 11 bulan sebelumnya nilai tengahnya Rp\s2 M, umumnya Rp\s1,8 M sampai Rp\s2,1 M\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Kota Aneh" })).toHaveAttribute("href", "/map?period=2025-08&region=Kota+Aneh");
+  });
+
+  it("shows projections with their range and error, the weakest first, and why others have none", () => {
+    const region = (regionName: string, projected: number | null, reason: RegionForecast["reason"] = null): RegionForecast => ({
+      regionId: regionName, regionName, provinceId: null, provinceName: null, toDate: 50, target: 100, projected, low: projected, high: projected, usualShare: 50, years: [2023, 2024], error: 7.5, reason,
+      achievement: projected === null ? null : { projected, low: projected - 10, high: projected + 5 }
+    });
+    analyticsState.forecast = loaded({ period: "2025-08", withoutTarget: 0, regions: [region("Kota Kuat", 104), region("Kota Lemah", 71), region("Kota Baru", null, "short_history")], total: { regions: 2, projected: 175, target: 200, achievementPercentage: 87.5 } });
+    renderWithProviders(<AnalyticsPage period="2025-08" />);
+    const table = within(screen.getByRole("region", { name: "Proyeksi per wilayah" }));
+    expect(table.getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual(["Kota Lemah", "Kota Kuat"]);
+    expect(table.getByRole("row", { name: /Kota Lemah/ })).toHaveTextContent(/71%.*61% – 76%.*7,5%/);
+    expect(screen.getByText("1 wilayah: belum ada dua tahun lengkap sebelumnya")).toBeInTheDocument();
+    expect(screen.getByText("87,5%")).toBeInTheDocument();
   });
 
   describe("reporting detail drawer", () => {

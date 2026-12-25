@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { apiClient } from "../api/client";
+import { apiClient, type RevenueFilters } from "../api/client";
 import { normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
 
 import type { AnalyticsOverviewParams } from "../types/analytics";
@@ -14,7 +14,8 @@ export function useAnalytics(params: AnalyticsOverviewParams, options: { enabled
     provinceIds: params.provinceIds ?? [],
     revenueTypes: params.revenueTypes ?? [],
     ranking: params.ranking ?? "total",
-    amountBasis: params.amountBasis ?? "gross"
+    amountBasis: params.amountBasis ?? "gross",
+    comparison: params.comparison ?? "yoy"
   } satisfies AnalyticsOverviewParams;
 
   return useQuery({
@@ -27,7 +28,17 @@ export function useAnalytics(params: AnalyticsOverviewParams, options: { enabled
   });
 }
 
-/** The figures of one month. Map, reports and the top bar share this cache entry. */
-export function useMonthOverview(period: string | undefined, revenueTypes: string[], options: { enabled?: boolean } = {}) {
-  return useAnalytics({ period, from: period, to: period, revenueTypes }, { enabled: Boolean(period) && (options.enabled ?? true) });
+/** The figures of one month. Map, reports and the top bar share the cache entry without a province. */
+export function useMonthOverview(period: string | undefined, revenueTypes: string[], options: { enabled?: boolean; provinceIds?: string[] } = {}) {
+  return useAnalytics({ period, from: period, to: period, revenueTypes, provinceIds: options.provinceIds }, { enabled: Boolean(period) && (options.enabled ?? true) });
+}
+
+/** Where the regions will stand at the end of the year of `period`. */
+export function useForecast(period: string | undefined, { provinceIds = [], revenueTypes = [] }: RevenueFilters = {}) {
+  return useQuery({
+    queryKey: ["analytics-forecast", period ?? null, provinceIds, revenueTypes],
+    queryFn: () => apiClient.getForecast(period as string, { provinceIds, revenueTypes }),
+    enabled: Boolean(period),
+    staleTime: 5 * 60 * 1000
+  });
 }

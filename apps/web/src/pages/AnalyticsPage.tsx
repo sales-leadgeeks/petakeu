@@ -16,7 +16,9 @@ import { RegionComparison } from "../components/analytics/RegionComparison";
 import { ReportingDetailDrawer } from "../components/analytics/ReportingDetailDrawer";
 import { ReportingMatrixTable, type SelectedReportingCell } from "../components/analytics/ReportingMatrixTable";
 import { TargetVarianceChart } from "../components/analytics/TargetVarianceChart";
-import { YearOverYear } from "../components/analytics/YearOverYear";
+import { AnomalyList } from "../components/analytics/AnomalyList";
+import { ForecastSection } from "../components/analytics/ForecastSection";
+import { PeriodComparison } from "../components/analytics/PeriodComparison";
 import { YtdTargetGauge } from "../components/analytics/YtdTargetGauge";
 import { SavedViewsMenu } from "../components/dashboard/SavedViewsMenu";
 import { hasAnalyticsData, formatPeriod, formatUpdatedAt, normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
@@ -153,13 +155,17 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
       </header>
       <ScopeNotice />
 
-      <KpiCards kpis={data.kpis} period={data.filters.period} amountBasis={data.filters.amountBasis} />
+      <KpiCards kpis={data.kpis} period={data.filters.period} amountBasis={data.filters.amountBasis} anomalies={data.anomalies.length} />
 
       {filters}
 
       {query.isError && <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status">Data yang tampil adalah hasil terakhir; pembaruan terbaru gagal dimuat.</p>}
 
+      <PeriodComparison data={data.comparison} onModeChange={(comparison) => updateFilters({ comparison })} />
+      <AnomalyList data={data.anomalies} period={data.filters.period} />
+
       <YtdTargetGauge yearToDate={data.yearToDate} />
+      <ForecastSection period={data.filters.period} provinceIds={values.provinceIds} revenueTypes={values.revenueTypes} />
 
       <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
         <MonthlyTrendChart data={data.monthlyTrend} amountBasis={data.filters.amountBasis} />
@@ -167,8 +173,7 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
       </div>
 
       <RegionComparison topRegions={data.topRegions} bottomRegions={data.bottomRegions} criterion={data.filters.rankingCriterion} />
-      <ProvinceComparison data={data.crossProvinceComparison} amountBasis={data.filters.amountBasis} />
-      <YearOverYear data={data.yoyComparison} />
+      <ProvinceComparison data={data.crossProvinceComparison} amountBasis={data.filters.amountBasis} comparison={data.comparison.mode} />
       <ReportingMatrixTable data={data.reportingMatrix} onSelect={setSelectedCell} />
       <ReportingDetailDrawer selection={selectedCell} revenueTypes={values.revenueTypes} onClose={() => setSelectedCell(null)} />
     </div>

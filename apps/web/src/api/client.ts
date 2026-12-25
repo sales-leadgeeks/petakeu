@@ -15,6 +15,8 @@ import type { ReportSchedule, ReportScheduleInput, ReportScheduleList } from "..
 import type { FiscalRule, FiscalRuleInput, FiscalRulePreview } from "../types/fiscal-rule";
 import type { ChoroplethResponse } from "../types/geo";
 import type { DataFreshness, SystemHealth, SystemHealthCheck } from "../types/meta";
+import type { ComparisonMode } from "../types/comparison";
+import type { Forecast } from "../types/forecast";
 import type { FailedWork, FailedWorkList } from "../types/failed-work";
 import type { PrintableReport } from "../types/printable-report";
 import type { SavedView, SavedViewChange, SavedViewInput, SavedViewPage } from "../types/saved-view";
@@ -125,6 +127,19 @@ async function responseError(response: Response): Promise<ApiHttpError> {
  * Sends the request as the signed-in user. When the server no longer accepts the
  * access token, renews it and tries once more.
  */
+export interface BoundariesQuery {
+  level: 1 | 2;
+  /** Only the kabupaten/kota of this province. */
+  parent?: string;
+  detail?: boolean;
+}
+
+/** Empty or absent: everything. */
+export interface RevenueFilters {
+  revenueTypes?: string[];
+  provinceIds?: string[];
+}
+
 export async function fetchWithTimeout(input: string | URL, init: RequestOptions = {}): Promise<Response> {
   const credentials = await getCredentials();
   const response = await send(input, init, credentials.token);
@@ -305,12 +320,15 @@ export const apiClient = {
       options
     ).then((res) => res.data);
   },
-  getChoropleth(period: string, options?: RequestOptions & { publicMode?: boolean; level?: 1 | 2; revenueTypes?: string[] }) {
-    const { publicMode, level, revenueTypes, ...requestOptions } = options ?? {};
+  getChoropleth(period: string, options?: RequestOptions & { publicMode?: boolean; level?: 1 | 2; parent?: string; comparison?: ComparisonMode; revenueTypes?: string[] }) {
+    const { publicMode, level, parent, comparison, revenueTypes, ...requestOptions } = options ?? {};
     const url = buildUrl("/geo/choropleth", {
       period,
       public: publicMode ? "1" : undefined,
       level,
+      parent,
+      cmp: comparison,
+      geometry: "0",
       revenueTypes: listParam(revenueTypes)
     });
     return fetchJson<ChoroplethResponse>(url, requestOptions);
@@ -358,13 +376,18 @@ export const apiClient = {
     }
   },
   /** DefisitWatch watchlist for a month. The server reads `periode`, not `period`. */
-  getWatchlist(period: string, revenueTypes: string[] = [], options?: RequestOptions) {
-    const url = buildUrl("/defisitwatch/watchlist", { periode: period, revenueTypes: listParam(revenueTypes) });
+  /** By region id; the browser keeps them for an hour. `detail` for a close look. */
+  getBoundaries({ level, parent, detail }: BoundariesQuery, options?: RequestOptions) {
+    const url = buildUrl("/geo/boundaries", { level, parent, detail: detail ? "1" : undefined });
+    return fetchJson<{ data: Record<string, GeoJSON.Geometry> }>(url, options).then((res) => res.data);
+  },
+  getWatchlist(period: string, { revenueTypes, provinceIds }: RevenueFilters = {}, options?: RequestOptions) {
+    const url = buildUrl("/defisitwatch/watchlist", { periode: period, revenueTypes: listParam(revenueTypes), provinceIds: listParam(provinceIds) });
     return fetchJson<{ data: WatchlistItem[] }>(url, options).then((res) => res.data);
   },
   /** RankFin league for a month. The server reads `periode`, not `period`. */
-  getLeague(period: string, revenueTypes: string[] = [], options?: RequestOptions) {
-    const url = buildUrl("/rankfin/league", { periode: period, revenueTypes: listParam(revenueTypes) });
+  getLeague(period: string, { revenueTypes, provinceIds }: RevenueFilters = {}, options?: RequestOptions) {
+    const url = buildUrl("/rankfin/league", { periode: period, revenueTypes: listParam(revenueTypes), provinceIds: listParam(provinceIds) });
     return fetchJson<{ data: LeagueItem[] }>(url, options).then((res) => res.data);
   },
   getAnalyticsOverview(params: AnalyticsOverviewParams, options?: RequestOptions) {
@@ -375,9 +398,14 @@ export const apiClient = {
       provinceIds: listParam(params.provinceIds),
       revenueTypes: listParam(params.revenueTypes),
       ranking: params.ranking,
-      amountBasis: params.amountBasis
+      amountBasis: params.amountBasis,
+      cmp: params.comparison
     });
     return fetchJson<{ data: AnalyticsOverview }>(url, options).then((res) => res.data);
+  },
+  getForecast(period: string, { revenueTypes, provinceIds }: RevenueFilters = {}, options?: RequestOptions) {
+    const url = buildUrl("/analytics/forecast", { period, revenueTypes: listParam(revenueTypes), provinceIds: listParam(provinceIds) });
+    return fetchJson<{ data: Forecast }>(url, options).then((res) => res.data);
   },
   getReportingMatrixDetail(regionId: string, period: string, revenueTypes: string[] = [], options?: RequestOptions) {
     const url = buildUrl(`/analytics/reporting-matrix/${encodeURIComponent(regionId)}/${encodeURIComponent(period)}`, { revenueTypes: listParam(revenueTypes) });

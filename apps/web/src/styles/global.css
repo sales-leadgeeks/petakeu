@@ -254,6 +254,15 @@ body {
 .dark .leaflet-container {
   background: rgb(15 23 42) !important;
 }
+.dark .leaflet-control-attribution,
+.dark .leaflet-bar a {
+  background: rgb(15 23 42) !important;
+  color: rgb(203 213 225) !important;
+  border-color: rgb(51 65 85) !important;
+}
+.dark .leaflet-control-attribution a {
+  color: rgb(125 211 252);
+}
 .dark .leaflet-popup-content-wrapper {
   background: rgb(15 23 42) !important;
   color: rgb(241 245 249) !important;

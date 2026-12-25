@@ -13,7 +13,7 @@ interface MapViewToggleProps {
   className?: string;
 }
 
-/** Peta | Tabel switch for the map card (local state; no URL param yet). */
+/** Peta | Tabel switch for the map card (`?view=` in the URL). */
 export function MapViewToggle({ value, onChange, className }: MapViewToggleProps) {
   return <SegmentedToggle label="Tampilan peta" options={OPTIONS} value={value} onChange={onChange} className={className} />;
 }
