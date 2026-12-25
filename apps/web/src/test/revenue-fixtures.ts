@@ -17,7 +17,7 @@ export function emptyOverview(period = "2025-08"): AnalyticsOverview {
       unpublishedRegencies: 0
     },
     yearToDate: { from: `${period.slice(0, 4)}-01`, to: period, totalActual: null, totalTarget: null, achievementPercentage: null },
-    monthlyTrend: [{ period, actual: null, cumulative: { actual: null, target: null }, target: null, targetedGross: null, variance: null, reportedRegencies: 0 }],
+    monthlyTrend: [{ period, actual: null, cumulative: { actual: null, target: null, targetedGross: null }, target: null, targetedGross: null, variance: null, reportedRegencies: 0 }],
     topRegions: [],
     bottomRegions: [],
     targetVsActual: { from: period, to: period, totalActual: null, totalTarget: null, variance: null, achievementPercentage: null, regions: [] },

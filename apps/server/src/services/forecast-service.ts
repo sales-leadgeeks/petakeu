@@ -73,6 +73,8 @@ interface ForecastRow {
   has_target: boolean;
   period: string | null;
   gross: string | null;
+  /** Every type with a target has reported for this month. */
+  complete: boolean | null;
 }
 
 async function queryForecast(period: string, filter: RevenueFilter): Promise<ForecastRow[]> {
@@ -86,11 +88,13 @@ async function queryForecast(period: string, filter: RevenueFilter): Promise<For
         GROUP BY region_id, revenue_type),
      targets AS (SELECT region_id, SUM(target) FILTER (WHERE whole_year) AS target FROM typed GROUP BY region_id),
      revenue AS (
-       SELECT v.region_id, v.period, SUM(v.gross_amount) AS gross
+       SELECT v.region_id, v.period, SUM(v.gross_amount) AS gross,
+              -- Without one of them the month would count as if that type had brought in nothing.
+              COUNT(*) = (SELECT COUNT(*) FROM typed t WHERE t.region_id = v.region_id AND t.whole_year) AS complete
          FROM ${typedRevenueSql(params, filter, [{ from: `${yearOf(period) - HISTORY_YEARS}-01`, to: period }])} v
          JOIN typed USING (region_id, revenue_type) WHERE typed.whole_year GROUP BY v.region_id, v.period)
      SELECT r.id::text AS region_id, r.name AS region_name, p.id::text AS province_id, p.name AS province_name,
-            targets.target, targets.region_id IS NOT NULL AS has_target, to_char(revenue.period, 'YYYY-MM') AS period, revenue.gross
+            targets.target, targets.region_id IS NOT NULL AS has_target, to_char(revenue.period, 'YYYY-MM') AS period, revenue.gross, revenue.complete
        FROM regions r
        LEFT JOIN regions p ON p.id = r.parent_id
        LEFT JOIN targets ON targets.region_id = r.id
@@ -106,24 +110,29 @@ const NONE = { toDate: null, projected: null, low: null, high: null, achievement
 
 export async function getForecast(period: string, filter: RevenueFilter = {}): Promise<Forecast> {
   return getCached<Forecast>(`analytics:forecast:${period}:${filterKey(filter)}`, async () => {
-    const byRegion = new Map<string, { row: ForecastRow; amounts: Map<string, string> }>();
+    const byRegion = new Map<string, { row: ForecastRow; amounts: Map<string, string>; soFar: string[] }>();
     let withoutTarget = 0;
     for (const row of await queryForecast(period, filter)) {
       if (!row.has_target) {
         withoutTarget += 1;
         continue;
       }
-      const entry = byRegion.get(row.region_id) ?? { row, amounts: new Map<string, string>() };
-      if (row.period && row.gross !== null) entry.amounts.set(row.period, row.gross);
+      const entry = byRegion.get(row.region_id) ?? { row, amounts: new Map<string, string>(), soFar: [] };
+      if (row.period && row.gross !== null) {
+        if (row.complete) entry.amounts.set(row.period, row.gross);
+        if (yearOf(row.period) === yearOf(period)) entry.soFar.push(row.gross);
+      }
       byRegion.set(row.region_id, entry);
     }
-    const regions = [...byRegion.values()].map(({ row, amounts }): RegionForecast => {
+    const regions = [...byRegion.values()].map(({ row, amounts, soFar }): RegionForecast => {
       const region = { regionId: row.region_id, regionName: row.region_name, provinceId: row.province_id, provinceName: row.province_name, target: toAmount(row.target) };
       if (region.target === null || region.target <= 0) return { ...region, ...NONE, reason: 'incomplete_target' };
       const projection = project(amounts, period);
       const share = (value: number | null) => percentOf(value, region.target)!;
       return {
         ...region, ...projection,
+        // Also what came in for months that are not complete.
+        toDate: sumAmounts(soFar),
         achievement: projection.projected === null ? null : { projected: share(projection.projected), low: share(projection.low), high: share(projection.high) },
       };
     });

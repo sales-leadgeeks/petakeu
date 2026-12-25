@@ -7,6 +7,7 @@ import { asyncHandler } from '../utils/async-handler';
 import { auditRequest } from '../utils/audit-request';
 import { parseBody } from '../utils/parse-body';
 import { requestParam } from '../utils/request-param';
+import { PERIOD_PATTERN } from '../utils/period';
 
 import { readSchema } from './notification-controller';
 
@@ -16,7 +17,7 @@ import type { Alert } from '../types/alert';
 const listSchema = z.object({
   status: z.enum(['open', 'acknowledged', 'closed']).optional(),
   category: z.enum(['red', 'orange']).optional(),
-  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+  period: z.string().regex(PERIOD_PATTERN).optional(),
   assigned: z.literal('me').optional(),
   unread: z.literal('true').transform(() => true).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),

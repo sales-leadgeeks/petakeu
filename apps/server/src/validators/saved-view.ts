@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { COMPARISON_MODES } from '../types/comparison';
 import { SAVED_VIEW_PAGES, SAVED_VIEW_VISIBILITIES, type SavedViewPage, type SavedViewParams } from '../types/saved-view';
 import { AppError } from '../utils/app-error';
+import { PERIOD_PATTERN } from '../utils/period';
 
 export const SAVED_VIEW_NAME_MAX_LENGTH = 80;
 
-const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const periodParam = z.string().regex(PERIOD_PATTERN, 'Periode harus berformat YYYY-MM');
 // `from`/`to` may be empty on /analytics ("no bound").
 const optionalBoundParam = z.union([periodParam, z.literal('')]);

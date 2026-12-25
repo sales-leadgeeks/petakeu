@@ -509,7 +509,7 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
         target: provinceTargets.target,
         variance: provinceTargets.variance,
         achievementPercentage: provinceTargets.achievementPercentage,
-        growthPercentage: change(members).percentage,
+        comparison: change(members),
         expectedReports,
         submittedReports,
         coveragePercentage: percentOf(submittedReports, expectedReports) ?? 0
@@ -535,7 +535,7 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
       const windows = at(period);
       const monthTargets = targetTotals(windows);
       const soFar = at(params.from, period);
-      return { period, actual: total(windows, basis), cumulative: { actual: dataset.payments.some((record) => record.period >= period && record.period <= params.to) ? total(soFar, basis) : null, target: targetTotals(soFar).target }, target: monthTargets.target, targetedGross: monthTargets.gross, variance: monthTargets.variance, reportedRegencies: windows.filter((window) => window.gross !== null).length };
+      return { period, actual: total(windows, basis), cumulative: { actual: dataset.payments.some((record) => record.period >= period && record.period <= params.to) ? total(soFar, basis) : null, target: targetTotals(soFar).target, targetedGross: dataset.payments.some((record) => record.period >= period && record.period <= params.to) ? targetTotals(soFar).gross : null }, target: monthTargets.target, targetedGross: monthTargets.gross, variance: monthTargets.variance, reportedRegencies: windows.filter((window) => window.gross !== null).length };
     }),
     topRegions: rank(rangeMetrics, params.ranking).slice(0, TOP_LIMIT),
     bottomRegions: rank(rangeMetrics, params.ranking, true).slice(0, TOP_LIMIT),

@@ -69,7 +69,7 @@ export function monthlyRevenueSql(params: SqlParams, filter: RevenueFilter, rang
   return `(
     SELECT v.region_id, v.period,
            SUM(v.gross_amount) AS gross_amount, SUM(v.share_amount) AS share_amount, SUM(v.net_amount) AS net_amount,
-           BOOL_AND(v.is_published) AS is_published
+           BOOL_AND(v.is_published) AS is_published, STRING_AGG(v.revenue_type, ',' ORDER BY v.revenue_type) AS types
       FROM ${typedRevenueSql(params, filter, ranges)} v
      GROUP BY v.region_id, v.period)`;
 }
@@ -112,6 +112,8 @@ export interface WindowAmounts {
   reportedMonths: number;
   /** False when any month in the window is not published yet; null without a report. */
   isPublished: boolean | null;
+  /** Which months, counted from the start of the window, have a report of which types. Two windows can be compared when this is equal. */
+  coverage: string | null;
 }
 
 export interface RegionWindows<Name extends string> {
@@ -140,7 +142,8 @@ export async function fetchRegionWindows<Name extends string>(
         SUM(m.share_amount) ${inWindow('m.period', windows[name])} AS share_${index},
         SUM(m.net_amount) ${inWindow('m.period', windows[name])} AS net_${index},
         COUNT(*) ${inWindow('m.period', windows[name])}::int AS months_${index},
-        BOOL_AND(m.is_published) ${inWindow('m.period', windows[name])} AS published_${index}`)
+        BOOL_AND(m.is_published) ${inWindow('m.period', windows[name])} AS published_${index},
+        STRING_AGG((EXTRACT(YEAR FROM AGE(m.period, ${params.month(windows[name].from)})) * 12 + EXTRACT(MONTH FROM AGE(m.period, ${params.month(windows[name].from)})))::int || ':' || m.types, ' ' ORDER BY m.period) ${inWindow('m.period', windows[name])} AS coverage_${index}`)
     .join(',');
   const targetSums = names
     .map((name, index) => `
@@ -179,6 +182,7 @@ export async function fetchRegionWindows<Name extends string>(
           targetedGross: (row[`targeted_${index}`] as string | null) ?? null,
           reportedMonths: Number(row[`months_${index}`] ?? 0),
           isPublished: (row[`published_${index}`] as boolean | null) ?? null,
+          coverage: (row[`coverage_${index}`] as string | null) ?? null,
         },
       ]),
     ) as Record<Name, WindowAmounts>,
@@ -191,15 +195,15 @@ export interface RegionSeries {
   provinceId: string | null;
   provinceName: string | null;
   /** By month; a month without a report is not there. */
-  months: Map<string, Record<AmountBasis, string>>;
+  months: Map<string, Record<AmountBasis, string> & { types: string }>;
 }
 
 /** Month by month, for whatever looks at a course rather than at totals. */
 export async function fetchRegionSeries(filter: RevenueFilter, ranges: readonly PeriodRange[]): Promise<RegionSeries[]> {
   const params = new SqlParams();
-  const { rows } = await getPgPool().query<Omit<RegionSeries, 'months'> & Record<AmountBasis, string> & { period: string | null }>(
+  const { rows } = await getPgPool().query<Omit<RegionSeries, 'months'> & Record<AmountBasis, string> & { period: string | null; types: string }>(
     `SELECT r.id::text AS "regionId", r.name AS "regionName", p.id::text AS "provinceId", p.name AS "provinceName",
-            to_char(m.period, 'YYYY-MM') AS period, m.gross_amount AS gross, m.share_amount AS share, m.net_amount AS net
+            to_char(m.period, 'YYYY-MM') AS period, m.gross_amount AS gross, m.share_amount AS share, m.net_amount AS net, m.types
        FROM regions r
        LEFT JOIN regions p ON p.id = r.parent_id
        LEFT JOIN ${monthlyRevenueSql(params, filter, ranges)} m ON m.region_id = r.id
@@ -208,9 +212,9 @@ export async function fetchRegionSeries(filter: RevenueFilter, ranges: readonly 
     params.values,
   );
   const series = new Map<string, RegionSeries>();
-  for (const { period, gross, share, net, ...region } of rows) {
+  for (const { period, gross, share, net, types, ...region } of rows) {
     const entry = series.get(region.regionId) ?? { ...region, months: new Map() };
-    if (period) entry.months.set(period, { gross, share, net });
+    if (period) entry.months.set(period, { gross, share, net, types });
     series.set(region.regionId, entry);
   }
   return [...series.values()];
@@ -232,6 +236,7 @@ export interface RegionMetrics {
   reportedMonths: number;
   averageMonthly: number | null;
   achievementPercentage: number | null;
+  /** Null also when the two periods do not cover the same months and types. */
   growthPercentage: number | null;
   variance: number | null;
   surplus: number | null;
@@ -264,7 +269,7 @@ export function deriveMetrics(
     reportedMonths: current.reportedMonths,
     averageMonthly: actual === null ? null : Number((actual / current.reportedMonths).toFixed(2)),
     achievementPercentage: percentOf(targetedGross, target),
-    growthPercentage: percentChange(actual, previousActual),
+    growthPercentage: current.coverage === previous?.coverage ? percentChange(actual, previousActual) : null,
     variance,
     surplus: variance === null ? null : Math.max(variance, 0),
     deficit: variance === null ? null : Math.min(variance, 0),
@@ -352,7 +357,10 @@ export function filterKey(filter: RevenueFilter): string {
 export async function refreshRevenue(): Promise<boolean> {
   let refreshed = true;
   try {
+    // Read before: what is published by now is surely in the refreshed figures.
+    const { rows } = await getPgPool().query<{ id: string }>("SELECT id::text FROM approval_workflows WHERE status = 'published' AND figures_visible_at IS NULL");
     await getPgPool().query('SELECT refresh_mv_payments_with_cut()');
+    if (rows.length > 0) await getPgPool().query('UPDATE approval_workflows SET figures_visible_at = NOW() WHERE id = ANY($1::uuid[])', [rows.map((row) => row.id)]);
     await recordMvRefresh();
   } catch (error) {
     refreshed = false;

@@ -1,5 +1,5 @@
 import { buildUrl } from "../config/api";
-import { SessionCheckError, getAuthState, getCredentials, replaceRejected } from "../lib/auth";
+import { SessionCheckError, getAuthState, getCredentials, replaceRejected, type Credentials , SignInResult, SignedInSession, SignedInUser } from "../lib/auth";
 import { isKept, keepAnswer, keptAnswer, showsKept } from "../lib/kept-data";
 
 import type {
@@ -26,7 +26,6 @@ import type { MeResponse } from "../types/scope";
 import type { Region } from "../types/region";
 import type { ReportTemplate, ReportTemplateInput, ReportTemplateSummary } from "../types/report-template";
 import type { ReportJob, ReportJobListParams, ReportRequest } from "../types/report";
-import type { SignInResult, SignedInSession, SignedInUser } from "../lib/auth";
 import type { InviteInput, LinkDelivery, ManagedUser, OpenInvite } from "../types/user";
 import type { AuthOptions, InvitePreview, UserSession, TwoFactorSetup, TwoFactorStatus } from "../types/account";
 import type { RevenueType } from "../types/revenue";
@@ -143,7 +142,10 @@ export interface RevenueFilters {
 }
 
 export async function fetchWithTimeout(input: string | URL, init: RequestOptions = {}): Promise<Response> {
-  const credentials = await getCredentials();
+  return sendAs(await getCredentials(), input, init);
+}
+
+async function sendAs(credentials: Credentials, input: string | URL, init: RequestOptions = {}): Promise<Response> {
   const response = await send(input, init, credentials.token);
   if (response.status !== 401 || !credentials.token) return response;
   const renewed = await replaceRejected(credentials);
@@ -210,17 +212,19 @@ const isUnreachable = (error: unknown) =>
 async function fetchJson<T>(input: string | URL, init?: RequestOptions): Promise<T> {
   const url = String(input);
   const kept = isKept(url, init?.method);
+  const { epoch: asked } = getAuthState();
   try {
-    const response = await fetchWithTimeout(input, init);
-    // Whoever is signed in once the answer is there, is who it was sent for.
-    const { epoch, user } = getAuthState();
+    const sender = await getCredentials();
+    const response = await sendAs(sender, input, init);
     if (!response.ok) throw await responseError(response);
     const data = (await response.json()) as T;
-    if (kept) void keepAnswer(user?.id ?? null, url, data, () => getAuthState().epoch === epoch);
+    // Somebody may have signed out, or in, while it was on its way.
+    if (kept) void keepAnswer(sender.userId, url, data, () => getAuthState().epoch === sender.epoch);
     return data;
   } catch (error) {
-    const answer = kept && isUnreachable(error) ? await keptAnswer(getAuthState().user?.id ?? null, url) : null;
-    if (!answer) throw error;
+    const { epoch, user } = getAuthState();
+    const answer = kept && epoch === asked && isUnreachable(error) ? await keptAnswer(user?.id ?? null, url) : null;
+    if (!answer || getAuthState().epoch !== asked) throw error;
     showsKept(answer.savedAt);
     return answer.data as T;
   }
@@ -802,9 +806,6 @@ export const apiClient = {
   },
   async disableTwoFactor(code: string) {
     await sendAccountRequest("POST", "/auth/two-factor/disable", { code }, true);
-  },
-  async logout() {
-    await sendAccountRequest("POST", "/auth/logout", undefined, false);
   },
   /** Ends every session of the account, this one included. */
   async logoutEverywhere(token: string) {

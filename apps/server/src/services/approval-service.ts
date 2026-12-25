@@ -6,12 +6,13 @@ import { periodLabel } from '../reports/report-sections';
 import { AppError } from '../utils/app-error';
 import { dbPeriod } from '../utils/db-period';
 import { APPROVAL_STATUSES as APPROVAL_STATUS_VALUES } from '../types/approval';
+import { PERIOD_PATTERN } from '../utils/period';
 
 import { notify } from './notification-service';
 import { refreshRevenue } from './revenue-read-model';
 import { lockSavedFigures } from './save-lock';
 import { assertUploadRegionsInScope } from './scope-service';
-import { announcePublication, releaseDeliveries } from './webhook-service';
+import { announcingChanges, releaseDeliveries } from './webhook-service';
 
 import type { PoolClient } from 'pg';
 import type {
@@ -26,7 +27,6 @@ import type {
   FiscalPeriodLock,
 } from '../types/approval';
 
-const FISCAL_PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 200;
 
@@ -48,7 +48,7 @@ export function normalizeFiscalPeriod(value: unknown, required = true): string |
     return undefined;
   }
 
-  if (typeof value !== 'string' || !FISCAL_PERIOD_PATTERN.test(value)) {
+  if (typeof value !== 'string' || !PERIOD_PATTERN.test(value)) {
     throw new AppError('Periode fiskal harus berformat YYYY-MM', 400);
   }
 
@@ -175,7 +175,7 @@ export async function findLockedPeriods(
   periods: Iterable<string>,
   client?: Pick<PoolClient, 'query'>
 ): Promise<string[]> {
-  const unique = [...new Set([...periods].filter((period) => FISCAL_PERIOD_PATTERN.test(period)))];
+  const unique = [...new Set([...periods].filter((period) => PERIOD_PATTERN.test(period)))];
   if (unique.length === 0) return [];
   const db = client ?? getPgPool();
   const result = await db.query<{ period: string }>(
@@ -491,7 +491,7 @@ export async function publishWorkflow(
 ): Promise<ApprovalWorkflow> {
   requireActor(actor, 'admin');
 
-  const { deliveries, published } = await inTransaction(async (client) => {
+  const { deliveries, result: published } = await inTransaction(async (client) => {
     await lockSavedFigures(client);
     const workflow = await loadWorkflow(client, identifier, true);
     if (workflow.status !== 'approved') {
@@ -499,22 +499,24 @@ export async function publishWorkflow(
     }
     await assertWorkflowPeriodUnlocked(client, workflow);
 
-    const updatedResult = await client.query(
-      `UPDATE approval_workflows
-          SET status = 'published', published_by = $2, published_at = NOW(), updated_at = NOW()
-        WHERE id = $1
-        RETURNING id::text, upload_id::text, period, status,
-                  submitted_by, submitted_at, reviewed_by, reviewed_at,
-                  review_notes, review_metadata, approved_by, approved_at,
-                  published_by, published_at, created_at, updated_at`,
-      [String(workflow.id), actor.id]
-    );
+    return announcingChanges(client, String(workflow.upload_id), async () => {
+      const updatedResult = await client.query(
+        `UPDATE approval_workflows
+            SET status = 'published', published_by = $2, published_at = NOW(), updated_at = NOW()
+          WHERE id = $1
+          RETURNING id::text, upload_id::text, period, status,
+                    submitted_by, submitted_at, reviewed_by, reviewed_at,
+                    review_notes, review_metadata, approved_by, approved_at,
+                    published_by, published_at, created_at, updated_at`,
+        [String(workflow.id), actor.id]
+      );
 
-    await publishSupersededFigures(client, String(workflow.upload_id));
-    await appendTransition(client, String(workflow.id), 'publish', 'approved', 'published', actor);
-    const published = rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
-    await tellAbout(client, 'published', published, actor);
-    return { published, deliveries: await announcePublication(client, published.uploadId, published.period ?? null) };
+      await publishSupersededFigures(client, String(workflow.upload_id));
+      await appendTransition(client, String(workflow.id), 'publish', 'approved', 'published', actor);
+      const published = rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
+      await tellAbout(client, 'published', published, actor);
+      return published;
+    });
   });
   // Publishing changes what visitors see, so the figures are rebuilt at once.
   if (await refreshRevenue()) await releaseDeliveries(deliveries);

@@ -11,6 +11,8 @@ import type { SignedInUser } from "./auth";
 const PREFIX = "petakeu-data:";
 const PERSON_KEY = "petakeu-last-person";
 const SAVED_AT = "x-saved-at";
+/** Another version of the app may expect answers of another shape. */
+const RELEASE = "x-release";
 /** Without contact for this long, nobody may read on. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ANSWERS = 80;
@@ -25,13 +27,14 @@ export const isKept = (url: string, method = "GET") => method.toUpperCase() === 
 /** `stillTheirs` is asked again after writing: the person may have signed out meanwhile. */
 export async function keepAnswer(userId: string | null, url: string, data: unknown, stillTheirs: () => boolean): Promise<void> {
   try {
+    if (!stillTheirs()) return;
     const store = await storage()?.open(storeOf(userId));
     if (!store) return;
     const old = await store.keys();
     for (const request of old.slice(0, Math.max(0, old.length - MAX_ANSWERS))) await store.delete(request);
     // Deleted first, so that the order of the keys is the order of use.
     await store.delete(url);
-    await store.put(url, new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json", [SAVED_AT]: String(Date.now()) } }));
+    await store.put(url, new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json", [SAVED_AT]: String(Date.now()), [RELEASE]: __RELEASE__ } }));
     if (!stillTheirs()) await storage()?.delete(storeOf(userId));
   } catch {
     // A full disk or a private window: reading on without a connection is a convenience, not a promise.
@@ -42,7 +45,7 @@ export async function keptAnswer(userId: string | null, url: string): Promise<{ 
   try {
     const answer = await storage()?.match(url, { cacheName: storeOf(userId) });
     const savedAt = Number(answer?.headers.get(SAVED_AT));
-    return answer && Date.now() - savedAt < MAX_AGE_MS ? { data: await answer.json(), savedAt } : null;
+    return answer && answer.headers.get(RELEASE) === __RELEASE__ && Date.now() - savedAt < MAX_AGE_MS ? { data: await answer.json(), savedAt } : null;
   } catch {
     return null;
   }
@@ -80,6 +83,7 @@ async function dropStores(which: (name: string) => boolean): Promise<void> {
 // ── What is on screen ────────────────────────────────────────────────────────
 
 let oldest: number | null = null;
+let timesKept = 0;
 const listeners = new Set<() => void>();
 function setOldest(next: number | null) {
   if (next === oldest) return;
@@ -87,8 +91,17 @@ function setOldest(next: number | null) {
   for (const listener of listeners) listener();
 }
 
-export const showsKept = (savedAt: number) => setOldest(oldest === null ? savedAt : Math.min(oldest, savedAt));
+export const showsKept = (savedAt: number) => {
+  timesKept += 1;
+  setOldest(oldest === null ? savedAt : Math.min(oldest, savedAt));
+};
 export const showsLive = () => setOldest(null);
+/** Runs `reload`; what is on screen is live afterwards, unless kept answers had to do again. */
+export async function goingLive(reload: () => Promise<unknown>): Promise<void> {
+  const before = timesKept;
+  await reload();
+  if (timesKept === before) showsLive();
+}
 
 /** When the oldest kept answer on screen was saved; null while everything is live. */
 export function useKeptSince(): number | null {

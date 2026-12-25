@@ -306,6 +306,8 @@ export default defineConfig(({ mode }) => {
     // Small files would otherwise become data: addresses, which the content policy refuses for fonts.
     build: { assetsInlineLimit: 0 },
     plugins: [react(), serviceWorker(), useMsw && devMockServerPlugin()],
+    // Named by whoever builds a release; otherwise each build is one of its own.
+    define: { __RELEASE__: JSON.stringify(process.env.PETAKEU_RELEASE || Date.now().toString(36)) },
     test: {
       globals: true,
       environment: "jsdom",

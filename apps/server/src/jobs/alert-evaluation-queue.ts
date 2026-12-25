@@ -2,10 +2,10 @@ import { Worker, type Job, type Queue } from 'bullmq';
 
 import { evaluateAlerts } from '../services/alert-service';
 import { logger } from '../utils/logger';
+import { PERIOD_PATTERN } from '../utils/period';
 
 import { QUEUES, getQueue, workerOptions, soon } from './queues';
 
-const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export interface AlertEvaluationJobData {
   /** YYYY-MM */

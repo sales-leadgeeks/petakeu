@@ -4,10 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { z } from 'zod';
 
 import { getPgPool } from '../db/postgres';
-import { invalidateCaches } from '../db/redis';
+import { connectedRedisClient, invalidateCaches } from '../db/redis';
 import { createApp } from '../server';
 import { warnAboutExpiringKeys } from '../services/api-key-service';
 import { approveWorkflow, publishWorkflow, reviewWorkflow, submitUpload } from '../services/approval-service';
+import { refreshRevenue } from '../services/revenue-read-model';
 import { resealWebhookSecrets, sendDueWebhooks, signWebhook } from '../services/webhook-service';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts, requestJson, testAccount } from '../test-utils/integration';
 import { admin as importer, importRows, regionId, resetRevenue } from '../test-utils/revenue-fixtures';
@@ -56,6 +57,7 @@ describe('the integration API', { timeout: 60_000 }, () => {
     app = await listenApp(await createApp());
   });
   const cleanUp = async () => {
+    await (await connectedRedisClient()).del('petakeu:rate:unknown-api-key:127.0.0.1');
     await pool().query('DELETE FROM api_keys');
     await pool().query('DELETE FROM webhooks');
     await removeTestAccounts();
@@ -123,6 +125,11 @@ describe('the integration API', { timeout: 60_000 }, () => {
       expect(statuses).toEqual([...Array<number>(10).fill(200), 429, 429]);
       expect((await read(slow.key, '/revenue-types')).response.headers.get('retry-after')).toMatch(/^\d+$/);
       expect((await read(other.key, '/revenue-types')).status).toBe(200);
+      // Keys are not counted with the people behind the same address, but guesses are.
+      for (let i = 0; i < 110; i += 1) statuses.push((await read(`petakeu_guess${i}`, '/revenue-types')).status);
+      expect([statuses.at(-20), statuses.at(-1)]).toEqual([401, 429]);
+      expect((await requestJson(app.baseUrl, '/api/auth/options')).status).toBe(200);
+      expect((await read(other.key, '/revenue-types')).status).toBe(200);
       vi.stubEnv('RATE_LIMIT_FACTOR', undefined);
     });
 
@@ -164,6 +171,11 @@ describe('the integration API', { timeout: 60_000 }, () => {
       expect(others).toEqual([]);
       expect(month).toMatchObject({ period: '2026-05', reportedRegions: 2 });
       expect(Date.now() - Date.parse(month.publishedAt!)).toBeLessThan(60_000);
+      // Published, but not in the figures yet: the date must not run ahead of them.
+      await pool().query('UPDATE approval_workflows SET figures_visible_at = NULL');
+      expect((await readAs(z.array(integrationPeriod), key, '/periods'))[0].publishedAt).toBeNull();
+      await refreshRevenue();
+      expect((await readAs(z.array(integrationPeriod), key, '/periods'))[0].publishedAt).not.toBeNull();
       expect(await readAs(z.array(integrationRegion), key, '/regions')).toHaveLength(552);
       expect((await readAs(z.array(integrationRevenueType), key, '/revenue-types')).map((type) => type.code)).toContain('pkb');
     });
@@ -187,7 +199,7 @@ describe('the integration API', { timeout: 60_000 }, () => {
 
     it('explain a wrong question, and need not be sent twice', async () => {
       const { key } = await makeKey();
-      for (const [query, words] of [['', /period wajib/], ['?period=2026-13', /YYYY-MM/], ['?period=2026-05&province=jateng', /kode BPS/], ['?period=2026-05&province=99', /tidak ditemukan/], ['?period=2026-05&type=parkir', /tidak dikenali/], ['?period=2026-05&perod=1', /./], ['?period=2026-05&period=2026-06', /period/]] as const) {
+      for (const [query, words] of [['', /period wajib/], ['?period=2026-13', /YYYY-MM/], ['?period=0000-01', /YYYY-MM/], ['?period=2026-05&province=jateng', /kode BPS/], ['?period=2026-05&province=99', /tidak ditemukan/], ['?period=2026-05&type=parkir', /tidak dikenali/], ['?period=2026-05&perod=1', /./], ['?period=2026-05&period=2026-06', /period/]] as const) {
         const { status, body } = await read(key, `/revenue${query}`);
         expect([status, words.test(body.error)], `${query}: ${body.error}`).toEqual([400, true]);
       }
@@ -247,6 +259,19 @@ describe('the integration API', { timeout: 60_000 }, () => {
       expect(await sendDueWebhooks()).toBe(0);
       expect((await asAdmin('DELETE', `/webhooks/${webhook.id}`)).status).toBe(204);
       expect((await asAdmin('POST', `/webhooks/${webhook.id}/ping`)).status).toBe(404);
+    });
+
+    it('is told what changed for the public, and nothing when nothing did', async () => {
+      await make();
+      const both = (kudus: number) => [['3319', 'Kabupaten Kudus', '2026-05', 'PKB', kudus, ''], ['3320', 'Kabupaten Jepara', '2026-04', 'PKB', 100, '']];
+      await publish(both(100));
+      await publish(both(150));
+      await publish([...both(150), ['3319', 'Kabupaten Kudus', '2026-05', 'BBNKB', '', '']]);
+      await sendDueWebhooks();
+      expect(calls.map(({ body }) => (JSON.parse(body) as { data: unknown }).data)).toEqual([
+        { periods: ['2026-04', '2026-05'], regionCodes: ['3319', '3320'] },
+        { periods: ['2026-05'], regionCodes: ['3319'] },
+      ]);
     });
 
     it('is called again with the same id when it fails, and then waits for an administrator', async () => {

@@ -7,6 +7,9 @@ interface ImportMetaEnv {
   readonly VITE_USE_MSW?: string;
 }
 
+/** Changes with every release; see `vite.config.ts`. */
+declare const __RELEASE__: string;
+
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }

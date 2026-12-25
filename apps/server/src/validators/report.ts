@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { readLogo } from "../reports/report-logo";
+import { PERIOD_PATTERN } from '../utils/period';
 
 import type { ReportBranding, ReportRankingCriterion, ReportType } from "../types/report";
 
@@ -35,7 +36,7 @@ const reportLogoInputSchema = z.union([
   z.object({ dataUri: logoDataUriSchema }).strict(),
 ]);
 
-const reportPeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Periode harus berformat YYYY-MM");
+const reportPeriodSchema = z.string().regex(PERIOD_PATTERN, "Periode harus berformat YYYY-MM");
 const amountBasisSchema = z.enum(["gross", "share", "net"]);
 const rankingCriterionSchema = z.enum([
   "total",

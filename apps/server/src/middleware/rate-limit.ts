@@ -42,6 +42,8 @@ const byToken = (req: Request) => {
   const account = accountOfToken(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]);
   return account ? `account:${account}` : byAddress(req);
 };
+/** Another system: counted by its key, not with everyone else behind its address. */
+const sendsApiKey = (req: Request) => req.path.startsWith('/integration/') && /^Bearer petakeu_/i.test(req.headers.authorization ?? '');
 /** Use after `requireAuth`. */
 export const byAccount = (req: Request) => req.user?.sub ?? byAddress(req);
 
@@ -115,9 +117,11 @@ export function rateLimit({ name, limit, windowSeconds, keyOf, failuresOnly }: R
 const MINUTE = 60;
 
 /** Everything together, for scripts that hammer the server. Opening a page takes 5 to 15 requests. */
-export const apiLimit = rateLimit({ name: 'api', limit: 3000, windowSeconds: 5 * MINUTE, keyOf: byToken });
+export const apiLimit = rateLimit({ name: 'api', limit: 3000, windowSeconds: 5 * MINUTE, keyOf: (req) => (sendsApiKey(req) ? null : byToken(req)) });
 /** Guessing passwords, codes and links over many accounts; single accounts have their own lock. An office may sign in at eight all together. */
 export const signInLimit = rateLimit({ name: 'sign-in', limit: 100, windowSeconds: 10 * MINUTE, keyOf: byAddress, failuresOnly: true });
+/** Keys have limits of their own; this one is for whoever sends keys that do not exist. Valid keys never meet it. */
+export const unknownKeyLimit = rateLimit({ name: 'unknown-api-key', limit: 100, windowSeconds: 10 * MINUTE, keyOf: byAddress });
 /** Each of these may send an e-mail to someone. */
 export const mailLimit = rateLimit({ name: 'mail', limit: 20, windowSeconds: 60 * MINUTE, keyOf: byAddress });
 export const uploadLimit = rateLimit({ name: 'upload', limit: 30, windowSeconds: 10 * MINUTE, keyOf: byAccount });

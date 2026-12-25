@@ -4,6 +4,7 @@ import { inTransaction } from '../db/transaction';
 import { periodLabel } from '../reports/report-sections';
 import { logger } from '../utils/logger';
 import { alertsCreated } from '../utils/metrics';
+import { PERIOD_PATTERN } from '../utils/period';
 
 import { defisitwatchService } from './defisitwatch-service';
 import { queueMails } from './mail-outbox';
@@ -30,7 +31,6 @@ export interface AlertEvaluationResult {
   expected?: number;
 }
 
-const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const SYSTEM = 'system:alerts';
 export const RESOLVED_NOTE = 'Ditutup otomatis: wilayah tidak lagi berstatus demikian pada periode ini';
 export const RETURNED_NOTE = 'Dibuka otomatis: setelah perubahan data, wilayah kembali berstatus demikian';

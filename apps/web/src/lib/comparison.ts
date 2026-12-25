@@ -29,6 +29,8 @@ export function comparisonGap({ reason, differing }: Comparison): string | null 
       return "Bulan yang dilaporkan berbeda";
     case "different_regions":
       return `${formatNumber(differing ?? 0)} wilayah hanya melapor di salah satu periode`;
+    case "different_types":
+      return differing && differing > 1 ? `Jenis penerimaan yang dilaporkan berbeda di ${formatNumber(differing)} wilayah` : "Jenis penerimaan yang dilaporkan berbeda";
     default:
       return null;
   }

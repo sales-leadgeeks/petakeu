@@ -3,7 +3,7 @@ import L, { type LeafletMouseEvent } from "leaflet";
 import { CircleMarker, GeoJSON, MapContainer, TileLayer, ZoomControl, useMap, useMapEvents } from "react-leaflet";
 
 import { useBoundaries } from "../../hooks/useChoropleth";
-import { describeAnomaly } from "../../lib/comparison";
+import { COMPARISON_LABELS, describeAnomaly } from "../../lib/comparison";
 import { formatCurrency } from "../../lib/format";
 import { UNPUBLISHED_LABEL } from "../../lib/labels";
 import { ZERO_CLASS, classColor } from "../../lib/map-palette";
@@ -15,6 +15,7 @@ import { useIsDarkClass } from "./useIsDarkClass";
 
 import type { Feature, GeoJsonObject } from "geojson";
 import type { LegendItem } from "../dashboard/LegendCard";
+import type { ComparisonMode } from "../../types/comparison";
 import type { ChoroplethFeatureProperties, ChoroplethResponse } from "../../types/geo";
 
 const DEFAULT_CENTER: [number, number] = [-2.5, 118];
@@ -94,7 +95,7 @@ function WatchZoom({ onClose }: { onClose: () => void }) {
   return null;
 }
 
-function tooltipHtml(region: RegionStat, isPublic: boolean): string {
+function tooltipHtml(region: RegionStat, isPublic: boolean, comparison: ComparisonMode | undefined): string {
   const value = !region.reported ? missingLabel(isPublic) : !isPublic && region.value !== null ? formatCurrency(region.value) : region.classLabel;
   const note = region.unpublished
     ? UNPUBLISHED_LABEL
@@ -104,7 +105,7 @@ function tooltipHtml(region: RegionStat, isPublic: boolean): string {
   const change = region.comparison?.percentage ?? null;
   return `<div class="p-1.5">
     <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-heading">${escapeHtml(region.name)}</div>
-    <div class="text-sm font-extrabold text-slate-900 font-mono mt-0.5">${escapeHtml(value)}${change === null ? "" : ` <span class="text-xs font-bold">(${escapeHtml(formatPercent(change, true))})</span>`}</div>
+    <div class="text-sm font-extrabold text-slate-900 font-mono mt-0.5">${escapeHtml(value)}${change === null ? "" : ` <span class="text-xs font-bold">(${comparison ? `${COMPARISON_LABELS[comparison].short} ` : ""}${escapeHtml(formatPercent(change, true))})</span>`}</div>
     ${region.anomaly ? `<div class="mt-1 max-w-56 whitespace-normal text-[11px] font-semibold text-amber-800 dark:text-amber-300">${escapeHtml(describeAnomaly(region.anomaly))}</div>` : ""}
     <div class="text-[10px] text-slate-500 mt-1 border-t border-slate-200 pt-1">${escapeHtml(note)}</div>
   </div>`;
@@ -179,7 +180,7 @@ export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHigh
       mouseover: (event: LeafletMouseEvent) => {
         path.setStyle({ weight: 3, color: "#0284c7", fillOpacity: 0.85 });
         path
-          .bindTooltip(tooltipHtml(region, latest.current.isPublic), {
+          .bindTooltip(tooltipHtml(region, latest.current.isPublic, data.metadata.comparison?.mode), {
             direction: "top",
             offset: L.point(0, -10),
             opacity: 1,

@@ -4,6 +4,7 @@ import { COMPARISON_LABELS } from "../../lib/comparison";
 import { sortRows, useSortState } from "../../lib/table";
 import { AMOUNT_BASIS_LABELS } from "../../lib/labels";
 import { QueryState } from "../ui/QueryState";
+import { ChangeValue } from "../ui/ChangeValue";
 import { Rupiah } from "../ui/Rupiah";
 import { SortableHeader } from "../ui/SortableHeader";
 
@@ -20,7 +21,7 @@ const SORT_VALUES: Record<SortKey, (province: AnalyticsProvinceMetric) => string
   actual: (province) => province.actual,
   target: (province) => province.target,
   achievement: (province) => province.achievementPercentage,
-  growth: (province) => province.growthPercentage
+  growth: (province) => province.comparison.percentage
 };
 
 export function ProvinceComparison({ data, amountBasis, comparison }: { data: AnalyticsProvinceMetric[]; amountBasis: AnalyticsAmountBasis; comparison: ComparisonMode }) {
@@ -56,14 +57,14 @@ export function ProvinceComparison({ data, amountBasis, comparison }: { data: An
                   <td className={cellClass}><Rupiah value={province.actual} compact={false} /></td>
                   <td className={cellClass}><Rupiah value={province.target} compact={false} /></td>
                   <td className={cellClass}>{formatPercent(province.achievementPercentage)}</td>
-                  <td className={cellClass}>{formatPercent(province.growthPercentage, true)}</td>
+                  <td className={cellClass}><ChangeValue value={province.comparison} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {data.some((province) => province.growthPercentage === null) && (
-          <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Tanda — pada {COMPARISON_LABELS[comparison].short}: kabupaten/kota yang melapor tidak sama dengan periode pembanding.</p>
+        {data.some((province) => province.comparison.percentage === null) && (
+          <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Tanda — pada {COMPARISON_LABELS[comparison].short}: kedua periode tidak dapat dibandingkan. Arahkan penunjuk ke tandanya untuk melihat sebabnya.</p>
         )}
       </QueryState>
     </AnalyticsSection>

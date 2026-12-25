@@ -1,8 +1,9 @@
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "../../api/client";
 import { getAuthState, signIn, signOut } from "../auth";
-import { isKept, keepAnswer, keptAnswer } from "../kept-data";
+import { goingLive, isKept, keepAnswer, keptAnswer, showsKept, showsLive, useKeptSince } from "../kept-data";
 
 import type { SignedInSession } from "../auth";
 
@@ -74,6 +75,52 @@ describe("kept answers", () => {
     await keepAnswer("ani", "http://localhost/api/geo/late", { data: [2] }, () => getAuthState().epoch === epoch);
     await settle();
     expect([...kept.stores.keys()]).toEqual([]);
+  });
+
+  it("do not include an answer that arrives after its owner has left, for them or for whoever is next", async () => {
+    let arrive!: (response: Response) => void;
+    fetchMock.mockImplementation(() => new Promise((resolve) => { arrive = resolve; }));
+    for (const leave of [() => signOut(async () => undefined), () => signIn(async () => person("budi"))]) {
+      await signIn(async () => person("ani"));
+      const asked = apiClient.getPeriods();
+      await vi.waitFor(() => expect(arrive).toBeDefined());
+      await leave();
+      arrive(json(["rahasia Ani"]));
+      await asked;
+      await settle();
+      expect([...kept.stores.keys()]).toEqual([]);
+      arrive = undefined as never;
+    }
+  });
+
+  it("are not shown to whoever signs in while the server does not answer", async () => {
+    await keepAnswer("budi", "http://localhost/api/geo/periods", { data: ["Budi"] }, () => true);
+    let fail!: (error: Error) => void;
+    fetchMock.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const asked = apiClient.getPeriods();
+    await vi.waitFor(() => expect(fail).toBeDefined());
+    await signIn(async () => person("budi"));
+    await keepAnswer("budi", "http://localhost/api/geo/periods", { data: ["Budi"] }, () => true);
+    fail(new TypeError("Failed to fetch"));
+    await expect(asked).rejects.toThrow();
+  });
+
+  it("are not read by another version of the app", async () => {
+    await keepAnswer("ani", "http://localhost/api/geo/periods", { data: [1] }, () => true);
+    const store = kept.stores.get("petakeu-data:ani")!;
+    for (const [url, response] of store) store.set(url, new Response(response.body, { headers: { "x-saved-at": response.headers.get("x-saved-at")!, "x-release": "another" } }));
+    expect(await keptAnswer("ani", "http://localhost/api/geo/periods")).toBeNull();
+  });
+
+  it("are called old until the new ones are there", async () => {
+    const { result } = renderHook(() => useKeptSince());
+    act(() => showsKept(1000));
+    await act(() => goingLive(async () => { expect(result.current).toBe(1000); }));
+    expect(result.current).toBeNull();
+    act(() => showsKept(1000));
+    await act(() => goingLive(async () => showsKept(2000)));
+    expect(result.current).toBe(1000);
+    act(() => showsLive());
   });
 
   it("are limited in number and in age", async () => {

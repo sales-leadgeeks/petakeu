@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { COMPARISON_MODES } from '../types/comparison';
 import { DEFAULT_REVENUE_TYPE } from '../types/revenue';
-import { addMonths, currentPeriod, monthCount } from '../utils/period';
+import { addMonths, currentPeriod, monthCount, PERIOD_PATTERN } from '../utils/period';
 
 import type { AmountBasis, RankingCriterion } from '../types/analytics';
 import type { ComparisonMode } from '../types/comparison';
@@ -11,7 +11,6 @@ export const MAX_ANALYTICS_MONTHS = 24;
 export const MAX_PROVINCE_FILTER_IDS = 100;
 export const MAX_RANKING_LIMIT = 100;
 
-const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export const analyticsPeriodSchema = z
   .string()

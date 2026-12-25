@@ -5,9 +5,9 @@ import { compare, comparisonWindows } from './comparison-service';
 
 import type { RegionSeries } from './revenue-read-model';
 
-const region = (regionId: string, amounts: Record<string, number>): RegionSeries => ({
+const region = (regionId: string, amounts: Record<string, number>, types: Record<string, string> = {}): RegionSeries => ({
   regionId, regionName: regionId, provinceId: 'p', provinceName: 'P',
-  months: new Map(Object.entries(amounts).map(([month, amount]) => [month, { gross: `${amount}.00`, share: '0.00', net: `${amount}.00` }])),
+  months: new Map(Object.entries(amounts).map(([month, amount]) => [month, { gross: `${amount}.00`, share: '0.00', net: `${amount}.00`, types: types[month] ?? 'setoran' }])),
 });
 
 describe('comparisonWindows', () => {
@@ -39,6 +39,12 @@ describe('compare', () => {
   it('wants the same months of a quarter, not just as many', () => {
     expect(compare([region('a', { '2026-01': 1, '2026-02': 1, '2026-04': 2, '2026-05': 2 })], qoq, 'gross')).toMatchObject({ percentage: 100 });
     expect(compare([region('a', { '2026-01': 1, '2026-05': 2 })], qoq, 'gross')).toMatchObject({ percentage: null, reason: 'different_months', differing: 1 });
+  });
+
+  it('does not take a type that is still missing for a fall', () => {
+    const partly = region('a', { '2025-05': 1000, '2026-05': 110 }, { '2025-05': 'bphtb,pkb', '2026-05': 'pkb' });
+    expect(compare([partly], yoy, 'gross')).toEqual({ current: 110, previous: 1000, percentage: null, reason: 'different_types', differing: 1 });
+    expect(compare([region('b', { '2025-05': 1, '2026-05': 1 }), partly], yoy, 'gross')).toMatchObject({ percentage: null, reason: 'different_types', differing: 1 });
   });
 
   it('takes a reported zero now for what it is', () => {

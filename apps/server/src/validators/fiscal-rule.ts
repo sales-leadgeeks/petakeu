@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-const period = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Periode harus berformat YYYY-MM');
+import { PERIOD_PATTERN } from '../utils/period';
+
+const period = z.string().regex(PERIOD_PATTERN, 'Periode harus berformat YYYY-MM');
 const reason = z.string().trim().min(5, 'Alasan minimal 5 karakter').max(500, 'Alasan maksimal 500 karakter');
 
 export const fiscalRuleSchema = z

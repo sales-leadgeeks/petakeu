@@ -76,7 +76,7 @@ export function Topbar({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="w-full cursor-pointer rounded-full border border-slate-200/80 bg-slate-50/80 py-2.5 pl-11 pr-12 text-left text-sm text-slate-600 outline-none transition hover:border-emerald-500 hover:bg-white focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 font-medium dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-400 dark:hover:border-emerald-500 dark:hover:bg-slate-800 dark:focus:bg-slate-800"
+            className="w-full cursor-pointer truncate rounded-full border border-slate-200/80 bg-slate-50/80 py-2.5 pl-11 pr-12 text-left text-sm text-slate-600 outline-none transition hover:border-emerald-500 hover:bg-white focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 font-medium dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-400 dark:hover:border-emerald-500 dark:hover:bg-slate-800 dark:focus:bg-slate-800"
           >
             Cari Wilayah / Provinsi / Kab / Kota...
           </button>

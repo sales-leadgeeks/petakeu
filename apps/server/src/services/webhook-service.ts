@@ -85,20 +85,38 @@ async function queue(db: Queryable, event: WebhookEvent, options: { webhookId?: 
 /** False when there is no such webhook. */
 export const pingWebhook = async (id: string): Promise<boolean> => (await queue(getPgPool(), { type: 'ping', data: {} }, { webhookId: id, delayMinutes: 0 })).length > 0;
 
-/**
- * Part of the publication: written in its transaction. Whoever is told reads the
- * figures at once, so the calls wait for `releaseDeliveries`; if that never
- * comes, until the next scheduled refresh of the figures has surely passed.
- */
-export async function announcePublication(client: Queryable, uploadId: string, fallbackPeriod: string | null): Promise<string[]> {
-  const { rows } = await client.query<{ periods: string[] | null; codes: string[] | null }>(
-    `SELECT array_agg(DISTINCT to_char(s.period, 'YYYY-MM')) AS periods, array_agg(DISTINCT r.code_bps) AS codes
-       FROM staged_upload_rows s JOIN regions r ON r.id = s.region_id WHERE s.upload_id = $1 AND NOT s.excluded AND s.period IS NOT NULL`,
+/** What the public can read about the places in an upload: a fingerprint for each region and month. */
+async function publicFigures(db: Queryable, uploadId: string): Promise<Map<string, string>> {
+  const { rows } = await db.query<{ place: string; figures: string }>(
+    `WITH places AS (
+       SELECT region_id, period FROM staged_upload_rows WHERE upload_id = $1 AND NOT excluded AND region_id IS NOT NULL AND period IS NOT NULL
+       UNION SELECT region_id, period FROM payments WHERE upload_id = $1)
+     SELECT to_char(places.period, 'YYYY-MM') || ' ' || r.code_bps AS place,
+            COALESCE((SELECT string_agg(concat_ws(':', p.revenue_type, p.public_gross_amount, p.public_share_amount, p.public_net_amount), ',' ORDER BY p.revenue_type, p.public_gross_amount)
+                        FROM payment_facts p WHERE p.region_id = places.region_id AND p.period = places.period AND p.public_gross_amount IS NOT NULL), '') || '|' ||
+            COALESCE((SELECT string_agg(concat_ws(':', t.revenue_type, t.public_target), ',' ORDER BY t.revenue_type)
+                        FROM target_facts t WHERE t.region_id = places.region_id AND t.period = places.period AND t.public_target IS NOT NULL), '') AS figures
+       FROM places JOIN regions r ON r.id = places.region_id`,
     [uploadId],
   );
-  const periods = rows[0]?.periods ?? (fallbackPeriod ? [fallbackPeriod] : []);
-  if (periods.length === 0) return [];
-  return queue(client, { type: 'period.published', data: { periods, regionCodes: rows[0]?.codes ?? [] } }, { delayMinutes: 20 });
+  return new Map(rows.map((row) => [row.place, row.figures]));
+}
+
+/**
+ * Runs `publish` and writes a call for each webhook about what that changed for
+ * the public, in the same transaction. Whoever is told reads the figures at once,
+ * so the calls wait for `releaseDeliveries`; if that never comes, until the next
+ * scheduled refresh of the figures has surely passed.
+ */
+export async function announcingChanges<T>(client: Queryable, uploadId: string, publish: () => Promise<T>): Promise<{ result: T; deliveries: string[] }> {
+  const { rowCount } = await client.query('SELECT 1 FROM webhooks LIMIT 1');
+  const before = rowCount ? await publicFigures(client, uploadId) : null;
+  const result = await publish();
+  if (!before) return { result, deliveries: [] };
+  const changed = [...(await publicFigures(client, uploadId))].filter(([place, figures]) => before.get(place) !== figures).map(([place]) => place.split(' '));
+  if (changed.length === 0) return { result, deliveries: [] };
+  const [periods, regionCodes] = [0, 1].map((part) => [...new Set(changed.map((place) => place[part]))].sort());
+  return { result, deliveries: await queue(client, { type: 'period.published', data: { periods, regionCodes } }, { delayMinutes: 20 }) };
 }
 
 /** The publication is done by now, so this may fail: the calls are then only later. */
@@ -149,12 +167,12 @@ async function deliver(delivery: ClaimedDelivery): Promise<void> {
   const retryIn = delivery.type === 'ping' ? undefined : RETRY_MINUTES[delivery.attempts - 1];
   const status = failure === null ? 'delivered' : retryIn === undefined ? 'failed' : 'waiting';
   if (failure !== null) logger.warn({ deliveryId: delivery.id, attempts: delivery.attempts, status, failure }, '[webhook] Not delivered');
-  await getPgPool().query(
+  const { rowCount } = await getPgPool().query(
     `UPDATE webhook_deliveries SET status = $2, last_result = $3, delivered_at = CASE WHEN $2 = 'delivered' THEN NOW() END, next_attempt_at = NOW() + make_interval(mins => $4) WHERE id = $1`,
     [delivery.id, status, failure ?? 'Diterima', retryIn ?? 0],
   );
-  // A test is looked at by whoever asked for it.
-  if (status === 'failed' && delivery.type !== 'ping') await reportSystemFailure(getPgPool());
+  // A test is looked at by whoever asked for it. Without a row, someone has deleted the webhook meanwhile.
+  if (rowCount && status === 'failed' && delivery.type !== 'ping') await reportSystemFailure(getPgPool());
 }
 
 /** Sends what is due. Safe to run in several processes at once. */

@@ -1,6 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 
+import { PERIOD_PATTERN } from '../utils/period';
+
 import type { NextFunction, Request, Response } from 'express';
 
 const REQUEST_ID_HEADER = 'x-request-id';
@@ -8,7 +10,6 @@ const MAX_REQUEST_ID_LENGTH = 128;
 const MAX_LOG_FIELD_LENGTH = 128;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]+$/;
 const LOG_FIELD_PATTERN = /^[A-Za-z0-9._:@/-]+$/;
-const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export interface RequestLogContext {
   request_id: string;

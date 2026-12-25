@@ -11,6 +11,7 @@ import { formatAmount, formatPeriod } from "./analytics-utils";
 
 import type { AnalyticsAmountBasis, AnalyticsTrendPoint } from "../../types/analytics";
 
+const SERIES_LABELS: Record<string, string> = { actual: "Realisasi", targetedGross: "Realisasi yang bertarget", target: "Target" };
 const MODES = [{ value: "cumulative", label: "Kumulatif" }, { value: "monthly", label: "Per bulan" }] as const;
 
 interface MonthlyTrendChartProps {
@@ -28,7 +29,7 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
   // Targets are set on gross revenue; next to share or net they would mislead.
   const showTarget = amountBasis === "gross";
   // Revenue without a target is not progress towards one, so the two lines cannot simply be compared.
-  const partlyTargeted = showTarget && data.some((point) => point.target !== null && point.targetedGross !== point.actual);
+  const partlyTargeted = showTarget && data.some((point) => point.target !== null) && data.some((point) => point.actual !== null && (point.targetedGross ?? 0) !== point.actual);
 
   return (
     <AnalyticsSection
@@ -41,7 +42,7 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
       title={cumulative ? "Setoran kumulatif terhadap target" : "Setoran dan target tiap bulan"}
       description={
         showTarget
-          ? `${cumulative ? `Jumlah sejak ${formatPeriod(data[0]?.period)}, sampai bulan terakhir yang dilaporkan.` : "Bulan tanpa laporan dibiarkan kosong."}${partlyTargeted ? ` Sebagian setoran belum memiliki target${cumulative ? "" : "; lihat tabel untuk setoran yang bertarget"}.` : ""}`
+          ? `${cumulative ? `Jumlah sejak ${formatPeriod(data[0]?.period)}, sampai bulan terakhir yang dilaporkan.` : "Bulan tanpa laporan dibiarkan kosong."}${partlyTargeted ? ` Sebagian setoran belum memiliki target. ${cumulative ? "Bandingkan target dengan garis realisasi yang bertarget" : "Lihat tabel untuk setoran yang bertarget"}.` : ""}`
           : `Setoran ${AMOUNT_BASIS_LABELS[amountBasis].toLowerCase()}. Target hanya tersedia untuk basis bruto.`
       }
       eyebrow="Tren"
@@ -61,7 +62,7 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
             ...(showTarget
               ? [{ key: "target", header: "Target", numeric: true, render: (row: AnalyticsTrendPoint) => <Rupiah value={row.target} compact={false} /> }]
               : []),
-            ...(partlyTargeted && !cumulative
+            ...(partlyTargeted
               ? [{ key: "targeted", header: "Realisasi yang bertarget", numeric: true, render: (row: AnalyticsTrendPoint) => <Rupiah value={row.targetedGross} compact={false} /> }]
               : []),
             { key: "reported", header: "Wilayah melapor", numeric: true, render: (row) => row.reportedRegencies }
@@ -82,11 +83,12 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
               <YAxis tickFormatter={(value) => formatAmount(Number(value))} tickLine={false} axisLine={false} width={84} tick={{ fill: "var(--color-chart-axis)", fontSize: 11 }} />
               <Tooltip
                 labelFormatter={(label) => formatPeriod(String(label))}
-                formatter={(value, name) => [formatAmount(Number(value)), name === "actual" ? "Realisasi" : "Target"]}
+                formatter={(value, name) => [formatAmount(Number(value)), SERIES_LABELS[String(name)]]}
                 contentStyle={{ borderRadius: 14, borderColor: "var(--color-chart-tooltip-border)", fontSize: 12 }}
               />
-              <Legend formatter={(value) => (value === "actual" ? "Realisasi" : "Target")} wrapperStyle={{ fontSize: 12 }} />
+              <Legend formatter={(value) => SERIES_LABELS[String(value)]} wrapperStyle={{ fontSize: 12 }} />
               <Area type="monotone" dataKey="actual" stroke="var(--color-chart-actual)" strokeWidth={2.5} fill="url(#analytics-actual-fill)" dot={{ r: 3 }} />
+              {partlyTargeted && cumulative && <Line type="monotone" dataKey="targetedGross" stroke="var(--color-chart-actual)" strokeWidth={2} strokeDasharray="2 4" dot={false} />}
               {showTarget && <Line type="monotone" dataKey="target" stroke="var(--color-chart-target)" strokeWidth={2} strokeDasharray="6 5" dot={{ r: 2 }} />}
             </AreaChart>
           </ResponsiveContainer>

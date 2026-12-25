@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { renewSession, useAuth } from "../../lib/auth";
 import { formatDateTime } from "../../lib/format";
-import { showsLive, useKeptSince } from "../../lib/kept-data";
+import { goingLive, useKeptSince } from "../../lib/kept-data";
 
 const RETRY_MS = 30_000;
 
@@ -20,8 +20,9 @@ export function ConnectionBanner() {
     setTrying(true);
     try {
       await renewSession();
-      showsLive();
-      await queryClient.invalidateQueries();
+      // Pages opened before must not show their old figures again without this notice.
+      queryClient.removeQueries({ type: "inactive" });
+      await goingLive(() => queryClient.invalidateQueries());
     } catch {
       // Still away; the next attempt follows.
     } finally {

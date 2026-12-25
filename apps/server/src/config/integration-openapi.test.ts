@@ -15,7 +15,8 @@ describe('the OpenAPI document of the integration API', () => {
 
   it('is valid, references included', async () => {
     const validator = new Validator();
-    const result = await validator.validate(document);
+    // It writes into what it is given.
+    const result = await validator.validate(structuredClone(document));
     expect(result.errors ?? []).toEqual([]);
     expect(result.valid).toBe(true);
     expect(() => validator.resolveRefs()).not.toThrow();

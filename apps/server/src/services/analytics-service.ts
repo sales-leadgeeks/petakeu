@@ -185,13 +185,13 @@ async function fetchTrend(filter: RevenueFilter, params: AnalyticsOverviewParams
       GROUP BY months.period ORDER BY months.period`,
     sql.values,
   );
-  let sums: AnalyticsMonthlyTrendPoint['cumulative'] = { actual: null, target: null };
+  let sums: AnalyticsMonthlyTrendPoint['cumulative'] = { actual: null, target: null, targetedGross: null };
   const lastReported = rows.filter((row) => row.actual !== null).at(-1)?.period ?? '';
   return rows.map((row) => ({
     period: row.period,
     actual: toAmount(row.actual),
     // After the last report the sum would go on as a flat line that looks like months without revenue.
-    cumulative: (sums = { actual: row.period > lastReported ? null : sumAmounts([sums.actual, row.actual]), target: sumAmounts([sums.target, row.target]) }),
+    cumulative: (sums = { actual: row.period > lastReported ? null : sumAmounts([sums.actual, row.actual]), target: sumAmounts([sums.target, row.target]), targetedGross: row.period > lastReported ? null : sumAmounts([sums.targetedGross, row.targeted_gross]) }),
     target: toAmount(row.target),
     targetedGross: toAmount(row.targeted_gross),
     variance: subtractAmounts(row.targeted_gross, row.target),
@@ -255,7 +255,7 @@ function buildProvinceComparison(regions: OverviewRegion[], months: number, seri
         target: targets.target,
         variance: targets.variance,
         achievementPercentage: targets.achievementPercentage,
-        growthPercentage: compare(series.filter((region) => region.provinceId === members[0].provinceId), windows, basis).percentage,
+        comparison: compare(series.filter((region) => region.provinceId === members[0].provinceId), windows, basis),
         expectedReports,
         submittedReports,
         coveragePercentage: coverage(submittedReports, expectedReports),

@@ -8,7 +8,7 @@ import { resolveRequestScope } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
 import { parseBody } from '../utils/parse-body';
-import { currentPeriod } from '../utils/period';
+import { currentPeriod, PERIOD_PATTERN } from '../utils/period';
 import { requestParam } from '../utils/request-param';
 import { reportTemplateIdSchema, reportTemplateInputSchema } from '../validators/report-template';
 
@@ -40,7 +40,7 @@ const list = asyncHandler(async (_req: Request, res: Response) => {
 /** Figures for the preview: the asked month, or the latest one that has any. */
 const previewData = asyncHandler(async (req: Request, res: Response) => {
   const scope = await resolveRequestScope(req);
-  const { period } = parseBody(z.object({ period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Periode harus berbentuk YYYY-MM').optional() }), req.query);
+  const { period } = parseBody(z.object({ period: z.string().regex(PERIOD_PATTERN, 'Periode harus berbentuk YYYY-MM').optional() }), req.query);
   const [latest] = period ? [period] : await listPeriods(scope.unrestricted ? {} : { scope: scope.regionIds });
   res.json({ data: await getPreviewData(latest ?? currentPeriod(), scope) });
 });

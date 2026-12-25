@@ -1,5 +1,8 @@
 /** Fiscal periods are calendar months ("YYYY-MM") in Asia/Jakarta, whatever the server's own time zone. */
 
+/** YYYY-MM. PostgreSQL has no year 0, and nobody has figures from before 1900. */
+export const PERIOD_PATTERN = /^(?:19|2\d)\d{2}-(?:0[1-9]|1[0-2])$/;
+
 const JAKARTA_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 /** "YYYY-MM-DD" of the moment in Jakarta. */

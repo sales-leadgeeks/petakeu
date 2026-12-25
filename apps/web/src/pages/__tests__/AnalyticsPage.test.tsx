@@ -34,12 +34,12 @@ vi.mock("../../api/client", () => ({
 function overview(): AnalyticsOverview {
   return {
     ...emptyOverview("2025-08"),
-    monthlyTrend: [{ period: "2025-08", actual: 100, cumulative: { actual: 100, target: 200 }, target: 200, targetedGross: 100, variance: -100, reportedRegencies: 1 }],
+    monthlyTrend: [{ period: "2025-08", actual: 100, cumulative: { actual: 100, target: 200, targetedGross: 100 }, target: 200, targetedGross: 100, variance: -100, reportedRegencies: 1 }],
     topRegions: [regionMetric({ regionName: "Kota Contoh", rankingValue: 12.5 })],
     crossProvinceComparison: [
       {
         provinceId: "p1", provinceName: "Bali", actual: null, grossAmount: null, shareAmount: null, netAmount: null, target: 500, variance: null,
-        achievementPercentage: null, growthPercentage: null, expectedReports: 9, submittedReports: 0, coveragePercentage: 0
+        achievementPercentage: null, comparison: { current: null, previous: null, percentage: null, reason: "not_reported" }, expectedReports: 9, submittedReports: 0, coveragePercentage: 0
       }
     ],
     reportingMatrix: {

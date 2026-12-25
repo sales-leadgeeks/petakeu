@@ -88,11 +88,11 @@ describe("session store", () => {
   });
 
   it("renews a rejected token once for all requests that carried it", async () => {
-    const fresh = { userId: "u-1", token: "t-2" };
+    const fresh = { userId: "u-1", token: "t-2", epoch: 0 };
     await signIn(session("t-1"));
     fetchMock.mockImplementation(async () => answer(session("t-2")));
-    expect(await Promise.all([auth.replaceRejected({ userId: "u-1", token: "t-1" }), auth.replaceRejected({ userId: "u-1", token: "t-1" })])).toEqual([fresh, fresh]);
-    expect(await auth.replaceRejected({ userId: "u-1", token: "t-1" })).toEqual(fresh);
+    expect(await Promise.all([auth.replaceRejected({ userId: "u-1", token: "t-1", epoch: 0 }), auth.replaceRejected({ userId: "u-1", token: "t-1", epoch: 0 })])).toEqual([fresh, fresh]);
+    expect(await auth.replaceRejected({ userId: "u-1", token: "t-1", epoch: 0 })).toEqual(fresh);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -101,7 +101,7 @@ describe("session store", () => {
     auth.onIdentityChange(forget);
     await signIn(session("t-1"));
     fetchMock.mockResolvedValueOnce(answer(null));
-    expect(await auth.replaceRejected({ userId: "u-1", token: "t-1" })).toBeNull();
+    expect(await auth.replaceRejected({ userId: "u-1", token: "t-1", epoch: 0 })).toBeNull();
     expect(auth.getAuthState()).toMatchObject({ status: "visitor", expired: true });
     expect(forget).toHaveBeenCalledTimes(1);
     await signIn(session("t-9", { id: "u-2", role: "admin" }));
@@ -112,7 +112,7 @@ describe("session store", () => {
   it("does not send one person's request again as someone else", async () => {
     await signIn(session("t-1"));
     fetchMock.mockResolvedValueOnce(answer(session("t-2", { id: "u-2" })));
-    expect(await auth.replaceRejected({ userId: "u-1", token: "t-1" })).toBeNull();
+    expect(await auth.replaceRejected({ userId: "u-1", token: "t-1", epoch: 0 })).toBeNull();
     auth.userChanged({ ...session("t-1").user, name: "Nama Orang Lain" });
     expect(auth.getAuthState().user).toMatchObject({ id: "u-2", name: "Siti" });
   });
@@ -122,7 +122,7 @@ describe("session store", () => {
     fetchMock.mockResolvedValueOnce(answer(session("t-2", { id: "u-2" })));
     await expect(auth.getCredentials()).rejects.toThrow("Akun lain sudah masuk");
     // What the new person does next is theirs.
-    expect(await auth.getCredentials()).toEqual({ userId: "u-2", token: "t-2" });
+    expect(await auth.getCredentials()).toEqual({ userId: "u-2", token: "t-2", epoch: 1 });
   });
 
   it("lets a slow renewal finish before signing in, so that it cannot undo it", async () => {
@@ -136,6 +136,41 @@ describe("session store", () => {
     answerRenewal(answer(null));
     await Promise.all([renewal, signingIn]);
     expect(auth.getAuthState()).toMatchObject({ status: "signed-in", user: { id: "u-9" } });
+  });
+
+  describe("leaving a device", () => {
+    const asked = () => fetchMock.mock.calls.map(([url]) => new URL(String(url), "http://localhost").pathname.replace("/api", ""));
+
+    it("clears it at once, also when the server cannot be told", async () => {
+      await signIn(session("t-1"));
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+      expect(await auth.leaveDevice()).toBe(false);
+      expect(auth.getAuthState()).toMatchObject({ status: "visitor", user: null, epoch: 1 });
+      expect(JSON.stringify({ ...localStorage })).not.toContain("siti@contoh.go.id");
+      // After a reload the cookie of the session is still there. The server must hear of the sign-out before it is used.
+      vi.resetModules();
+      auth = await import("../auth");
+      await expect(auth.renewSession()).rejects.toThrow();
+      fetchMock.mockReset().mockImplementation(async (url) => (String(url).includes("/auth/logout") ? new Response(null, { status: 204 }) : answer(null)));
+      await auth.renewSession();
+      expect(asked()).toEqual(["/auth/logout", "/auth/refresh"]);
+      await auth.renewSession();
+      expect(asked().slice(2)).toEqual(["/auth/refresh"]);
+    });
+
+    it("tells the server right away when it can, and lets the next person in", async () => {
+      await signIn(session("t-1"));
+      fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+      expect(await auth.leaveDevice()).toBe(true);
+      expect(asked()).toEqual(["/auth/logout"]);
+      fetchMock.mockResolvedValue(new Response("", { status: 503 }));
+      await signIn(session("t-9", { id: "u-9" }));
+      expect(await auth.leaveDevice()).toBe(false);
+      await signIn(session("t-8", { id: "u-8" }));
+      fetchMock.mockReset().mockResolvedValue(answer(session("t-8b", { id: "u-8" })));
+      await auth.renewSession();
+      expect(asked()).toEqual(["/auth/refresh"]);
+    });
   });
 
   describe("without a connection", () => {

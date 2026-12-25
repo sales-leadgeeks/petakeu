@@ -571,6 +571,7 @@ ORDER BY month;
 | 033 | `saved_views.visibility` (`private` or `team`) | Pending release |
 | 034 | `system_failure` and `requeues` on `uploads` and `report_jobs`; mails can be `dismissed` | Pending release |
 | 035 | `api_keys`, `webhooks`, `webhook_deliveries` | Pending release |
+| 036 | `approval_workflows.figures_visible_at` | Pending release |
 
 ---
 

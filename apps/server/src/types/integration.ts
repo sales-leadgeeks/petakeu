@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { PERIOD_PATTERN } from '../utils/period';
+
 /** What a key may read besides regions, periods and revenue types, which every key may. */
 export const API_PERMISSIONS = ['revenue:read', 'targets:read'] as const;
 export type ApiPermission = (typeof API_PERMISSIONS)[number];
@@ -29,7 +31,7 @@ export interface ApiKey {
  */
 const code = (text: string, example: string) => z.string().describe(text).meta({ example });
 const amount = z.string().regex(/^-?\d+(\.\d+)?$/).describe('Rupiah, sebagai teks agar tidak ada pembulatan').meta({ example: '1250000000.00' });
-const period = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('Bulan, YYYY-MM').meta({ example: '2026-09' });
+const period = z.string().regex(PERIOD_PATTERN).describe('Bulan, YYYY-MM').meta({ example: '2026-09' });
 
 export const integrationRegion = z.strictObject({
   code: code('Kode BPS', '7371'),
@@ -42,7 +44,7 @@ export const integrationRevenueType = z.strictObject({ code: code('Kode jenis pe
 export const integrationPeriod = z.strictObject({
   period,
   reportedRegions: z.int().describe('Kabupaten/kota yang angkanya sudah dipublikasikan untuk bulan ini'),
-  publishedAt: z.iso.datetime().nullable().describe('Publikasi terakhir untuk bulan ini, null bila tidak tercatat'),
+  publishedAt: z.iso.datetime().nullable().describe('Sejak kapan angka terbaru bulan ini dapat dibaca, null bila tidak tercatat'),
 });
 const amounts = {
   gross: amount.nullable().describe('Setoran bruto. null: belum dilaporkan. "0.00": dilaporkan nihil'),
@@ -73,7 +75,7 @@ export type IntegrationRevenue = z.infer<typeof integrationRevenue>;
 export type IntegrationTargets = z.infer<typeof integrationTargets>;
 
 export const figuresQuery = z.strictObject({
-  period: z.string({ error: 'Parameter period wajib diisi dengan format YYYY-MM' }).regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Parameter period harus berformat YYYY-MM').describe('Bulan, YYYY-MM'),
+  period: z.string({ error: 'Parameter period wajib diisi dengan format YYYY-MM' }).regex(PERIOD_PATTERN, 'Parameter period harus berformat YYYY-MM').describe('Bulan, YYYY-MM'),
   province: z.string().regex(/^\d{2}$/, 'Parameter province harus berupa kode BPS provinsi dua angka').optional().describe('Hanya kabupaten/kota di provinsi ini: kode BPS dua angka'),
   type: z.string().regex(/^[a-z][a-z0-9_]{0,31}$/, 'Parameter type harus berupa satu kode jenis penerimaan').optional().describe('Hanya jenis penerimaan ini'),
 });

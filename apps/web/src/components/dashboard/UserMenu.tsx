@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { apiClient } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
-import { signOut, useAuth } from "../../lib/auth";
+import { leaveDevice, useAuth } from "../../lib/auth";
 import { ROLE_LABELS } from "../../lib/labels";
 import { loginPath } from "../../lib/return-path";
 
@@ -32,13 +32,14 @@ export function UserMenu({ themeLabel, onToggleTheme }: UserMenuProps) {
   const navigate = useNavigate();
   const { addToast } = useToast();
   const logout = useMutation({
-    mutationFn: () =>
-      signOut(async () => {
-        await apiClient.logout();
-        // First to a page visitors may see, so that leaving is not answered with a sign-in form.
-        navigate("/map");
-      }),
-    onError: () => addToast("error", "Belum berhasil keluar. Periksa koneksi lalu coba lagi")
+    mutationFn: () => {
+      // First to a page visitors may see, so that leaving is not answered with a sign-in form.
+      navigate("/map");
+      return leaveDevice();
+    },
+    onSuccess: (told) => {
+      if (!told) addToast("info", "Anda sudah keluar dari perangkat ini. Server diberi tahu begitu tersambung lagi");
+    }
   });
 
   if (!user) {

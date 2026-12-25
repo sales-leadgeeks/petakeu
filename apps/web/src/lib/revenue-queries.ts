@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 /** Queries whose answer changes when figures are saved, published or given a target. */
 const REVENUE_QUERY_KEYS = [
-  "periods", "choropleth", "watchlist", "league", "analytics-overview", "reporting-matrix-detail", "freshness", "alerts", "unread-counts"
+  "periods", "choropleth", "watchlist", "league", "analytics-overview", "analytics-forecast", "reporting-matrix-detail", "freshness", "alerts", "unread-counts"
 ];
 
 /** Every page that shows figures reads them again. */

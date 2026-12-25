@@ -5,12 +5,11 @@ import { assertRequestedRegions, resolveRequestScope } from '../services/scope-s
 import { COMPARISON_MODES } from '../types/comparison';
 
 import { AppError } from './app-error';
-import { currentPeriod } from './period';
+import { currentPeriod, PERIOD_PATTERN } from './period';
 
 import type { RevenueFilter } from '../services/revenue-read-model';
 import type { ComparisonMode } from '../types/comparison';
 
-const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 const REVENUE_TYPE = /^[a-z][a-z0-9_]{0,31}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -23,7 +22,7 @@ export function periodParam(req: Request, name = 'period'): string {
   const value = req.query[name];
   if (value === undefined || value === '') return currentPeriod();
   const period = text(value);
-  if (!period || !PERIOD.test(period)) throw new AppError(`Parameter ${name} harus berformat YYYY-MM`, 400);
+  if (!period || !PERIOD_PATTERN.test(period)) throw new AppError(`Parameter ${name} harus berformat YYYY-MM`, 400);
   return period;
 }
 

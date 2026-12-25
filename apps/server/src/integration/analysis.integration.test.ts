@@ -101,7 +101,7 @@ describe('analysis', () => {
     expect(overview.comparison).toMatchObject({ mode: 'mom', current: { from: '2026-05' }, previous: { from: '2026-04' }, total: { percentage: null, reason: 'different_regions' } });
     expect(overview.comparison.regions[0]).toMatchObject({ regionName: 'Kabupaten Kudus', percentage: 100 });
     expect(overview.kpis.momGrowth).toBeNull();
-    expect(overview.crossProvinceComparison.find((province) => province.provinceName === 'Jawa Tengah')?.growthPercentage).toBeNull();
+    expect(overview.crossProvinceComparison.find((province) => province.provinceName === 'Jawa Tengah')?.comparison).toMatchObject({ percentage: null, reason: 'different_regions' });
   });
 
   it('sums up the chosen months: received, target, missing reports and coverage of each province', async () => {
@@ -113,7 +113,7 @@ describe('analysis', () => {
     expect(data.targetVsActual).toMatchObject({ from: '2026-01', to: '2026-04', totalActual: 200.3, totalTarget: 600, achievementPercentage: 33.38 });
     expect(data.targetVsActual.regions.slice(0, 2).map((region) => [region.regionName, region.grossAmount])).toEqual([['Kabupaten Kudus', 200.3], ['Kabupaten Jepara', 50]]);
     // Exact sums; after the last report there is nothing to draw, not a flat line.
-    expect(data.monthlyTrend.map((month) => month.cumulative)).toEqual([{ actual: 150.1, target: 200 }, { actual: 250.3, target: 400 }, { actual: 250.3, target: 600 }, { actual: null, target: 600 }]);
+    expect(data.monthlyTrend.map((month) => month.cumulative)).toEqual([{ actual: 150.1, target: 200, targetedGross: 100.1 }, { actual: 250.3, target: 400, targetedGross: 200.3 }, { actual: 250.3, target: 600, targetedGross: 200.3 }, { actual: null, target: 600, targetedGross: null }]);
     expect(data.crossProvinceComparison).toMatchObject([{ provinceName: 'Jawa Tengah', grossAmount: 250.3, expectedReports: 140, submittedReports: 4, coveragePercentage: 2.86 }]);
     expect(data.reportingMatrix.summary).toMatchObject({ expected: 140, reported: 4, missing: 136 });
     expect(data.reportingMatrix.regions.filter((region) => region.total !== null).map((region) => [region.regionName, region.total])).toEqual([['Kabupaten Jepara', 50], ['Kabupaten Kudus', 200.3]]);
@@ -153,5 +153,22 @@ describe('analysis', () => {
       { regionName: 'Kabupaten Kudus', toDate: 600, target: 3000, projected: 2400, low: 2400, high: 2400, usualShare: 25, years: [2024, 2025], error: 0, achievement: { projected: 80, low: 80, high: 80 }, reason: null },
     ]);
     expect(data).toMatchObject({ withoutTarget: 512, total: { regions: 1, projected: 2400, target: 3000, achievementPercentage: 80 } });
+  });
+
+  it('does not take a type that nobody has reported yet for zero, in projections and rankings', async () => {
+    const typed = ['Kode BPS', 'Wilayah', 'Periode', 'Jenis', 'Nominal'];
+    const of = (year: number, months: number, type: string) => Array.from({ length: months }, (_, month) => ['3319', 'Kabupaten Kudus', `${year}-${String(month + 1).padStart(2, '0')}`, type, 100]);
+    await importRows([typed, ...[2024, 2025].flatMap((year) => [...of(year, 12, 'PKB'), ...of(year, 12, 'BPHTB')]), ...of(2026, 6, 'PKB'), ...of(2026, 1, 'BPHTB')], importer);
+    await getPgPool().query(
+      `INSERT INTO revenue_targets(region_id, period, revenue_type, target, created_by, updated_by)
+       SELECT $1, make_date(2026, m, 1), type, 100, 'it', 'it' FROM generate_series(1, 12) m, unnest(ARRAY['pkb', 'bphtb']) type`, [await regionId('3319')]);
+    await invalidateCaches();
+    const forecast = async (query = '') => (await get<{ data: Forecast }>(`/analytics/forecast?period=2026-06${query}`)).body.data.regions[0];
+    expect(await forecast()).toMatchObject({ toDate: 700, target: 2400, projected: null, achievement: null, reason: 'missing_months', missing: ['2026-02', '2026-03', '2026-04', '2026-05', '2026-06'] });
+    expect(await forecast('&revenueTypes=pkb')).toMatchObject({ projected: 1200, target: 1200, reason: null });
+    // Half a year with one type against half a year with two is no fall in revenue.
+    const growth = async (query: string) => (await get<{ data: { rankings: Array<{ regionName: string; growthPercentage: number | null }> } }>(`/analytics/rankings?period=2026-06&from=2026-01&to=2026-06&rankingCriterion=total${query}`)).body.data.rankings.find((region) => region.regionName === 'Kabupaten Kudus')?.growthPercentage;
+    expect(await growth('')).toBeNull();
+    expect(await growth('&revenueTypes=pkb')).toBe(0);
   });
 });

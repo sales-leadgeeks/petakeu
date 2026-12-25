@@ -89,6 +89,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
+        PETAKEU_RELEASE: ${PETAKEU_VERSION:-}
         VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
         VITE_MAP_TILE_ATTRIBUTION: ${VITE_MAP_TILE_ATTRIBUTION:-}
         VITE_MAP_TILE_URL_DARK: ${VITE_MAP_TILE_URL_DARK:-}

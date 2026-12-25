@@ -14,8 +14,9 @@ figures are confidential until they are published, many computers are shared, an
 2. **The figures** are kept by the API client (`lib/kept-data.ts`), not by the worker: the last 80 answers about figures and
    regions, in a store that belongs to one person. Accounts, uploads, report files and the audit trail are never kept.
 3. **They are only used** when the server cannot be reached, and then a bar on every page says from when they are.
-4. **They are removed** when that person signs out, when the server ends the session, when someone else signs in, and after
-   a week without contact.
+4. **They are removed** when that person signs out, when the server ends the session, when someone else signs in, after a
+   week without contact, and with a new release. Signing out works without a connection too: the device is cleared at once,
+   and the server is told before the session cookie is used again.
 5. **Without a connection nobody signs in.** The last person on the device reads on under their name; nothing can be sent.
 
 ## Consequences

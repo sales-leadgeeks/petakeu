@@ -70,6 +70,29 @@ test.describe("Dasbor peta", () => {
     await expect(page.getByTestId("region-row").first()).toContainText("Bali");
   });
 
+  test("names each change after what it is compared with, also after switching back and forth", async ({ page }) => {
+    await signInAs(page, "viewer");
+    await page.goto("/map?period=2025-08&view=tabel");
+    const changes: Record<string, string> = {};
+    for (const mode of ["mom", "yoy"]) {
+      await page.getByLabel("Bandingkan dengan").selectOption(mode);
+      await expect(page.getByTestId("region-table").getByRole("columnheader", { name: new RegExp(mode, "i") })).toBeVisible();
+      changes[mode] = (await page.getByTestId("region-row").filter({ hasText: "Kota Surabaya" }).getByText(/%$/).last().innerText()).trim();
+    }
+    expect(changes.mom).not.toBe(changes.yoy);
+
+    await page.getByRole("radio", { name: "Peta", exact: true }).click();
+    for (const mode of ["yoy", "mom", "yoy", "mom"]) {
+      await page.getByLabel("Bandingkan dengan").selectOption(mode);
+      await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
+      await expect(async () => {
+        for (const shape of await page.locator("path.leaflet-interactive").all()) await shape.dispatchEvent("mouseover");
+        const tooltip = page.locator(".leaflet-tooltip").filter({ hasText: "Kota Surabaya" }).last();
+        await expect(tooltip).toContainText(`(${mode === "yoy" ? "YoY" : "MoM"} ${changes[mode]})`, { timeout: 500 });
+      }).toPass({ timeout: 10_000 });
+    }
+  });
+
   test("sends the boundaries once, not with every month", async ({ page }) => {
     await signInAs(page, "viewer");
     const seen: string[] = [];

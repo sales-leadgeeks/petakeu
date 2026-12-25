@@ -80,8 +80,11 @@ function forgetSession(expired: boolean) {
 /** Signs in with the request `work` sends, unless the answer asks for a code first. Other tabs follow. */
 export function signIn<Result extends SignInResult>(work: () => Promise<Result>): Promise<Result> {
   return exclusively(async () => {
+    if (isSignOutPending()) await finishSignOut().catch(() => undefined);
     const result = await work();
     if ("accessToken" in result) {
+      // Its cookie has replaced the one of the session before.
+      setSignOutPending(false);
       applySession(result);
       channel?.postMessage(result.user.id);
     }
@@ -89,7 +92,47 @@ export function signIn<Result extends SignInResult>(work: () => Promise<Result>)
   });
 }
 
-/** Signs out with the request `work` sends. Other tabs follow. */
+const SIGN_OUT_KEY = "petakeu-sign-out";
+let signOutPending = false;
+/** Remembered across reloads: the cookie of a session that somebody has left is still there. */
+function setSignOutPending(pending: boolean) {
+  signOutPending = pending;
+  try {
+    if (pending) window.localStorage.setItem(SIGN_OUT_KEY, "1");
+    else window.localStorage.removeItem(SIGN_OUT_KEY);
+  } catch {
+    // Then this tab remembers it for itself.
+  }
+}
+function isSignOutPending(): boolean {
+  try {
+    return signOutPending || window.localStorage.getItem(SIGN_OUT_KEY) !== null;
+  } catch {
+    return signOutPending;
+  }
+}
+
+/** Tells the server about a sign-out that it has not heard of yet. */
+async function finishSignOut(): Promise<void> {
+  const response = await fetch(buildUrl("/auth/logout"), { method: "POST", credentials: "include", signal: AbortSignal.timeout(RENEW_TIMEOUT_MS) });
+  if (response.status >= 500) throw new SessionCheckError();
+  setSignOutPending(false);
+}
+
+/**
+ * Leaves this device at once, also without a connection: nothing of the person
+ * stays here. False when the server hears of it later, before anything else.
+ */
+export function leaveDevice(): Promise<boolean> {
+  return exclusively(async () => {
+    setSignOutPending(true);
+    forgetSession(false);
+    channel?.postMessage(null);
+    return finishSignOut().then(() => true, () => false);
+  });
+}
+
+/** Signs out with the request `work` sends, if that succeeds. Other tabs follow. */
 export function signOut(work: () => Promise<void>): Promise<void> {
   return exclusively(async () => {
     await work();
@@ -135,6 +178,7 @@ export class SessionCheckError extends Error {
 
 async function requestSession(): Promise<void> {
   try {
+    if (isSignOutPending()) await finishSignOut();
     const response = await fetch(buildUrl("/auth/refresh"), {
       method: "POST",
       credentials: "include",
@@ -167,6 +211,8 @@ export function renewSession(): Promise<void> {
 export interface Credentials {
   userId: string | null;
   token: string | null;
+  /** The `epoch` in which it is sent. An answer that comes in another one is somebody else's. */
+  epoch: number;
 }
 
 /** For a request the server answered with 401: a fresh token of the same person, or null. */
@@ -174,7 +220,7 @@ export async function replaceRejected({ userId, token }: Credentials): Promise<C
   // Another request may have renewed it already.
   if (accessToken?.value === token) await renewSession();
   // Someone else may have signed in meanwhile; this request is not theirs to send.
-  return accessToken && accessToken.value !== token && state.user?.id === userId ? { userId, token: accessToken.value } : null;
+  return accessToken && accessToken.value !== token && state.user?.id === userId ? { userId, token: accessToken.value, epoch: state.epoch } : null;
 }
 
 /** What to send requests with; without a token for visitors. */
@@ -186,7 +232,7 @@ export async function getCredentials(): Promise<Credentials> {
   if (sender && state.user && state.user.id !== sender) {
     throw new Error("Akun lain sudah masuk di peramban ini, jadi permintaan tadi tidak dikirim. Periksa nama di pojok kanan atas");
   }
-  return { userId: state.user?.id ?? null, token: accessToken?.value ?? null };
+  return { userId: state.user?.id ?? null, token: accessToken?.value ?? null, epoch: state.epoch };
 }
 
 function subscribe(listener: () => void) {

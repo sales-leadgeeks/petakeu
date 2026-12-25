@@ -30,7 +30,7 @@ export async function listIntegrationPeriods(scope: UserScope): Promise<Integrat
   const inScope = regionScopePredicate(scope, 'region_id', 1);
   const { rows } = await getPgPool().query<Omit<IntegrationPeriod, 'publishedAt'> & { publishedAt: Date | null }>(
     `WITH published AS (
-       SELECT s.period, MAX(w.published_at) AS at FROM staged_upload_rows s JOIN approval_workflows w ON w.upload_id = s.upload_id AND w.status = 'published'
+       SELECT s.period, MAX(w.figures_visible_at) AS at FROM staged_upload_rows s JOIN approval_workflows w ON w.upload_id = s.upload_id AND w.status = 'published'
         WHERE NOT s.excluded AND s.period IS NOT NULL AND ${inScope.clause} GROUP BY s.period)
      SELECT to_char(mv.period, 'YYYY-MM') AS period, COUNT(DISTINCT mv.region_id)::int AS "reportedRegions", MAX(published.at) AS "publishedAt"
        FROM mv_payments_with_cut mv LEFT JOIN published ON published.period = mv.period

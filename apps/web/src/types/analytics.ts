@@ -76,7 +76,7 @@ export interface AnalyticsTrendPoint {
   period: string;
   actual: number | null;
   /** Everything from the first month of the range up to this one; no amount after the last report. */
-  cumulative: { actual: number | null; target: number | null };
+  cumulative: { actual: number | null; target: number | null; targetedGross: number | null };
   target: number | null;
   /** Gross revenue of just what has a target; what the target should be compared with. */
   targetedGross: number | null;
@@ -107,7 +107,7 @@ export interface AnalyticsProvinceMetric {
   variance: number | null;
   achievementPercentage: number | null;
   /** Against the period of `comparison`; null when it cannot be compared. */
-  growthPercentage: number | null;
+  comparison: Comparison;
   /** One per kabupaten/kota and month. */
   expectedReports: number;
   submittedReports: number;

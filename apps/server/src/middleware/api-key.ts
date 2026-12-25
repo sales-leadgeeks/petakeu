@@ -1,7 +1,7 @@
 import { identifyApiKey, type ApiKeyIdentity } from '../services/api-key-service';
 import { AppError } from '../utils/app-error';
 
-import { rateLimit } from './rate-limit';
+import { rateLimit, unknownKeyLimit } from './rate-limit';
 
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { ApiPermission } from '../types/integration';
@@ -23,9 +23,12 @@ function identify(req: Request, res: Response, next: NextFunction): void {
       req.apiKey = identity;
       return next();
     }
-    res.setHeader('WWW-Authenticate', 'Bearer');
-    // The same words for each reason: whoever guesses learns nothing.
-    next(new AppError(key ? 'Kunci API tidak dikenali, sudah dicabut, atau sudah berakhir' : 'Sertakan kunci API pada header Authorization: Bearer', 401, { code: 'API_KEY_INVALID' }));
+    void unknownKeyLimit(req, res, (tooMany?: unknown) => {
+      if (tooMany) return next(tooMany);
+      res.setHeader('WWW-Authenticate', 'Bearer');
+      // The same words for each reason: whoever guesses learns nothing.
+      next(new AppError(key ? 'Kunci API tidak dikenali, sudah dicabut, atau sudah berakhir' : 'Sertakan kunci API pada header Authorization: Bearer', 401, { code: 'API_KEY_INVALID' }));
+    });
   }, next);
 }
 

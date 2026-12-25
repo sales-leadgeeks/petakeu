@@ -54,6 +54,14 @@ interface MapCardProps {
   onUpload?: () => void;
 }
 
+const versions = new WeakMap<object, number>();
+let lastVersion = 0;
+/** The shapes keep what they were made with, so new figures, or another comparison, need new shapes. */
+function versionOf(data: object): number {
+  if (!versions.has(data)) versions.set(data, (lastVersion += 1));
+  return versions.get(data)!;
+}
+
 export function MapCard({
   status,
   data,
@@ -230,7 +238,7 @@ export function MapCard({
           <div className="h-full w-full" data-testid="map-surface" aria-hidden={!ready || undefined} inert={!ready || undefined}>
             <MapCanvas
               data={data}
-              layerKey={`${contentKey}:${classification}`}
+              layerKey={`${contentKey}:${classification}:${versionOf(data)}`}
               fitKey={contentKey}
               isPublic={isPublic}
               legend={legend}

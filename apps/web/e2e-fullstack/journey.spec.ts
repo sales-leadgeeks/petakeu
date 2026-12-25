@@ -218,15 +218,17 @@ test("a messy workbook travels from upload to published figures and exports", as
     await expect(viewer.getByTestId("kpi-gross")).toHaveText(total);
     await expect(viewer.locator(".leaflet-interactive").first()).toBeVisible();
 
-    await viewer.context().setOffline(false);
-    await expect(viewer.getByTestId("connection-banner")).toHaveCount(0);
+    // Leaving works without a connection too.
     await viewer.getByRole("button", { name: /^Menu akun/ }).click();
     await viewer.getByRole("menuitem", { name: "Keluar" }).click();
     await expect(viewer.getByRole("link", { name: "Masuk" })).toBeVisible();
     await expect.poll(kept).toBe(0);
-    await viewer.context().setOffline(true);
     await viewer.goto("/analytics");
     await expect(viewer.getByRole("alert")).toContainText("Tidak dapat terhubung ke server");
     expect(await viewer.locator("body").innerText()).not.toMatch(/Rp\s*\d/);
+    // The server hears of it as soon as it can: the cookie of the session opens nothing any more.
+    await viewer.context().setOffline(false);
+    await viewer.goto("/analytics");
+    await expect(viewer.getByLabel("Kata sandi", { exact: true })).toBeVisible();
   });
 });

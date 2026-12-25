@@ -1,5 +1,6 @@
 import { SECTION_TITLES } from '../reports/report-sections';
 import { fromSen, toSen } from '../utils/money';
+import { PERIOD_PATTERN } from '../utils/period';
 
 import { otherLevies, typeOfHeading, typesMentioned, withoutTypes } from './revenue-type-names';
 import { MERGED_AMOUNT, isBlankAmount, readAmount } from './upload-amount';
@@ -11,7 +12,7 @@ import { findUnit, type Unit } from './upload-units';
 
 export { normalizePeriod } from './upload-titles';
 
-export const PERIOD_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
+export const PERIOD_REGEX = PERIOD_PATTERN;
 /** Title rows, logos and blank lines may precede the first table. */
 const HEADER_SEARCH_ROWS = 30;
 /** The importable sheet of the app's own Excel export; preferred over its presentation sheets. */
