@@ -83,7 +83,7 @@ Gunakan daftar berikut sebagai acuan evaluasi kesiapan rilis MVP. Setiap butir p
 - [x] Refresh materialized view terjadwal (cron setiap 15 menit via `node-cron`) dan pemicu on-demand setelah setiap upload berhasil.
 - [x] Respons laporan besar (Excel) dikirim via streaming. *(ExcelJS `stream.xlsx.WorkbookWriter` + PDFKit `PassThrough` → MinIO `uploadReportStream`, tanpa buffering penuh di heap V8)*
 - [x] Pagination disediakan untuk daftar region (LIMIT 500).
-- [x] Target p95 `GET /api/geo/choropleth` saat cache hit < 300 ms; cold hit < 2 s. *(Diukur via `pnpm benchmark` — `scripts/benchmark-perf.ts`)*
+- [x] Target p95 `GET /api/geo/choropleth` saat cache hit < 300 ms; cold hit < 2 s. *(Diukur dengan `pnpm test:performance`, lihat [Performance](performance.md))*
 
 ## G. Observabilitas
 - [x] Log terstruktur dengan `request_id`, `user_id`, `region`, `period`, dan `duration_ms`.

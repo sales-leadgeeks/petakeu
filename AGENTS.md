@@ -55,6 +55,7 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 - [Roadmap](docs/ROADMAP.md) — Remaining work
 - [Data Model](docs/data-model.md) — Entity definitions and relationships
 - [Database Schema](docs/database-schema.md) — DDL reference
+- [Performance](docs/performance.md) — Budgets, measurements and how to find what is slow
 - [Integration API](docs/integration-api.md) — Keys, webhooks and the public contract
 
 ## graphify

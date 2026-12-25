@@ -68,7 +68,7 @@ Phase 1 establishes the operational core: ingesting regional financial data (set
 - [x] **Future Period Warning Flag:** Add validation rule checking incoming upload periods against `CURRENT_DATE`. Flag future periods with `forecast=false` warning without rejecting valid historic data.
 - [x] **Redis Cache for Aggregations:** Cache heavy summary endpoints (`/api/regions/:id/summary`) with TTL invalidation.
 - [x] **Streaming Response for Large Exports:** Refactored `report-worker.ts` to use `ExcelJS.stream.xlsx.WorkbookWriter` and PDFKit `PassThrough` stream piped directly to MinIO via `uploadReportStream` — no full `Buffer` materialised in V8 heap.
-- [x] **Performance Benchmarking:** Self-contained benchmark script at `scripts/benchmark-perf.ts` (`pnpm benchmark`) measures p50/p95/p99 latency under ≥ 10 req/sec load, with separate cache-hit (< 300ms) and cold-miss (< 2s) SLA verdict and `--json` CI output.
+- [x] **Performance Benchmarking:** `pnpm test:performance` measures the budgets with five years of figures and 50 people at once. See [Performance](performance.md).
 
 ---
 
@@ -116,8 +116,7 @@ apps/web/e2e/
 ├── release-hardening.spec.ts
 └── security-contracts.spec.ts
 scripts/
-├── choropleth-load.k6.js
-└── run-choropleth-load.mjs
+└── run-performance-checks.mjs
 ```
 
 ### 📋 Actionable Checklist

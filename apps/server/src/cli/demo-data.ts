@@ -20,7 +20,7 @@ import type { Job } from 'bullmq';
  * Fills an empty database with invented figures, to try Petakeu or to show it:
  * all regions, 24 months, with gaps, zeros, odd amounts and targets.
  *
- *   pnpm --filter @petakeu/server demo-data [--until 2026-11]
+ *   pnpm --filter @petakeu/server demo-data [--until 2026-11] [--months 24]
  *
  * The same month gives the same figures each time. They go the way of real
  * ones, as a workbook for each month that is read, checked, saved, approved and
@@ -90,10 +90,12 @@ export async function makeDemoData(last: string, count = 24, say: (text: string)
 }
 
 async function main(): Promise<void> {
-  const index = process.argv.indexOf('--until');
-  const last = index > 0 ? process.argv[index + 1] : addMonths(currentPeriod(), -1);
+  const option = (name: string, usual: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : usual);
+  const last = option('--until', addMonths(currentPeriod(), -1));
+  const count = Number(option('--months', '24'));
   if (!last || !PERIOD_PATTERN.test(last)) throw new Error('--until needs a month such as 2026-11');
-  const made = await makeDemoData(last, 24, (text) => console.log(text));
+  if (!Number.isInteger(count) || count < 1 || count > 120) throw new Error('--months needs a number from 1 to 120');
+  const made = await makeDemoData(last, count, (text) => console.log(text));
   console.log(made > 0 ? `Done. ${made} months of invented figures until ${last}.` : 'They were there already.');
 }
 

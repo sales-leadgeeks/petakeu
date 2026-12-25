@@ -20,8 +20,7 @@
     "test": "turbo run test",
     "test:e2e": "pnpm --filter @petakeu/web test:e2e",
     "test:integration": "node scripts/run-isolated-integration.mjs",
-    "benchmark": "tsx scripts/benchmark-perf.ts",
-    "loadtest:choropleth": "node scripts/run-choropleth-load.mjs",
+    "test:performance": "node scripts/run-performance-checks.mjs",
     "test:fullstack": "node scripts/run-fullstack-e2e.mjs",
     "test:processes": "node scripts/run-process-checks.mjs",
     "test:production": "node scripts/run-production-e2e.mjs",
@@ -32,7 +31,6 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "eslint-import-resolver-typescript": "^4.4.5",
-    "tsx": "^4.23.12",
     "turbo": "^2.10.12"
   },
   "engines": {

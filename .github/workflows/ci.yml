@@ -42,6 +42,8 @@ jobs:
           APP_PUBLIC_URL=https://petakeu.invalid docker compose --file docker-compose.prod.yml --profile monitoring config --quiet
           docker run --rm --entrypoint promtool --volume "$PWD/monitoring:/m:ro" --workdir /m prom/prometheus:v3.17.0 test rules prometheus-rules.test.yml
       - run: pnpm build
+      - name: The first visit stays small
+        run: node scripts/check-bundle-size.mjs
       - name: Upload build output
         if: matrix.node-version == '24.x'
         uses: actions/upload-artifact@v7
@@ -158,7 +160,7 @@ jobs:
         run: pnpm test:deploy
       - name: Remove the secrets and backups of the test from the evidence
         if: always()
-        run: sudo rm -rf '.r4-evidence/'{production,deploy}-*/{secrets,backups,clone}
+        run: sudo rm -rf '.r4-evidence/'{production,backup,deploy}-*/{secrets,backups,backups-away,clone}
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v7

@@ -175,6 +175,7 @@ Informasi arsitektur dan spesifikasi proyek lebih lanjut dapat diakses pada doku
 - [Architecture](docs/ARCHITECTURE.md) — System design
 - [Design](docs/DESIGN.md) — UI/UX spec
 - [ADRs](docs/adr/) — Architecture decisions
+- [Performance](docs/performance.md) — Budgets and what is reached
 - [Roadmap](docs/ROADMAP.md) — What's next
 
 ---
