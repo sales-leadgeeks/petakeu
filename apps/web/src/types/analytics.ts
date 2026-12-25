@@ -8,8 +8,7 @@ import type { Anomaly, Comparison, ComparisonMode, ComparisonWindows } from "./c
 
 export type AnalyticsAmountBasis = "gross" | "share" | "net";
 
-/** `monthly_average` is the URL and saved-view name of the server's `average_monthly`. */
-export type AnalyticsRankingCriterion = "total" | "monthly_average" | "target_achievement" | "growth" | "surplus" | "deficit";
+export type AnalyticsRankingCriterion = "total" | "average_monthly" | "target_achievement" | "growth" | "surplus" | "deficit";
 
 export type ReportingStatus = "reported" | "missing" | "delayed" | "pending";
 

@@ -1,7 +1,7 @@
 export type ReportStatus = "queued" | "processing" | "completed" | "failed";
 
 export type ReportAmountBasis = "gross" | "share" | "net";
-export type ReportRankingCriterion = "total" | "monthly_average" | "target_achievement" | "growth" | "surplus" | "deficit";
+export type ReportRankingCriterion = "total" | "average_monthly" | "target_achievement" | "growth" | "surplus" | "deficit";
 
 export type ReportType = "full" | "executive-summary" | "rankings" | "monthly-breakdown" | "target-achievement" | "missing-data";
 

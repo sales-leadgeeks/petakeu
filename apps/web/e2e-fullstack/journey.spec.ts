@@ -150,6 +150,18 @@ test("a messy workbook travels from upload to published figures and exports", as
     await viewer.goto(`/analytics?period=${PERIOD}`);
     expect(JSON.stringify(await (await overview).json())).toContain(String(TOTAL));
     await expect(viewer.locator("main")).toContainText(/Rp 5,9 M/);
+
+    // Each choice is a name that app and server have to share, which mocks cannot tell.
+    const ranking = viewer.getByRole("combobox", { name: /^Peringkat/ });
+    for (const criterion of ["Rata-rata bulanan", "Pencapaian target", "Pertumbuhan", "Surplus", "Defisit", "Total"]) {
+      await ranking.selectOption({ label: criterion });
+      await expect(viewer.getByText(`Kabupaten/kota menurut ${criterion.toLowerCase()}`)).toBeVisible();
+    }
+    const basis = viewer.getByRole("combobox", { name: /^Basis nominal/ });
+    for (const name of ["Bagian provinsi", "Netto", "Bruto"]) {
+      await basis.selectOption({ label: name });
+      await expect(viewer.getByText(`Setoran diterima (${name.toLowerCase()})`)).toBeVisible();
+    }
   });
 
   await test.step("export and download Excel and PDF", async () => {

@@ -313,7 +313,7 @@ function metricOf(regency: Regency, current: Window, previous: Window, basis: An
 
 const RANKING_VALUES: Record<AnalyticsRankingCriterion, (metric: AnalyticsRegionMetric) => number | null> = {
   total: (metric) => metric.actual,
-  monthly_average: (metric) => metric.averageMonthly,
+  average_monthly: (metric) => metric.averageMonthly,
   target_achievement: (metric) => metric.achievementPercentage,
   growth: (metric) => metric.growthPercentage,
   surplus: (metric) => metric.surplus || null,

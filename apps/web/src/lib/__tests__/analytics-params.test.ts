@@ -44,6 +44,8 @@ describe("parseAnalyticsParams", () => {
   });
 
   it("falls back to defaults for invalid values", () => {
+    // The name of before is in links that people have kept.
+    for (const name of ["average_monthly", "monthly_average"]) expect(parseAnalyticsParams(new URLSearchParams(`rank=${name}`), "2024-09").ranking).toBe("average_monthly");
     const params = new URLSearchParams("from=2024-13&to=bogus&rank=bogus&basis=gross%20net&cmp=wow&prov=%3Cscript%3E,,");
     expect(parseAnalyticsParams(params, "2024-09")).toEqual(analyticsParamDefaults("2024-09"));
   });

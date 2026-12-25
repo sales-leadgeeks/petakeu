@@ -76,7 +76,7 @@ export const AMOUNT_BASIS_LABELS: Record<AnalyticsAmountBasis, string> = {
 
 export const RANKING_CRITERION_LABELS: Record<AnalyticsRankingCriterion, string> = {
   total: "Total",
-  monthly_average: "Rata-rata bulanan",
+  average_monthly: "Rata-rata bulanan",
   target_achievement: "Pencapaian target",
   growth: "Pertumbuhan",
   surplus: "Surplus",

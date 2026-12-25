@@ -41,7 +41,7 @@ export const analyticsViewParamsSchema = z
       .max(100 * 65)
       .regex(/^[0-9A-Za-z_,-]*$/, 'prov must be a comma-separated list of region ids')
       .optional(),
-    rank: z.enum(['total', 'monthly_average', 'target_achievement', 'growth', 'surplus', 'deficit']).optional(),
+    rank: z.enum(['total', 'average_monthly', 'monthly_average', 'target_achievement', 'growth', 'surplus', 'deficit']).optional(),
     basis: z.enum(['gross', 'share', 'net']).optional(),
     jenis: jenisParam.optional(),
     cmp: z.enum(COMPARISON_MODES).optional(),

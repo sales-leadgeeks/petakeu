@@ -23,7 +23,7 @@ export const ANALYTICS_PARAM_KEYS = ["from", "to", "prov", "rank", "basis", "jen
 
 const RANKING_VALUES: readonly AnalyticsRankingCriterion[] = [
   "total",
-  "monthly_average",
+  "average_monthly",
   "target_achievement",
   "growth",
   "surplus",
@@ -68,7 +68,8 @@ function parseProvinceIds(raw: string | null): string[] {
 /** Read validated analytics filters from the URL; invalid values fall back to defaults, unknown keys are ignored. */
 export function parseAnalyticsParams(searchParams: URLSearchParams, defaultPeriod: string | undefined): AnalyticsParamValues {
   const defaults = analyticsParamDefaults(defaultPeriod);
-  const rank = searchParams.get("rank");
+  // Links and saved views from before still have the former name.
+  const rank = searchParams.get("rank")?.replace("monthly_average", "average_monthly");
   const basis = searchParams.get("basis");
   return {
     from: parseMonth(searchParams.get("from"), defaults.from),
