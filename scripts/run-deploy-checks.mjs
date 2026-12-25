@@ -67,14 +67,17 @@ try {
     return readFile(stack.env.CURL_CA_BUNDLE);
   };
 
-  await check("a first version is started and noticed as not healthy while its certificate is not trusted", async () => {
-    await assert.rejects(deploy("first-untrusted.log", "--no-pull", first), /did not become healthy, and there is no version before it/);
-  });
-  const ca = await trust();
-  await check("the first version is deployed", async () => {
-    await deploy("first.log", "--no-pull", first);
+  await check("the first version is deployed on a server that has no valid certificate yet, and says so", async () => {
+    const { stdout } = await deploy("first.log", "--no-pull", first);
+    assert.match(stdout, /certificate/);
+    assert.match(stdout, /visitors do not get to it yet/);
     assert.deepEqual([...(await running())], [first]);
   });
+  await check("a later version is not taken without a valid certificate", async () => {
+    await assert.rejects(deploy("untrusted.log", "--no-pull", second), /does not become healthy either/);
+    assert.deepEqual([...(await running())], [first]);
+  });
+  const ca = await trust();
   await stack.sql("INSERT INTO users(email, name, role) VALUES ('tetap@contoh.go.id', 'Tetap Ada', 'viewer')");
   const stillThere = async () => assert.equal(await stack.sql("SELECT COUNT(*) FROM users WHERE email = 'tetap@contoh.go.id'"), "1");
 

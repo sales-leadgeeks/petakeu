@@ -79,6 +79,9 @@ usage() { sed -n '2,11p' "$0" >&2; exit 2; }
 compose() { docker compose --env-file "$settings" --file docker-compose.prod.yml "$@"; }
 setting() { sed -n "s/^$1=//p" "$settings" | tail -1; }
 
+# shellcheck disable=SC2016
+ASK_INSIDE='fetch("http://127.0.0.1:4000/healthz").then((r) => r.json()).then((b) => process.exit(b.status === "healthy" ? 0 : 1), () => process.exit(1))'
+
 # use COMMIT VERSION: files of that commit, images of that version.
 use() {
   git checkout --quiet --detach "$1"
@@ -106,11 +109,18 @@ start_and_check() {
   tries=30
   while [ $tries -gt 0 ]; do
     # shellcheck disable=SC2086
-    if curl --silent --show-error --max-time 10 $route "$address" 2>&1 | grep -q '"healthy"'; then return 0; fi
+    answer=$(curl --silent --show-error --max-time 10 $route "$address" 2>&1 | head -n 1)
+    case "$answer" in *'"healthy"'*) return 0 ;; esac
     tries=$((tries - 1))
     sleep 2
   done
-  say "$address does not say that it is healthy"
+  say "$address answers: ${answer:-nothing}"
+  # Before the host name points here nobody issues a certificate. There is no version to go back to, and a
+  # new server has to be filled before visitors are sent to it.
+  if [ -z "$current" ] && compose exec -T api node -e "$ASK_INSIDE"; then
+    say "Petakeu itself is well, but visitors do not get to it yet. Does ${site:-the host name} point to this server, are ports 80 and 443 open, and is its certificate valid?"
+    return 0
+  fi
   return 1
 }
 
