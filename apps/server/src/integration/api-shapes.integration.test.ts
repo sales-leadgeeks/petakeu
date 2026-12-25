@@ -9,6 +9,7 @@ import { generateReport } from '../jobs/report-worker';
 import { createApp } from '../server';
 import { evaluateAlerts } from '../services/alert-service';
 import { signPrintToken } from '../services/report-content-service';
+import { initStorage } from '../services/storage-service';
 import { sendDueWebhooks } from '../services/webhook-service';
 import { Browser, PASSWORD, tokenIn } from '../test-utils/browser';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts, testAccount } from '../test-utils/integration';
@@ -117,6 +118,8 @@ describe('the shapes of the answers', { timeout: 120_000 }, () => {
     // Three of 514 regions report here.
     vi.stubEnv('ALERTS_MIN_COVERAGE', '0');
     vi.stubEnv('REPORT_SCHEDULE_RECIPIENT_DOMAINS', 'integration.invalid');
+    // It may be the first test on a new server, where nobody has made the buckets yet.
+    await initStorage();
     app = await listenApp(await createApp());
     await resetRevenue();
     await getPgPool().query('TRUNCATE saved_views, report_templates, report_schedules, notifications, outgoing_mails, api_keys, webhooks CASCADE');
