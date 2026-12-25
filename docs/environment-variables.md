@@ -41,7 +41,7 @@ Each secret can also come from a file: `AUTH_SECRET_FILE=/run/secrets/auth_secre
 | `SMTP_HOST` | For e-mail | — | Mail server. Without it and `EMAIL_FROM` nothing is mailed: messages stay in the app, and administrators get invitation and reset links to pass on. See [Notifications](notifications.md) |
 | `SMTP_PORT` | No | `587` | Port of the mail server. `465` means TLS from the first byte |
 | `SMTP_SECURE` | No | From the port | `true` for TLS from the first byte |
-| `SMTP_USER` / `SMTP_PASS` | No | — | Account at the mail server |
+| `SMTP_USER` / `SMTP_PASS` | No | — | Account at the mail server. With one, nothing is sent over a connection that is not encrypted |
 | `EMAIL_FROM` | For e-mail | — | The one sender of everything Petakeu mails, for example `Petakeu <no-reply@jatengprov.go.id>` |
 | `PDF_BROWSER_URL` | No | — | Browser that draws PDF reports with map and charts, as `ws://browser:3000/`. The supplied production Compose file has one. Unset: PDFs with tables and text only. Locally: `pnpm --filter @petakeu/server pdf-browser` listens on `ws://127.0.0.1:3000/` |
 | `PRINT_ORIGIN` | No | `APP_PUBLIC_URL` | Where that browser finds the web app. Over `http://` the host may not be called `web`, `app`, `dev` or `page`: Chromium opens those with HTTPS only |

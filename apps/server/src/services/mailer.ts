@@ -45,10 +45,11 @@ function getTransport(): { mailer: MailTransport; from: string } | null {
   if (!config) return null;
   const key = JSON.stringify(config);
   if (transport?.key !== key) {
+    // With an account the connection must be encrypted, or anyone on the way could read the password.
     // Bounded, so that a mail server that hangs cannot hold up the sender.
     const mailer = nodemailer.createTransport({
       host: config.host, port: config.port, secure: config.secure, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 60_000,
-      ...(config.user && config.pass ? { auth: { user: config.user, pass: config.pass } } : {}),
+      ...(config.user && config.pass ? { auth: { user: config.user, pass: config.pass }, requireTLS: true } : {}),
     });
     // Nodemailer reports a lost connection the same way before and during the message. It connects
     // the message to the server only once the server is ready for it, so that is the moment to remember.

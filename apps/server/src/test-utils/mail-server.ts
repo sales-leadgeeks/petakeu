@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import net from 'node:net';
+import tls from 'node:tls';
 
 import { SMTPServer } from 'smtp-server';
 import { vi } from 'vitest';
@@ -19,19 +21,35 @@ export interface TestMailServer {
   received: ReceivedMail[];
   /** Connections, including those that brought nothing. */
   connections: number;
+  /** Attempts to sign in, each with a password that came over the line. */
+  logins: number;
   mood: MailServerMood;
   close(): Promise<void>;
 }
 
-/** A mail server on this machine, which the application is told to use. */
-export async function startMailServer(): Promise<TestMailServer> {
-  const state: TestMailServer = { received: [], connections: 0, mood: 'accept', close: async () => undefined };
+/** A certificate for 127.0.0.1, made for this run, that this process trusts until `distrust`. */
+function trustedCertificate(): { key: string; cert: string; distrust: () => void } {
+  const pem = execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', '-', '-out', '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const part = (name: string) => new RegExp(`-----BEGIN ${name}-----[\\s\\S]+?-----END ${name}-----`).exec(pem)![0];
+  const cert = part('CERTIFICATE');
+  const before = tls.getCACertificates('default');
+  tls.setDefaultCACertificates([...before, cert]);
+  return { key: part('PRIVATE KEY'), cert, distrust: () => tls.setDefaultCACertificates(before) };
+}
+
+/** A mail server on this machine, which the application is told to use. `encrypted` offers STARTTLS. */
+export async function startMailServer({ encrypted = false } = {}): Promise<TestMailServer> {
+  const identity = encrypted ? trustedCertificate() : null;
+  const state: TestMailServer = { received: [], connections: 0, logins: 0, mood: 'accept', close: async () => undefined };
   const smtp = new SMTPServer({
     authOptional: true,
-    disabledCommands: ['STARTTLS'],
+    ...(identity ? { key: identity.key, cert: identity.cert } : { disabledCommands: ['STARTTLS'] }),
     logger: false,
     allowInsecureAuth: true,
-    onAuth: (_auth, _session, done) => done(Object.assign(new Error('no'), { responseCode: 535 })),
+    onAuth: (_auth, _session, done) => {
+      state.logins += 1;
+      done(Object.assign(new Error('no'), { responseCode: 535 }));
+    },
     onRcptTo: (_address, _session, done) => {
       if (state.mood === 'hang-up-at-recipient') return sockets.forEach((socket) => socket.destroy());
       return done(typeof state.mood === 'number' ? Object.assign(new Error('no'), { responseCode: state.mood }) : null);
@@ -71,11 +89,15 @@ export async function startMailServer(): Promise<TestMailServer> {
   });
   await new Promise<void>((resolve) => { door.listen(0, '127.0.0.1', resolve); });
 
+  // The one that was in use before this one, if any.
+  const { SMTP_HOST: host = '', SMTP_PORT: formerPort = '' } = process.env;
   vi.stubEnv('SMTP_HOST', '127.0.0.1');
   vi.stubEnv('SMTP_PORT', String((door.address() as AddressInfo).port));
   vi.stubEnv('EMAIL_FROM', 'petakeu@contoh.go.id');
   state.close = async () => {
-    vi.stubEnv('SMTP_HOST', '');
+    identity?.distrust();
+    vi.stubEnv('SMTP_HOST', host);
+    vi.stubEnv('SMTP_PORT', formerPort);
     sockets.forEach((socket) => socket.destroy());
     await new Promise<void>((resolve) => { door.close(() => resolve()); });
     await new Promise<void>((resolve) => { smtp.close(() => resolve()); });

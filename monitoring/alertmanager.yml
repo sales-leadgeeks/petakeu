@@ -3,6 +3,8 @@ global:
   smtp_from: "@EMAIL_FROM@"
   smtp_auth_username: "@SMTP_USER@"
   smtp_auth_password_file: /run/secrets/smtp_password
+  smtp_require_tls: @REQUIRE_TLS@
+  smtp_force_implicit_tls: @IMPLICIT_TLS@
 
 route:
   receiver: administrators

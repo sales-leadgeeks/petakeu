@@ -419,6 +419,7 @@ services:
     environment:
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-}
       SMTP_USER: ${SMTP_USER:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
@@ -426,7 +427,10 @@ services:
     command:
       - |
         if [ -n "$$SMTP_HOST" ] && [ -n "$$ALERT_EMAIL_TO" ]; then
-          sed -e "s|@SMTP_HOST@|$$SMTP_HOST|; s|@SMTP_PORT@|$$SMTP_PORT|; s|@SMTP_USER@|$$SMTP_USER|; s|@EMAIL_FROM@|$$EMAIL_FROM|; s|@ALERT_EMAIL_TO@|$$ALERT_EMAIL_TO|" /etc/alertmanager/petakeu.yml > /tmp/alertmanager.yml
+          # As in the server: never a password without encryption, and a server without an account may be plain.
+          implicit=false; require=false
+          if [ "$$SMTP_PORT" = 465 ] || [ "$$SMTP_SECURE" = true ]; then implicit=true; elif [ -n "$$SMTP_USER" ]; then require=true; fi
+          sed -e "s|@IMPLICIT_TLS@|$$implicit|; s|@REQUIRE_TLS@|$$require|" -e "s|@SMTP_HOST@|$$SMTP_HOST|; s|@SMTP_PORT@|$$SMTP_PORT|; s|@SMTP_USER@|$$SMTP_USER|; s|@EMAIL_FROM@|$$EMAIL_FROM|; s|@ALERT_EMAIL_TO@|$$ALERT_EMAIL_TO|" /etc/alertmanager/petakeu.yml > /tmp/alertmanager.yml
         else
           printf 'route: { receiver: nobody }\nreceivers: [{ name: nobody }]\n' > /tmp/alertmanager.yml
         fi

@@ -143,9 +143,18 @@ describe('messages to people', () => {
       vi.stubEnv('SMTP_USER', 'petakeu');
       vi.stubEnv('SMTP_PASS', 'salah');
       await queue();
+      // A server without encryption never gets to see it.
       await send();
-      vi.stubEnv('SMTP_USER', '');
-      expect(await outbox()).toMatchObject([{ status: 'waiting', last_error: expect.stringContaining('535') }]);
+      expect([await outbox(), mail.logins]).toMatchObject([[{ status: 'waiting', last_error: expect.stringContaining('TLS') }], 0]);
+      const encrypted = await startMailServer({ encrypted: true });
+      try {
+        await getPgPool().query('UPDATE outgoing_mails SET next_attempt_at = NOW()');
+        await send();
+        expect([await outbox(), encrypted.logins]).toMatchObject([[{ status: 'waiting', last_error: expect.stringContaining('535') }], 1]);
+      } finally {
+        await encrypted.close();
+        vi.stubEnv('SMTP_USER', '');
+      }
     });
 
     it('are not sent again when only the note about it fails', async () => {

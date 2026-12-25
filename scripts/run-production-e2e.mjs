@@ -16,6 +16,8 @@ import path from "node:path";
 import { createEvidence } from "./lib/isolated-stack.mjs";
 import { check, httpsGet as get, productionStack } from "./lib/production-stack.mjs";
 
+const MAILPIT = "axllent/mailpit:v1.31@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387";
+
 const evidence = await createEvidence("production");
 const stack = await productionStack(evidence, { monitoring: true });
 const { origin, env, compose, up, script } = stack;
@@ -163,6 +165,33 @@ try {
   };
   const before = await contents();
   assert.ok(before.rows.length === 6 && before.files.length >= 4, JSON.stringify(before));
+
+  await check("an alert arrives by e-mail, and never with a password in the open", async () => {
+    const catcher = `${env.COMPOSE_PROJECT_NAME}-catcher`;
+    await evidence.run("docker", ["run", "--detach", "--name", catcher, "--network", `${env.COMPOSE_PROJECT_NAME}_edge`, "--network-alias", "catcher", MAILPIT], { capture: true });
+    try {
+      const mail = { SMTP_HOST: "catcher", SMTP_PORT: "1025", EMAIL_FROM: "Petakeu <no-reply@contoh.go.id>", ALERT_EMAIL_TO: "it@contoh.go.id" };
+      const restart = (more = {}) => compose(["up", "--detach", "--force-recreate", "--no-deps", "--wait", "alertmanager"], { env: { ...env, ...mail, ...more }, logFile: "up-alertmanager.log" });
+      const alert = (name) => compose(["exec", "-T", "alertmanager", "amtool", "--alertmanager.url=http://127.0.0.1:9093", "alert", "add", name, "severity=critical", `--annotation=summary=${name} says hello`], { capture: true });
+      const received = async () => JSON.parse((await evidence.run("docker", ["exec", catcher, "wget", "-q", "-O", "-", "http://127.0.0.1:8025/api/v1/messages"], { capture: true })).stdout).messages.map(({ Subject, To }) => `${To[0].Address}: ${Subject}`);
+      const waitFor = async (what, probe) => {
+        for (let tries = 0; tries < 60; tries += 1) {
+          if (await probe()) return;
+          await new Promise((resolve) => setTimeout(resolve, 2_000));
+        }
+        throw new Error(`${what} did not happen`);
+      };
+      await restart();
+      await alert("PlainRelay");
+      await waitFor("the mail", async () => (await received()).includes("it@contoh.go.id: [Petakeu] PlainRelay says hello"));
+      await restart({ SMTP_USER: "petakeu" });
+      await alert("WithAccount");
+      await waitFor("the refusal", async () => /STARTTLS/.test((await compose(["logs", "alertmanager"], { capture: true })).stdout));
+      assert.equal((await received()).length, 1);
+    } finally {
+      await evidence.run("docker", ["rm", "--force", catcher], { capture: true });
+    }
+  });
 
   await check("it comes back with its data after a full stop", async () => {
     await compose(["down"], { logFile: "down.log" });
