@@ -1,6 +1,6 @@
 # Final Report
 
-Petakeu, release candidate `v1.0.0-rc.1`, 25 December 2026. The assignment is in [MISSION.md](MISSION.md), each item with its evidence in
+Petakeu, to be tagged `v1.0.0-rc.1`, 25 December 2026. The assignment is in [MISSION.md](MISSION.md), each item with its evidence in
 [PROGRESS.md](PROGRESS.md).
 
 **In short:** all 51 items are done. Petakeu runs from the documented steps, everything in the definition of done has been tried and works,
@@ -60,8 +60,8 @@ The complete list with reasons is in [PROGRESS.md](PROGRESS.md#decisions). These
 - **The import knows the layouts we could think of**, made after published examples. No real file of an agency was there to try.
 - **Boundaries are of 2020**, adapted to 38 provinces. They are for looking, not for legal questions.
 - **"Surplus" is revenue against target.** Spending is not collected.
-- **Not tried, because it was not possible here**: the workflow "Deploy" on GitHub (its script was), visitors over IPv6, a
-  real identity provider and a real mail provider (both against servers made for tests), and tiles of OpenStreetMap, which this environment
+- **Not tried, because it was not possible here**: the workflows "Release" and "Deploy" on GitHub (their scripts were), visitors over
+  IPv6, a real identity provider and a real mail provider (both against servers made for tests), and tiles of OpenStreetMap, which this environment
   could not reach.
 - Four advisories of medium severity are in tools for development (`pnpm audit`); in production there are none.
 - The knowledge graph in `graphify-out/` is as old as before, because its command is not installed here. `.agents/` holds notes of earlier
@@ -74,8 +74,14 @@ The complete list with reasons is in [PROGRESS.md](PROGRESS.md#decisions). These
 2. **Get a server** with 2 processors or more, 8 GB of memory and 50 GB of disk, a second place for backups, and a domain that points to it. Open
    ports 80 and 443 only.
 3. **Get a mail account** for invitations, reports and alarms. Petakeu works without, but administrators then pass links on by hand.
-4. **Look at the release**: the tag `v1.0.0-rc.1` starts the workflow "Release", which builds, checks and publishes the images. Make them
-   readable for the server on GitHub's "Packages" page, or build on the server instead: `scripts/deploy.sh --build v1.0.0-rc.1`.
+4. **Set the tag.** The session that did this work may push to `main` only. When CI is green for its last commit, in a clone:
+
+   ```bash
+   git tag -a v1.0.0-rc.1 -m "Petakeu 1.0.0, release candidate 1" origin/main && git push origin v1.0.0-rc.1
+   ```
+
+   This starts the workflow "Release", which builds, checks and publishes the images. Make them readable for the server on GitHub's
+   "Packages" page, or build on the server instead: `scripts/deploy.sh --build v1.0.0-rc.1`.
 5. **Install it** with the [Deployment guide](../deployment-guide.md). Keep `secrets/backup_password` somewhere else. Restore a backup once
    before you need to.
 6. **Make two administrators**, both with an authenticator app. With one, nobody can check what they approve.

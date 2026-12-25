@@ -198,5 +198,6 @@ Where the code did not match what MISSION.md describes.
 - The review of phase 5 found 27 points, all closed: backups, restore and deployment were written anew with `pnpm test:backup`; large files; the disk alert for every disk; demo data marked in the integration API; no visitor addresses in traces; [Upgrading](../upgrading.md) rehearsed with the version this work began with. IPv6 could not be tried here.
 
 ## Blocked on a human
+- Push the tag `v1.0.0-rc.1`: this session gets a 403 for anything but `main`. The command is in the [final report](FINAL_REPORT.md#what-you-have-to-do-to-go-live), step 4.
 - (Solved by the owner on 25 December 2026: GitHub now starts CI for each push by itself. Before, it had to be started with `workflow_dispatch`.)
 - Check the 26 BPS codes that changed when Papua was split (92xx, 95xx, 96xx, 97xx in `apps/server/data/regions/codes.csv`) against <https://sig.bps.go.id/bridging-kode>, which this environment cannot reach. One of them (9202, Kabupaten Sorong) is confirmed by the BPS office's own address; the rest come from general knowledge of the BPS list. Correcting one is a one-line change that the next start applies.
