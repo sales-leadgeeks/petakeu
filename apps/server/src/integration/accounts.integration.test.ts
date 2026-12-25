@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { adminLink } from '../cli/create-admin';
 import { allowedOrigins } from '../config/origins';
 import { getPgPool } from '../db/postgres';
+import { requestPasswordReset } from '../services/account-service';
 import { setMailTransportForTests } from '../services/mailer';
 import { clearScopeCache } from '../services/scope-service';
 import { purgeExpiredCredentials } from '../services/session-service';
@@ -470,6 +471,17 @@ describe('accounts and sessions', { timeout: 30_000 }, () => {
       expect(mails.filter((mail) => String(mail.subject).includes('Atur ulang'))).toHaveLength(1);
       // Using one ends the others.
       expect((await new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token: tokenIn(link), password: NEW_PASSWORD })).status).toBe(410);
+    });
+
+    it('send no link for a request that is older than the new password', async () => {
+      const { email } = await member();
+      const askedAt = new Date();
+      await getPgPool().query("UPDATE users SET password_changed_at = NOW() + INTERVAL '1 second' WHERE email = $1", [email]);
+      await requestPasswordReset(email, {}, askedAt);
+      expect(mails).toEqual([]);
+      // Whoever forgets the new one right away gets another.
+      await requestPasswordReset(email, {}, new Date(Date.now() + 2_000));
+      expect(mails).toHaveLength(1);
     });
 
     it('can be reset while the address is locked', async () => {

@@ -178,7 +178,7 @@ export async function sendResetLink(user: { name: string; email: string }, link:
 }
 
 /** The caller answers the visitor first, then runs this, so the answer reveals nothing. */
-export async function requestPasswordReset(emailInput: string, info: ClientInfo): Promise<void> {
+export async function requestPasswordReset(emailInput: string, info: ClientInfo, askedAt = new Date()): Promise<void> {
   const { rows } = await getPgPool().query<AccountRow>(
     `SELECT ${ACCOUNT_COLUMNS} FROM users u WHERE u.email = $1 AND u.disabled_at IS NULL AND u.password_hash IS NOT NULL`,
     [normaliseEmail(emailInput)],
@@ -186,7 +186,9 @@ export async function requestPasswordReset(emailInput: string, info: ClientInfo)
   const account = rows[0];
   if (!account || !isMailConfigured()) return;
   const link = await inTransaction(async (client) => {
-    await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [account.id]);
+    const { rows: [now] } = await client.query<{ password_changed_at: Date | null }>('SELECT password_changed_at FROM users WHERE id = $1 FOR UPDATE', [account.id]);
+    // Asked several times at once, and one of the links has been used by now.
+    if (now?.password_changed_at && now.password_changed_at > askedAt) return null;
     const recent = await client.query(
       `SELECT 1 FROM password_reset_tokens
         WHERE user_id = $1 AND created_by IS NULL AND created_at > NOW() - make_interval(mins => $2)`,
