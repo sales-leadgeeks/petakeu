@@ -87,6 +87,12 @@ try {
     assert.equal(await from("browser", connect("petakeu-web", 8081)), true);
   });
 
+  await check("the server cannot do more to its database than read and write rows", async () => {
+    const ask = (sql) => evidence.run("docker", [...stack.serverCommand.slice(1), "-e", `const { Client } = require("pg"); require("./dist/config/load-environment"); (async () => { const db = new Client({ connectionString: process.env.DATABASE_URL }); await db.connect(); console.log(JSON.stringify((await db.query(${JSON.stringify(sql)})).rows)); await db.end(); })().catch((error) => { console.log(error.code); process.exit(0); })`], { capture: true }).then(({ stdout }) => stdout.trim());
+    assert.equal(await ask("SELECT current_user AS name, rolsuper AS super FROM pg_roles WHERE rolname = current_user"), '[{"name":"petakeu_app","super":false}]');
+    assert.equal(await ask("ALTER TABLE audit_logs DISABLE TRIGGER ALL"), "42501");
+  });
+
   await check("every role can do its work", () =>
     evidence.run("pnpm", ["--filter", "@petakeu/web", "exec", "playwright", "test", "--config", "playwright.fullstack.config.ts", "journey", ...process.argv.slice(2)], {
       logFile: "journey.log",

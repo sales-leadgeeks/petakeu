@@ -60,6 +60,7 @@ docker compose up -d --wait
 | `auth_secret_previous` | The one before, while it is being replaced. Otherwise empty |
 | `smtp_password`, `oidc_client_secret` | Mail server and [single sign-on](single-sign-on.md). Empty means not used |
 | `metrics_token` | For Prometheus |
+| `app_database_password` | With it the server connects to the database; `postgres_password` is for the owner |
 | `backup_password` | Encrypts the backups |
 | `backup_storage_key` | Secret key of the bucket in `BACKUP_REPOSITORY`. Empty means not used |
 | `grafana_password` | User `admin` of the dashboard |
@@ -72,7 +73,7 @@ From an installation before v1.0, follow [Upgrading](upgrading.md) once.
 scripts/deploy.sh v1.1.0
 ```
 
-It backs up, starts the new version, and asks the site from outside whether it is well. If not, it starts the version before again and shows the log. The database is only ever changed in ways that the version before can live with, so going back needs no restore:
+It adds secrets and settings that the new version needs, backs up, starts the new version, and asks the site from outside whether it is well. If not, it starts the version before again and shows the log. The database is only ever changed in ways that the version before can live with, so going back needs no restore:
 
 ```bash
 scripts/deploy.sh --rollback

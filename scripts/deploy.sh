@@ -45,6 +45,8 @@ main() {
 
   say "From ${current:-nothing} to $target"
   use "$target" "$target"
+  # A new version may need a new secret or setting. What is there stays as it is.
+  scripts/setup-production.sh "$(setting SITE_ADDRESS)" | sed -n 's/^\(made\|added\) /[deploy] &/p'
   # Nothing that runs has changed yet.
   if ! prepare_images; then
     use "$current_commit" "$current"

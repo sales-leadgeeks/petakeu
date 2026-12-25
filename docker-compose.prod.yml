@@ -36,8 +36,9 @@ x-backup-image: &backup-image
 x-server-environment: &server-environment
   NODE_ENV: production
   PORT: 4000
-  DATABASE_URL: postgresql://petakeu@postgres:5432/petakeu
-  DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+  # A role that may work with rows only. `migrate` makes it, and is the only one to connect as the owner.
+  DATABASE_URL: postgresql://petakeu_app@postgres:5432/petakeu
+  DATABASE_PASSWORD_FILE: /run/secrets/app_database_password
   # The queues must never lose a job; cached figures may go when memory is short.
   REDIS_URL: redis://redis:6379
   REDIS_CACHE_URL: redis://cache:6379
@@ -63,7 +64,10 @@ x-server-environment: &server-environment
   OIDC_TRUST_EMAIL: ${OIDC_TRUST_EMAIL:-}
   OIDC_TRUST_SECOND_FACTOR: ${OIDC_TRUST_SECOND_FACTOR:-}
   OIDC_SESSION_HOURS: ${OIDC_SESSION_HOURS:-}
+  OIDC_ALLOW_PASSWORDS: ${OIDC_ALLOW_PASSWORDS:-}
   REQUIRE_ADMIN_TWO_FACTOR: ${REQUIRE_ADMIN_TWO_FACTOR:-false}
+  # Whoever uploads or submits a file does not also approve it, unless there is no other administrator.
+  APPROVAL_BY_SECOND_PERSON: ${APPROVAL_BY_SECOND_PERSON:-true}
   LOG_LEVEL: ${LOG_LEVEL:-info}
   CORS_ORIGIN: ${CORS_ORIGIN:-}
   # Caddy in the web container is the one proxy in front.
@@ -93,7 +97,7 @@ x-server-environment: &server-environment
   PETAKEU_VERSION: ${PETAKEU_VERSION:-local}
 
 x-server-secrets: &server-secrets
-  [postgres_password, storage_password, auth_secret, auth_secret_previous, oidc_client_secret, smtp_password, metrics_token]
+  [app_database_password, storage_password, auth_secret, auth_secret_previous, oidc_client_secret, smtp_password, metrics_token]
 
 services:
   # The one door to the outside. Also serves the print page to the browser below.
@@ -177,8 +181,6 @@ services:
     environment:
       <<: *server-environment
       SHUTDOWN_TIMEOUT_SECONDS: 80
-      # A workbook of the largest size that is accepted needs most of it; see workbook-guard.ts.
-      NODE_OPTIONS: --max-old-space-size=1200
     # Time to finish the upload or the report at hand.
     stop_grace_period: 90s
     secrets: *server-secrets
@@ -198,7 +200,10 @@ services:
     restart: "no"
     environment:
       <<: *server-environment
-    secrets: *server-secrets
+      DATABASE_URL: postgresql://petakeu@postgres:5432/petakeu
+      DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+      APP_DATABASE_PASSWORD_FILE: /run/secrets/app_database_password
+    secrets: [postgres_password, app_database_password, storage_password, auth_secret, auth_secret_previous, oidc_client_secret, smtp_password, metrics_token]
     depends_on:
       postgres:
         condition: service_healthy
@@ -563,6 +568,7 @@ services:
 # Files that only the containers named above can read, instead of variables that `docker inspect` shows. An empty file means not used.
 secrets:
   postgres_password: { file: "${SECRETS_DIR:-./secrets}/postgres_password" }
+  app_database_password: { file: "${SECRETS_DIR:-./secrets}/app_database_password" }
   storage_password: { file: "${SECRETS_DIR:-./secrets}/storage_password" }
   auth_secret: { file: "${SECRETS_DIR:-./secrets}/auth_secret" }
   auth_secret_previous: { file: "${SECRETS_DIR:-./secrets}/auth_secret_previous" }

@@ -208,7 +208,7 @@ prepare() {
   read_dump "$WORK/restore/petakeu.dump"
   dropdb --if-exists --force petakeu_restored
   createdb --template=template0 petakeu_restored
-  pg_restore --exit-on-error --no-owner --dbname=petakeu_restored "$WORK/restore/petakeu.dump"
+  pg_restore --exit-on-error --no-owner --no-privileges --dbname=petakeu_restored "$WORK/restore/petakeu.dump"
   psql -v ON_ERROR_STOP=1 -qAt -d petakeu_restored -c "$MANIFEST" > "$WORK/restore/found"
   awk 'NR == FNR { wanted[$1]; next } $1 in wanted' "$WORK/restore/manifest" "$WORK/restore/found" > "$WORK/restore/compared"
   if ! diff "$WORK/restore/manifest" "$WORK/restore/compared"; then

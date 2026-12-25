@@ -45,6 +45,7 @@ secret() {
 optional() { [ -e "$dir/$1" ] || put "$1" ""; }
 
 secret postgres_password POSTGRES_PASSWORD
+secret app_database_password
 secret storage_password MINIO_ROOT_PASSWORD
 secret auth_secret
 secret metrics_token
@@ -55,7 +56,11 @@ optional smtp_password
 optional oidc_client_secret
 optional backup_storage_key
 
-[ -e "$settings" ] || echo "# Settings of docker-compose.prod.yml. All of them are in docs/environment-variables.md." > "$settings"
+fresh=false
+if [ ! -e "$settings" ]; then
+  fresh=true
+  echo "# Settings of docker-compose.prod.yml. All of them are in docs/environment-variables.md." > "$settings"
+fi
 # The last line of a file that people wrote may have no end.
 [ -z "$(tail -c 1 "$settings")" ] || echo >> "$settings"
 line() {
@@ -73,6 +78,8 @@ line SERVER_ID "petakeu-$(random 4)"
 ipv6=false
 if ip -6 addr show scope global 2> /dev/null | grep -q inet6; then ipv6=true; fi
 line IPV6 "$ipv6"
+# Where people work already, turning this on is a decision that somebody has to announce.
+[ "$fresh" = false ] || line REQUIRE_ADMIN_TWO_FACTOR true
 
 echo
 echo "Keep a copy of $dir/backup_password somewhere else, such as a password manager."

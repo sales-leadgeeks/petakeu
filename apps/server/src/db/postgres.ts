@@ -57,8 +57,7 @@ export function getPgPool(): Pool {
       options: '-c jit=off',
       // When all connections are in use for this long, the request ends with 503 instead of waiting for good.
       connectionTimeoutMillis: 15_000,
-      connectionString: process.env.DATABASE_URL,
-      ssl: process.env.PGSSLMODE === "require" ? { rejectUnauthorized: false } : undefined
+      connectionString: process.env.DATABASE_URL
     };
 
     pool = new Pool(config);

@@ -578,6 +578,7 @@ ORDER BY month;
 | 036 | `approval_workflows.figures_visible_at` | Pending release |
 | 037 | `backup_runs` | Pending release |
 | 038 | `mv_monthly_figures`; `payments_warnings_idx` | Pending release |
+| 039 | The refresh functions run as their owner, for the role `petakeu_app` | Pending release |
 
 ---
 

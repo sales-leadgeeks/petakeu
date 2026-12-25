@@ -40,6 +40,14 @@ It signs access tokens and encrypts authenticator secrets and webhook secrets. N
    docker compose up -d --force-recreate --wait
    ```
 
+## `app_database_password`
+
+With it `api` and `worker` connect. `migrate` gives it to their role:
+
+```bash
+random | sudo tee secrets/app_database_password > /dev/null && docker compose up -d --force-recreate --wait migrate api worker
+```
+
 ## `storage_password`
 
 ```bash

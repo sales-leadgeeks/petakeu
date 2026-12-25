@@ -5,6 +5,7 @@ import { startReportWorker } from './jobs/report-worker';
 import { startUploadWorker } from './jobs/upload-worker';
 import { pendingMigrations, runMigrations } from './db/migrate';
 import { shutdownPg } from './db/postgres';
+import { ensureApplicationRole } from './db/application-role';
 import { shutdownRedis } from './db/redis';
 import { createApp, createHealthApp } from './server';
 import { startMailSender } from './services/mail-outbox';
@@ -34,6 +35,7 @@ export const isProcessRole = (value: string): value is ProcessRole => (PROCESS_R
 async function prepare(env: EnvConfig): Promise<void> {
   await runMigrations();
   await loadRegionReference();
+  await ensureApplicationRole();
   if (env.authSecretPrevious) {
     const resealed = { twoFactor: await resealTwoFactorSecrets(), webhooks: await resealWebhookSecrets() };
     logger.info(resealed, 'Stored secrets moved to the new AUTH_SECRET');

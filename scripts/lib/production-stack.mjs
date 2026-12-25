@@ -14,6 +14,8 @@ export async function productionStack(evidence, { root = rootDir, version = "loc
   const settings = {
     COMPOSE_PROJECT_NAME: `petakeu-prod-${evidence.runId}`,
     SECRETS_DIR: path.join(evidence.dir, "secrets"),
+    // The journeys of the tests sign in with a password.
+    REQUIRE_ADMIN_TWO_FACTOR: "false",
     BACKUP_DIR: path.join(evidence.dir, "backups"),
     HTTP_PORT: String(httpPort),
     HTTPS_PORT: String(httpsPort),
