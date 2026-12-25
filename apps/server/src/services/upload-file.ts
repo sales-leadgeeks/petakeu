@@ -85,12 +85,22 @@ function isCalculated(workbook: ExcelJS.Workbook): boolean {
   return calculated;
 }
 
+/**
+ * What hangs on a sheet: comments, pictures, charts, tables, links, lists to choose from. No figure is only there. ExcelJS
+ * fails on some of them when another program than Excel wrote them, and makes a cell for each that a list covers.
+ */
+const LEFT_OUT = {
+  nodes: ['dataValidations', 'hyperlinks', 'drawing', 'legacyDrawing', 'picture', 'tableParts'],
+  parts: ['WorksheetRels', 'Comment', 'VmlDrawing', 'Drawing', 'DrawingRels', 'Media', 'Table'],
+};
+
 async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
   await assertReasonableWorkbook(buffer);
   const workbook = new ExcelJS.Workbook();
+  // ExcelJS has an option for the nodes of a sheet, and none for parts of the file.
+  for (const part of LEFT_OUT.parts) Object.assign(workbook.xlsx, { [`_process${part}Entry`]: async () => undefined });
   try {
-    // Lists to choose from can cover whole columns, and ExcelJS makes a cell for each.
-    await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0], { ignoreNodes: ['dataValidations'] } as Parameters<typeof workbook.xlsx.load>[1]);
+    await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0], { ignoreNodes: LEFT_OUT.nodes } as Parameters<typeof workbook.xlsx.load>[1]);
   } catch {
     throw new UploadParseError('Berkas Excel rusak, sehingga tidak dapat dibaca.');
   }

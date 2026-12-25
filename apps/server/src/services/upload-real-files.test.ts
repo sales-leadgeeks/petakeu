@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 
@@ -21,6 +24,17 @@ const facts = (rows: readonly ParsedUploadRow[]) => rows.map((row) => [row.regio
 const codes = (rows: readonly ParsedUploadRow[]) => (rows[0]?.notices ?? []).map((notice) => notice.code);
 const T = 'REALISASI TAHUN 2026';
 const JANUARY = 'REALISASI PKB BULAN JANUARI 2026';
+
+describe('workbooks that other programs wrote', () => {
+  it('are read with their comments, charts, pictures, tables, links and lists', async () => {
+    // From openpyxl, with two sheets that have all of these.
+    const sheets = await readUploadFile(readFileSync(path.join(__dirname, '../test-utils/files/openpyxl.xlsx')));
+    expect(facts(parseUploadSheets(sheets))).toEqual([
+      ['Kabupaten Kudus', '2026-01', 1_250_000, null], ['Kabupaten Jepara', '2026-01', 0, null],
+      ['Kabupaten Kudus', '2026-02', 1_250_000, null], ['Kabupaten Jepara', '2026-02', 0, null],
+    ]);
+  });
+});
 
 describe('nothing disappears silently', () => {
   it('keeps rows whose amount cannot be read, and reads "nihil" as a report', () => {

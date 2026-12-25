@@ -53,7 +53,7 @@ describe('workbooks that are larger than they look', { timeout: 30_000 }, () => 
   });
 
   it('are refused by their number of cells and parts', async () => {
-    const cells = Buffer.from('<c r="A1"/>'.repeat(1_000_001));
+    const cells = Buffer.from('<c r="A1"><v>1</v></c>'.repeat(650_001));
     await expect(assertReasonableWorkbook(zip([{ name: 'xl/worksheets/sheet1.xml', content: cells }]))).rejects.toThrow(/terlalu besar/);
     const many = Array.from({ length: 2_001 }, (_, index) => ({ name: `a${index}`, content: Buffer.from('x') }));
     await expect(assertReasonableWorkbook(zip(many))).rejects.toThrow(/terlalu besar/);
@@ -61,7 +61,8 @@ describe('workbooks that are larger than they look', { timeout: 30_000 }, () => 
 
   const sheet = (inner: string) => zip([{ name: 'xl/worksheets/sheet1.xml', content: Buffer.from(`<worksheet><sheetData>${inner}`) }]);
   it('are refused by areas and cells in any spelling', async () => {
-    for (const cell of ['<c ', '<c\t', '<c/>', '<x:c r="A1">']) await expect(assertReasonableWorkbook(sheet(cell.repeat(650_001)))).rejects.toThrow(/terlalu besar/);
+    for (const cell of ['<c ', '<c\t', '<c>', '<x:c r="A1">']) await expect(assertReasonableWorkbook(sheet(cell.repeat(650_001)))).rejects.toThrow(/terlalu besar/);
+    for (const cell of ['<c/>', '<x:c r="A1" />']) await expect(assertReasonableWorkbook(sheet(cell.repeat(2_500_001)))).rejects.toThrow(/terlalu besar/);
     await expect(assertReasonableWorkbook(sheet('</sheetData><mergeCells><mergeCell ref="A1:Z1048576"/></mergeCells>'))).rejects.toThrow(/terlalu besar/);
     await expect(assertReasonableWorkbook(sheet('<dimension ref="A1:XFD1048576"/><cols/><col/></sheetData><mergeCells><mergeCell ref="A1:XFD1"/></mergeCells><autoFilter ref="A1:XFD1048576"/>'))).resolves.toBeUndefined();
   });
@@ -108,6 +109,17 @@ describe('workbooks of ordinary people', () => {
       data.getCell('A2').value = 'Kudus';
     });
     expect([sheet.rows[0][0], sheet.rows[0].length, sheet.rows[1]]).toEqual(['REALISASI PKB', 400, ['Kudus']]);
+  });
+
+  it('may have such titles on every sheet of a year, also with a cell for each column', async () => {
+    const row = Array.from({ length: 16_384 }, () => '<c r="A1" s="0"/>').join('');
+    const sheets = Array.from({ length: 12 }, (_, index) => ({
+      name: `xl/worksheets/sheet${index + 1}.xml`,
+      content: Buffer.from(`<worksheet><sheetData>${row.repeat(4)}<c r="A5"><v>1</v></c></sheetData><mergeCells>${'<mergeCell ref="A1:XFD1"/>'.repeat(4)}</mergeCells>`),
+    }));
+    await expect(assertReasonableWorkbook(zip(sheets))).resolves.toBeUndefined();
+    // Cells with something in them are what costs memory.
+    await expect(assertReasonableWorkbook(zip(sheets.map((sheet) => ({ ...sheet, content: Buffer.from(sheet.content.toString().replaceAll('s="0"/>', '><v>1</v></c>')) }))))).rejects.toThrow(/terlalu besar/);
   });
 
   it('may not hold data that far away', async () => {
