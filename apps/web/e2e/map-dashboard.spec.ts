@@ -118,7 +118,12 @@ test.describe("Dasbor peta", () => {
   test("sends the boundaries once, not with every month", async ({ page }) => {
     await signInAs(page, "viewer");
     const seen: string[] = [];
-    page.on("response", (response) => /\/geo\/(boundaries|choropleth)/.test(response.url()) && seen.push(response.url()));
+    const figures: Array<Promise<{ features: Array<{ geometry: unknown }> }>> = [];
+    page.on("response", (response) => {
+      if (!/\/geo\/(boundaries|choropleth)/.test(response.url())) return;
+      seen.push(response.url());
+      if (response.url().includes("choropleth")) figures.push(response.json());
+    });
     await page.goto("/map?period=2025-08");
     await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
     await page.getByRole("combobox", { name: "Pilih periode" }).click();
@@ -126,7 +131,12 @@ test.describe("Dasbor peta", () => {
     await expect.poll(() => seen.filter((url) => url.includes("period=2025-07")).length).toBeGreaterThan(0);
     await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
     expect(seen.filter((url) => url.includes("/geo/boundaries"))).toHaveLength(1);
-    expect(seen.filter((url) => url.includes("choropleth")).every((url) => url.includes("geometry=0"))).toBe(true);
+    const answers = await Promise.all(figures);
+    expect(answers.length).toBeGreaterThan(1);
+    for (const { features } of answers) {
+      expect(features.length).toBeGreaterThan(0);
+      expect(features.filter(({ geometry }) => geometry !== null)).toEqual([]);
+    }
   });
 
   test("keeps everything else when the map itself does not arrive", async ({ page }) => {
