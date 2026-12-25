@@ -1,3 +1,4 @@
+import { readLogo } from './report-logo';
 import { SECTION_TITLES, type ReportSection } from './report-sections';
 
 import type { ReportBranding, ReportType } from '../types/report';
@@ -39,15 +40,19 @@ const KINDS: Record<ReportSectionType, ReportSection> = {
 /** The figures behind the report. */
 const ANNEXES: readonly ReportSection[] = ['regions', 'missing'];
 
+/** Logos stored before they were checked as a whole may be damaged. */
+const soundLogo = (dataUri: string) => (dataUri && readLogo(dataUri) ? dataUri : '');
+
 function longDate(day: Date): string {
   return day.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 export function layoutOfType(type: ReportType, branding: ReportBranding = {}): ReportLayout {
-  const { organizationName = '', header = '', footer = '', signatureText = '', logo } = branding;
+  const { organizationName = '', header = '', footer = '', signatureText = '' } = branding;
+  const logo = soundLogo(branding.logo?.dataUri ?? '');
   return {
     title: DEFAULT_TITLE,
-    letterhead: organizationName || header || logo ? { organization: organizationName, address: header, logo: logo?.dataUri ?? '' } : null,
+    letterhead: organizationName || header || logo ? { organization: organizationName, address: header, logo } : null,
     sections: SECTIONS_BY_TYPE[type].map((kind) => ({ kind, title: SECTION_TITLES[kind] })),
     footer,
     signature: signatureText ? { heading: 'Penandatangan Resmi', position: '', name: signatureText, nip: '' } : null,
@@ -55,7 +60,8 @@ export function layoutOfType(type: ReportType, branding: ReportBranding = {}): R
 }
 
 export function layoutOfTemplate({ layout, branding }: Pick<ReportTemplate, 'layout' | 'branding'>, today: Date = new Date()): ReportLayout {
-  const { documentTitle, instansiName, address, logo, footer, city, pejabatJabatan, pejabatName, pejabatNIP, includeAnnexes } = branding;
+  const logo = soundLogo(branding.logo);
+  const { documentTitle, instansiName, address, footer, city, pejabatJabatan, pejabatName, pejabatNIP, includeAnnexes } = branding;
   const sections = layout.map((section): LayoutSection => ({ kind: KINDS[section.type], title: section.title, ...(section.type === 'custom-text' ? { text: section.text ?? '' } : {}) }));
   const annexes = includeAnnexes ? ANNEXES.filter((kind) => sections.every((section) => section.kind !== kind)) : [];
   return {

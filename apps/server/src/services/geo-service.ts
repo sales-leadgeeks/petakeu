@@ -2,7 +2,6 @@ import { loadEnv } from '../config/env';
 import { getPgPool } from '../db/postgres';
 import { getCached } from '../db/redis';
 import { AppError } from '../utils/app-error';
-import { logger } from '../utils/logger';
 import { dbQueryDuration } from '../utils/metrics';
 import { sumAmounts, toAmount } from '../utils/money';
 

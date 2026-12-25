@@ -2,9 +2,8 @@ import { pipeline } from "node:stream/promises";
 
 import { Request, Response } from "express";
 
-import { hasMinimumRole } from "../middleware/auth";
 import { openReportFile } from "../services/report-file-service";
-import { reportService } from "../services/report-service";
+import { assertMayUseTemplates, reportService } from "../services/report-service";
 import { getReportTemplate } from "../services/report-template-service";
 import { logAudit } from "../services/audit-service";
 import { resolveRequestScope } from "../services/scope-service";
@@ -51,9 +50,8 @@ const enqueueReport = asyncHandler(async (req: Request, res: Response) => {
     throw new AppError("Data permintaan laporan tidak valid", 400, parseResult.error.flatten());
   }
 
-  // Templates carry the letterhead and signature of the agency.
   if (parseResult.data.templateId) {
-    if (!hasMinimumRole(req.user?.role, "operator")) throw new AppError("Templat laporan hanya untuk operator dan admin", 403);
+    assertMayUseTemplates(req.user?.role);
     await getReportTemplate(parseResult.data.templateId);
   }
   await scopeFilter(req, [...(parseResult.data.regionIds ?? []), ...(parseResult.data.provinceIds ?? [])]);

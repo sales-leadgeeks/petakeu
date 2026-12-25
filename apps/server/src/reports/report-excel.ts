@@ -154,11 +154,13 @@ const SECTION_WRITERS: Record<Exclude<ReportSection, 'map'>, (workbook: Workbook
 };
 
 /** A name that Excel accepts and that no other sheet has. */
-function sheetName(title: string, taken: Set<string>): string {
-  const base = title.replace(/[[\]:*?/\\]/g, ' ').replace(/\s+/g, ' ').replace(/^['\s]+|['\s]+$/g, '') || 'Bagian';
+export function sheetName(title: string, taken: Set<string>): string {
+  const trimmed = (text: string) => text.replace(/^['\s]+|['\s]+$/g, '');
+  // eslint-disable-next-line no-control-regex
+  const base = trimmed(title.replace(/[\u0000-\u001f\u007f[\]:*?/\\]/g, ' ').replace(/\s+/g, ' ')) || 'Bagian';
   for (let n = 1; ; n += 1) {
     const suffix = n === 1 ? '' : ` (${n})`;
-    const name = `${base.slice(0, 31 - suffix.length).trim()}${suffix}`;
+    const name = `${trimmed(base.slice(0, 31 - suffix.length))}${suffix}`;
     if (taken.has(name.toLowerCase())) continue;
     taken.add(name.toLowerCase());
     return name;

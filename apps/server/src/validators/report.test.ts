@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { reportRequestSchema } from "./report";
 
-const validPngDataUri = `data:image/png;base64,${Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
-]).toString("base64")}`;
+const validPngDataUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 describe("branded report validation", () => {
   it("accepts bounded PDF branding and normalizes the logo shape", () => {
@@ -43,6 +41,9 @@ describe("branded report validation", () => {
 
     expect(excelResult.success).toBe(false);
     expect(unsafeLogoResult.success).toBe(false);
+    // Only the first bytes of a PNG: what follows them once brought the server down.
+    const damaged = `data:image/png;base64,${Buffer.from("89504e470d0a1a0a", "hex").toString("base64")}`;
+    expect(reportRequestSchema.safeParse({ period: "2026-08", format: "pdf", branding: { logo: damaged } }).success).toBe(false);
   });
 
   it("normalizes the range, province, ranking, and amount-basis report contract", () => {

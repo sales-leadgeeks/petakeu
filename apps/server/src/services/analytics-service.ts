@@ -2,7 +2,7 @@ import { getPgPool } from '../db/postgres';
 import { getCached, invalidateCaches } from '../db/redis';
 import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
-import { percentChange, percentOf, subtractAmounts, sumAmounts, toAmount } from '../utils/money';
+import { percentOf, subtractAmounts, sumAmounts, toAmount } from '../utils/money';
 import { addMonths, jakartaDate, listMonths, monthCount, previousRange } from '../utils/period';
 
 import { anomalyRange, findAnomaly } from './anomaly-service';

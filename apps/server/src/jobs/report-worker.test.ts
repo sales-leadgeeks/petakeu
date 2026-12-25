@@ -103,6 +103,15 @@ describe("the browser that draws PDFs", () => {
     expect(delivery.deliverReport).toHaveBeenCalledOnce();
   });
 
+  it("leaves the file of another run alone that finished first", async () => {
+    visual.renderVisualReport.mockRejectedValue(new Error("The print page answered 404"));
+    query.mockImplementation(async (sql: string) => ({ rows: sql.includes("RETURNING id::text") ? [{ ...row, format: "pdf" }] : [], rowCount: sql.startsWith("SELECT 1") ? 0 : 1 }));
+    await generateReport(job(0));
+    expect(storage.storeReportObject).not.toHaveBeenCalled();
+    expect(delivery.deliverReport).not.toHaveBeenCalled();
+    expect(delivery.failReport).not.toHaveBeenCalled();
+  });
+
   it("is replaced by the plain PDF, at once, when it fails", async () => {
     visual.renderVisualReport.mockRejectedValue(new Error("ECONNREFUSED"));
     await generateReport(job(0));

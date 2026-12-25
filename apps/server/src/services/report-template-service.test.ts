@@ -45,7 +45,8 @@ beforeEach(() => {
 
 describe("listReportTemplates", () => {
   it("orders by updated_at then name and limits to 200 by default", async () => {
-    query.mockResolvedValue({ rows: [row] });
+    const summary = { id: TEMPLATE_ID, name: "Laporan Bulanan", description: "Standar", isDefault: false };
+    query.mockResolvedValue({ rows: [{ ...summary, updatedAt: row.updated_at }] });
 
     const templates = await listReportTemplates();
 
@@ -55,19 +56,9 @@ describe("listReportTemplates", () => {
     expect(sql).toContain("LIMIT $1::int");
     expect(sql).not.toContain("WHERE");
     expect(values).toEqual([200]);
-    expect(templates).toEqual([
-      {
-        id: TEMPLATE_ID,
-        name: "Laporan Bulanan",
-        description: "Standar",
-        layout,
-        branding,
-        isDefault: false,
-        createdBy: "admin-1",
-        createdAt: "2026-10-01T00:00:00.000Z",
-        updatedAt: "2026-10-02T00:00:00.000Z",
-      },
-    ]);
+    expect(templates).toEqual([{ ...summary, updatedAt: "2026-10-02T00:00:00.000Z" }]);
+    // With their logos a list could be megabytes.
+    expect(sql).not.toContain("branding_config");
   });
 
   it("passes a custom limit as a parameter", async () => {
@@ -77,21 +68,21 @@ describe("listReportTemplates", () => {
 
     expect((query.mock.calls[0] as [string, unknown[]])[1]).toEqual([5]);
   });
+});
 
+describe("getReportTemplate", () => {
   it("parses malformed JSON columns defensively", async () => {
-    query.mockResolvedValue({
-      rows: [
-        { ...row, layout_config: { not: "an array" }, branding_config: ["nope"] },
-        { ...row, layout_config: "{broken json", branding_config: null },
-        {
-          ...row,
-          layout_config: [null, { id: "x", type: "bogus", title: "Bad" }, { id: "ok", type: "custom-text", title: "Teks" }],
-          branding_config: { instansiName: 42, pejabatName: "Sari", includeAnnexes: "yes" },
-        },
-      ],
-    });
-
-    const [first, second, third] = await listReportTemplates();
+    const stored = [
+      { ...row, layout_config: { not: "an array" }, branding_config: ["nope"] },
+      { ...row, layout_config: "{broken json", branding_config: null },
+      {
+        ...row,
+        layout_config: [null, { id: "x", type: "bogus", title: "Bad" }, { id: "ok", type: "custom-text", title: "Teks" }],
+        branding_config: { instansiName: 42, pejabatName: "Sari", includeAnnexes: "yes" },
+      },
+    ];
+    for (const one of stored) query.mockResolvedValueOnce({ rows: [one] });
+    const [first, second, third] = [await getReportTemplate(TEMPLATE_ID), await getReportTemplate(TEMPLATE_ID), await getReportTemplate(TEMPLATE_ID)];
 
     const defaults = { documentTitle: "", address: "", logo: "", footer: "", city: "", pejabatJabatan: "", instansiName: "", pejabatName: "", pejabatNIP: "", includeAnnexes: false };
     expect(first.layout).toEqual([]);
@@ -101,9 +92,7 @@ describe("listReportTemplates", () => {
     expect(third.layout).toEqual([{ id: "ok", type: "custom-text", title: "Teks", text: "" }]);
     expect(third.branding).toEqual({ ...defaults, pejabatName: "Sari" });
   });
-});
 
-describe("getReportTemplate", () => {
   it("selects by uuid", async () => {
     query.mockResolvedValue({ rows: [row] });
 

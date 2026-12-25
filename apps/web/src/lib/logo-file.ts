@@ -10,10 +10,9 @@ const asDataUri = (blob: Blob) =>
     reader.readAsDataURL(blob);
   });
 
-/** Reads a picture as a data URI, made smaller when it is larger than a letterhead needs. */
+/** Reads a picture as a data URI, drawn again: that makes it as small as a letterhead needs, and leaves out whatever else the file holds. */
 export async function readLogoFile(file: File): Promise<string> {
   if (!["image/png", "image/jpeg"].includes(file.type)) throw new Error("Pilih gambar PNG atau JPEG.");
-  if (file.size <= MAX_LOGO_BYTES) return asDataUri(file);
   const picture = await createImageBitmap(file).catch(() => null);
   if (!picture) throw new Error("Gambar tidak dapat dibaca.");
   const scale = Math.min(1, LARGEST_SIDE / Math.max(picture.width, picture.height));

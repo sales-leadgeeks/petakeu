@@ -22,7 +22,7 @@ import type { PrintableReport } from "../types/printable-report";
 import type { SavedView, SavedViewChange, SavedViewInput, SavedViewPage } from "../types/saved-view";
 import type { MeResponse } from "../types/scope";
 import type { Region } from "../types/region";
-import type { ReportTemplate, ReportTemplateInput } from "../types/report-template";
+import type { ReportTemplate, ReportTemplateInput, ReportTemplateSummary } from "../types/report-template";
 import type { ReportJob, ReportJobListParams, ReportRequest } from "../types/report";
 import type { SignInResult, SignedInSession, SignedInUser } from "../lib/auth";
 import type { InviteInput, LinkDelivery, ManagedUser, OpenInvite } from "../types/user";
@@ -669,7 +669,7 @@ export const apiClient = {
   /** Shared report-template library (operator+ read). */
   listReportTemplates(options?: RequestOptions) {
     const url = buildUrl("/report-templates");
-    return fetchJson<{ data: ReportTemplate[] }>(url, options).then((res) => res.data ?? []);
+    return fetchJson<{ data: ReportTemplateSummary[] }>(url, options).then((res) => res.data ?? []);
   },
   getReportTemplate(id: string, options?: RequestOptions) {
     const url = buildUrl(`/report-templates/${encodeURIComponent(id)}`);

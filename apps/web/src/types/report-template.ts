@@ -47,4 +47,7 @@ export interface ReportTemplate {
   updatedAt: string;
 }
 
+/** What the list gives; the rest comes with the single template. */
+export type ReportTemplateSummary = Pick<ReportTemplate, "id" | "name" | "description" | "isDefault" | "updatedAt">;
+
 export type ReportTemplateInput = Pick<ReportTemplate, "name" | "description" | "layout" | "branding">;

@@ -9,6 +9,7 @@ import type {
   ReportTemplate,
   ReportTemplateBranding,
   ReportTemplateInput,
+  ReportTemplateSummary,
 } from '../types/report-template';
 
 /**
@@ -97,17 +98,17 @@ function notFound(): AppError {
 }
 
 /** The whole shared library, most recently updated first. */
-export async function listReportTemplates(limit = REPORT_TEMPLATE_LIST_LIMIT): Promise<ReportTemplate[]> {
-  const result = await getPgPool().query<ReportTemplateRow>(
+export async function listReportTemplates(limit = REPORT_TEMPLATE_LIST_LIMIT): Promise<ReportTemplateSummary[]> {
+  const { rows } = await getPgPool().query<Omit<ReportTemplateSummary, 'updatedAt'> & { updatedAt: Date }>(
     `
-      SELECT ${RETURNING_COLUMNS}
+      SELECT id::text, name, description, is_default AS "isDefault", updated_at AS "updatedAt"
       FROM report_templates
       ORDER BY updated_at DESC, name ASC
       LIMIT $1::int
     `,
     [limit],
   );
-  return result.rows.map(mapReportTemplate);
+  return rows.map((row) => ({ ...row, updatedAt: new Date(row.updatedAt).toISOString() }));
 }
 
 export async function getReportTemplate(id: string): Promise<ReportTemplate> {

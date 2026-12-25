@@ -79,6 +79,7 @@ export interface ReportJob {
   scheduleId?: string;
   scheduleName?: string;
   /** Made with this template. */
+  templateId?: string;
   templateName?: string;
   requestedAt: string;
   updatedAt: string;

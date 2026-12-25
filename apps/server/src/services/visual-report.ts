@@ -11,6 +11,9 @@ const CONNECT_MS = 10_000;
 const PAGE_MS = 45_000;
 /** For everything together, so that a browser that hangs cannot hold up the queue. */
 const TOTAL_MS = 90_000;
+/** After a browser did not answer in time, others need not wait for it as well. */
+const REST_MS = 5 * 60_000;
+let restingUntil = 0;
 
 export const isVisualReportConfigured = (): boolean => pdfBrowser() !== null;
 
@@ -38,16 +41,29 @@ async function print(browser: Browser, origin: string, reportId: string, footer:
   });
 }
 
+/** Playwright names the whole address in its errors, and those are logged. */
+export function withoutToken(error: unknown): Error {
+  const { message, stack } = error instanceof Error ? error : new Error(String(error));
+  const clean = (text: string) => text.replace(/#[\w.-]+/g, '#…');
+  return Object.assign(new Error(clean(message)), { stack: clean(stack ?? message) });
+}
+
 export async function renderVisualReport(reportId: string, footer: string): Promise<Buffer> {
   const config = pdfBrowser();
   if (!config) throw new Error('PDF_BROWSER_URL is not set');
+  if (Date.now() < restingUntil) throw new Error('The browser did not answer a moment ago');
   const browser = await chromium.connect(config.url, { timeout: CONNECT_MS });
   let timer: NodeJS.Timeout | undefined;
   try {
     const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('The browser took too long')), TOTAL_MS);
+      timer = setTimeout(() => {
+        restingUntil = Date.now() + REST_MS;
+        reject(new Error('The browser took too long'));
+      }, TOTAL_MS);
     });
     return await Promise.race([print(browser, config.origin, reportId, footer), late]);
+  } catch (error) {
+    throw withoutToken(error);
   } finally {
     clearTimeout(timer);
     await browser.close().catch(() => undefined);

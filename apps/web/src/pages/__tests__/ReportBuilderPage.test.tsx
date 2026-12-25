@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "../../test/render";
@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   preview: undefined as unknown,
   isLoading: false,
   isError: false,
+  load: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   remove: vi.fn()
@@ -29,6 +30,7 @@ vi.mock("../../hooks/useReportTemplates", () => ({
     update: { mutateAsync: state.update, isPending: false },
     remove: { mutateAsync: state.remove, isPending: false }
   }),
+  useLoadReportTemplate: () => state.load,
   useReportPreviewData: () => ({ data: state.preview, isLoading: false, isError: false, refetch: vi.fn() })
 }));
 
@@ -51,6 +53,7 @@ beforeEach(() => {
   state.templates = [];
   state.isLoading = false;
   state.isError = false;
+  state.load.mockReset().mockImplementation(async (id: string) => state.templates.find((template) => template.id === id));
   state.create.mockReset();
   state.update.mockReset();
   state.remove.mockReset();
@@ -86,7 +89,7 @@ describe("ReportBuilderPage", () => {
     expect(screen.getByLabelText("Nama templat")).toHaveValue("Setengah jadi");
     fireEvent.click(within(library()).getByRole("button", { name: "Muat templat Laporan Triwulan" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Buang" }));
-    expect(screen.getByLabelText("Nama templat")).toHaveValue("Laporan Triwulan");
+    await waitFor(() => expect(screen.getByLabelText("Nama templat")).toHaveValue("Laporan Triwulan"));
     expect(screen.queryByText("Belum disimpan")).not.toBeInTheDocument();
   });
 
@@ -94,8 +97,69 @@ describe("ReportBuilderPage", () => {
     renderWithProviders(<ReportBuilderPage />);
     fireEvent.change(screen.getByLabelText("Pilih logo"), { target: { files: [new File(["x"], "logo.svg", { type: "image/svg+xml" })] } });
     expect(await screen.findByText("Pilih gambar PNG atau JPEG.")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Pilih logo"), { target: { files: [new File(["png"], "logo.png", { type: "image/png" })] } });
-    expect(await screen.findByRole("img", { name: "Logo yang dipakai" })).toHaveAttribute("src", "data:image/png;base64,cG5n");
+    // A name and a type do not make a picture.
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("rusak")));
+    fireEvent.change(screen.getByLabelText("Pilih logo"), { target: { files: [new File(["x"], "logo.png", { type: "image/png" })] } });
+    expect(await screen.findByText("Gambar tidak dapat dibaca.")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  describe("while something is still on its way", () => {
+    /** A promise that the test settles. */
+    const later = <T,>() => {
+      let settle!: (value: T) => void;
+      return { promise: new Promise<T>((resolve) => (settle = resolve)), settle: (value: T) => act(async () => settle(value)) };
+    };
+    const name = () => screen.getByLabelText("Nama templat");
+
+    it("keeps what is typed during a save, and says that it is not saved", async () => {
+      const answer = later<ReportTemplate>();
+      state.create.mockReturnValue(answer.promise);
+      renderWithProviders(<ReportBuilderPage />);
+      fireEvent.change(name(), { target: { value: "Rekap" } });
+      fireEvent.click(screen.getByRole("button", { name: "Simpan templat" }));
+      fireEvent.change(name(), { target: { value: "Rekap 2026" } });
+      await answer.settle({ ...saved, id: "t-9", name: "Rekap" });
+      expect(name()).toHaveValue("Rekap 2026");
+      expect(screen.getByText("Belum disimpan")).toBeInTheDocument();
+      // The next save changes the same template instead of making another.
+      state.update.mockResolvedValue({ ...saved, id: "t-9", name: "Rekap 2026" });
+      fireEvent.click(screen.getByRole("button", { name: "Simpan templat" }));
+      await waitFor(() => expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ id: "t-9" })));
+      await waitFor(() => expect(screen.queryByText("Belum disimpan")).not.toBeInTheDocument());
+    });
+
+    it("leaves another template on screen that was opened during a save", async () => {
+      const answer = later<ReportTemplate>();
+      state.templates = [saved];
+      state.create.mockReturnValue(answer.promise);
+      renderWithProviders(<ReportBuilderPage />);
+      fireEvent.change(name(), { target: { value: "Rekap" } });
+      fireEvent.click(screen.getByRole("button", { name: "Simpan templat" }));
+      fireEvent.click(within(library()).getByRole("button", { name: "Muat templat Laporan Triwulan" }));
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Buang" }));
+      await waitFor(() => expect(name()).toHaveValue("Laporan Triwulan"));
+      await answer.settle({ ...saved, id: "t-9", name: "Rekap" });
+      expect(name()).toHaveValue("Laporan Triwulan");
+      state.update.mockResolvedValue(saved);
+      fireEvent.click(screen.getByRole("button", { name: "Simpan templat" }));
+      await waitFor(() => expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ id: "t-1" })));
+    });
+
+    it("keeps letterhead fields that are typed while a logo is being read", async () => {
+      const picture = later<{ width: number; height: number; close: () => void }>();
+      vi.stubGlobal("createImageBitmap", () => picture.promise);
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+      vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["png"], { type: "image/png" })));
+      renderWithProviders(<ReportBuilderPage />);
+      fireEvent.change(screen.getByLabelText("Pilih logo"), { target: { files: [new File(["x"], "logo.png", { type: "image/png" })] } });
+      fireEvent.change(screen.getByLabelText("Nama instansi"), { target: { value: "BPKAD Kudus" } });
+      await picture.settle({ width: 10, height: 10, close: () => undefined });
+      expect(await screen.findByRole("img", { name: "Logo yang dipakai" })).toHaveAttribute("src", "data:image/png;base64,cG5n");
+      expect(screen.getByLabelText("Nama instansi")).toHaveValue("BPKAD Kudus");
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
   });
 
   it("states what templates decide", () => {
@@ -162,7 +226,7 @@ describe("ReportBuilderPage", () => {
     expect(within(library()).getByText("Laporan Triwulan")).toBeInTheDocument();
     fireEvent.click(within(library()).getByRole("button", { name: "Muat templat Laporan Triwulan" }));
 
-    expect(screen.getByLabelText("Nama templat")).toHaveValue("Laporan Triwulan");
+    await waitFor(() => expect(screen.getByLabelText("Nama templat")).toHaveValue("Laporan Triwulan"));
     expect(screen.getByLabelText("Deskripsi templat")).toHaveValue("Untuk rapat pimpinan");
     expect(screen.getByDisplayValue("BPKAD Jawa Barat")).toBeInTheDocument();
     expect(sectionTitles()).toEqual(["Peringkat Daerah", "Catatan Kepala Badan"]);
@@ -181,6 +245,7 @@ describe("ReportBuilderPage", () => {
     state.create.mockResolvedValue({ ...saved, id: "t-2", name: "Salinan" });
     renderWithProviders(<ReportBuilderPage />);
     fireEvent.click(within(library()).getByRole("button", { name: "Muat templat Laporan Triwulan" }));
+    await waitFor(() => expect(screen.getByLabelText("Nama templat")).toHaveValue("Laporan Triwulan"));
 
     fireEvent.click(screen.getByRole("button", { name: "Templat baru" }));
 

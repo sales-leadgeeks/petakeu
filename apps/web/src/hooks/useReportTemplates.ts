@@ -21,13 +21,10 @@ export function useReportPreviewData() {
   return useQuery({ queryKey: ["report-preview-data"], queryFn: () => apiClient.getReportPreviewData(), staleTime: Infinity });
 }
 
-/** One template by id; disabled while `id` is empty. */
-export function useReportTemplate(id: string | null | undefined) {
-  return useQuery({
-    queryKey: [...REPORT_TEMPLATES_QUERY_KEY, id],
-    queryFn: () => apiClient.getReportTemplate(id as string),
-    enabled: Boolean(id)
-  });
+/** Loads one template in full; the list has only names. */
+export function useLoadReportTemplate() {
+  const queryClient = useQueryClient();
+  return (id: string) => queryClient.fetchQuery({ queryKey: [...REPORT_TEMPLATES_QUERY_KEY, id], queryFn: () => apiClient.getReportTemplate(id) });
 }
 
 /** Create / update / delete (admin); each success refreshes every template query. */

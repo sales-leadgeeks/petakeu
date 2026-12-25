@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "../../api/client";
-import { REPORT_TEMPLATES_QUERY_KEY, useReportTemplate, useReportTemplateMutations, useReportTemplates } from "../useReportTemplates";
+import { REPORT_TEMPLATES_QUERY_KEY, useLoadReportTemplate, useReportTemplateMutations, useReportTemplates } from "../useReportTemplates";
 
 import type { ReactNode } from "react";
 import type { ReportTemplate, ReportTemplateInput } from "../../types/report-template";
@@ -51,15 +51,11 @@ describe("useReportTemplates hooks", () => {
     expect(queryClient.getQueryData(REPORT_TEMPLATES_QUERY_KEY)).toEqual([template]);
   });
 
-  it("fetches one template only when an id is given", async () => {
+  it("loads one template in full when asked", async () => {
     vi.mocked(apiClient.getReportTemplate).mockResolvedValue(template);
-    const { wrapper } = setup();
-    const idle = renderHook(() => useReportTemplate(null), { wrapper });
-    expect(idle.result.current.fetchStatus).toBe("idle");
+    const { result } = renderHook(() => useLoadReportTemplate(), { wrapper: setup().wrapper });
     expect(apiClient.getReportTemplate).not.toHaveBeenCalled();
-
-    const { result } = renderHook(() => useReportTemplate("t-1"), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual(template));
+    await expect(result.current("t-1")).resolves.toEqual(template);
     expect(apiClient.getReportTemplate).toHaveBeenCalledWith("t-1");
   });
 

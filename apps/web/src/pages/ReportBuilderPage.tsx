@@ -7,10 +7,10 @@ import { TemplatePreview } from "../components/reports/TemplatePreview";
 import { MAX_SECTIONS, SECTION_CHOICES, TemplateSections, newSection } from "../components/reports/TemplateSections";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { TextField, primaryButtonClass, secondaryButtonClass } from "../components/ui/form";
-import { useReportTemplateMutations, useReportTemplates } from "../hooks/useReportTemplates";
+import { useLoadReportTemplate, useReportTemplateMutations, useReportTemplates } from "../hooks/useReportTemplates";
 import { useToast } from "../hooks/useToast";
 
-import type { ReportTemplate, ReportTemplateBranding, ReportTemplateInput } from "../types/report-template";
+import type { ReportTemplate, ReportTemplateBranding, ReportTemplateInput, ReportTemplateSummary } from "../types/report-template";
 
 const NAME_MAX_LENGTH = 80;
 const DESCRIPTION_MAX_LENGTH = 500;
@@ -25,30 +25,49 @@ const inputOf = ({ name, description, layout, branding }: ReportTemplate): Repor
 const cardClass = "rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900";
 const headingClass = "mb-3 text-base font-bold text-slate-900 dark:text-slate-100";
 
+interface Editor {
+  /** Another template on screen is another version. */
+  version: number;
+  templateId: string | null;
+  draft: ReportTemplateInput;
+  saved: ReportTemplateInput;
+}
+const editorFor = (template: ReportTemplate | null, version: number): Editor => {
+  const input = template ? inputOf(template) : newTemplate();
+  return { version, templateId: template?.id ?? null, draft: input, saved: input };
+};
+
 /** Templates decide what PDF and Excel reports contain, in which order, and on whose paper. */
 export function ReportBuilderPage() {
   const { addToast } = useToast();
   const templates = useReportTemplates();
   const { create, update, remove } = useReportTemplateMutations();
-  const [templateId, setTemplateId] = useState<string | null>(null);
-  const [draft, setDraft] = useState(newTemplate);
-  const [saved, setSaved] = useState(draft);
-  const [next, setNext] = useState<{ template: ReportTemplate | null } | null>(null);
+  const load = useLoadReportTemplate();
+  const [editor, setEditor] = useState(() => editorFor(null, 0));
+  const { version, templateId, draft, saved } = editor;
+  /** What to open after asking; null for a new template. */
+  const [next, setNext] = useState<{ template: ReportTemplateSummary | null } | null>(null);
   const saving = create.isPending || update.isPending;
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
-  const change = (patch: Partial<ReportTemplateInput>) => setDraft((current) => ({ ...current, ...patch }));
+  /** Files and answers arrive later, maybe when another template is on screen. */
+  const edit = (patch: (current: Editor) => Partial<Editor>) => setEditor((current) => (current.version === version ? { ...current, ...patch(current) } : current));
+  const change = (patch: Partial<ReportTemplateInput>) => edit((current) => ({ draft: { ...current.draft, ...patch } }));
+  const changeBranding = (patch: Partial<ReportTemplateBranding>) => edit(({ draft: latest }) => ({ draft: { ...latest, branding: { ...latest.branding, ...patch } } }));
   const preview = useMemo(() => ({ layout: draft.layout, branding: draft.branding }), [draft.layout, draft.branding]);
 
-  const open = (template: ReportTemplate | null) => {
-    const input = template ? inputOf(template) : newTemplate();
-    setTemplateId(template?.id ?? null);
-    setDraft(input);
-    setSaved(input);
+  const open = async (template: ReportTemplateSummary | null) => {
     setNext(null);
-    if (template) addToast("info", `Templat "${template.name}" dimuat.`);
+    if (!template) return setEditor((current) => editorFor(null, current.version + 1));
+    try {
+      const loaded = await load(template.id);
+      setEditor((current) => (current.version === version ? editorFor(loaded, current.version + 1) : current));
+      addToast("info", `Templat "${loaded.name}" dimuat.`);
+    } catch (error) {
+      addToast("error", error instanceof Error && error.message ? error.message : "Gagal memuat templat.");
+    }
   };
   /** Asks first when something would be lost. */
-  const leaveFor = (template: ReportTemplate | null) => (changed ? setNext({ template }) : open(template));
+  const leaveFor = (template: ReportTemplateSummary | null) => (changed ? setNext({ template }) : void open(template));
 
   const save = async () => {
     const name = draft.name.trim();
@@ -57,19 +76,18 @@ export function ReportBuilderPage() {
     const input = { ...draft, name, description: draft.description?.trim() || null };
     try {
       const result = templateId ? await update.mutateAsync({ id: templateId, input }) : await create.mutateAsync(input);
-      setTemplateId(result.id);
-      setDraft(input);
-      setSaved(input);
+      // What was typed meanwhile stays, and counts as not saved.
+      edit(() => ({ templateId: result.id, saved: draft }));
       addToast("success", `Templat "${result.name}" tersimpan. Pilih di halaman Laporan untuk memakainya.`);
     } catch (error) {
       addToast("error", error instanceof Error && error.message ? error.message : "Gagal menyimpan templat.");
     }
   };
 
-  const removeTemplate = async (template: ReportTemplate) => {
+  const removeTemplate = async (template: ReportTemplateSummary) => {
     try {
       await remove.mutateAsync(template.id);
-      if (template.id === templateId) open(null);
+      if (template.id === templateId) void open(null);
       addToast("success", `Templat "${template.name}" dihapus.`);
     } catch (error) {
       addToast("error", error instanceof Error && error.message ? error.message : "Gagal menghapus templat.");
@@ -130,7 +148,7 @@ export function ReportBuilderPage() {
           </section>
           <section className={cardClass} aria-labelledby="template-paper">
             <h2 id="template-paper" className={headingClass}>Kop surat dan tanda tangan</h2>
-            <TemplatePaper branding={draft.branding} onChange={(patch) => change({ branding: { ...draft.branding, ...patch } })} />
+            <TemplatePaper branding={draft.branding} onChange={changeBranding} />
           </section>
         </div>
         <div className="lg:sticky lg:top-4">
@@ -144,7 +162,7 @@ export function ReportBuilderPage() {
         confirmLabel="Buang"
         cancelLabel="Lanjut menyunting"
         onCancel={() => setNext(null)}
-        onConfirm={() => next && open(next.template)}
+        onConfirm={() => next && void open(next.template)}
       />
     </div>
   );

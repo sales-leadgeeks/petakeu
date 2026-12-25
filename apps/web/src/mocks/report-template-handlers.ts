@@ -94,7 +94,7 @@ export const reportTemplateHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
   http.get(`${prefix}/report-templates`, ({ request }) => {
     if (ROLE_LEVEL[actorFrom(request).role] < ROLE_LEVEL.operator) return forbidden();
     const sorted = [...templates].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.name.localeCompare(b.name));
-    return HttpResponse.json({ data: sorted });
+    return HttpResponse.json({ data: sorted.map(({ id, name, description, isDefault, updatedAt }) => ({ id, name, description, isDefault, updatedAt })) });
   }),
   http.get(`${prefix}/report-templates/preview-data`, ({ request }) => (ROLE_LEVEL[actorFrom(request).role] < ROLE_LEVEL.operator ? forbidden() : HttpResponse.json({ data: mockPrintableReport() }))),
   // The mocks have no server that makes PDFs; any token shows the example.

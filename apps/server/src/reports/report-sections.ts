@@ -1,3 +1,5 @@
+import { addMonths } from '../utils/period';
+
 import type { AmountBasis, RankingCriterion } from '../types/revenue';
 
 export const REPORT_SECTIONS = ['summary', 'map', 'regions', 'ranking', 'monthly', 'targets', 'missing', 'text'] as const;
@@ -41,6 +43,42 @@ const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Ju
 
 export function periodLabel(period: string): string {
   return `${MONTH_NAMES[Number(period.slice(5)) - 1]} ${period.slice(0, 4)}`;
+}
+
+export interface MissingMonths {
+  regionName: string;
+  provinceName: string;
+  /** "Jan–Mar 2026", "Mei 2026" */
+  spans: string[];
+  count: number;
+}
+
+/**
+ * Missing reports by region. While regions are still joining, a line for each
+ * month makes hundreds of pages that nobody reads.
+ */
+export function groupMissing(missing: ReadonlyArray<{ period: string; regionCode: string; regionName: string; provinceName: string }>): MissingMonths[] {
+  const regions = new Map<string, { regionName: string; provinceName: string; periods: string[] }>();
+  for (const { regionCode, regionName, provinceName, period } of missing) {
+    const region = regions.get(regionCode) ?? { regionName, provinceName, periods: [] };
+    region.periods.push(period);
+    regions.set(regionCode, region);
+  }
+  const short = (period: string) => MONTH_NAMES[Number(period.slice(5)) - 1].slice(0, 3);
+  return [...regions.values()]
+    .map(({ regionName, provinceName, periods }) => {
+      const spans: Array<[from: string, to: string]> = [];
+      for (const period of periods.sort()) {
+        const last = spans.at(-1);
+        if (last && addMonths(last[1], 1) === period) last[1] = period;
+        else spans.push([period, period]);
+      }
+      return {
+        regionName, provinceName, count: periods.length,
+        spans: spans.map(([from, to]) => (from === to ? `${short(to)} ${to.slice(0, 4)}` : `${short(from)}${from.slice(0, 4) === to.slice(0, 4) ? '' : ` ${from.slice(0, 4)}`}–${short(to)} ${to.slice(0, 4)}`)),
+      };
+    })
+    .sort((a, b) => a.provinceName.localeCompare(b.provinceName, 'id') || a.regionName.localeCompare(b.regionName, 'id'));
 }
 
 export function rangeLabel(from: string, to: string): string {

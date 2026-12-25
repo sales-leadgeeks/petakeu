@@ -1,6 +1,8 @@
 import { getPgPool } from '../db/postgres';
 import { inTransaction } from '../db/transaction';
 import { MAX_REQUEUES, VANISHED, getQueue, isOnItsWay, putInQueue } from '../jobs/queues';
+import { hasMinimumRole } from '../middleware/auth';
+import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 
 import { SYSTEM_FAILURE, failReport, type FinishedReport } from './report-delivery-service';
@@ -36,6 +38,7 @@ export function rowToJob(row: Record<string, unknown>): ReportJob {
     errorMessage: (row.error as string | null) ?? undefined,
     scheduleId: (row.schedule_id as string | null) ?? undefined,
     scheduleName: (row.schedule_name as string | null) ?? undefined,
+    templateId: (row.template_id as string | null) ?? undefined,
     templateName: (row.template_name as string | null) ?? undefined,
   };
 }
@@ -95,10 +98,16 @@ export async function requeueLostReports(): Promise<number> {
   return lost;
 }
 
+/** Templates carry the letterhead and signature of the agency. */
+export function assertMayUseTemplates(role: string | undefined): void {
+  if (!hasMinimumRole(role, 'operator')) throw new AppError('Templat laporan hanya untuk operator dan admin', 403);
+}
+
 /** The same report again, with today's figures, for whoever asks. Undefined when they cannot see the original. */
 export async function repeatReport(id: string, actor: ReportActor, scope: UserScope): Promise<ReportJob | undefined> {
   const original = await getReport(id, actor, scope);
   if (!original) return undefined;
+  if (original.templateId) assertMayUseTemplates(actor.role);
   assertRequestedRegions(scope, [...original.regionIds, ...(original.provinceIds ?? [])]);
   const { rows } = await getPgPool().query(
     `INSERT INTO report_jobs(period, period_from, period_to, region_ids, province_ids, format, ranking_criterion, amount_basis, report_type, revenue_types, branding, template_id, status, requested_by)

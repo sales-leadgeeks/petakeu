@@ -1,9 +1,10 @@
 import { z } from "zod";
 
+import { readLogo } from "../reports/report-logo";
+
 import type { ReportBranding, ReportRankingCriterion, ReportType } from "../types/report";
 
 export const MAX_REPORT_BRANDING_TEXT_LENGTH = 240;
-export const MAX_REPORT_LOGO_BYTES = 128 * 1024;
 export const MAX_REPORT_LOGO_DATA_URI_LENGTH = 180_000;
 
 function containsControlCharacters(value: string): boolean {
@@ -19,33 +20,14 @@ const boundedBrandingTextSchema = z
   .min(1)
   .max(MAX_REPORT_BRANDING_TEXT_LENGTH)
   .refine((value) => !containsControlCharacters(value), {
-    message: "Branding text must not contain control characters",
+    message: "Teks berisi karakter yang tidak dapat dipakai",
   });
-
-function isSafeLogoDataUri(value: string): boolean {
-  const match = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
-  if (!match || match[2].length % 4 !== 0) {
-    return false;
-  }
-
-  const bytes = Buffer.from(match[2], "base64");
-  if (bytes.length === 0 || bytes.length > MAX_REPORT_LOGO_BYTES) {
-    return false;
-  }
-
-  const isPng = match[1] === "image/png";
-  const magic = isPng
-    ? Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    : Buffer.from([0xff, 0xd8, 0xff]);
-
-  return bytes.subarray(0, magic.length).equals(magic);
-}
 
 export const logoDataUriSchema = z
   .string()
   .max(MAX_REPORT_LOGO_DATA_URI_LENGTH)
-  .refine(isSafeLogoDataUri, {
-    message: "Logo harus berupa gambar PNG atau JPEG, paling besar 128 KB",
+  .refine((value) => readLogo(value) !== undefined, {
+    message: "Logo harus berupa gambar PNG atau JPEG yang utuh, paling besar 128 KB dan 2.000 piksel per sisi",
   });
 
 const reportLogoInputSchema = z.union([
@@ -53,7 +35,7 @@ const reportLogoInputSchema = z.union([
   z.object({ dataUri: logoDataUriSchema }).strict(),
 ]);
 
-const reportPeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Period must use YYYY-MM format with a valid month");
+const reportPeriodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Periode harus berformat YYYY-MM");
 const amountBasisSchema = z.enum(["gross", "share", "net"]);
 const rankingCriterionSchema = z.enum([
   "total",
@@ -85,8 +67,7 @@ function normalizeRankingCriterion(value: string): ReportRankingCriterion {
 
 /**
  * Branding is deliberately data-only. It never accepts a URL or filesystem
- * path, and the logo is checked for both a size limit and a supported image
- * signature before it reaches PDFKit.
+ * path, and the logo is checked as a whole before it reaches PDFKit.
  */
 export const reportBrandingSchema = z
   .object({
@@ -141,21 +122,21 @@ export const reportRequestSchema = z.object({
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["branding"],
-      message: "Branding is only supported for PDF reports",
+      message: "Kop surat hanya untuk laporan PDF",
     });
   }
   if (!request.period && !periodFrom && !periodTo) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["period"],
-      message: "A period or periodFrom/periodTo range is required",
+      message: "Pilih periode laporan",
     });
   }
   if (periodFrom && periodTo && periodFrom > periodTo) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["periodFrom"],
-      message: "periodFrom must be less than or equal to periodTo",
+      message: "Periode awal harus sebelum periode akhir",
     });
   }
   if (periodFrom && periodTo) {
@@ -166,7 +147,7 @@ export const reportRequestSchema = z.object({
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["periodTo"],
-        message: "Report range cannot exceed 24 months",
+        message: "Rentang laporan paling panjang 24 bulan",
       });
     }
   }
@@ -174,7 +155,7 @@ export const reportRequestSchema = z.object({
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["regionIds"],
-      message: "At least one regionId is required",
+      message: "Pilih minimal satu wilayah",
     });
   }
 }).transform((request) => {

@@ -1,5 +1,6 @@
 import type { ReportData } from '../reports/report-data';
 import type { ReportLayout } from '../reports/report-layout';
+import type { MissingMonths } from '../reports/report-sections';
 
 /** Shapes for an SVG, in degrees. */
 export interface ReportMap {
@@ -13,7 +14,10 @@ export interface ReportMap {
 }
 
 /** All that the print page of the web app needs to show a report. */
-export interface PrintableReport extends Omit<ReportData, 'query'> {
+export interface PrintableReport extends Omit<ReportData, 'query' | 'missing'> {
+  missing: MissingMonths[];
+  /** How many reports arrived, of `expected`. */
+  received: number;
   query: Pick<ReportData['query'], 'from' | 'to' | 'amountBasis' | 'rankingCriterion'> & {
     /** The maker may see only some regions, so the totals are not those of a whole province. */
     limited: boolean;

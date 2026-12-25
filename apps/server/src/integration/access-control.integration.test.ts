@@ -263,6 +263,14 @@ describe('access control', { timeout: 60_000 }, () => {
     await closeIntegrationClients();
   });
 
+  it('answers in JSON and in Indonesian, also where there is nothing or the input is wrong', async () => {
+    const header = await authHeader('viewer');
+    expect(await call('GET', '/tidak-ada', header)).toMatchObject({ status: 404, body: { error: 'Alamat API tidak ditemukan' } });
+    const { body } = await call('POST', '/reports/export', header, { period: 7, format: 'pdf' });
+    expect(JSON.stringify(body)).toMatch(/Input tidak valid/);
+    expect(JSON.stringify(body)).not.toMatch(/Invalid|expected/);
+  });
+
   it('is decided here for every route there is', () => {
     expect(ROUTES.map(({ route }) => route).sort()).toEqual(servedRoutes().sort());
   });

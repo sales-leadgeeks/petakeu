@@ -119,7 +119,8 @@ services:
       ALERTS_ENABLED: ${ALERTS_ENABLED:-true}
       # Draws the PDF reports. Set PDF_BROWSER_URL to nothing for PDFs with tables only, and leave the browser out.
       PDF_BROWSER_URL: ${PDF_BROWSER_URL-ws://browser:3000/}
-      PRINT_ORIGIN: http://web:8081
+      # Not "web": Chromium takes that for a top-level domain which is HTTPS only.
+      PRINT_ORIGIN: http://petakeu-web:8081
     depends_on:
       postgres:
         condition: service_healthy
@@ -161,7 +162,10 @@ services:
       - "443:443"
     depends_on:
       - api
-    networks: [default, print]
+    networks:
+      default: {}
+      print:
+        aliases: [petakeu-web]
     restart: unless-stopped
     deploy:
       resources:
@@ -187,7 +191,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1G
+          memory: 1536M
           pids: 300
 
 volumes:

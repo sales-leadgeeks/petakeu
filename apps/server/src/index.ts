@@ -73,10 +73,11 @@ async function main() {
   // Graceful shutdown
   const shutdown = async (signal: string) => {
     logger.info(`[petakeu] Received ${signal}, shutting down gracefully...`);
+    // Nothing new starts; what is running may finish. Requests are still answered
+    // meanwhile, because the browser that draws a report asks for its figures here.
+    await recurringTasks.close();
+    await Promise.all([uploadWorker, reportWorker, alertEvaluationWorker, mailSender].map((worker) => worker.close()));
     server.close(async () => {
-      // Nothing new starts; what is running may finish.
-      await recurringTasks.close();
-      await Promise.all([uploadWorker, reportWorker, alertEvaluationWorker, mailSender].map((worker) => worker.close()));
       await closeQueues();
       await shutdownPg();
       await shutdownRedis();

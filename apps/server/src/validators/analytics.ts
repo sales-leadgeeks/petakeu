@@ -15,9 +15,9 @@ const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export const analyticsPeriodSchema = z
   .string()
-  .regex(PERIOD_PATTERN, 'Period must use YYYY-MM format with a valid month');
+  .regex(PERIOD_PATTERN, 'Periode harus berformat YYYY-MM');
 
-const uuidSchema = z.string().uuid('Value must be a valid UUID');
+const uuidSchema = z.string().uuid('ID tidak valid');
 
 export const revenueTypeSchema = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/, 'Jenis penerimaan tidak valid');
 const revenueTypesSchema = z.array(revenueTypeSchema).max(20);
@@ -36,8 +36,8 @@ export const rankingCriterionSchema = z.enum([
 const nonNegativeNumericSchema = z
   .union([z.number(), z.string().trim().min(1)])
   .transform((value) => (typeof value === 'number' ? value : Number(value)))
-  .refine((value) => Number.isFinite(value), 'Target must be a finite number')
-  .refine((value) => value >= 0, 'Target must be non-negative');
+  .refine((value) => Number.isFinite(value), 'Target harus berupa angka')
+  .refine((value) => value >= 0, 'Target tidak boleh negatif');
 
 export const analyticsOverviewQuerySchema = z.object({
   period: analyticsPeriodSchema.optional(),
@@ -179,11 +179,11 @@ export function normalizeAnalyticsOverviewQuery(
   const from = parsed.from ?? addMonths(to, -11);
 
   if (comparePeriods(from, to) > 0) {
-    throw rangeIssue('from must be less than or equal to to');
+    throw rangeIssue('Periode awal harus sebelum periode akhir');
   }
 
   if (monthCount(from, to) > MAX_ANALYTICS_MONTHS) {
-    throw rangeIssue(`Analytics range cannot exceed ${MAX_ANALYTICS_MONTHS} months`);
+    throw rangeIssue(`Rentang analitik paling panjang ${MAX_ANALYTICS_MONTHS} bulan`);
   }
 
   return {
@@ -219,11 +219,11 @@ export function normalizeAnalyticsRankingQuery(
   const from = parsed.from ?? to;
 
   if (comparePeriods(from, to) > 0) {
-    throw rangeIssue('from must be less than or equal to to');
+    throw rangeIssue('Periode awal harus sebelum periode akhir');
   }
 
   if (monthCount(from, to) > MAX_ANALYTICS_MONTHS) {
-    throw rangeIssue(`Analytics range cannot exceed ${MAX_ANALYTICS_MONTHS} months`);
+    throw rangeIssue(`Rentang analitik paling panjang ${MAX_ANALYTICS_MONTHS} bulan`);
   }
 
   return {
@@ -243,7 +243,7 @@ export function normalizeTargetListQuery(input: Record<string, unknown>): Target
   const parsed = targetListQuerySchema.parse(normalizeQueryObject(input, true));
 
   if (parsed.from && parsed.to && comparePeriods(parsed.from, parsed.to) > 0) {
-    throw rangeIssue('from must be less than or equal to to');
+    throw rangeIssue('Periode awal harus sebelum periode akhir');
   }
 
   return {

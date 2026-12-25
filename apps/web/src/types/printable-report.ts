@@ -44,7 +44,10 @@ export interface PrintableReport {
   ranking: Array<ReportRegionRow & { rank: number; rankingValue: number }>;
   unranked: number;
   months: Array<{ period: string; gross: number | null; share: number | null; net: number | null; target: number | null; reported: number; expected: number }>;
-  missing: Array<{ period: string; regionCode: string; regionName: string; provinceName: string }>;
+  /** Regions with months that were not reported; `spans` like "Jan–Mar 2026". */
+  missing: Array<{ regionName: string; provinceName: string; spans: string[]; count: number }>;
+  /** How many reports arrived, of `expected`. */
+  received: number;
   expected: number;
   map: {
     viewBox: [number, number, number, number];

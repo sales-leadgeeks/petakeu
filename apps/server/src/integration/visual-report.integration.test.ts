@@ -135,9 +135,15 @@ describe('reports drawn by a browser', { timeout: 60_000 }, () => {
       branding: { documentTitle: 'Laporan Bupati', instansiName: 'BPKAD', pejabatName: '', pejabatNIP: '', includeAnnexes: false },
     });
     expect(template.status).toBe(201);
+    const { data: list } = (await api<{ data: object[] }>(siti, 'GET', '/report-templates')).body;
+    expect(list).toContainEqual({ id: template.body.data.id, name: 'Uji cetak', description: null, isDefault: false, updatedAt: expect.any(String) });
     const templateId = template.body.data.id;
     expect((await ask(tono, { templateId })).status).toBe(403);
     expect((await ask(siti, { templateId: '00000000-0000-4000-8000-000000000000' })).status).toBe(404);
+    // Someone who may no longer use templates cannot get one by repeating an old report either.
+    const old = (await ask(tono)).body.data.jobId;
+    await getPgPool().query('UPDATE report_jobs SET template_id = $2 WHERE id = $1', [old, templateId]);
+    expect((await api(tono, 'POST', `/reports/${old}/repeat`)).status).toBe(403);
     const { jobId } = (await ask(siti, { templateId })).body.data;
     await getPgPool().query("UPDATE report_jobs SET status = 'processing' WHERE id = $1", [jobId]);
     const { layout } = (await api<{ data: PrintableReport }>(signPrintToken(jobId), 'GET', '/print/report')).body.data;

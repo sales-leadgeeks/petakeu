@@ -7,7 +7,7 @@ import { AppError } from '../utils/app-error';
 export const SAVED_VIEW_NAME_MAX_LENGTH = 80;
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
-const periodParam = z.string().regex(PERIOD_PATTERN, 'Period must use YYYY-MM format');
+const periodParam = z.string().regex(PERIOD_PATTERN, 'Periode harus berformat YYYY-MM');
 // `from`/`to` may be empty on /analytics ("no bound").
 const optionalBoundParam = z.union([periodParam, z.literal('')]);
 

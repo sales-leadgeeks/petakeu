@@ -65,6 +65,9 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
     const { data, layout } = await loadReportContent(report);
     const key = `${jobId}.${extension}`;
     const drawn = format === 'pdf' ? await drawPdf(jobId, layout) : null;
+    // Delivered twice, the other run may have finished meanwhile; its file stays.
+    const { rowCount: wanted } = await getPgPool().query("SELECT 1 FROM report_jobs WHERE id = $1 AND status = 'processing'", [jobId]);
+    if (!wanted) return;
     if (drawn?.pdf) {
       await storeReportObject(key, Readable.from(drawn.pdf), contentType);
     } else {

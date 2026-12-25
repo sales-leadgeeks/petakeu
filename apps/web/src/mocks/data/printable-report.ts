@@ -1,3 +1,5 @@
+import { formatPeriod } from "../../components/analytics/analytics-utils";
+
 import { buildChoropleth, parseFilter } from "./revenue";
 import { getScenarioDataset } from "./scenarios";
 
@@ -22,7 +24,7 @@ export function mockPrintableReport(): PrintableReport {
     return known.length > 0 ? known.reduce((total, value) => total + value, 0) : null;
   };
   const totals = { gross: sum("gross"), share: sum("share"), net: sum("net"), target: null, achievementPercentage: null };
-  const missing = regions.filter((region) => region.gross === null).map(({ regionCode, regionName, provinceName }) => ({ period, regionCode, regionName, provinceName }));
+  const missing = regions.filter((region) => region.gross === null).map(({ regionName, provinceName }) => ({ regionName, provinceName, spans: [formatPeriod(period)], count: 1 }));
   return {
     layout: { title: "Laporan Penerimaan Daerah", letterhead: null, sections: [{ kind: "summary", title: "Ringkasan" }, { kind: "map", title: "Peta Penerimaan" }], footer: "", signature: null },
     query: { from: period, to: period, amountBasis: "gross", rankingCriterion: "total", limited: false },
@@ -30,7 +32,7 @@ export function mockPrintableReport(): PrintableReport {
     ranking: regions.flatMap((region) => (region.gross === null ? [] : [{ ...region, rankingValue: region.gross }])).sort((a, b) => b.rankingValue - a.rankingValue).slice(0, 10).map((region, index) => ({ ...region, rank: index + 1 })),
     unranked: missing.length,
     months: [{ period, ...totals, reported: regions.length - missing.length, expected: regions.length }],
-    missing, expected: regions.length,
+    missing, received: regions.length - missing.length, expected: regions.length,
     map: {
       viewBox: [x, y, Math.max(...xs) - x, Math.max(...ys) - y],
       regions: features.map(({ geometry, properties }) => ({ id: properties.regionId, name: properties.name, path: ringsOf(geometry).map((ring) => `M${ring.map(([lon, lat]) => `${lon} ${-lat}`).join("L")}Z`).join(""), classIndex: properties.classIndex })),

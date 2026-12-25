@@ -6,6 +6,7 @@ import {
   NOT_REPORTED,
   NO_TARGET,
   SCOPE_NOTE,
+  groupMissing,
   isPercentCriterion,
   periodLabel,
   rangeLabel,
@@ -21,11 +22,14 @@ const MARGIN = 40;
 const HEADER_BOTTOM = 104;
 const FOOTER_HEIGHT = 40;
 const ROW_HEIGHT = 16;
+const SPANS_PER_LINE = 3;
 const COLORS = { text: '#111827', muted: '#4B5563', line: '#D1D5DB', accent: '#047857', stripe: '#F3F4F6' };
 
-const rupiahFormat = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+/** With two digits for the sen, or none. */
+const [wholeFormat, senFormat] = [0, 2].map((digits) => new Intl.NumberFormat('id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+const amountText = (value: number) => (Number.isInteger(value) ? wholeFormat : senFormat).format(value);
 const percentFormat = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const rupiah = (value: number | null, missing = NOT_REPORTED) => (value === null ? missing : `${value < 0 ? '-' : ''}Rp ${rupiahFormat.format(Math.abs(value))}`);
+const rupiah = (value: number | null, missing = NOT_REPORTED) => (value === null ? missing : `${value < 0 ? '-' : ''}Rp ${amountText(Math.abs(value))}`);
 const percent = (value: number | null) => (value === null ? '–' : `${percentFormat.format(value)}%`);
 
 interface PdfColumn {
@@ -292,8 +296,13 @@ const SECTION_WRITERS: Record<ReportSection, (pdf: ReportPdf, data: ReportData, 
       return;
     }
     pdf.table(
-      [{ header: 'Periode', width: 0.22 }, { header: 'Wilayah', width: 0.44 }, { header: 'Provinsi', width: 0.34 }],
-      data.missing.map((report) => [periodLabel(report.period), report.regionName, report.provinceName]),
+      [{ header: 'Wilayah', width: 0.3 }, { header: 'Provinsi', width: 0.25 }, { header: 'Bulan yang belum dilaporkan', width: 0.35 }, { header: 'Jumlah', width: 0.1, align: 'right' }],
+      groupMissing(data.missing).flatMap(({ regionName, provinceName, spans, count }) =>
+        // Cells have one line, so many separate months continue on the next.
+        Array.from({ length: Math.ceil(spans.length / SPANS_PER_LINE) }, (_, line) => [
+          ...(line === 0 ? [regionName, provinceName] : ['', '']), spans.slice(line * SPANS_PER_LINE, (line + 1) * SPANS_PER_LINE).join(', '), line === 0 ? String(count) : '',
+        ]),
+      ),
     );
   },
 };

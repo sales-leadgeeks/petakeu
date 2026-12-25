@@ -2,6 +2,7 @@ import { getPgPool } from '../db/postgres';
 import { loadReportData, type ReportData, type ReportQuery } from '../reports/report-data';
 import { layoutOfTemplate, layoutOfType, type ReportLayout } from '../reports/report-layout';
 import { loadReportMap } from '../reports/report-map';
+import { groupMissing } from '../reports/report-sections';
 import { AppError } from '../utils/app-error';
 import { parseReportBranding } from '../validators/report';
 
@@ -50,10 +51,10 @@ export async function loadReportContent(row: ReportRow): Promise<{ data: ReportD
   return { data, layout };
 }
 
-async function printable({ query, ...data }: ReportData, layout: ReportLayout): Promise<PrintableReport> {
+async function printable({ query, missing, ...data }: ReportData, layout: ReportLayout): Promise<PrintableReport> {
   const { from, to, amountBasis, rankingCriterion } = query;
   return {
-    ...data, layout, query: { from, to, amountBasis, rankingCriterion, limited: query.scope !== undefined }, madeAt: new Date().toISOString(),
+    ...data, missing: groupMissing(missing), received: data.expected - missing.length, layout, query: { from, to, amountBasis, rankingCriterion, limited: query.scope !== undefined }, madeAt: new Date().toISOString(),
     map: layout.sections.some((section) => section.kind === 'map') ? await loadReportMap(data) : null,
   };
 }

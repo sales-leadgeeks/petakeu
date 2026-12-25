@@ -49,4 +49,7 @@ export interface ReportTemplate {
   updatedAt: string;
 }
 
+/** What a list shows. The logos alone could make it megabytes. */
+export type ReportTemplateSummary = Pick<ReportTemplate, 'id' | 'name' | 'description' | 'isDefault' | 'updatedAt'>;
+
 export type ReportTemplateInput = Pick<ReportTemplate, 'name' | 'description' | 'layout' | 'branding'>;

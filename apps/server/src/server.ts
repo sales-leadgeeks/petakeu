@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import express, { Express, Request, Response, NextFunction } from "express";
 import cors from "cors";
 import helmet from "helmet";
+import { z } from "zod";
 import pinoHttp from "pino-http";
 
 import { registerRoutes } from "./routes";
@@ -20,6 +21,9 @@ import { apiLimit } from "./middleware/rate-limit";
 
 const env = loadEnv();
 const HEALTH_AGE_MS = env.nodeEnv === "test" ? 0 : 3_000;
+
+// Checks without a message of their own.
+z.config(z.locales.id());
 
 export async function createApp(): Promise<Express> {
   const app = express();
@@ -122,6 +126,9 @@ export async function createApp(): Promise<Express> {
 
   registerRoutes(app);
 
+  app.use("/api", (_req: Request, res: Response) => {
+    res.status(404).json({ error: "Alamat API tidak ditemukan" });
+  });
   app.use(errorHandler);
 
   return app;

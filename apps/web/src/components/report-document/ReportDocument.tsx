@@ -1,8 +1,8 @@
 import { memo, type ReactNode } from "react";
 
-import { formatCurrency, formatCurrencyCompact, formatNumber } from "../../lib/format";
+import { formatCurrencyCompact, formatNumber } from "../../lib/format";
 import { AMOUNT_BASIS_LABELS } from "../../lib/labels";
-import { formatPercent, formatPeriod } from "../analytics/analytics-utils";
+import { formatPeriod } from "../analytics/analytics-utils";
 
 import { MonthlyChart } from "./MonthlyChart";
 import { ReportMapFigure } from "./ReportMapFigure";
@@ -17,8 +17,12 @@ const CRITERIA: Record<string, string> = {
   total: "Total setoran", average_monthly: "Rata-rata per bulan lapor", target_achievement: "Capaian target", growth: "Pertumbuhan", surplus: "Surplus terhadap target", deficit: "Defisit terhadap target"
 };
 const isPercent = (criterion: string) => criterion === "target_achievement" || criterion === "growth";
-const rupiah = (value: number | null, missing = NOT_REPORTED) => (value === null ? missing : formatCurrency(value));
-const percent = (value: number | null) => (value === null ? "–" : formatPercent(value));
+const [wholeFormat, senFormat] = [0, 2].map((digits) => new Intl.NumberFormat("id-ID", { minimumFractionDigits: digits, maximumFractionDigits: digits }));
+const amountText = (value: number) => (Number.isInteger(value) ? wholeFormat : senFormat).format(value);
+const rupiah = (value: number | null, missing = NOT_REPORTED) => (value === null ? missing : `${value < 0 ? "-" : ""}Rp ${amountText(Math.abs(value))}`);
+/** Two decimals, and sen with two digits or none, as in the other files of the report: 99,96% is not 100%. */
+const percentFormat = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const percent = (value: number | null) => (value === null ? "–" : `${percentFormat.format(value)}%`);
 /** "Agu 2026" in tables; written out in the heading. */
 const longPeriod = (period: string) => new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${period}-01T00:00:00Z`));
 
@@ -41,13 +45,14 @@ export const ReportDocument = memo(function ReportDocument({ report, maxRows = I
     </section>
   );
   return (
-    <article className="bg-white text-[9.5pt] leading-normal text-slate-900" style={{ width: PAPER_WIDTH }}>
+    <article className="bg-white text-[9.5pt] [overflow-wrap:anywhere] leading-normal text-slate-900" style={{ width: PAPER_WIDTH }}>
       {layout.letterhead && <Letterhead {...layout.letterhead} />}
       <header className="mb-5 pt-1 text-center">
         <h1 className="font-heading text-[17pt] font-bold leading-tight">{layout.title}</h1>
         <p className="mt-1 text-slate-700">
           {query.from === query.to ? longPeriod(query.to) : `${longPeriod(query.from)} s.d. ${longPeriod(query.to)}`}
         </p>
+        <p className="text-[8pt] text-slate-600">Peringkat dan peta menurut {AMOUNT_BASIS_LABELS[query.amountBasis].toLowerCase()}</p>
         {query.limited && <p className="text-[8pt] text-slate-600">Hanya wilayah dalam cakupan akses pembuat laporan</p>}
       </header>
       {layout.sections.filter((section) => !section.annex).map(show)}
@@ -126,14 +131,14 @@ function Table({ columns, rows, total, maxRows }: { columns: Column[]; rows: Rea
 const Note = ({ children }: { children: ReactNode }) => <p className="text-[8.5pt] text-slate-600">{children}</p>;
 
 const SECTIONS: Record<ReportSectionKind, (props: SectionProps) => ReactNode> = {
-  summary: ({ report: { totals, expected, missing } }) => {
+  summary: ({ report: { totals, expected, received } }) => {
     const figures: Array<[string, string, string?]> = [
       ["Total bruto", totals.gross === null ? NOT_REPORTED : formatCurrencyCompact(totals.gross), rupiah(totals.gross, "")],
       ["Bagian provinsi", totals.share === null ? NOT_REPORTED : formatCurrencyCompact(totals.share), rupiah(totals.share, "")],
       ["Total netto", totals.net === null ? NOT_REPORTED : formatCurrencyCompact(totals.net), rupiah(totals.net, "")],
       ["Total target", totals.target === null ? "Tanpa target" : formatCurrencyCompact(totals.target), rupiah(totals.target, "")],
       ["Capaian wilayah bertarget", percent(totals.achievementPercentage)],
-      ["Laporan diterima", `${formatNumber(expected - missing.length)} dari ${formatNumber(expected)}`]
+      ["Laporan diterima", `${formatNumber(received)} dari ${formatNumber(expected)}`]
     ];
     return (
       <dl className="grid grid-cols-3 gap-2">
@@ -159,14 +164,16 @@ const SECTIONS: Record<ReportSectionKind, (props: SectionProps) => ReactNode> = 
   ranking: ({ report: { ranking, unranked, query }, maxRows }) => {
     if (ranking.length === 0) return <Note>Belum ada wilayah yang dapat diperingkat dengan kriteria ini.</Note>;
     const show = isPercent(query.rankingCriterion) ? percent : rupiah;
+    const basis = AMOUNT_BASIS_LABELS[query.amountBasis].toLowerCase();
+    const byBasis = ["total", "average_monthly"].includes(query.rankingCriterion);
     const largest = Math.max(...ranking.map((region) => Math.abs(region.rankingValue))) || 1;
     return (
       <>
         <Table
           maxRows={maxRows}
-          columns={[{ label: "#", numeric: true, width: "6%" }, { label: "Wilayah" }, { label: "", width: "26%" }, { label: CRITERIA[query.rankingCriterion] ?? "Nilai", numeric: true }, { label: "Periode sebelumnya", numeric: true }, { label: "Pertumbuhan", numeric: true }]}
+          columns={[{ label: "#", numeric: true, width: "6%" }, { label: "Wilayah" }, { label: "", width: "26%" }, { label: `${CRITERIA[query.rankingCriterion] ?? "Nilai"}${byBasis ? ` (${basis})` : ""}`, numeric: true }, { label: `Periode sebelumnya (${basis})`, numeric: true }, { label: "Pertumbuhan", numeric: true }]}
           rows={ranking.map((region) => [
-            region.rank, region.regionName, <span key="bar" className="block h-2 rounded-r-sm bg-[#047857]" style={{ width: `${(Math.abs(region.rankingValue) / largest) * 100}%` }} />,
+            region.rank, region.regionName, <span key="bar" className={`block h-2 rounded-r-sm ${region.rankingValue < 0 ? "bg-[#be123c]" : "bg-[#047857]"}`} style={{ width: `${(Math.abs(region.rankingValue) / largest) * 100}%` }} />,
             show(region.rankingValue), rupiah(region.previousActual), percent(region.growthPercentage)
           ])}
         />
@@ -202,7 +209,8 @@ const SECTIONS: Record<ReportSectionKind, (props: SectionProps) => ReactNode> = 
     missing.length === 0 ? (
       <Note>Semua wilayah sudah melapor untuk seluruh periode ini.</Note>
     ) : (
-      <Table maxRows={maxRows} columns={[{ label: "Periode" }, { label: "Wilayah" }, { label: "Provinsi" }]} rows={missing.map((report) => [formatPeriod(report.period), report.regionName, report.provinceName])} />
+      <Table maxRows={maxRows} columns={[{ label: "Wilayah" }, { label: "Provinsi" }, { label: "Bulan yang belum dilaporkan" }, { label: "Jumlah", numeric: true }]} rows={missing.map((region) => [region.regionName, region.provinceName, region.spans.join(", "), formatNumber(region.count)])} />
     ),
-  text: ({ section }) => <p className="whitespace-pre-line">{section.text || <span className="text-slate-500">(Teks belum diisi)</span>}</p>
+  // The reminder is for whoever edits the template, not for the reader of the report.
+  text: ({ section, maxRows }) => <p className="whitespace-pre-line">{section.text || (Number.isFinite(maxRows) && <span className="text-slate-500">(Teks belum diisi)</span>)}</p>
 };

@@ -5,10 +5,10 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { QueryState, queryStateProps } from "../ui/QueryState";
 import { formatDateTime } from "../../lib/format";
 
-import type { ReportTemplate } from "../../types/report-template";
+import type { ReportTemplateSummary } from "../../types/report-template";
 
 export interface TemplateLibraryQuery {
-  data?: ReportTemplate[];
+  data?: ReportTemplateSummary[];
   isLoading: boolean;
   isError: boolean;
   error?: unknown;
@@ -19,15 +19,15 @@ export interface TemplateLibraryProps {
   query: TemplateLibraryQuery;
   /** Id of the template currently loaded in the builder, highlighted in the list. */
   activeId?: string | null;
-  onLoad: (template: ReportTemplate) => void;
+  onLoad: (template: ReportTemplateSummary) => void;
   /** Called after the user confirms; resolves once the delete settled (success or failure). */
-  onDelete: (template: ReportTemplate) => Promise<void> | void;
+  onDelete: (template: ReportTemplateSummary) => Promise<void> | void;
   deletePending?: boolean;
 }
 
 /** "Pustaka templat": the shared report-template list with load and confirmed delete. */
 export function TemplateLibrary({ query, activeId, onLoad, onDelete, deletePending = false }: TemplateLibraryProps) {
-  const [pendingDelete, setPendingDelete] = useState<ReportTemplate | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ReportTemplateSummary | null>(null);
   const templates = query.data ?? [];
 
   const confirmDelete = async () => {
