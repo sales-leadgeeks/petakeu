@@ -9,8 +9,8 @@ sessions are in [ADR-013](adr/013-own-accounts-and-sessions.md).
 | --- | --- |
 | Visitor (no account) | See published figures on the map |
 | `viewer` (Pengamat) | See all confirmed figures, analytics and alerts; make reports |
-| `operator` | Also upload files, set targets, write notes, and submit and review uploads |
-| `admin` | Also approve, publish, lock periods, and manage rules, accounts, aliases and the audit trail |
+| `operator` | Also upload files with figures and targets, write notes, and submit and review uploads |
+| `admin` | Also set targets by hand, approve, publish, lock periods, and manage rules, accounts, aliases and the audit trail |
 
 `requireAuth` and `requireRole` guard every route; `allowVisitors` marks the few that answer without an account. Accounts other
 than administrators can be limited to regions, see [Region Scoping](ARCHITECTURE.md#region-scoping).
@@ -21,7 +21,8 @@ did neither (`APPROVAL_BY_SECOND_PERSON=false` turns this off). Administrators c
 address, password or second factor, by making another administrator, or by being the only one left. Nothing prevents that, but the
 other administrators get a message about each of these, and so does whoever is no administrator any more.
 
-**Targets typed in by hand are public at once**, unlike those in a file. The audit trail has the former and the new amount.
+**Targets typed in by hand are public at once**, unlike those in a file, so only administrators can do it. The audit trail has the former and the new
+amount.
 
 ## Accounts and sessions
 

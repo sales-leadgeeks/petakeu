@@ -56,6 +56,7 @@
 - **Updating a server that was installed from an earlier commit**: check out the new version and run `scripts/setup-production.sh` once before `scripts/deploy.sh`, because the former script does not make the new secret. A database outside this stack that is reached with `PGSSLMODE=require` now has its certificate checked.
 - New servers ask administrators for an authenticator app. Passwords such as "Jakarta12345!" are refused.
 - The page `/api/docs` of development servers is gone: it described 12 of 127 routes. The [Integration API](integration-api.md) has a complete document.
+- Only administrators set targets by hand, through the API as well: those are public without approval.
 - API: the map answer never contains boundaries, which `GET /api/geo/boundaries` has; unknown revenue types are refused; visitors get no `score` in the league.
 - **Faster** with five years of figures and 50 people at once on two processors: rankings and the reporting matrix answer 95% of the time within 200 ms, the overview within half a second instead of six. The app itself is a fifth smaller and shows after 1.8 seconds on a slow phone connection. See [Performance](performance.md).
 - API: `reportingMatrix` is no longer part of the analytics overview, of which it was four fifths. `kpis` counts the missing reports, and `GET /api/analytics/reporting-matrix` has every region and month.

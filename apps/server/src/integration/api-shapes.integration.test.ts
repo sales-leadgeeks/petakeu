@@ -219,8 +219,8 @@ describe('the shapes of the answers', { timeout: 120_000 }, () => {
     await call(viewer.header, 'GET /analytics/reporting-matrix', { query: range });
     await call(viewer.header, 'GET /analytics/forecast', { query: `period=${LAST}` });
     await call(viewer.header, 'GET /analytics/targets', { query: `period=${LAST}` });
-    await call(operator.header, 'POST /analytics/targets', { body: { regionId: makassar, period: LAST, revenueType: 'pkb', target: 5_000_000 } });
-    for (const period of ['06', '07', '08', '09', '10', '11', '12']) for (const revenueType of ['pkb', 'bphtb']) await call(operator.header, 'POST /analytics/targets', { body: { regionId: kudus, period: `2026-${period}`, revenueType, target: 1_000_000_000 } });
+    await call(admin.header, 'POST /analytics/targets', { body: { regionId: makassar, period: LAST, revenueType: 'pkb', target: 5_000_000 } });
+    for (const period of ['06', '07', '08', '09', '10', '11', '12']) for (const revenueType of ['pkb', 'bphtb']) await call(admin.header, 'POST /analytics/targets', { body: { regionId: kudus, period: `2026-${period}`, revenueType, target: 1_000_000_000 } });
     const cell = { params: { regionId: kudus, period: LAST } };
     await call(viewer.header, 'GET /analytics/reporting-matrix/:regionId/:period', cell);
     await call(operator.header, 'PUT /analytics/reporting-matrix/:regionId/:period/note', { ...cell, body: { note: 'Menunggu bukti setor' } });

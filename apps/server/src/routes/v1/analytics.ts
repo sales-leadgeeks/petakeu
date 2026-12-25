@@ -13,4 +13,5 @@ analyticsRouter.get('/reporting-matrix/:regionId/:period', requireAuth, requireR
 analyticsRouter.put('/reporting-matrix/:regionId/:period/note', requireAuth, requireRole('operator'), analyticsController.upsertReportingNote);
 analyticsRouter.delete('/reporting-matrix/:regionId/:period/note', requireAuth, requireRole('operator'), analyticsController.deleteReportingNote);
 analyticsRouter.get('/targets', requireAuth, requireRole('viewer'), analyticsController.listTargets);
-analyticsRouter.post('/targets', requireAuth, requireRole('operator'), analyticsController.registerTarget);
+// Public at once, without approval. Those that operators have go the way of every uploaded figure.
+analyticsRouter.post('/targets', requireAuth, requireRole('admin'), analyticsController.registerTarget);

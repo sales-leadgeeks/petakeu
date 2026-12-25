@@ -988,7 +988,7 @@ const handleGetAnalyticsTargets: ResponseResolver<RestRequest, RestContext> = (r
 const handlePostAnalyticsTargets: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
   const dataset = getScenarioDataset(getScenarioKey(req));
   const actor = mockActor(req);
-  if (!hasMockRole(actor, "operator")) return forbidden(res, ctx);
+  if (!hasMockRole(actor, "admin")) return forbidden(res, ctx);
   const body = await req.json().catch(() => null);
   const period = typeof (body as { period?: unknown } | null)?.period === "string" ? (body as { period: string }).period : null;
   // Mirrors `registerTarget`'s lock pre-check (409 before any write).
