@@ -22,7 +22,10 @@ Agencies need the report on their own paper: letterhead, order of the sections, 
    `PDF_BROWSER_URL` every PDF is a plain one.
 
 ## Consequences
+- The browser must reach the web app by a name that is no top-level domain. Chromium opens `http://web`, `http://app`, `http://dev`
+  and `http://page` over HTTPS only, so Compose calls the web container `petakeu-web` on that network, and the server refuses such names.
+- The browser process opens a page of its own every 30 seconds and ends itself when Chromium does not answer twice.
 - The version of Playwright in the image must be the one in `apps/server/package.json`; the two do not understand each other
   otherwise, and reports fall back to the plain PDF. The metric `petakeu_reports_drawn_total{outcome="plain"}` shows it.
-- The browser needs about 150 MB of memory at rest and up to 1 GB while drawing.
+- The browser needs about 150 MB of memory at rest and up to 1 GB while drawing two years of the whole country.
 - Excel cannot show the map.

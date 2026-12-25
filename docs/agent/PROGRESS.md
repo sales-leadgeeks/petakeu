@@ -58,8 +58,8 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 | 3.2 | Alert inbox | done | `019498c`, `efbd5fc`, `cf7e1ea` | `alert-inbox.integration.test.ts` (scope, read state per person, audit, alerts that return); `e2e/alerts.spec.ts` with bell and preferences |
 | 3.3 | Saved views | done | `1de2cb4` | `saved-views.integration.test.ts` (hidden from people whose regions do not cover it); `e2e/saved-views.spec.ts` |
 | 3.4 | Reports on locked periods | done | `62af1d5` | Migration 031 drops the trigger; the test "may be about a locked month" makes a report on one |
-| 3.5 | Templates that work (F9) | todo | | |
-| 3.6 | Visual PDF | todo | | |
+| 3.5 | Templates that work (F9) | done | `cd50bc2`, `a975e7e`, `3b70975` | `report-layout.test.ts` (the same cases on server and web), `visual-report.integration.test.ts` (a viewer gets 403, also by repeating an old report), `ReportBuilderPage.test.tsx`, `e2e/report-builder.spec.ts`, and the full-stack journey makes a report from a template |
+| 3.6 | Visual PDF | done | `cd50bc2`, `a975e7e`, `3b70975` | `visual-report.integration.test.ts` with a real Chromium: map in the file, plain PDF when the page or the browser fails. The production image was tried by hand: draws, is refused the name `web`, and ends itself 72 s after Chromium was frozen. A national report over 12 months takes 2.5 s |
 | 3.7 | Job reliability | done | `62af1d5`, `cf7e1ea`, `21d84cd` | `failed-work.integration.test.ts`: a broken upload is listed with its cause and succeeds after a retry; work that keeps vanishing stops after three times. Page `/admin/failed-work`, `e2e/failed-work.spec.ts` |
 | 3.8 | Notifications | done | `c737c04`, `efbd5fc`, `cf7e1ea` | `messages.integration.test.ts` against a local mail server that refuses, hangs up at each step or has another password; preferences on `/profile`; `whatsapp-adapter.ts`, not called by anything |
 
@@ -68,11 +68,11 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
 | 4.1 | Split `MapPage.tsx` | done | `1e3d3cc` | `MapPage.tsx` is 237 lines; done early because item 1.x changed every part of it. `e2e/map-dashboard.spec.ts` passes |
-| 4.2 | Drill-down | todo | | |
-| 4.3 | Comparison | todo | | |
-| 4.4 | Anomaly flags | todo | | |
-| 4.5 | Forecast | todo | | |
-| 4.6 | Map quality | todo | | |
+| 4.2 | Drill-down | done | `cac3fc5`, `8140fc2` | `analysis.integration.test.ts` (province equals the sum of its regencies, 404 for anything that is no province, scope), `MapRoute.test.tsx`, `e2e/map-dashboard.spec.ts`; screenshots with 514 regions at 360 and 1440 px, light and dark |
+| 4.3 | Comparison | done | `cac3fc5`, `8140fc2` | `comparison-service.test.ts` for each reason that forbids a percentage, `analysis.integration.test.ts` for map, provinces and overview |
+| 4.4 | Anomaly flags | done | `cac3fc5`, `8140fc2` | `comparison-service.test.ts` checks the formula, its fallback and the limits; `analysis.integration.test.ts`; explained on map, table and analytics page |
+| 4.5 | Forecast | done | `cac3fc5`, `8140fc2` | `forecast-service.test.ts` (season, backtest, each reason for no projection), `analysis.integration.test.ts` against stored targets |
+| 4.6 | Map quality | done | `e38616b`, `cac3fc5`, `8140fc2` | With 514 regions and 117,000 payments: choropleth 274 ms uncached and 78 ms cached; boundaries once instead of 760 of 800 kB with every month. Vector tiles were not needed, see ADR-015. Load with 50 users follows in 5.4 |
 | 4.7 | Executive dashboard | todo | | |
 | 4.8 | Dark mode, responsive and accessible | todo | | |
 | 4.9 | Help | todo | | |
@@ -142,6 +142,10 @@ Choices made where the mission left room. Newest last.
 | 2026-12-25 | The daily alert summary is off until someone asks for it | Everyone in the agency would otherwise get a mail every day from the first day on |
 | 2026-12-25 | Shared views show only to people whose regions cover every region they name; a view that names none shows to all | Name and filters of a view say something about the region, while a view without one shows each reader their own |
 | 2026-12-25 | Columns and settings that the previous release needs are removed one release later | The previous image must keep working after a rollback |
+| 2026-12-25 | The browser that draws PDFs runs in a container of its own; without it, or when it fails, a plain PDF takes its place | It holds no secret and reaches nothing but the print page, and a report is never lost to it |
+| 2026-12-25 | A percentage is shown only when both sides cover the same regions and months | Otherwise it tells who reported, not what was collected |
+| 2026-12-25 | Boundaries are a request of their own instead of vector tiles | They were 95% of each map response and never change with the month; the budget is met without another renderer |
+| 2026-12-25 | A reported zero has its own class on maps, except for visitors, who see it in the lowest group | The legend of the lowest group starts above zero; to visitors "zero" would be a figure |
 
 ## Differences from the mission text
 

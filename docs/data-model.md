@@ -439,41 +439,9 @@ interface RegionSummaryResponse {
 
 #### Geography API
 ```typescript
-// GET /api/geo/choropleth
-interface ChoroplethResponse {
-  type: "FeatureCollection";
-  features: ChoroplethFeature[];
-  metadata: {
-    period: string;
-    legend: LegendDefinition;
-    public: boolean;
-    warnings?: string[];
-    scenario?: string;
-  };
-}
-
-interface ChoroplethFeature {
-  type: "Feature";
-  id: string;
-  geometry: GeoJSON.MultiPolygon | GeoJSON.Polygon;
-  properties: {
-    regionId: string;
-    name: string;
-    centroid: [number, number];
-    classIndex: number;
-    classLabel: string;
-    value?: number;
-    normalizedValue?: number;
-    sparkline?: number[];
-  };
-}
-
-interface LegendDefinition {
-  method: "quantile";
-  bins: number[];
-  labels: string[];
-  ranges: { min: number; max: number; label: string }[];
-}
+// GET /api/geo/choropleth?period=&level=1|2&parent=&cmp=yoy|mom|qoq&revenueTypes=&provinceIds=&geometry=0
+//   -> ChoroplethResponse, see apps/server/src/types/geo.ts. Without amounts, changes and flags in public mode
+// GET /api/geo/boundaries?level=1|2&parent=&detail=1   (public) -> { data: { [regionId]: GeoJSON.Geometry } }
 ```
 
 #### Upload API
@@ -544,23 +512,9 @@ interface SurplusDeficitItem {
 
 #### Analytics API
 ```typescript
-// GET /api/analytics/overview
-interface AnalyticsOverviewResponse {
-  filters: { period: string; from: string; to: string; provinceIds: string[] };
-  kpis: {
-    nationalTotal: number;
-    momGrowth: number;
-    reportingCoverage: number;
-    reportingExpected: number | null;  // regions expected to report
-    reportingSubmitted: number | null; // regions that submitted
-    outlierRegions: unknown[];
-  };
-  monthlyTrend: unknown[];
-  targetVsActual: unknown;
-  crossProvinceComparison: unknown[];
-  yoyComparison: unknown;
-  reportingMatrix: unknown;
-}
+// GET /api/analytics/overview?period=&from=&to=&provinceIds=&revenueTypes=&amountBasis=&ranking=&cmp=yoy|mom|qoq   (viewer+)
+//   -> { data: AnalyticsOverview }, see apps/server/src/types/analytics.ts
+// GET /api/analytics/forecast?period=&provinceIds=&revenueTypes=   (viewer+) -> { data: Forecast }, see apps/server/src/types/forecast.ts
 
 // GET /api/analytics/targets and POST /api/analytics/targets
 interface RevenueTargetInput {

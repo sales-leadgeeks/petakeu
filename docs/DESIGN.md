@@ -513,15 +513,18 @@ Rp 25B ┼ ── ── ── ── ── ──│───┼───│�
 
 ### 9.2 Map Choropleth Color Gradient
 
-The choropleth map visualizes revenue distributions using a 5-class quantile color scale:
+Five groups with the same number of regions, one hue in equal steps of lightness (`lib/map-palette.ts`). The order also shows
+to colour-blind readers and in black and white. The highest group stands out most: dark on the light map, light on the dark one.
 
-```
-┌──────────────┬──────────────┬──────────────┬──────────────┬──────────────┐
-│ Quantile 1   │ Quantile 2   │ Quantile 3   │ Quantile 4   │ Quantile 5   │
-│ #eff6ff      │ #bfdbfe      │ #60a5fa      │ #2563eb      │ #1e40af      │
-│ Lightest Blue│ Soft Blue    │ Vibrant Blue │ Dark Blue    │ Deep Navy    │
-└──────────────┴──────────────┴──────────────┴──────────────┴──────────────┘
-```
+| Group | Light | Dark | In print |
+|---|---|---|---|
+| 1 (lowest) | `#b3e5ce` | `#14523f` | `#b3e5ce` |
+| 2 | `#69c6a2` | `#1a7457` | `#69c6a2` |
+| 3 | `#2f9f79` | `#2f9f79` | `#2f9f79` |
+| 4 | `#1a7457` | `#69c6a2` | `#1a7457` |
+| 5 (highest) | `#094834` | `#c9f2df` | `#094834` |
+| Rp 0 | white with an outline | background with an outline | white with an outline |
+| Belum lapor | hatched | hatched | hatched |
 
 ---
 

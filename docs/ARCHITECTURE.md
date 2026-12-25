@@ -351,7 +351,9 @@ Petakeu uses **Redis 7** as both the BullMQ job broker and the application-level
 
 | Cache Key Pattern | Service | Default TTL | Invalidated By |
 | :--- | :--- | :--- | :--- |
-| `choropleth:{period}:{level}:{parent}` | `geo-service` | 1 hour | Upload completion, MV cron refresh |
+| `geo:choropleth:{period}:{level}:{parent}:…` | `geo-service` | 1 hour | Upload completion, MV cron refresh |
+| `geo:boundaries:{level}:{parent}:{coarse\|exact}` | `geo-service` | 1 day | Region import |
+| `analytics:forecast:{period}:…` | `forecast-service` | 5 min | Upload completion, MV cron refresh |
 | `region:list` | `region-service` | 5 min | Upload completion, MV cron refresh |
 | `summary:{regionId}:{from}:{to}` | `region-service` | 5 min | Upload completion, MV cron refresh |
 | `fiscal:{...params}` | `fiscal-service` | 5 min | Upload completion, MV cron refresh |
