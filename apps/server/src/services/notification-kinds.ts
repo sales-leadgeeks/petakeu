@@ -54,7 +54,7 @@ export const NOTIFICATION_KINDS = {
   },
   admin_account: {
     label: 'Perubahan akun admin',
-    description: 'Seseorang menjadi admin, atau alamat email, kata sandi, atau autentikasi dua langkah seorang admin diubah oleh admin lain.',
+    description: 'Seseorang diundang menjadi admin, menjadi admin, atau bukan admin lagi, atau akun seorang admin diubah oleh admin lain.',
     roles: ['admin'],
     defaults: { inApp: true, email: true },
   },

@@ -10,6 +10,9 @@ Petakeu tells people about their work in the app (the bell) and by e-mail. Every
 | Report finished | whoever asked for it | app |
 | Schedule in trouble | the owner of the schedule | app, e-mail |
 | System failure | administrators, at most once a day | app |
+| Change of an administrator | all other administrators; whoever is none any more gets a mail in any case | app, e-mail |
+| Backups have stopped | administrators, every day until one works | app, e-mail |
+| API key about to end | administrators, two weeks before | app, e-mail |
 
 Invitations, password resets and scheduled reports are always mailed: they are the message itself, not news about something.
 
