@@ -18,12 +18,13 @@ main() {
   target=
   images=pull
   save=1
+  back=0
   for argument in "$@"; do
     case "$argument" in
       --build) images=build ;;
       --no-pull) images=none ;;
       --no-backup) save=0 ;;
-      --rollback) target=$(cat "$state/previous" 2> /dev/null) || fail "There is no version before this one" ;;
+      --rollback) back=1; target=$(cat "$state/previous" 2> /dev/null) || fail "There is no version before this one" ;;
       -*) usage ;;
       *) target=$argument ;;
     esac
@@ -45,8 +46,9 @@ main() {
 
   say "From ${current:-nothing} to $target"
   use "$target" "$target"
-  # A new version may need a new secret or setting. What is there stays as it is.
-  if ! added=$(scripts/setup-production.sh 2>&1); then
+  # A new version may need a new secret or setting. What is there stays as it is, and the version before has its own.
+  added=
+  if [ $back = 0 ] && ! added=$(scripts/setup-production.sh 2>&1); then
     echo "$added" >&2
     use "$current_commit" "$current"
     fail "The secrets and settings that $target needs could not be made. Nothing was changed"
