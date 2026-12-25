@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  BellRing,
   ClipboardCheck,
   FileEdit,
   FileText,
@@ -17,7 +18,7 @@ import {
 import type { UserRole } from "../lib/auth";
 
 /** Stable page identifiers used by the sidebar, route guards, and page titles. */
-export type AppRouteKey = "map" | "analytics" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "users" | "region-aliases";
+export type AppRouteKey = "map" | "analytics" | "alerts" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "users" | "region-aliases";
 
 export interface AppRouteDefinition {
   key: AppRouteKey;
@@ -50,6 +51,15 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     label: "Analitik Eksekutif",
     title: "Analitik Eksekutif & Kepatuhan Pelaporan",
     icon: BarChart3,
+    section: "analysis",
+    minimumRole: "viewer"
+  },
+  {
+    key: "alerts",
+    path: "/alerts",
+    label: "Peringatan Fiskal",
+    title: "Peringatan Fiskal & Tindak Lanjut",
+    icon: BellRing,
     section: "analysis",
     minimumRole: "viewer"
   },

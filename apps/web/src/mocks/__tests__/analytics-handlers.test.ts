@@ -152,16 +152,13 @@ describe("MSW analytics handlers", () => {
     expect(forbidden.status).toBe(403);
   });
 
-  it.each(["/api/defisitwatch/alerts", "/api/v1/defisitwatch/alerts"])("serves %s to viewers with the seeded red alert", async (path) => {
+  it.each(["/api/alerts", "/api/v1/alerts"])("serves %s to viewers with the seeded red alert", async (path) => {
     const viewerAuth = mockAuthorization({ sub: "viewer-1", role: "viewer" });
-    const response = await call(`${path}?limit=50`, { headers: { Authorization: viewerAuth } });
+    const response = await call(`${path}?status=open`, { headers: { Authorization: viewerAuth } });
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { data: Array<{ category: string; regionName: string; createdAt: string }> };
-    expect(body.data.some((item) => item.category === "red")).toBe(true);
-    expect(body.data[0]?.createdAt.slice(0, 10)).toBe(new Date().toISOString().slice(0, 10));
-
-    const publicAuth = mockAuthorization({ sub: "anon", role: "public" });
-    const denied = await call(path, { headers: { Authorization: publicAuth } });
-    expect(denied.status).toBe(403);
+    const body = (await response.json()) as { data: Array<{ category: string; read: boolean }>; meta: { counts: { open: number } } };
+    expect(body.data.map((item) => [item.category, item.read])).toEqual([["red", false], ["orange", false]]);
+    expect(body.meta.counts.open).toBe(2);
+    expect((await call(path, { headers: { Authorization: mockAuthorization({ sub: "anon", role: "public" }) } })).status).toBe(401);
   });
 });

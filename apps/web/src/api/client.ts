@@ -8,7 +8,10 @@ import type {
   FiscalPeriodLock
 } from "../types/approval";
 import type { AuditLogFilters, AuditLogQuery, AuditLogResponse } from "../types/audit";
-import type { LeagueItem, RecentAlert, WatchlistItem } from "../types/fiscal";
+import type { Alert, AlertAssignee, AlertListParams, AlertPage } from "../types/alert";
+import type { LeagueItem, WatchlistItem } from "../types/fiscal";
+import type { AppNotification, NotificationPreference, UnreadCounts } from "../types/notification";
+import type { ReportSchedule, ReportScheduleInput, ReportScheduleList } from "../types/report-schedule";
 import type { FiscalRule, FiscalRuleInput, FiscalRulePreview } from "../types/fiscal-rule";
 import type { ChoroplethResponse } from "../types/geo";
 import type { DataFreshness, SystemHealth, SystemHealthCheck } from "../types/meta";
@@ -357,11 +360,6 @@ export const apiClient = {
     const url = buildUrl("/defisitwatch/watchlist", { periode: period, revenueTypes: listParam(revenueTypes) });
     return fetchJson<{ data: WatchlistItem[] }>(url, options).then((res) => res.data);
   },
-  /** Recorded IRF alert events, newest first (viewer+). */
-  listRecentAlerts(params: { since?: string; limit?: number } = {}, options?: RequestOptions) {
-    const url = buildUrl("/defisitwatch/alerts", { since: params.since, limit: params.limit });
-    return fetchJson<{ data: RecentAlert[] }>(url, options).then((res) => res.data ?? []);
-  },
   /** RankFin league for a month. The server reads `periode`, not `period`. */
   getLeague(period: string, revenueTypes: string[] = [], options?: RequestOptions) {
     const url = buildUrl("/rankfin/league", { periode: period, revenueTypes: listParam(revenueTypes) });
@@ -506,6 +504,65 @@ export const apiClient = {
   listReportJobs(params: ReportJobListParams = {}, options?: RequestOptions) {
     const url = buildUrl("/reports", { status: params.status, limit: params.limit });
     return fetchJson<{ data: ReportJob[] }>(url, options).then((res) => res.data);
+  },
+  /** The file itself, fetched with the user's credentials. */
+  async downloadReport(jobId: string): Promise<{ file: Blob; filename: string }> {
+    const response = await fetchWithTimeout(buildUrl(`/reports/${encodeURIComponent(jobId)}/file`), { timeout: 5 * 60_000 });
+    if (!response.ok) throw await responseError(response);
+    const filename = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? `laporan-${jobId}`;
+    return { file: new Blob([await response.arrayBuffer()], { type: response.headers.get("content-type") ?? "application/octet-stream" }), filename };
+  },
+  listReportSchedules() {
+    return fetchJson<ReportScheduleList>(buildUrl("/report-schedules"));
+  },
+  createReportSchedule(input: ReportScheduleInput) {
+    return accountJson<ReportSchedule>("POST", "/report-schedules", input, true);
+  },
+  updateReportSchedule({ id, input }: { id: string; input: ReportScheduleInput }) {
+    return accountJson<ReportSchedule>("PUT", `/report-schedules/${encodeURIComponent(id)}`, input, true);
+  },
+  async deleteReportSchedule(id: string) {
+    await sendAccountRequest("DELETE", `/report-schedules/${encodeURIComponent(id)}`, undefined, true);
+  },
+  /** Makes and sends the report now, besides its regular times. */
+  runReportSchedule(id: string) {
+    return accountJson<{ reportId: string }>("POST", `/report-schedules/${encodeURIComponent(id)}/run`, undefined, true);
+  },
+  listAlerts(params: AlertListParams = {}) {
+    return fetchJson<AlertPage>(buildUrl("/alerts", { ...params, unread: params.unread ? "true" : undefined }));
+  },
+  /** Without ids: every open alert. */
+  async markAlertsRead(ids?: string[]) {
+    await sendAccountRequest("POST", "/alerts/read", ids ? { ids } : {}, true);
+  },
+  acknowledgeAlert({ id, note }: { id: string; note?: string }) {
+    return accountJson<Alert>("POST", `/alerts/${encodeURIComponent(id)}/acknowledge`, note ? { note } : {}, true);
+  },
+  reopenAlert({ id, note }: { id: string; note?: string }) {
+    return accountJson<Alert>("POST", `/alerts/${encodeURIComponent(id)}/reopen`, note ? { note } : {}, true);
+  },
+  assignAlert({ id, userId }: { id: string; userId: string | null }) {
+    return accountJson<Alert>("POST", `/alerts/${encodeURIComponent(id)}/assign`, { userId }, true);
+  },
+  /** People who can work on the alert's region. */
+  listAlertAssignees(id: string) {
+    return accountJson<AlertAssignee[]>("GET", `/alerts/${encodeURIComponent(id)}/assignees`, undefined, true);
+  },
+  getUnreadCounts() {
+    return accountJson<UnreadCounts>("GET", "/notifications/summary", undefined, true);
+  },
+  listNotifications(before?: string) {
+    return fetchJson<{ data: AppNotification[]; meta: { hasMore: boolean } }>(buildUrl("/notifications", { before }));
+  },
+  /** Without ids: all of them. */
+  async markNotificationsRead(ids?: string[]) {
+    await sendAccountRequest("POST", "/notifications/read", ids ? { ids } : {}, true);
+  },
+  listNotificationPreferences() {
+    return accountJson<NotificationPreference[]>("GET", "/notifications/preferences", undefined, true);
+  },
+  saveNotificationPreference({ kind, inApp, email }: { kind: string; inApp: boolean; email: boolean }) {
+    return accountJson<NotificationPreference[]>("PUT", `/notifications/preferences/${encodeURIComponent(kind)}`, { inApp, email }, true);
   },
   listApprovals(params: ApprovalListParams = {}, options?: RequestOptions) {
     const url = buildUrl("/approvals", {

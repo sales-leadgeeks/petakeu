@@ -4,9 +4,11 @@ import { ChevronDown, Menu, Search, Calendar, Sun, Moon, Monitor, Lock } from "l
 
 import { formatPeriod } from "../analytics/analytics-utils";
 import { usePeriodLocks } from "../../hooks/useApprovals";
+import { useAuth } from "../../lib/auth";
 import { PERIOD_LOCK_LABELS } from "../../lib/labels";
 
 import { DataFreshness } from "./DataFreshness";
+import { NotificationBell } from "./NotificationBell";
 import { UserMenu } from "./UserMenu";
 
 import type { ThemeMode } from "../../hooks/useTheme";
@@ -38,6 +40,7 @@ export function Topbar({
   onToggleTheme,
   role
 }: TopbarProps) {
+  const { user } = useAuth();
   const locksQuery = usePeriodLocks({ role });
   const periodLocked = Boolean(period && locksQuery.data?.some((lock) => lock.period === period));
   const ThemeIcon = theme === "dark" ? Moon : theme === "light" ? Sun : Monitor;
@@ -92,12 +95,12 @@ export function Topbar({
         <PeriodSelect value={period} onValueChange={onPeriodChange} options={periods} />
         {periodLocked && (
           <span
-            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full text-[11px] font-bold text-amber-900 sm:border sm:border-amber-300 sm:bg-amber-50 sm:px-2.5 sm:py-1 dark:text-amber-300 sm:dark:border-amber-700 sm:dark:bg-amber-900/30"
             title={`Periode ${formatPeriod(period)} dikunci oleh admin`}
             data-testid="period-locked-badge"
           >
             <Lock className="h-3 w-3" aria-hidden="true" />
-            {PERIOD_LOCK_LABELS.locked}
+            <span className="sr-only sm:not-sr-only">{PERIOD_LOCK_LABELS.locked}</span>
           </span>
         )}
 
@@ -109,7 +112,11 @@ export function Topbar({
           <button
             type="button"
             onClick={onToggleTheme}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+            className={classNames(
+              "h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100",
+              // On a phone the bell takes this place, and the theme is in the account menu.
+              user ? "hidden sm:inline-flex" : "inline-flex"
+            )}
             aria-label={themeLabel}
             title={themeLabel}
           >
@@ -117,7 +124,8 @@ export function Topbar({
           </button>
         )}
 
-        <UserMenu />
+        <NotificationBell />
+        <UserMenu themeLabel={themeLabel} onToggleTheme={onToggleTheme} />
       </div>
     </header>
   );

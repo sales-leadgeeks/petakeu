@@ -24,6 +24,7 @@ import { APP_ROUTES, canAccessRoute, getRouteByKey, getRouteByPath, PROFILE_ROUT
 // every other page is its own chunk, loaded on first navigation.
 const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage").then((m) => ({ default: m.AnalyticsPage })));
 const ReportsPage = lazy(() => import("./pages/ReportsPage").then((m) => ({ default: m.ReportsPage })));
+const AlertsPage = lazy(() => import("./pages/AlertsPage").then((m) => ({ default: m.AlertsPage })));
 const UploadPage = lazy(() => import("./pages/UploadPage").then((m) => ({ default: m.UploadPage })));
 const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
 const ReportBuilderPage = lazy(() => import("./pages/ReportBuilderPage").then((m) => ({ default: m.ReportBuilderPage })));
@@ -322,6 +323,14 @@ export function AppShell() {
                 element={
                   <RouteGate route={getRouteByKey("reports")}>
                     <ReportsPage period={selectedPeriod} isPublic={isPublic} onToast={addToast} />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/alerts"
+                element={
+                  <RouteGate route={getRouteByKey("alerts")}>
+                    <AlertsPage />
                   </RouteGate>
                 }
               />

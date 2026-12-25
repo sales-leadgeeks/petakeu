@@ -1,6 +1,6 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, LogIn, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, LogIn, LogOut, SunMoon, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { apiClient } from "../../api/client";
@@ -20,7 +20,13 @@ function initials(name: string): string {
   return (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
 }
 
-export function UserMenu() {
+interface UserMenuProps {
+  /** Offered here on a phone, where the top bar has no room for its own button. */
+  themeLabel?: string;
+  onToggleTheme?: () => void;
+}
+
+export function UserMenu({ themeLabel, onToggleTheme }: UserMenuProps) {
   const { user, status } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -71,6 +77,12 @@ export function UserMenu() {
             <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{user.email}</span>
           </DropdownMenu.Label>
           <DropdownMenu.Separator className="my-1 h-px bg-slate-100 dark:bg-slate-800" />
+          {onToggleTheme && (
+            <DropdownMenu.Item className={`${itemClass} sm:hidden`} onSelect={(event) => { event.preventDefault(); onToggleTheme(); }}>
+              <SunMoon className="h-4 w-4" aria-hidden="true" />
+              {themeLabel}
+            </DropdownMenu.Item>
+          )}
           {user.id === DEV_ACCOUNT_ID ? (
             <p className="px-3 py-2 text-xs leading-5 text-slate-500 dark:text-slate-400">Sistem masuk dimatikan di lingkungan pengembangan ini.</p>
           ) : (

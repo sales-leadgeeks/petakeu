@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { apiClient } from "../api/client";
+import { NotificationPreferencesCard } from "../components/account/NotificationPreferencesCard";
 import { TwoFactorCard } from "../components/account/TwoFactorCard";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import { Notice, PASSWORD_HINT, PasswordField, TextField, primaryButtonClass, secondaryButtonClass } from "../components/ui/form";
@@ -27,6 +28,7 @@ export function ProfilePage() {
       <IdentityCard />
       <PasswordCard />
       <TwoFactorCard className={cardClass} headingClass={headingClass} />
+      <NotificationPreferencesCard className={cardClass} headingClass={headingClass} />
       <SessionsCard />
     </div>
   );

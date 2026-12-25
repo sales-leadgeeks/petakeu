@@ -19,17 +19,3 @@ export interface WatchlistItem {
   category: RiskCategory;
   topReason: string;
 }
-
-/** Recorded IRF alert event (`GET /defisitwatch/alerts`), newest first. No rupiah. */
-export interface RecentAlert {
-  id: string;
-  regionId: string;
-  regionName: string;
-  /** YYYY-MM */
-  period: string;
-  category: "red" | "orange";
-  irf: number;
-  reasons: string[];
-  /** ISO timestamp */
-  createdAt: string;
-}

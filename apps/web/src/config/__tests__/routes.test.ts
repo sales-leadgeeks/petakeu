@@ -7,6 +7,7 @@ describe("application route registry", () => {
     expect(APP_ROUTES.map((route) => route.path)).toEqual([
       "/map",
       "/analytics",
+      "/alerts",
       "/reports",
       "/uploads",
       "/about",
