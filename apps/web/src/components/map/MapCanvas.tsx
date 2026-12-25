@@ -4,6 +4,7 @@ import { GeoJSON, MapContainer, TileLayer, useMap } from "react-leaflet";
 
 import { formatCurrency } from "../../lib/format";
 import { UNPUBLISHED_LABEL } from "../../lib/labels";
+import { classColor } from "../../lib/map-palette";
 import { BOUNDARY_ATTRIBUTION_HTML, getTileConfig } from "../../lib/map-tiles";
 
 import { UNREPORTED_COLOR, missingLabel, toRegionStat, type RegionStat } from "./region-stat";
@@ -15,7 +16,6 @@ import type { ChoroplethFeatureProperties, ChoroplethResponse } from "../../type
 
 const DEFAULT_CENTER: [number, number] = [-2.5, 118];
 const DEFAULT_ZOOM = 5;
-const FALLBACK_COLOR = "#0f4c5c";
 
 function escapeHtml(value: string): string {
   return value
@@ -119,7 +119,7 @@ export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHigh
       const isSelected = selectedRegionName !== null && properties?.name === selectedRegionName;
       const inRange = legendHighlight ? legendHighlight.classIndex === classIndex : true;
       const fillColor =
-        classIndex === null ? UNREPORTED_COLOR : legend.find((item) => item.classIndex === classIndex)?.color ?? legend[0]?.color ?? FALLBACK_COLOR;
+        classIndex === null ? UNREPORTED_COLOR : legend.find((item) => item.classIndex === classIndex)?.color ?? legend[0]?.color ?? classColor(0);
       return {
         fillColor,
         color: isSelected ? "#0284c7" : classIndex === null ? "#94a3b8" : "#ffffff",

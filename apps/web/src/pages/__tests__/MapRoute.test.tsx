@@ -7,7 +7,8 @@ import { setAuthForTests } from "../../lib/auth";
 import { classIndexFor, jenksBreaks } from "../../lib/classify";
 import { formatCurrency } from "../../lib/format";
 import { renderWithProviders } from "../../test/render";
-import { CLASSIFICATION_STORAGE_KEY, MAP_PALETTE, MapRoute } from "../MapRoute";
+import { MAP_PALETTE } from "../../lib/map-palette";
+import { CLASSIFICATION_STORAGE_KEY, MapRoute } from "../MapRoute";
 
 import { FIXTURE_REGIONS, makeChoropleth } from "./map-test-fixtures";
 

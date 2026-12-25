@@ -6,15 +6,13 @@ import { useChoropleth } from "../hooks/useChoropleth";
 import { useRevenueTypeFilter } from "../hooks/useRevenueTypes";
 import { buildLegendRanges, classIndexFor, jenksBreaks, type ClassificationMethod } from "../lib/classify";
 import { formatCurrency } from "../lib/format";
+import { MAP_PALETTE, classColor } from "../lib/map-palette";
 
 import { MapPage } from "./MapPage";
 
 import type { LegendItem } from "../components/dashboard/LegendCard";
 import type { ToastKind } from "../components/dashboard/ToastContainer";
 import type { ChoroplethResponse, LegendRange } from "../types/geo";
-
-/** One colour per server quantile class (ADR-002: 5 classes). */
-export const MAP_PALETTE = ["#0f4c5c", "#10b981", "#06b6d4", "#f59e0b", "#eab308"] as const;
 
 export const CLASSIFICATION_STORAGE_KEY = "petakeu-map-classification";
 
@@ -122,7 +120,7 @@ export function MapRoute({ period, isPublic, periodsStatus, selectedRegionName, 
       const hasBounds = range.min !== undefined && range.max !== undefined;
       return {
         classIndex: index,
-        color: MAP_PALETTE[index] ?? MAP_PALETTE[MAP_PALETTE.length - 1],
+        color: classColor(index),
         range: hasBounds ? [range.min as number, range.max as number] : undefined,
         label:
           !effectivePublic && hasBounds

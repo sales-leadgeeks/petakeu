@@ -7,7 +7,7 @@ import { DEFAULT_DARK_TILES, DEFAULT_LIGHT_TILES } from "../../lib/map-tiles";
 import { renderWithProviders } from "../../test/render";
 import { emptyOverview, regionMetric } from "../../test/revenue-fixtures";
 import { MapPage, type MapStatus } from "../MapPage";
-import { MAP_PALETTE } from "../MapRoute";
+import { MAP_PALETTE } from "../../lib/map-palette";
 
 import { QUANTILE_RANGES, makeChoropleth } from "./map-test-fixtures";
 
