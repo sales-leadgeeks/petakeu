@@ -81,7 +81,7 @@ name a network that visitors connect from, because then they could invent their 
 
 - The content decides the type, not the name. Only `.xlsx` and CSV are read; the original name is never part of a storage path.
 - An `.xlsx` is unpacked once with limits before anything reads it: 150 MB, 2,000 parts, 650,000 cells with something in them and
-  2.5 million without, including those of merged areas (`services/workbook-guard.ts`). Sizes stated in the archive are not believed, and one that two programs could read
+  2 million without, including those of merged areas (`services/workbook-guard.ts`). Sizes stated in the archive are not believed, and one that two programs could read
   differently is refused.
 - Files are read in a thread of its own with 1 GB of memory and two minutes (`jobs/upload-reader.ts`). Whatever is in a file,
   mails, reports and alerts go on.

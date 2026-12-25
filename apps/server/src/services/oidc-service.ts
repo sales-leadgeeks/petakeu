@@ -175,7 +175,7 @@ async function applyAccess(db: PoolClient, config: OidcConfig, claims: Claims, u
   const wanted = fromProvider === null ? 'viewer' : fromProvider;
   let keptLastAdmin = false;
   if (wanted && wanted !== before.role) {
-    // The provider may not leave Petakeu without an administrator, neither by another role nor by none.
+    // The provider may not take the last administrator, neither by another role nor by none.
     keptLastAdmin = !(await changeAccess(db, before, { role: wanted, disabled: before.disabled }));
     if (fromProvider === null && !keptLastAdmin) throw noRole();
   }

@@ -343,6 +343,18 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     expect((await byPassword('trombon senja lumut')).status).toBe(200);
   });
 
+  it('ends a sign-in with a password that still waits for its code', async () => {
+    const { browser, id } = await acceptLink(app.baseUrl, (await adminLink(`ani@${DOMAIN}`, 'Ani')).link, 'Ani');
+    const setup = (await browser.send('POST', '/auth/two-factor/setup', { password: PASSWORD })).body.data as unknown as { secret: string; token: string };
+    expect((await browser.send('POST', '/auth/two-factor/enable', { token: setup.token, code: totpCode(setup.secret, totpStep()) })).status).toBe(200);
+    const waiting = new Browser(app.baseUrl);
+    const { challenge } = (await waiting.login(`ani@${DOMAIN}`)).body.data?.twoFactor as { challenge: string };
+    const { rows } = await getPgPool().query<{ step: string }>('UPDATE users SET totp_last_step = 0 WHERE id = $1 RETURNING totp_last_step AS step', [id]);
+    expect(rows).toHaveLength(1);
+    await signIn('ani');
+    expect(await waiting.send('POST', '/auth/second-factor', { challenge, code: totpCode(setup.secret, totpStep()) }, '')).toMatchObject({ status: 401, body: { details: { code: 'CHALLENGE_ENDED' } } });
+  });
+
   it('offers no password link to whoever does not need one', async () => {
     const { browser: admin } = await acceptLink(app.baseUrl, (await adminLink(`admin@${DOMAIN}`, 'Admin')).link, 'Admin');
     await acceptLink(app.baseUrl, (await adminLink(`ani@${DOMAIN}`, 'Ani')).link, 'Ani');
@@ -352,7 +364,8 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     expect((await admin.send('GET', '/auth/options')).body.data).toMatchObject({ sso: { passwords: false } });
     mails = [];
     vi.stubEnv('SMTP_HOST', 'smtp.invalid');
-    await requestPasswordReset(`ani@${DOMAIN}`, {});
+    // Asked again and again, by whoever knows the address: one mail.
+    for (let turn = 0; turn < 3; turn += 1) await requestPasswordReset(`ani@${DOMAIN}`, {});
     vi.stubEnv('SMTP_HOST', '');
     expect(mails.map((mail) => [mail.subject, /SSO Pemprov/.test(String(mail.text)), /reset-password/.test(String(mail.text))])).toEqual([[expect.stringContaining('Cara masuk ke Petakeu'), true, false]]);
   });

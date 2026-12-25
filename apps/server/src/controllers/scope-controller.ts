@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 
-import { onlyThroughProvider } from '../services/account-service';
+import { onlyThroughProvider } from '../services/provider-only';
 import { scopeActorFromUser, scopeService } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 

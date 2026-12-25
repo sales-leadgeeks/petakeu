@@ -6,12 +6,12 @@ import {
   createInviteLink,
   createResetLink,
   normaliseEmail,
-  onlyThroughProvider,
   sendInvite,
   sendResetLink,
 } from './account-service';
 import { withdrawLostAccess } from './access-change';
 import { sendMail } from './mailer';
+import { onlyThroughProvider } from './provider-only';
 import { endAllSessions } from './session-service';
 
 import type { PoolClient } from 'pg';

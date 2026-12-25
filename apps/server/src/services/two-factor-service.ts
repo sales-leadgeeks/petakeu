@@ -12,6 +12,7 @@ import { auditAuth } from './auth-audit';
 import { isKnownDevice, passwordMark } from './known-devices';
 import { FREE_ATTEMPTS, clearAttempts, countAttempt } from './login-attempts';
 import { sendMail } from './mailer';
+import { onlyThroughProvider } from './provider-only';
 import { endAllSessions, readPurposeToken, signPurposeToken, startSession } from './session-service';
 
 import type { PoolClient } from 'pg';
@@ -157,6 +158,8 @@ export async function completeSignIn(
   return inTransaction(async (client) => {
     const row = await lockAccount(client, read.subject);
     if (row.disabled || read.claims.mark !== passwordMark(row)) throw new AppError(ENDED, 401, { code: 'CHALLENGE_ENDED' });
+    // Begun with a password, and connected to the provider since: that password does not count any more.
+    if (read.claims.hours === undefined && (await onlyThroughProvider(row.id, client))) throw new AppError(ENDED, 401, { code: 'CHALLENGE_ENDED' });
     const recoveryCodes = row.enabled ? undefined : await enable(client, row, read.claims.sealed, code);
     const used = row.enabled ? await useFactor(client, row, code) : recoveryCodes && 'app';
     if (!used) throw new AppError(WRONG_CODE, 401, { code: 'WRONG_CODE' });

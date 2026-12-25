@@ -42,7 +42,8 @@ Microsoft Entra ID, Google Workspace or a government SSO. Passwords in Petakeu k
 - Someone whose region claim is missing or unknown is refused, because an account without regions may work on all of them.
 - From then on the provider is the only way in. Sessions that began with a password end, and a Petakeu password of that account is
   refused. Keep one administrator who never signs in through the provider, for the day on which it does not answer. If there is none,
-  the command `create-admin` with the address of one takes the connection away and prints a link for a password.
+  the command `create-admin` with the address of one takes the connection away and prints a link for a password. The same helps when a
+  group was renamed at the provider, and several administrators at once are refused for having no role.
 - Disabling someone at the provider ends their access when the session does, at most `OIDC_SESSION_HOURS` later. To end it at
   once, disable the account on the users page.
 - An authenticator app connected in Petakeu, and `REQUIRE_ADMIN_TWO_FACTOR`, still apply unless the provider showed a second

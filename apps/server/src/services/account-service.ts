@@ -10,6 +10,7 @@ import { auditAuth } from './auth-audit';
 import { NO_DEVICE, isKnownDevice } from './known-devices';
 import { clearAttempts, countAttempt } from './login-attempts';
 import { isMailConfigured, sendMail } from './mailer';
+import { onlyThroughProvider } from './provider-only';
 import { endAllSessions, lockSession, startSession } from './session-service';
 import { completeSignIn, continueSignIn, secondFactorKeys, startSetup } from './two-factor-service';
 
@@ -88,18 +89,6 @@ async function lockVerified(client: Queryable, account: AccountRow): Promise<voi
   if (rows[0]?.password_hash !== account.password_hash || rows[0].disabled) {
     throw new AppError(WRONG_CREDENTIALS, 401, { code: 'WRONG_CREDENTIALS' });
   }
-}
-
-/**
- * People who come through the provider come through it always. Otherwise someone whom the provider has let go, or
- * lowered, would go on with their password here. An account that was never connected keeps its password, for the day
- * on which the provider does not answer. Returns the provider's name, or null when a password counts.
- */
-export async function onlyThroughProvider(userId: string): Promise<string | null> {
-  const sso = loadOidcConfig();
-  if (!sso || sso.allowPasswords) return null;
-  const { rowCount } = await getPgPool().query('SELECT 1 FROM user_identities WHERE user_id::text = $1 LIMIT 1', [userId]);
-  return rowCount ? sso.label : null;
 }
 
 export async function login(emailInput: string, password: string, info: ClientInfo, devices: DeviceReader = NO_DEVICE): Promise<SignInResult> {
@@ -202,16 +191,6 @@ export async function requestPasswordReset(emailInput: string, info: ClientInfo,
   );
   const account = rows[0];
   if (!account || !isMailConfigured()) return;
-  const provider = await onlyThroughProvider(account.id);
-  if (provider) {
-    await sendMail({
-      to: account.email,
-      subject: 'Cara masuk ke Petakeu',
-      paragraphs: [`Halo ${account.name},`, `Seseorang meminta tautan kata sandi untuk akun Anda. Akun ini masuk lewat ${provider}; kata sandinya diatur di sana, bukan di Petakeu.`],
-      link: { label: 'Buka halaman masuk', url: `${loadEnv().appPublicUrl}/login` },
-    });
-    return;
-  }
   const link = await inTransaction(async (client) => {
     const { rows: [now] } = await client.query<{ password_changed_at: Date | null }>('SELECT password_changed_at FROM users WHERE id = $1 FOR UPDATE', [account.id]);
     // Asked several times at once, and one of the links has been used by now.
@@ -225,7 +204,17 @@ export async function requestPasswordReset(emailInput: string, info: ClientInfo,
   });
   // The mail sent a moment ago still works.
   if (!link) return;
-  if (!(await sendResetLink(account, link))) {
+  // Whoever comes through the provider is told so instead. Nobody gets to know their link; it only marks that a mail was sent.
+  const provider = await onlyThroughProvider(account.id);
+  const sent = provider
+    ? await sendMail({
+        to: account.email,
+        subject: 'Cara masuk ke Petakeu',
+        paragraphs: [`Halo ${account.name},`, `Seseorang meminta tautan kata sandi untuk akun Anda. Akun ini masuk lewat ${provider}; kata sandinya diatur di sana, bukan di Petakeu.`],
+        link: { label: 'Buka halaman masuk', url: `${loadEnv().appPublicUrl}/login` },
+      })
+    : await sendResetLink(account, link);
+  if (!sent) {
     // Nobody received it, so the next request must not wait for it.
     await getPgPool().query('DELETE FROM password_reset_tokens WHERE token_hash = $1', [hashSecret(link.slice(link.indexOf('=') + 1))]);
     return;
