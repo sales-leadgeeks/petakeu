@@ -16,7 +16,6 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `STORAGE_BUCKET` | **Yes** (prod) | `uploads` | MinIO/S3 bucket name for file uploads |
 | `STORAGE_REPORTS_BUCKET` | No | `reports` | MinIO/S3 bucket name for generated reports (PDF/Excel) |
 | `STORAGE_ENDPOINT` | **Yes** (prod) | `http://localhost:9000` | MinIO/S3 endpoint URL |
-| `STORAGE_PUBLIC_ENDPOINT` | No | `STORAGE_ENDPOINT` | Browser-reachable storage URL used to sign download links, when it differs from the internal `STORAGE_ENDPOINT` |
 | `STORAGE_ACCESS_KEY` | **Yes** (prod) | `admin` in development | MinIO/S3 access key |
 | `STORAGE_SECRET_KEY` | **Yes** (prod) | `password123` in development | MinIO/S3 secret key. Production refuses well-known passwords, for the database too |
 | `STORAGE_REGION` | No | `us-east-1` | S3 region (required for AWS S3) |
@@ -35,27 +34,15 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `RATE_LIMIT_FACTOR` | No | `1` | Multiplies all [request limits](security.md#requests). `0` switches them off, but not in production |
 | `AUDIT_RETENTION_DAYS` | No | keep everything | Entries of the audit trail older than this are removed every night; at least `365` |
 | `METRICS_TOKEN` | For `/metrics` in production | — | Bearer token that Prometheus sends. Without it production does not serve `/metrics` |
-| `REPORT_SCHEDULE_ENABLED` | No | Enabled only with complete config | Set to `false` to disable automated report schedules. Missing schedule, SMTP, recipient, or region configuration also disables them safely. |
-| `REPORT_SCHEDULE_WEEKLY_CRON` | No | — | Optional 5-field cron expression for weekly executive PDF reports |
-| `REPORT_SCHEDULE_MONTHLY_CRON` | No | — | Optional 5-field cron expression for monthly executive PDF reports |
-| `REPORT_SCHEDULE_TIMEZONE` | No | `Asia/Jakarta` | IANA timezone used to evaluate scheduled report cadence |
-| `REPORT_SCHEDULE_REGION_IDS` | No | — | Comma/space-separated region UUIDs included in scheduled reports |
-| `SMTP_HOST` | No | — | SMTP host; required with schedule settings to send email, and (with `SMTP_USER`, `SMTP_PASS`, `EMAIL_TO`) for IRF alert digests |
-| `SMTP_PORT` | No | `587` | SMTP port (`465` implies secure transport by default) |
-| `SMTP_SECURE` | No | Inferred from port | Set `true` for TLS SMTP transport |
-| `SMTP_USER` / `SMTP_PASS` | No | — | Paired SMTP credentials. Optional for scheduled reports; required (with `SMTP_HOST` and `EMAIL_TO`) for IRF alert digests. When any of the four is missing, alert email is a no-op: events are still recorded in `fiscal_alert_events` and stay pending until email is configured. |
-| `REPORT_EMAIL_FROM` | No | — | Sender address for scheduled report emails |
-| `REPORT_EMAIL_TO` | No | — | Comma/space-separated recipient addresses |
-| `REPORT_EMAIL_SUBJECT` | No | `Petakeu Executive Revenue Summary` | Subject prefix for automated report emails |
-| `APPROVAL_NOTIFY_TO` | No | — | Comma/space-separated reviewer/approver addresses for approval "submitted" e-mails. Unset: submission e-mails are skipped and logged once. No fallback to `REPORT_EMAIL_TO`. Submitter e-mails (review notes, approved, published) require the JWT `email` claim; the address is stored in the submit event `metadata.submitterEmail` (personal data). |
-| `APPROVAL_EMAIL_FROM` | No | `REPORT_EMAIL_FROM`, then `EMAIL_FROM` | Sender address for approval notification e-mails (also needs `SMTP_HOST`) |
+| `SMTP_HOST` | For e-mail | — | Mail server. Without it and `EMAIL_FROM` nothing is mailed: messages stay in the app, and administrators get invitation and reset links to pass on. See [Notifications](notifications.md) |
+| `SMTP_PORT` | No | `587` | Port of the mail server. `465` means TLS from the first byte |
+| `SMTP_SECURE` | No | From the port | `true` for TLS from the first byte |
+| `SMTP_USER` / `SMTP_PASS` | No | — | Account at the mail server |
+| `EMAIL_FROM` | For e-mail | — | The one sender of everything Petakeu mails, for example `Petakeu <no-reply@jatengprov.go.id>` |
+| `REPORT_SCHEDULE_RECIPIENT_DOMAINS` | No | — | Domains that scheduled reports may be sent to, such as `jatengprov.go.id, *.go.id`. Unset: only to the owner of the schedule |
 | `APP_PUBLIC_URL` | **Yes** (prod) | `http://localhost:5173` | Address of the web app, used in e-mailed links. With `https://` the session cookie is `Secure` |
-| `ALERTS_ENABLED` | No | `true` | Set to `false` to disable IRF alert evaluation entirely (kill switch; no queries run). Evaluation runs via the `alert-evaluation` BullMQ queue after each MV refresh cron and after an upload is confirmed. |
+| `ALERTS_ENABLED` | No | `true` | `false` stops the search for new fiscal alerts and the daily summary |
 | `ALERTS_MIN_COVERAGE` | No | `0.8` | Minimum share (0-1) of regencies that must have reported for a period before alerts are evaluated. Below it the run is skipped and logged at warn. Lower it if provinces are uploaded one at a time. |
-| `EMAIL_TO` | No | — | Recipient(s) of the IRF alert digest (comma-separated). There is no default recipient: without `EMAIL_TO` (or without `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`) alerts are recorded as pending and sent in one digest once email is configured. |
-| `EMAIL_FROM` | No | — | Sender of account e-mails (invitations, password resets) and of the IRF alert digest (there: `noreply@petakeu.jatim.go.id` when unset). Falls back to `REPORT_EMAIL_FROM`, then `APPROVAL_EMAIL_FROM`. Without it or `SMTP_HOST`, administrators hand links over themselves |
-| `EMAIL_TEMPLATE` | No | `https://defisitwatch.jatim.go.id/detail/{regionId}` | Per-region link in the alert digest; `{regionId}` is replaced with the region UUID |
-| `WHATSAPP_ENABLED` / `WHATSAPP_API_KEY` / `WHATSAPP_PHONE_NUMBER` | No | — | WhatsApp alert channel (placeholder that only logs, once per run, when `WHATSAPP_ENABLED=true` and an API key is set) |
 
 ---
 

@@ -253,12 +253,14 @@ Tracks asynchronous report generation jobs.
 | `ranking_criterion` | `TEXT` | `NOT NULL DEFAULT 'total'` | Ranking metric used in the export |
 | `amount_basis` | `TEXT` | `NOT NULL DEFAULT 'gross'` | `gross`, `share`, or `net` |
 | `report_type` | `TEXT` | `NOT NULL DEFAULT 'full'` | `executive-summary`, `full`, or `missing-data` |
-| `download_url` | `TEXT` | - | Presigned URL (valid 24h) |
+| `file_key` | `TEXT` | - | File in the reports bucket (migration 031) |
+| `schedule_id` / `scheduled_for` | `UUID` / `TIMESTAMPTZ` | unique together | The schedule and moment this report was made for |
+| `download_url` | `TEXT` | - | No longer written. The next release removes it |
 | `requested_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Job creation time |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Last status update |
-| `expires_at` | `TIMESTAMPTZ` | - | URL expiration (24h after completion) |
+| `expires_at` | `TIMESTAMPTZ` | - | When the file is removed, 30 days after completion |
 | `summary` | `JSONB` | - | Report summary data (totals, trends, etc.) |
-| `requested_by` | `TEXT` | - | JWT `sub` of the requester (migration 010). Scheduled jobs write `system:scheduler`; legacy rows are `NULL`. Non-admins only see their own jobs; `NULL` and `system:*` rows are admin-only. Index `report_jobs_requested_by_idx (requested_by, requested_at DESC)`. |
+| `requested_by` | `TEXT` | - | Account that asked for it (migration 010), for a schedule its owner. Older rows may hold `system:scheduler` or `NULL`. Non-admins only see their own jobs; `NULL` and `system:*` rows are admin-only. Index `report_jobs_requested_by_idx (requested_by, requested_at DESC)`. |
 
 **Summary JSON Structure:**
 ```json
@@ -562,7 +564,9 @@ ORDER BY month;
 | 027 | `users.recovery_codes_kept_at` | Pending release |
 | 028 | `report_jobs.scope_region_ids` | Pending release |
 | 029 | Triggers `append_only_rows` and `append_only_table` on `audit_logs`, `approval_workflow_events`, `fiscal_period_lock_events` | Pending release |
-| 030+ | Optional historical boundary and payment partitioning work | Future |
+| 030 | `notifications`, `notification_preferences`, `outgoing_mails` | Pending release |
+| 031 | `report_schedules`; `report_jobs.file_key`, `branding`, `schedule_id`, `scheduled_for`; locked months no longer stop reports | Pending release |
+| 032 | `fiscal_alert_events.status`, `status_note`, `status_changed_by`, `status_changed_at`, `assigned_to`, `digested_at`; `alert_reads` | Pending release |
 
 ---
 

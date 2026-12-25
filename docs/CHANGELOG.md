@@ -8,6 +8,9 @@
 - **Official regions**: 38 provinces and 514 kabupaten/kota with BPS codes and real boundaries.
 - **Aturan bagi hasil** (`/admin/fiscal-rules`): the provincial share by revenue type, place and months, with an impact preview.
 - **Revenue types**: Setoran, PBB-P2, BPHTB, PKB and BBNKB in imports, targets, filters, analytics and exports.
+- **Peringatan Fiskal** (`/alerts`): an inbox for fiscal alerts, to read, assign, follow up with a note and open again. Alerts close by themselves when a corrected upload removes the cause.
+- **Scheduled reports** (tab "Jadwal" in reports): weekly or monthly, in WIB, WITA or WIT, sent to up to 20 addresses.
+- **Messages**: a bell for everyone who is signed in, and a choice per kind of message between the app, e-mail or both. See [Notifications](notifications.md).
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Security
@@ -18,6 +21,9 @@
 - **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Point the site at the web container only: the API port is no longer published. With a load balancer in front, name it in `TRUSTED_PROXIES`.
 
 ### Changed
+- **Before upgrading:** mail now needs only `SMTP_*` and `EMAIL_FROM`. The variables `REPORT_EMAIL_*`, `REPORT_SCHEDULE_*_CRON`, `REPORT_SCHEDULE_REGION_IDS`, `APPROVAL_*`, `EMAIL_TO`, `EMAIL_TEMPLATE`, `WHATSAPP_*` and `STORAGE_PUBLIC_ENDPOINT` do nothing any more. Create the former schedules again in the app, and name the domains they are sent to in `REPORT_SCHEDULE_RECIPIENT_DOMAINS`.
+- Report files are downloaded through the app, by their owner or an administrator only, and are kept for 30 days instead of one. Links to the storage no longer exist.
+- API: `downloadUrl` of reports is replaced by `fileAvailable` and `GET /api/reports/:id/file`; `/api/defisitwatch/alerts` by `/api/alerts`.
 - **Breaking:** tokens from other issuers are no longer accepted, the server does not start without `AUTH_SECRET`, and `AUTH_DISABLED=true` is refused in production. See [ADR-013](adr/013-own-accounts-and-sessions.md).
 - Visitors without an account can open `/map` and `/about`; everything else asks them to sign in.
 - Accounts limited to some regions now see only those everywhere: map, analytics, alerts, targets and reports, with totals and ranks computed over them.
@@ -29,6 +35,8 @@
 - API: `cut15Amount` is now `shareAmount`; `normalizedValue` and `sparkline` are gone from the choropleth; metrics that cannot be computed are `null`. See [ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md).
 
 ### Fixed
+- Locking a month no longer stops reports about it.
+- E-mails and reports survive a restart in the middle of the work, and are never sent twice.
 - A fiscal rule entered by mistake no longer returns when its correction ends.
 - Publishing an upload keeps its figures public even while a correction is being saved, and respects locks on every month in the file.
 - For operators limited to some regions, the rows of a file about other regions are left out by themselves, so a file for the whole province works for each kabupaten/kota.

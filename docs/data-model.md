@@ -173,12 +173,12 @@ interface UploadErrorDetail {
 | `region_ids` | `TEXT[]` | `NOT NULL` | Array of region IDs |
 | `format` | `TEXT` | `NOT NULL CHECK IN ('pdf','excel')` | Output format |
 | `status` | `TEXT` | `DEFAULT 'queued'` | `queued`, `processing`, `completed`, `failed` |
-| `download_url` | `TEXT` | | Presigned URL (24h TTL) |
+| `file_key` | `TEXT` | | File in the reports bucket, handed out by `GET /api/reports/:id/file` until `expires_at` (30 days) |
 | `requested_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Job creation time |
 | `updated_at` | `TIMESTAMPTZ` | `DEFAULT NOW()` | Last status update |
 | `expires_at` | `TIMESTAMPTZ` | | URL expiration timestamp |
 | `summary` | `JSONB` | | Report summary data |
-| `requested_by` | `TEXT` | | JWT `sub` of the requester (migration 010); `system:scheduler` for scheduled jobs; `NULL` for legacy rows (admin-only) |
+| `requested_by` | `TEXT` | | JWT `sub` of the requester (migration 010); the owner for scheduled jobs; `NULL` for legacy rows (admin-only) |
 
 **Status Transitions**:
 ```
@@ -291,9 +291,8 @@ the actor, role, notes, metadata, and timestamp in the append-only event table.
   client input, so it is validated with `isSafeEmailAddress` (single plain
   address, at most 254 characters, no CR/LF) before it is stored and again
   before it is used as a `to:` address.
-- *Purpose:* approval notifications only (`services/approval-notification-service.ts`):
-  the submitter is e-mailed when a review adds notes ("Catatan review"), on
-  approval and on publication. Addresses are never written to logs.
+- *Purpose:* history only. Messages about an upload go to the submitter's account
+  (see [Notifications](notifications.md)). Addresses are never written to logs.
 - *Retention:* follows the `approval_workflow_events` table (append-only, no
   separate expiry). No column or migration is involved; dev users created by
   `AUTH_DISABLED` have no e-mail, so the key is simply absent.
@@ -385,8 +384,20 @@ Shared library: read by `operator+`, written by `admin` only.
 ### 14. Fiscal Alert Event
 
 **Table**: `fiscal_alert_events` (migration 011) — one row per
-`(region_id, period, category)` with `category` `red`/`orange`, `irf`, `reasons`
-and `channels` (delivered channels; a row without `email` is still pending).
+`(region_id, period, category)` with `category` `red`/`orange`, `irf` and `reasons`.
+Since migration 032 people take alerts up: `status` (`open`, `acknowledged`, `closed`) with a note, who changed it and when,
+and `assigned_to`. `alert_reads` holds who has read which. An alert closes by itself when a corrected upload removes its cause.
+`channels` is no longer written; the next release removes it.
+
+### 15. Report Schedule
+
+**Table**: `report_schedules` (migration 031): what to report, when (`cadence`, `day`, `time_of_day`, `timezone`), to whom (`recipients`), and `next_run_at`.
+A run makes an ordinary `report_jobs` row with `schedule_id` and `scheduled_for`, unique together, so no run happens twice.
+A schedule reads with the rights its owner has at that moment, and stops when the owner may no longer plan reports.
+
+### 16. Notification and Outgoing Mail
+
+**Tables**: `notifications`, `notification_preferences`, `outgoing_mails` (migration 030). See [Notifications](notifications.md).
 
 ---
 
@@ -596,8 +607,15 @@ interface ApprovalReviewInput {
 // POST   /api/report-templates      (admin) body { name, description?, layoutConfig, brandingConfig, isDefault? } -> 201; 409 on duplicate name
 // PUT    /api/report-templates/:id  (admin) -> 200
 // DELETE /api/report-templates/:id  (admin) -> 204
-// GET    /api/defisitwatch/alerts?since=<ISO>&limit=50   (viewer+)
-//   -> { data: { id, regionId, regionName, period, category, irf, reasons, createdAt }[] }
+// GET    /api/alerts?status&category&period&assigned=me&unread=true&page   (viewer+)
+//   -> { data: Alert[], meta: { counts: { open, acknowledged, closed }, total, page, pageSize } }
+// POST   /api/alerts/read { ids? }   (viewer+) -> 204
+// POST   /api/alerts/:id/acknowledge | /reopen { note? }, /assign { userId | null }   (operator+) -> { data: Alert }
+// GET    /api/alerts/:id/assignees   (operator+) -> { data: { id, name }[] }
+// GET    /api/notifications?before=<id>, /summary, /preferences; POST /read { ids? }; PUT /preferences/:kind { inApp, email }   (viewer+)
+// GET    /api/report-schedules   (operator+) -> { data: ReportSchedule[], meta: { mailConfigured, recipientDomains } }
+// POST   /api/report-schedules; PUT, DELETE /:id; POST /:id/run -> 202   (operator+; own schedules, administrators all)
+// GET    /api/reports/:id/file   (owner or admin) -> the file
 ```
 
 ---

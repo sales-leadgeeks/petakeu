@@ -134,7 +134,7 @@ Application routes are mounted under `/api`:
 | `/api/regions` | [`regions.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/regions.ts) | Administrative region metadata and parent-child hierarchy queries. |
 | `/api/geo` | [`geo.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/geo.ts) | Spatial GeoJSON boundaries and choropleth metrics payloads (Redis-cached). |
 | `/api/uploads` | [`uploads.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/uploads.ts) | Spreadsheet upload ingestion, hash verification, and job status. |
-| `/api/reports` | [`reports.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/reports.ts) | Report job queuing and presigned download URL retrieval. |
+| `/api/reports` | [`reports.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/reports.ts) | Report jobs and their files. |
 | `/api/rankfin` | [`rankfin.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/rankfin.ts) | Fiscal ranking calculations and sortable summaries (Redis-cached). |
 | `/api/defisitwatch` | [`defisitwatch.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/defisitwatch.ts) | Regional surplus and deficit monitoring statistics (Redis-cached): `GET /watchlist`, `GET /daerah/:id/penjelasan` (`viewer+`), and `GET /alerts?since=&limit=` (`viewer+`) listing recent IRF alert events from `fiscal_alert_events`, newest first. |
 | `/api/audit-logs` | [`audit.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/audit.ts) | Immutable audit log endpoints (admin role required): `GET /?userId=&event=&action=&resource=&from=&to=&limit=&offset=` (paged JSON) and `GET /export` (same filters; streamed XLSX `petakeu-audit-log.xlsx`, sheet "Log audit", newest first, keyset-paged in batches of 1,000 by `(timestamp, id)`, capped at the 50,000 newest rows, string cells clamped to 32,767 characters with a `…[dipotong]` marker). Bad filters return JSON 400 before any XLSX header. Each export writes one `audit_logs` row (`event = 'audit_logs.export'`, `action = 'export'`, `details = { filters, rowCount, truncated, outcome }` with `outcome` ∈ `completed\|aborted\|failed`); a client abort stops the query loop and never finalises the workbook. |
@@ -263,6 +263,7 @@ Database migrations are stored as sequential SQL files in [`apps/server/migratio
 | `007_staged_ingestion.sql` | Staged upload rows/findings, canonical region aliases, upload lifecycle fields, and persisted gross/share/net/target values |
 | `008_report_filters.sql` | Persisted report range, province, ranking, amount-basis, and report-type filters |
 | `010_report_jobs_requested_by.sql` | `report_jobs.requested_by` + index for per-user report scoping |
+| `030`-`032` | Messages and outgoing mails, report schedules, the alert inbox. See [Database schema](database-schema.md) |
 | `011_fiscal_alert_events.sql` | `fiscal_alert_events`: idempotent IRF alert events with delivered channels |
 | `012_reporting_matrix_notes.sql` | `reporting_matrix_notes`: one note per region/month |
 | `013_saved_views.sql` | `saved_views`: per-user named filter sets for `/map` and `/analytics` |
@@ -307,7 +308,7 @@ Asynchronous background processes are powered by **BullMQ** running on **Redis 7
     *   Fetches **Top 10 regional rankings** with year-over-year (YoY) net amount comparison.
     *   Generates **PDF** documents (using `pdfkit`) with a full payment table and a ranked Top-10 section showing `+/-YoY%`.
     *   Generates **Excel** files (using `exceljs`) with two worksheets: per-region payment summary and colour-coded Top-10 Rankings.
-    *   Uploads output files to MinIO and generates a 24-hour presigned URL.
+    *   Stores the file in object storage. `GET /api/reports/:id/file` hands it out, after checking who asks. Files are kept for 30 days.
     *   Stores `top10Rankings` in the `report_jobs.summary` JSON field.
 
 ### Failure Handling & Retries
@@ -315,30 +316,16 @@ Asynchronous background processes are powered by **BullMQ** running on **Redis 7
 *   Queues are configured with **3 automatic retry attempts**.
 *   Failed jobs use **exponential backoff** to handle transient database locks or network delays gracefully.
 
-### Approval notifications
+### Recurring work
 
-Approval transitions send best-effort courtesy e-mails through
-`services/approval-notification-service.ts` (no queue or worker). The approval
-service calls `notifyApprovalTransition(event)` after the transaction commits;
-it is fire-and-forget, never throws and never leaves an unhandled rejection.
-Configuration reuses the SMTP settings (`SMTP_*`, shared `createSmtpTransport`
-in `report-email-service.ts` with 10 s connection/greeting and 20 s socket
-timeouts); the sender is `APPROVAL_EMAIL_FROM` (falling back to
-`REPORT_EMAIL_FROM`, then `EMAIL_FROM`).
+`jobs/recurring.ts` is the one list of what runs by itself: figures refreshed, alerts looked for, schedules run, mails sent,
+expired files and old audit entries removed, and work that a crash left behind put back into its queue. Every part may run on several servers at once:
+rows are taken with locks, and what must happen once has a unique key in the database.
 
-| Transition | Recipients |
-|------------|------------|
-| submitted | `APPROVAL_NOTIFY_TO` (unset: skipped with one info log; never `REPORT_EMAIL_TO`) |
-| reviewed with notes ("Catatan review") | submitter, unless the reviewer is the submitter |
-| approved / published | submitter |
-| rejected | reserved, not sent |
+### Messages and e-mail
 
-The submitter address is read from `approval_workflow_events.metadata.submitterEmail`
-(personal data, see `docs/data-model.md`). With SMTP unconfigured or
-`NODE_ENV=test` the notifier returns before any database query. Log lines carry
-only the workflow id, notification type, recipient count and SMTP error codes —
-never addresses, subjects, notes or raw errors. A link to
-`${APP_PUBLIC_URL}/admin/approvals` is included only when `APP_PUBLIC_URL` is set.
+Everything Petakeu tells people goes through `services/notification-service.ts`, and every mail through one outbox in the database.
+See [Notifications](notifications.md).
 
 ---
 
@@ -353,7 +340,7 @@ Petakeu integrates **MinIO** as an S3-compatible object storage layer.
 
 ### Security & Deduplication
 
-*   **Presigned URLs**: Direct access to raw objects is prohibited. Files are served exclusively via presigned download URLs with a 24-hour expiration window.
+*   **No public links**: files are never served by the storage itself. The API reads them after it has checked who asks.
 *   **SHA-256 Deduplication**: Uploaded files are hashed (`SHA-256`). Re-uploading an identical file returns existing metadata, preventing duplicate processing.
 
 ---
@@ -506,15 +493,16 @@ sequenceDiagram
     Worker->>DB: Query mv_payments_with_cut & regions
     Worker->>Worker: Render PDF (pdfkit) or Excel (exceljs)
     Worker->>Storage: Save file to 'reports' bucket
-    Worker->>Storage: Request 24h presigned URL
-    Worker->>DB: UPDATE report_jobs SET download_url, status='completed'
+    Worker->>DB: UPDATE report_jobs SET file_key, status='completed'; message for the owner
 
     loop Poll Job Status
         Client->>API: GET /api/reports/:id
         API->>DB: Query report_jobs status
-        API-->>Client: Return status 'completed' & download_url
+        API-->>Client: Return status 'completed'
     end
 
-    User->>Client: Click download link
-    Client->>Storage: GET presigned URL (Direct download)
+    User->>Client: Click download
+    Client->>API: GET /api/reports/:id/file
+    API->>Storage: Read file
+    API-->>Client: File
 ```
