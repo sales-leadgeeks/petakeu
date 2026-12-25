@@ -70,4 +70,23 @@ test.describe("every page", () => {
       expect(wide, "pixels that stick out at 360 px").toBeLessThanOrEqual(0);
     });
   }
+
+  test("the top bar holds everything on one line at any width", async ({ page }) => {
+    await signInAs(page, "admin");
+    // The widest case: a locked month that is not complete.
+    await page.route(/\/api\/(v1\/)?analytics\/overview/, async (route) => {
+      const answer = (await (await route.fetch()).json()) as { data: { kpis: Record<string, number> } };
+      Object.assign(answer.data.kpis, { reportingCoverage: 0.4, reportingSubmitted: 2, reportingExpected: 514 });
+      await route.fulfill({ json: answer });
+    });
+    await page.goto("/map");
+    for (const width of [360, 640, 768, 1024, 1280, 1366, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 800 });
+      const bar = await page.locator("header").first().evaluate((header) => ({
+        overflow: header.scrollWidth - header.clientWidth,
+        tall: [...header.querySelectorAll("button, [data-testid=data-freshness], [data-testid=coverage-badge], [data-testid=period-locked-badge]")].filter((element) => element.getBoundingClientRect().height > 48).map((element) => element.textContent)
+      }));
+      expect(bar, `${width} px`).toEqual({ overflow: 0, tall: [] });
+    }
+  });
 });

@@ -67,7 +67,7 @@ describe("DataFreshness coverage badge", () => {
     const el = screen.getByRole("status");
     expect(el).toHaveTextContent("Data belum lengkap (50%)");
     expect(el).toHaveAttribute("data-kind", "incomplete");
-    expect(el).toHaveAttribute("title", "5/10 kab/kota sudah melapor");
+    expect(el).toHaveAttribute("title", "Data belum lengkap (50%): 5/10 kab/kota sudah melapor");
   });
 
   it("shows a neutral Belum ada data badge when nothing was submitted", () => {

@@ -47,9 +47,9 @@ export function Topbar({
   const themeLabel = theme === "dark" ? "Tema Gelap" : theme === "light" ? "Tema Terang" : "Tema Sistem";
 
   return (
-    <header className="sticky top-0 z-30 flex h-20 w-full items-center justify-between border-b border-slate-100 bg-white/90 px-2 backdrop-blur-md sm:px-6 transition-colors dark:border-slate-800 dark:bg-slate-900/90">
+    <header className="@container/topbar sticky top-0 z-30 flex h-20 w-full items-center justify-between gap-2 border-b sm:gap-3 border-slate-100 bg-white/90 px-2 backdrop-blur-md sm:px-6 transition-colors dark:border-slate-800 dark:bg-slate-900/90">
       {/* Left: Mobile Toggle & Regional Search Bar */}
-      <div className="flex items-center gap-1.5 flex-1 max-w-md sm:gap-4">
+      <div className="flex min-w-0 max-w-md flex-1 items-center gap-1.5 sm:gap-4">
         <button
           type="button"
           className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
@@ -71,7 +71,7 @@ export function Topbar({
         </button>
 
         {/* Regional Search Bar — triggers Command Palette */}
-        <div className="relative flex-1 hidden sm:flex items-center">
+        <div className="relative hidden min-w-0 flex-1 items-center sm:flex">
           <Search className="absolute left-4 h-4 w-4 text-slate-400 dark:text-slate-500" aria-hidden="true" />
           <button
             type="button"
@@ -90,7 +90,7 @@ export function Topbar({
       </div>
 
       {/* Right: Period Select, Theme Toggle & Account Menu */}
-      <div className="flex items-center gap-1.5 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2 @min-[52rem]/topbar:gap-3">
         {/* Period Selector */}
         <PeriodSelect value={period} onValueChange={onPeriodChange} options={periods} />
         {periodLocked && (

@@ -71,10 +71,11 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
               tabIndex={0}
               data-testid="data-freshness"
               aria-label={`${label}. ${REFRESH_NOTE}`}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
+              className="hidden sm:inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
             >
               <Clock className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" aria-hidden="true" />
-              {label}
+              {/* Where the bar is too narrow for it, the tooltip has it. */}
+              <span className="hidden @min-[66rem]/topbar:inline">{label}</span>
             </span>
           </Tooltip.Trigger>
           <Tooltip.Portal>
@@ -82,6 +83,7 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
               sideOffset={6}
               className="z-[9999] rounded-xl bg-slate-900 px-3 py-2 text-[11px] font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900"
             >
+              <span className="block @min-[66rem]/topbar:hidden">{label}</span>
               {REFRESH_NOTE}
               <Tooltip.Arrow className="fill-slate-900 dark:fill-slate-100" />
             </Tooltip.Content>
@@ -94,9 +96,9 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
           role="status"
           data-testid="coverage-badge"
           data-kind={badge.kind}
-          title={badge.kind === "incomplete" ? badge.title : undefined}
+          title={badge.kind === "incomplete" ? `${badge.label}: ${badge.title}` : badge.label}
           className={classNames(
-            "inline-flex items-center gap-1.5 rounded-full sm:border sm:px-2.5 sm:py-1 text-[11px] font-bold",
+            "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full sm:border sm:px-2.5 sm:py-1 text-[11px] font-bold",
             badge.kind === "incomplete"
               ? "sm:border-amber-300 sm:bg-amber-50 text-amber-900 dark:sm:border-amber-700 dark:sm:bg-amber-900/30 dark:text-amber-300"
               : "sm:border-slate-200 sm:bg-slate-50 text-slate-600 dark:sm:border-slate-700 dark:sm:bg-slate-800 dark:text-slate-400"
@@ -109,7 +111,7 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
             )}
             aria-hidden="true"
           />
-          <span className="sr-only sm:not-sr-only">{badge.label}</span>
+          <span className="sr-only @min-[52rem]/topbar:not-sr-only">{badge.label}</span>
         </span>
       )}
     </div>
