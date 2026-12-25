@@ -7,6 +7,8 @@ import { primaryButtonClass, secondaryButtonClass } from "./form";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
+  /** For a part of a page; otherwise the whole page is replaced by an explanation. */
+  fallback?: ReactNode;
 }
 
 /** When a page breaks, the rest of the app stays, and people learn what they can do. Without it React removes everything. */
@@ -23,6 +25,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { broken: boole
 
   render() {
     if (!this.state.broken) return this.props.children;
+    if (this.props.fallback) return this.props.fallback;
     return (
       <div role="alert" className="mx-auto flex max-w-lg flex-col items-center gap-4 px-4 py-16 text-center">
         <AlertTriangle className="h-10 w-10 text-amber-600 dark:text-amber-400" aria-hidden="true" />

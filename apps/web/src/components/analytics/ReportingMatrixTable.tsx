@@ -84,6 +84,7 @@ export function ReportingMatrixSection({ params, onSelect }: ReportingMatrixProp
       eyebrow="Kepatuhan"
     >
       <QueryState {...queryStateProps(query, query.data?.regions.length === 0)} loadingLabel="Memuat matriks pelaporan…" errorTitle="Matriks pelaporan belum dapat dimuat" emptyTitle="Tidak ada wilayah untuk pilihan ini">
+        {query.isError && <p className="mb-3 text-xs text-amber-800 dark:text-amber-300" role="status">Matriks ini adalah hasil terakhir; pembaruannya gagal dimuat.</p>}
         {query.data && <ReportingMatrixTable data={query.data} onSelect={onSelect} />}
       </QueryState>
     </AnalyticsSection>

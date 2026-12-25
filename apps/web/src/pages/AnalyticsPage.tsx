@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCcw } from "lucide-react";
 
 import { useAnalytics } from "../hooks/useAnalytics";
 import { useRegions } from "../hooks/useRegions";
 import { analyticsParamDefaults, mergeAnalyticsParams, parseAnalyticsParams, type AnalyticsParamValues } from "../lib/analytics-params";
 import { AMOUNT_BASIS_LABELS, RANKING_CRITERION_LABELS } from "../lib/labels";
+import { refreshRevenueQueries } from "../lib/revenue-queries";
 import { QueryState, queryStateProps } from "../components/ui/QueryState";
 import { ProvinceFilter } from "../components/reports/ProvinceFilter";
 import { RevenueTypeSelect } from "../components/ui/RevenueTypeSelect";
@@ -108,6 +110,7 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
   const provincesQuery = useRegions({ level: "province" });
   // Comparisons and unusual amounts are about the last month of the range.
   const chosen = { ...values, period: values.to || analyticsPeriod, from: values.from || undefined, to: values.to || undefined };
+  const queryClient = useQueryClient();
   const query = useAnalytics(chosen);
   const filters = <AnalyticsFilters values={values} provinces={provincesQuery.data ?? []} provincesStatus={provincesQuery.status} onChange={updateFilters} />;
 
@@ -147,7 +150,7 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
           </p>
           <div className="flex items-center gap-2">
             <SavedViewsMenu page="analytics" isPublic={false} />
-            <Button type="button" variant="outline" size="icon" aria-label="Muat ulang analitik" className="shrink-0" onClick={() => void query.refetch()}>
+            <Button type="button" variant="outline" size="icon" aria-label="Muat ulang analitik" className="shrink-0" onClick={() => void refreshRevenueQueries(queryClient)}>
               <RefreshCcw className={query.isFetching ? "h-4 w-4 animate-spin" : "h-4 w-4"} aria-hidden="true" />
             </Button>
           </div>

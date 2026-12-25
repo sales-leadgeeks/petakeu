@@ -31,7 +31,7 @@ RUN pnpm install --frozen-lockfile --filter @petakeu/web...
 COPY tsconfig.base.json ./
 COPY apps/web ./apps/web
 # The service worker with example data is for development only.
-RUN pnpm --filter @petakeu/web build && rm -f apps/web/dist/mockServiceWorker.js
+RUN pnpm --filter @petakeu/web build && rm -f apps/web/dist/mockServiceWorker.js*
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS runner
 COPY --from=tools /out/ /usr/local/bin/

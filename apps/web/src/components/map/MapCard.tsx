@@ -5,6 +5,8 @@ import { useRegions } from "../../hooks/useRegions";
 import { COMPARISON_LABELS, COMPARISON_MODES } from "../../lib/comparison";
 import { InfoCard } from "../dashboard/InfoCard";
 import { LegendCard, type LegendItem } from "../dashboard/LegendCard";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
+import { primaryButtonClass, secondaryButtonClass } from "../ui/form";
 import { RevenueTypeSelect } from "../ui/RevenueTypeSelect";
 
 import { CLASSIFICATION_LABELS } from "./ClassificationToggle";
@@ -89,9 +91,11 @@ export function MapCard({
   onRetry,
   onUpload
 }: MapCardProps) {
-  // Together with the data, not after it.
-  useEffect(() => { loadCanvas().catch(() => undefined); }, []);
   const { view, setView, level, comparison, setComparison } = mapView;
+  // Together with the data, not after it.
+  useEffect(() => {
+    if (view === "peta") loadCanvas().catch(() => undefined);
+  }, [view]);
   const provinceLevel = data?.metadata.level === 1;
   /** A province opens; a kabupaten/kota is selected. */
   const choose = (name: string) => (provinceLevel ? mapView.openProvince(regions.get(name)!.regionId) : onSelectRegion(name));
@@ -241,19 +245,32 @@ export function MapCard({
 
         {data && view === "peta" && (
           <div className="h-full w-full" data-testid="map-surface" aria-hidden={!ready || undefined} inert={!ready || undefined}>
-            <Suspense fallback={<div className="h-full w-full animate-pulse bg-slate-100 dark:bg-slate-800" />}>
-              <MapCanvas
-                data={data}
-                layerKey={`${contentKey}:${classification}:${versionOf(data)}`}
-                fitKey={contentKey}
-                isPublic={isPublic}
-                legend={legend}
-                legendHighlight={legendHighlight}
-                selectedRegionName={selectedRegionName}
-                onRegionHover={onRegionHover}
-                onSelectRegion={choose}
-              />
-            </Suspense>
+            <ErrorBoundary
+              fallback={
+                <div role="alert" className={`${OVERLAY} gap-3 bg-white dark:bg-slate-900`}>
+                  <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Peta belum dapat dimuat</p>
+                  <p className="max-w-xs text-xs text-slate-600 dark:text-slate-300">Sambungan terputus saat mengambil peta. Angkanya tetap dapat dibaca sebagai tabel.</p>
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <button type="button" onClick={() => setView("tabel")} className={primaryButtonClass}>Lihat tabel</button>
+                    <button type="button" onClick={() => window.location.reload()} className={secondaryButtonClass}>Muat ulang halaman</button>
+                  </div>
+                </div>
+              }
+            >
+              <Suspense fallback={<div className="h-full w-full animate-pulse bg-slate-100 dark:bg-slate-800" />}>
+                <MapCanvas
+                  data={data}
+                  layerKey={`${contentKey}:${classification}:${versionOf(data)}`}
+                  fitKey={contentKey}
+                  isPublic={isPublic}
+                  legend={legend}
+                  legendHighlight={legendHighlight}
+                  selectedRegionName={selectedRegionName}
+                  onRegionHover={onRegionHover}
+                  onSelectRegion={choose}
+                />
+              </Suspense>
+            </ErrorBoundary>
           </div>
         )}
         </div>

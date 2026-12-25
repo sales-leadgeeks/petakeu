@@ -128,4 +128,16 @@ test.describe("Dasbor peta", () => {
     expect(seen.filter((url) => url.includes("/geo/boundaries"))).toHaveLength(1);
     expect(seen.filter((url) => url.includes("choropleth")).every((url) => url.includes("geometry=0"))).toBe(true);
   });
+
+  test("keeps everything else when the map itself does not arrive", async ({ page }) => {
+    await signInAs(page, "viewer");
+    await page.context().route(/MapCanvas/, (route) => route.abort());
+    await page.goto("/map");
+    const alert = page.getByRole("alert").filter({ hasText: "Peta belum dapat dimuat" });
+    await expect(alert).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dasbor Intelijen Fiskal Daerah" })).toBeVisible();
+    await alert.getByRole("button", { name: "Lihat tabel" }).click();
+    await expect(page.getByRole("table").first()).toBeVisible();
+    await expect(alert).toHaveCount(0);
+  });
 });

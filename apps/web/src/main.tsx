@@ -7,6 +7,7 @@ import App from "./App";
 import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { onIdentityChange, renewSession } from "./lib/auth";
 import { watchErrors } from "./lib/client-errors";
+import { reloadAfterRelease } from "./lib/new-release";
 import { ToastProvider } from "./hooks/useToast";
 import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/outfit";
@@ -91,10 +92,5 @@ if (import.meta.env.PROD) {
     navigator.serviceWorker?.register("/sw.js").catch(() => undefined);
   });
   // A page from before a new release asks for a file that is gone: once more, from the start.
-  window.addEventListener("vite:preloadError", () => {
-    const last = Number(window.sessionStorage.getItem("petakeu-reloaded"));
-    if (Date.now() - last < 60_000) return;
-    window.sessionStorage.setItem("petakeu-reloaded", String(Date.now()));
-    window.location.reload();
-  });
+  window.addEventListener("vite:preloadError", () => void reloadAfterRelease());
 }
