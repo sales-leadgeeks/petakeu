@@ -13,6 +13,8 @@ export interface AnalyticsOverviewParams {
   rankingCriterion: RankingCriterion;
   /** Set by the server for visitors who may only see published data. */
   publishedOnly?: boolean;
+  /** The only regions the caller may see; set by the server. */
+  scope?: readonly string[];
 }
 
 export interface TargetListParams {
@@ -23,6 +25,8 @@ export interface TargetListParams {
   provinceIds: string[];
   /** Empty means every type. */
   revenueTypes: string[];
+  /** The only regions the caller may see; set by the server. */
+  scope?: readonly string[];
 }
 
 export interface RevenueTargetInput {
@@ -216,6 +220,8 @@ export interface AnalyticsRankingParams {
   amountBasis: AmountBasis;
   rankingCriterion: RankingCriterion;
   publishedOnly?: boolean;
+  /** The only regions the caller may see; set by the server. */
+  scope?: readonly string[];
   limit: number;
 }
 

@@ -266,7 +266,7 @@ Database migrations are stored as sequential SQL files in [`apps/server/migratio
 | `011_fiscal_alert_events.sql` | `fiscal_alert_events`: idempotent IRF alert events with delivered channels |
 | `012_reporting_matrix_notes.sql` | `reporting_matrix_notes`: one note per region/month |
 | `013_saved_views.sql` | `saved_views`: per-user named filter sets for `/map` and `/analytics` |
-| `014_user_region_scopes.sql` | `user_region_scopes`: region-scoped operator accounts |
+| `014_user_region_scopes.sql` | `user_region_scopes`: accounts limited to regions |
 
 ---
 
@@ -397,15 +397,30 @@ that also answer people without an account, with role `public` and without rupia
 
 ### Region Scoping
 
-Operator accounts can be restricted to regions through the `user_region_scopes` table (migration 014, keyed by account id), which is the single source of truth and is managed by admins at `/admin/users` (`PUT /api/users/:id/regions`, audited as `user.set_regions`). Admins and users with no rows are unrestricted. When rows exist, the effective scope is the rows expanded to all descendant regions via `regions.parent_id`; the result is cached in-process for 30 s per user and invalidated on a change. Enforcement is server-side and fail-closed for scoped users (`scope-service.ts`): upload list/get/rows hide out-of-scope uploads (404), confirm checks every staged row's region (403 `REGION_SCOPE` with the region names; zero staged rows is also denied), row edits require the new region to be in scope, cancel is limited to the creator or an admin, approval submit/review and the approval list filter by scope, target registration, reporting-matrix note writes and region-alias writes check the target region, and the upload worker's direct-persist path fails the upload with a `REGION_OUT_OF_SCOPE` finding. `GET /api/me` returns `{ data: { sub, role, scope: { unrestricted, regionIds, regions: [{ regionId, name, level }] } } }`, which the upload page uses to tell operators which regions they may upload for (or that they are not yet restricted).
+Accounts other than administrators can be limited to regions: rows in `user_region_scopes`, managed at `/admin/users`. Each row
+covers everything below it, so a province stands for all its kabupaten/kota. Without rows an account may work on all regions.
 
-Known limitations (by decision):
+**Reading.** Every figure is read through `services/revenue-read-model.ts`, whose filter has a `scope`. `revenueFilter(req)` and
+`scopeFilter(req)` fill it from the account, and `filterKey` puts it in every cache key, so answers are never shared between
+people with different regions. Totals, ranks and legends are computed over the regions someone may see, and the pages say so.
+Lists that are not revenue (alerts, targets, aliases, regions, uploads, approvals) use the same scope.
 
-*   Operators with no scope rows remain unrestricted; the users page counts them and `/api/me` reports `unrestricted: true` to the operator.
-*   `POST /api/uploads` cannot be scoped before rows are parsed; the confirm path and the worker's direct-persist path enforce scope afterwards.
-*   The worker's direct-persist scope check resolves the uploader from `uploads.created_by`; an upload whose `created_by` is `NULL` is treated as unrestricted.
-*   Scheduled reports have no actor and are unscoped; report export and analytics reads are not region-scoped (scoping covers writes to region data).
-*   `AUTH_DISABLED=true` bypasses scoping entirely (the injected dev user is an admin).
+**Asking for a region.** A region outside the scope and one that does not exist get the same answer, 403 `REGION_SCOPE`. A
+province is accepted as a filter when at least one of its kabupaten/kota is in scope; the answer covers only those. Uploads and
+reports of others answer 404.
+
+**Writing.** Targets, notes and upload rows need a region in scope. Someone may leave rows about other regions out of a file and
+save the rest. Names that apply to everyone (region aliases) need an account without limits.
+
+**Reports.** The worker reads the scope of the person who asked when it makes the report, not when it was asked for. A finished
+report records its regions in `report_jobs.scope_region_ids`; when its maker loses one of them, the report disappears for them.
+Scheduled system reports have no such limit.
+
+Everything is in `services/scope-service.ts`. `access-control.integration.test.ts` visits every route with every role, fails when
+a route is not listed there, and searches all answers to a limited account for traces of another region.
+
+Limits that remain: a changed scope takes up to 30 seconds to reach other server processes, and `AUTH_DISABLED=true` makes
+everyone an administrator.
 
 ---
 

@@ -46,14 +46,14 @@ describe("listRecentAlerts", () => {
     const [sql, params] = query.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain("FROM fiscal_alert_events e");
     expect(sql).toContain("ORDER BY e.created_at DESC");
-    expect(params).toEqual([since.toISOString(), 10]);
+    expect(params).toEqual([since.toISOString(), 10, null]);
   });
 
   it("defaults to no since filter and limit 50, clamping the limit to 200", async () => {
     query.mockResolvedValue({ rows: [] });
     await listRecentAlerts();
-    expect(query.mock.calls[0]?.[1]).toEqual([null, 50]);
+    expect(query.mock.calls[0]?.[1]).toEqual([null, 50, null]);
     await listRecentAlerts({ limit: 5000 });
-    expect(query.mock.calls[1]?.[1]).toEqual([null, 200]);
+    expect(query.mock.calls[1]?.[1]).toEqual([null, 200, null]);
   });
 });

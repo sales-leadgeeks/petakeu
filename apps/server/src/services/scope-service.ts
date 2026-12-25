@@ -4,6 +4,7 @@ import { AppError } from '../utils/app-error';
 
 import { isSafeEmailAddress } from './approval-notification-service';
 
+import type { Request } from 'express';
 import type { PoolClient } from 'pg';
 import type { AuthPayload } from '../middleware/auth';
 import type { ApprovalScopeFilter, ScopeActor } from '../types/approval';
@@ -21,7 +22,7 @@ export const REGION_SCOPE_CODE = 'REGION_SCOPE';
 
 const scopeCache = new Map<string, { expiresAt: number; scope: UserScope }>();
 
-const UNRESTRICTED: UserScope = Object.freeze({ unrestricted: true, regionIds: [] }) as UserScope;
+const UNRESTRICTED: UserScope = Object.freeze({ unrestricted: true, regionIds: [], provinceIds: [] }) as UserScope;
 
 function db(client?: Queryable): Queryable {
   return client ?? getPgPool();
@@ -80,6 +81,15 @@ export async function expandScope(regionIds: readonly string[], client?: Queryab
   return result.rows.map((row) => String(row.id));
 }
 
+async function provincesOf(regionIds: readonly string[], client?: Queryable): Promise<string[]> {
+  const { rows } = await db(client).query<{ id: string }>(
+    `SELECT DISTINCT (CASE WHEN level = 1 THEN id ELSE parent_id END)::text AS id
+       FROM regions WHERE id = ANY($1::uuid[]) AND level IN (1, 2) ORDER BY 1`,
+    [regionIds],
+  );
+  return rows.map((row) => row.id);
+}
+
 /**
  * Effective scope of the caller: unrestricted for admins and users without rows,
  * otherwise their rows with everything below them. Cached in-process for 30 s.
@@ -95,7 +105,8 @@ export async function getUserScope(actor: ScopeActor, client?: Queryable): Promi
   if (rows.length === 0) {
     scope = UNRESTRICTED;
   } else {
-    scope = { unrestricted: false, regionIds: (await expandScope(rows, client)).sort() };
+    const regionIds = (await expandScope(rows, client)).sort();
+    scope = { unrestricted: false, regionIds, provinceIds: await provincesOf(regionIds, client) };
   }
   scopeCache.set(key, { expiresAt: Date.now() + SCOPE_CACHE_TTL_MS, scope });
   return scope;
@@ -222,7 +233,7 @@ export async function assertUploadRegionsInScope(client: Queryable, uploadId: st
   const result = await client.query<{ region_id: string | null; row_count: number }>(
     `SELECT region_id::text AS region_id, COUNT(*)::int AS row_count
        FROM staged_upload_rows
-      WHERE upload_id::text = $1
+      WHERE upload_id::text = $1 AND NOT excluded
       GROUP BY region_id`,
     [uploadId],
   );
@@ -239,6 +250,51 @@ export async function assertUploadRegionsInScope(client: Queryable, uploadId: st
 
 function rowToRegion(row: Record<string, unknown>): ScopeRegion {
   return { regionId: String(row.region_id), name: String(row.name), level: Number(row.level) };
+}
+
+/** The scope of whoever sends a request. Visitors, and anyone with an unknown role, are limited to published data instead. */
+export async function resolveRequestScope(req: Pick<Request, 'user'>): Promise<UserScope> {
+  if (!req.user || !isRole(req.user.role) || req.user.role === 'public') return UNRESTRICTED;
+  return getUserScope(scopeActorFromUser(req.user));
+}
+
+/**
+ * Refuses regions outside the caller's scope. The answer is the same for a region
+ * that does not exist, so it says nothing about what others work on.
+ */
+export function assertRequestedRegions(scope: UserScope, ids: ReadonlyArray<string | undefined>): void {
+  if (scope.unrestricted) return;
+  const allowed = new Set([...scope.regionIds, ...scope.provinceIds]);
+  if (ids.some((id) => id !== undefined && !allowed.has(id.toLowerCase()))) {
+    throw new AppError('Wilayah ini berada di luar cakupan akses Anda', 403, { code: REGION_SCOPE_CODE });
+  }
+}
+
+/** SQL condition that keeps `column` inside the scope; TRUE without limits. The placeholder is `paramIndex`. */
+export function regionScopePredicate(scope: UserScope, column: string, paramIndex: number): { clause: string; params: unknown[] } {
+  return scope.unrestricted ? { clause: 'TRUE', params: [] } : { clause: `${column} = ANY($${paramIndex}::uuid[])`, params: [scope.regionIds] };
+}
+
+/** For lists that are cached as a whole. */
+export function filterRowsToScope<Row>(scope: UserScope, rows: readonly Row[], regionIdOf: (row: Row) => string): Row[] {
+  if (scope.unrestricted) return [...rows];
+  const allowed = new Set([...scope.regionIds, ...scope.provinceIds]);
+  return rows.filter((row) => allowed.has(regionIdOf(row)));
+}
+
+/**
+ * The scope of someone who asked for work that is done later. Their role and
+ * regions may have changed since, so both are read again.
+ */
+export async function getScopeOfRequester(userSub: string | null | undefined): Promise<UserScope> {
+  if (!userSub || userSub.startsWith('system:')) return UNRESTRICTED;
+  const { rows } = await getPgPool().query<{ role: string; disabled: boolean }>(
+    'SELECT role, disabled_at IS NOT NULL AS disabled FROM users WHERE id::text = $1',
+    [userSub],
+  );
+  if (rows[0]?.disabled) throw new AppError('Akun pemohon dinonaktifkan', 403);
+  invalidateUserScope(userSub);
+  return getUserScope({ id: userSub, role: rows[0]?.role === 'admin' ? 'admin' : 'operator' });
 }
 
 /** The topmost regions of an effective scope (ids whose parent is not in the set). */

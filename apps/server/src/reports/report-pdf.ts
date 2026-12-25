@@ -7,6 +7,7 @@ import {
   CRITERION_LABELS,
   NOT_REPORTED,
   NO_TARGET,
+  SCOPE_NOTE,
   SECTION_TITLES,
   isPercentCriterion,
   periodLabel,
@@ -193,6 +194,7 @@ const SECTION_WRITERS: Record<ReportSection, (pdf: ReportPdf, data: ReportData) 
   summary(pdf, data) {
     const { totals } = data;
     pdf.heading(SECTION_TITLES.summary);
+    if (data.query.scope) pdf.note(SCOPE_NOTE);
     pdf.scorecards([
       ['Total bruto', rupiah(totals.gross)],
       ['Bagian provinsi', rupiah(totals.share)],

@@ -49,7 +49,7 @@ vi.mock("../../services/approval-service", async () => {
 
 vi.mock("../../services/scope-service", async () => {
   const actual = await vi.importActual<typeof import("../../services/scope-service")>("../../services/scope-service");
-  return { ...actual, buildScopeFilter: vi.fn() };
+  return { ...actual, buildScopeFilter: vi.fn(), isUploadVisible: vi.fn().mockResolvedValue(true) };
 });
 
 const listItem = {

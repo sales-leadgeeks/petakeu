@@ -4,6 +4,8 @@ export interface UserScope {
   unrestricted: boolean;
   /** Expanded (ids + all descendants) region ids; empty when unrestricted. */
   regionIds: string[];
+  /** Provinces with at least one of these regions: valid as a filter, though not all of them may be seen. */
+  provinceIds: string[];
 }
 
 export interface ScopeRegion {
@@ -17,5 +19,5 @@ export interface MeResponse {
   email: string;
   name: string;
   role: string;
-  scope: UserScope & { regions: ScopeRegion[] };
+  scope: Omit<UserScope, 'provinceIds'> & { regions: ScopeRegion[] };
 }

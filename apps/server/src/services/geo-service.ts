@@ -181,15 +181,16 @@ export async function buildChoropleth(period: string, options: ChoroplethOptions
  */
 export async function listPeriods(filter: RevenueFilter = {}): Promise<string[]> {
   return getCached<string[]>(
-    `geo:periods:${filter.publishedOnly ? 'published' : 'confirmed'}`,
+    `geo:periods:${filterKey(filter)}`,
     async () => {
       const pool = getPgPool();
       const queryStart = Date.now();
       const { rows } = await pool.query<{ period: string }>(
         `SELECT DISTINCT to_char(period, 'YYYY-MM') AS period
          FROM mv_payments_with_cut
-         ${filter.publishedOnly ? 'WHERE public_gross_amount IS NOT NULL' : ''}
-         ORDER BY period DESC`
+         WHERE ${filter.publishedOnly ? 'public_gross_amount IS NOT NULL' : 'TRUE'} AND ($1::uuid[] IS NULL OR region_id = ANY($1))
+         ORDER BY period DESC`,
+        [filter.scope ?? null]
       );
       dbQueryDuration.observe({ query_type: 'select', table: 'mv_payments' }, (Date.now() - queryStart) / 1000);
       return rows.map((row) => row.period);

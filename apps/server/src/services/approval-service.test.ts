@@ -244,7 +244,7 @@ describe("listWorkflows region scope", () => {
     // The database applies the predicate; the mock returns only the in-scope workflow.
     query.mockResolvedValueOnce({ rows: [workflowRow({ id: "wf-jatim", total_count: "1" })] });
     const scope = (alias: string, first: number) =>
-      scopeFilterSql("op-jatim", { unrestricted: false, regionIds: [JATIM, SURABAYA] }, alias, first);
+      scopeFilterSql("op-jatim", { unrestricted: false, regionIds: [JATIM, SURABAYA], provinceIds: [] }, alias, first);
 
     const result = await listWorkflows({ status: "under_review", scope });
 

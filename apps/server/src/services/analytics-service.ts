@@ -345,6 +345,11 @@ function mapTarget(row: TargetRow): RevenueTarget {
   };
 }
 
+/** The request as the caller made it, without the limits that were added to it. */
+function withoutScope<Params extends RevenueFilter>({ scope: _scope, ...params }: Params): Omit<Params, 'scope'> {
+  return params;
+}
+
 async function buildOverview(params: AnalyticsOverviewParams): Promise<AnalyticsOverview> {
   const range = { from: params.from, to: params.to };
   const comparisonPeriod = addMonths(params.period, -12);
@@ -405,7 +410,7 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
   logger.debug({ period: params.period, from: params.from, to: params.to, regionCount: regions.length }, 'Analytics overview built from database');
 
   return {
-    filters: params,
+    filters: withoutScope(params),
     kpis: {
       nationalTotal,
       grossTotal,
@@ -465,7 +470,7 @@ export async function getRankings(params: AnalyticsRankingParams): Promise<Analy
   );
   const expectedMonths = monthCount(params.from, params.to);
   return {
-    filters: params,
+    filters: withoutScope(params),
     rankings: ranked.slice(0, params.limit).map((region) => ({
       ...toRegionMetric(region, expectedMonths),
       rank: region.rank,
@@ -775,6 +780,10 @@ export async function listTargets(params: TargetListParams): Promise<RevenueTarg
       if (params.provinceIds.length > 0) {
         values.push(params.provinceIds);
         conditions.push(`r.parent_id = ANY($${values.length}::uuid[])`);
+      }
+      if (params.scope) {
+        values.push(params.scope);
+        conditions.push(`t.region_id = ANY($${values.length}::uuid[])`);
       }
       if (params.revenueTypes.length > 0) {
         values.push(params.revenueTypes);

@@ -7,7 +7,9 @@ import { loadReportData, type ReportData, type ReportQuery } from '../reports/re
 import { writeExcelReport } from '../reports/report-excel';
 import { writePdfReport } from '../reports/report-pdf';
 import { SECTIONS_BY_TYPE } from '../reports/report-sections';
+import { assertRequestedRegions, getScopeOfRequester } from '../services/scope-service';
 import { uploadReportStream, getReportDownloadUrl } from '../services/storage-service';
+import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { workerJobsTotal, workerJobDuration, reportsTotal } from '../utils/metrics';
 import { parseReportBranding } from '../validators/report';
@@ -48,6 +50,9 @@ function queryFromJob(job: ReportJobData): ReportQuery {
   };
 }
 
+/** The requester may no longer see what they asked for. */
+const isRefusal = (error: unknown): error is AppError => error instanceof AppError && error.statusCode === 403;
+
 function summarize(data: ReportData): ReportSummary {
   return {
     ...data.totals,
@@ -61,11 +66,18 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
   const { jobId, period, format, reportType = 'full' } = job.data;
   const pool = getPgPool();
 
-  await pool.query(`UPDATE report_jobs SET status = 'processing', updated_at = NOW() WHERE id = $1`, [jobId]);
+  const started = await pool.query<{ requested_by: string | null }>(
+    `UPDATE report_jobs SET status = 'processing', updated_at = NOW() WHERE id = $1 RETURNING requested_by`,
+    [jobId],
+  );
 
   try {
     const { extension, contentType } = FORMATS[format];
-    const data = await loadReportData(queryFromJob(job.data));
+    // Judged now, not when the report was asked for: regions and roles change.
+    const scope = await getScopeOfRequester(started.rows[0]?.requested_by);
+    const query = queryFromJob(job.data);
+    assertRequestedRegions(scope, [...(query.regionIds ?? []), ...(query.provinceIds ?? [])]);
+    const data = await loadReportData({ ...query, ...(scope.unrestricted ? {} : { scope: scope.regionIds }) });
     const sections = SECTIONS_BY_TYPE[reportType];
     const key = `${jobId}.${extension}`;
 
@@ -81,8 +93,8 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
     await Promise.all([generation, upload]);
 
     await pool.query(
-      `UPDATE report_jobs SET status = 'completed', download_url = $2, summary = $3, error = NULL, updated_at = NOW() WHERE id = $1`,
-      [jobId, await getReportDownloadUrl(key), JSON.stringify(summarize(data))],
+      `UPDATE report_jobs SET status = 'completed', download_url = $2, summary = $3, scope_region_ids = $4, error = NULL, updated_at = NOW() WHERE id = $1`,
+      [jobId, await getReportDownloadUrl(key), JSON.stringify(summarize(data)), scope.unrestricted ? null : scope.regionIds],
     );
     reportsTotal.inc({ format, status: 'completed' });
     workerJobsTotal.inc({ worker: 'report', status: 'success' });
@@ -91,12 +103,13 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
     // The page shows this text, so it must not carry internals; the log has them.
     await pool.query(
       `UPDATE report_jobs SET status = 'failed', error = $2, updated_at = NOW() WHERE id = $1`,
-      [jobId, 'Laporan gagal dibuat karena gangguan sistem. Coba buat ulang.'],
+      [jobId, isRefusal(err) ? `Laporan tidak dibuat. ${err.message}` : 'Laporan gagal dibuat karena gangguan sistem. Coba buat ulang.'],
     );
     reportsTotal.inc({ format, status: 'failed' });
     workerJobsTotal.inc({ worker: 'report', status: 'failed' });
     logger.error({ jobId, err, format, period, duration_ms: Date.now() - startTime }, '[report-worker] Report failed');
-    throw err;
+    // Trying again cannot help someone who may not see the data.
+    if (!isRefusal(err)) throw err;
   } finally {
     workerJobDuration.observe({ worker: 'report', job_type: format }, (Date.now() - startTime) / 1000);
   }

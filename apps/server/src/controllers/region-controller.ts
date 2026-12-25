@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 
 import { regionService } from "../services/region-service";
+import { filterRowsToScope, resolveRequestScope } from "../services/scope-service";
 import { asyncHandler } from "../utils/async-handler";
 import { requestParam } from "../utils/request-param";
 import { optionalPeriodParam, revenueFilter, uuidParam } from "../utils/revenue-request";
@@ -8,10 +9,12 @@ import { optionalPeriodParam, revenueFilter, uuidParam } from "../utils/revenue-
 const listRegions = asyncHandler(async (req: Request, res: Response) => {
   const { level, parent } = req.query as { level?: string; parent?: string };
   const VALID_LEVELS = ["province", "regency", "district", "village"] as const;
-  const regions = await regionService.listRegions({
+  const all = await regionService.listRegions({
     level: (VALID_LEVELS as readonly string[]).includes(level ?? "") ? (level as (typeof VALID_LEVELS)[number]) : undefined,
     parent
   });
+  // Pickers offer what can be opened.
+  const regions = filterRowsToScope(await resolveRequestScope(req), all, (region) => region.id);
 
   res.json({
     data: regions,
@@ -25,9 +28,9 @@ const listRegions = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const getRegionSummary = asyncHandler(async (req: Request, res: Response) => {
-  const id = requestParam(req, "id");
+  const id = uuidParam(requestParam(req, "id"), "ID wilayah tidak valid");
   const range = { from: optionalPeriodParam(req, "from"), to: optionalPeriodParam(req, "to") };
-  const summary = await regionService.getRegionSummary(uuidParam(id, "ID wilayah tidak valid"), range, revenueFilter(req));
+  const summary = await regionService.getRegionSummary(id, range, await revenueFilter(req, [id]));
   res.json(summary);
 });
 

@@ -3,10 +3,10 @@ import { z } from 'zod';
 
 import { isRole } from '../middleware/auth';
 import { analyticsService } from '../services/analytics-service';
-import { assertRegionsInScope, scopeActorFromUser } from '../services/scope-service';
+import { scopeActorFromUser } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
-import { revenueFilter } from '../utils/revenue-request';
+import { revenueFilter, scopeFilter, uuidParam } from '../utils/revenue-request';
 import { requestParam } from '../utils/request-param';
 import {
   normalizeAnalyticsOverviewQuery,
@@ -33,7 +33,7 @@ const getOverview = asyncHandler(async (req: Request, res: Response) => {
     throw error;
   }
 
-  const data = await analyticsService.getOverview(params);
+  const data = await analyticsService.getOverview({ ...params, ...(await scopeFilter(req, params.provinceIds)) });
   res.json({ data });
 });
 
@@ -46,7 +46,7 @@ const getRankings = asyncHandler(async (req: Request, res: Response) => {
     throw error;
   }
 
-  const data = await analyticsService.getRankings(params);
+  const data = await analyticsService.getRankings({ ...params, ...(await scopeFilter(req, params.provinceIds)) });
   res.json({ data });
 });
 
@@ -59,13 +59,13 @@ const getReportingMatrix = asyncHandler(async (req: Request, res: Response) => {
     throw error;
   }
 
-  const data = await analyticsService.getReportingMatrix(params);
+  const data = await analyticsService.getReportingMatrix({ ...params, ...(await scopeFilter(req, params.provinceIds)) });
   res.json({ data });
 });
 
 const getReportingMatrixDetail = asyncHandler(async (req: Request, res: Response) => {
   const period = String(req.params.period);
-  const regionId = String(req.params.regionId);
+  const regionId = uuidParam(req.params.regionId, 'ID wilayah tidak valid');
   let parsed;
   try {
     parsed = normalizeAnalyticsRankingQuery({ period });
@@ -73,7 +73,7 @@ const getReportingMatrixDetail = asyncHandler(async (req: Request, res: Response
     if (error instanceof z.ZodError) throw validationError(error);
     throw error;
   }
-  const data = await analyticsService.getReportingMatrixDetail(regionId, parsed.period, revenueFilter(req));
+  const data = await analyticsService.getReportingMatrixDetail(regionId, parsed.period, await revenueFilter(req, [regionId]));
   res.json({ data });
 });
 
@@ -96,11 +96,10 @@ function noteParams(req: Request): { regionId: string; period: string } {
 }
 
 function noteAuditContext(req: Request): ReportingNoteAuditContext {
-  const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim();
   return {
     endpoint: req.originalUrl || req.url,
     method: req.method,
-    ipAddress: rawIp || req.socket?.remoteAddress || req.ip || undefined,
+    ipAddress: req.ip,
     userAgent: req.headers['user-agent'] || undefined,
   };
 }
@@ -113,7 +112,7 @@ const upsertReportingNote = asyncHandler(async (req: Request, res: Response) => 
     throw validationError(parsed.error);
   }
 
-  await assertRegionsInScope(actor, [regionId]);
+  await scopeFilter(req, [regionId]);
 
   const data = await analyticsService.upsertReportingNote(
     regionId,
@@ -129,7 +128,7 @@ const deleteReportingNote = asyncHandler(async (req: Request, res: Response) => 
   const actor = noteActor(req);
   const { regionId, period } = noteParams(req);
 
-  await assertRegionsInScope(actor, [regionId]);
+  await scopeFilter(req, [regionId]);
 
   await analyticsService.deleteReportingNote(regionId, period, actor.id, noteAuditContext(req));
   res.status(204).send();
@@ -140,6 +139,7 @@ const registerTarget = asyncHandler(async (req: Request, res: Response) => {
   if (!parsed.success) {
     throw validationError(parsed.error);
   }
+  await scopeFilter(req, [parsed.data.regionId]);
   const data = await analyticsService.registerTarget(parsed.data, scopeActorFromUser(req.user));
   res.status(201).json({ data });
 });
@@ -153,7 +153,7 @@ const listTargets = asyncHandler(async (req: Request, res: Response) => {
     throw error;
   }
 
-  const data = await analyticsService.listTargets(params);
+  const data = await analyticsService.listTargets({ ...params, ...(await scopeFilter(req, [...params.provinceIds, params.regionId])) });
   res.json({ data });
 });
 

@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
 
+import { getPgPool } from '../db/postgres';
 import { isRole } from '../middleware/auth';
 import { approvalService, normalizeFiscalPeriod } from '../services/approval-service';
-import { buildScopeFilter, scopeActorFromUser } from '../services/scope-service';
+import { buildScopeFilter, isUploadVisible, scopeActorFromUser } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
 import { requestParam } from '../utils/request-param';
@@ -102,6 +103,9 @@ const publish = asyncHandler(async (req: Request, res: Response) => {
 
 const get = asyncHandler(async (req: Request, res: Response) => {
   const workflow = await approvalService.getWorkflow(workflowIdFromRequest(req));
+  if (!(await isUploadVisible(getPgPool(), workflow.uploadId, scopeActorFromUser(req.user)))) {
+    throw new AppError('Alur persetujuan tidak ditemukan', 404);
+  }
   res.status(200).json({ data: workflow });
 });
 

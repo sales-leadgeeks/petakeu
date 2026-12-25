@@ -25,22 +25,27 @@ export const apiRouter = Router();
 
 apiRouter.use(auditMiddleware);
 
-apiRouter.use('/auth', authRouter);
-apiRouter.use('/regions', regionRouter);
-apiRouter.use('/geo', geoRouter);
-apiRouter.use('/uploads', uploadRouter);
-apiRouter.use('/region-aliases', regionAliasRouter);
-apiRouter.use('/reports', reportRouter);
-apiRouter.use('/', fiscalRouter);         // /rank and /surplus-defisit at root v1
-apiRouter.use('/rankfin', rankfinRouter);
-apiRouter.use('/defisitwatch', defisitwatchRouter);
-apiRouter.use('/audit-logs', auditRouter);
-apiRouter.use('/analytics', analyticsRouter);
-apiRouter.use('/approvals', approvalRouter);
-apiRouter.use('/meta', metaRouter);
-apiRouter.use('/saved-views', savedViewRouter);
-apiRouter.use('/report-templates', reportTemplateRouter);
-apiRouter.use('/me', meRouter);
-apiRouter.use('/users', userRouter);
-apiRouter.use('/fiscal-rules', fiscalRuleRouter);
-apiRouter.use('/revenue-types', revenueTypeRouter);
+/** Exported for the test that visits every route with every role. */
+export const API_ROUTERS: ReadonlyArray<readonly [string, Router]> = [
+  ['/auth', authRouter],
+  ['/regions', regionRouter],
+  ['/geo', geoRouter],
+  ['/uploads', uploadRouter],
+  ['/region-aliases', regionAliasRouter],
+  ['/reports', reportRouter],
+  ['/', fiscalRouter], // /rank and /surplus-defisit
+  ['/rankfin', rankfinRouter],
+  ['/defisitwatch', defisitwatchRouter],
+  ['/audit-logs', auditRouter],
+  ['/analytics', analyticsRouter],
+  ['/approvals', approvalRouter],
+  ['/meta', metaRouter],
+  ['/saved-views', savedViewRouter],
+  ['/report-templates', reportTemplateRouter],
+  ['/me', meRouter],
+  ['/users', userRouter],
+  ['/fiscal-rules', fiscalRuleRouter],
+  ['/revenue-types', revenueTypeRouter],
+];
+
+for (const [path, router] of API_ROUTERS) apiRouter.use(path, router);

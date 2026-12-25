@@ -27,7 +27,8 @@ vi.mock("../services/fiscal-service", async (importOriginal) => {
     },
   };
 });
-vi.mock("../db/postgres", () => ({ getPgPool: vi.fn() }));
+// Nobody here is limited to certain regions.
+vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query: async () => ({ rows: [] }) }) }));
 vi.mock("../db/redis", () => ({ getCached: vi.fn(), invalidateCaches: vi.fn() }));
 
 type TestUser = { sub: string; role?: string };

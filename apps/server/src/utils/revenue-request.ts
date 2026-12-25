@@ -1,6 +1,7 @@
 import { Request } from 'express';
 
 import { isPublicRole } from '../middleware/auth';
+import { assertRequestedRegions, resolveRequestScope } from '../services/scope-service';
 
 import { AppError } from './app-error';
 import { currentPeriod } from './period';
@@ -40,8 +41,15 @@ export function publicRequiresPublished(env: NodeJS.ProcessEnv = process.env): b
   return env.PUBLIC_REQUIRES_PUBLISHED?.trim().toLowerCase() !== 'false';
 }
 
-/** What this caller may see, plus the `revenueTypes` filter. */
-export function revenueFilter(req: Request): RevenueFilter {
+/** The caller's regions as a filter. Refuses `requested` regions outside them. */
+export async function scopeFilter(req: Request, requested: ReadonlyArray<string | undefined> = []): Promise<Pick<RevenueFilter, 'scope'>> {
+  const scope = await resolveRequestScope(req);
+  assertRequestedRegions(scope, requested);
+  return scope.unrestricted ? {} : { scope: scope.regionIds };
+}
+
+/** What this caller may see, plus the `revenueTypes` filter. Refuses `requested` regions outside their scope. */
+export async function revenueFilter(req: Request, requested: ReadonlyArray<string | undefined> = []): Promise<RevenueFilter> {
   const types = text(req.query.revenueTypes ?? req.query.revenueType)
     ?.split(',')
     .map((type) => type.trim())
@@ -50,5 +58,6 @@ export function revenueFilter(req: Request): RevenueFilter {
   return {
     publishedOnly: isPublicRole(req) && publicRequiresPublished(),
     ...(types?.length ? { revenueTypes: types } : {}),
+    ...(await scopeFilter(req, requested)),
   };
 }

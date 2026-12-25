@@ -9,6 +9,7 @@ import type {
   ReportRequest,
   ReportStatus,
 } from '../types/report';
+import type { UserScope } from '../types/scope';
 
 const DEFAULT_LIST_LIMIT = 100;
 const MAX_LIST_LIMIT = 100;
@@ -98,22 +99,24 @@ export async function enqueueReport(
 }
 
 /**
- * Lists report jobs visible to the actor. Admins see every job (including
- * legacy rows with no requester and scheduler rows); everyone else sees only
- * the jobs they requested.
+ * Admins see every job, legacy and scheduled ones included. Everyone else sees
+ * the jobs they requested, except finished ones about regions they have lost since.
  */
+function visibleTo(actor: ReportActor, scope: UserScope, values: unknown[]): string[] {
+  if (isAdmin(actor)) return [];
+  const conditions = [`requested_by = $${values.push(actor.sub)}`];
+  if (!scope.unrestricted) conditions.push(`(status <> 'completed' OR scope_region_ids <@ $${values.push(scope.regionIds)}::uuid[])`);
+  return conditions;
+}
+
 export async function listReports(
   actor: ReportActor,
+  scope: UserScope,
   options: ReportListOptions = {}
 ): Promise<ReportJob[]> {
   const pool = getPgPool();
-  const conditions: string[] = [];
   const values: unknown[] = [];
-
-  if (!isAdmin(actor)) {
-    values.push(actor.sub);
-    conditions.push(`requested_by = $${values.length}`);
-  }
+  const conditions = visibleTo(actor, scope, values);
   if (options.status && REPORT_STATUSES.includes(options.status)) {
     values.push(options.status);
     conditions.push(`status = $${values.length}`);
@@ -133,20 +136,14 @@ export async function listReports(
   return rows.map(rowToJob);
 }
 
-/**
- * Returns a job only when the actor may see it: admins see any job, others
- * only their own (a foreign, legacy or scheduler job is reported as missing).
- */
-export async function getReport(jobId: string, actor: ReportActor): Promise<ReportJob | undefined> {
-  const pool = getPgPool();
-  const { rows } = await pool.query(
-    'SELECT * FROM report_jobs WHERE id = $1',
-    [jobId]
+/** A job the actor may not see is reported as missing. */
+export async function getReport(jobId: string, actor: ReportActor, scope: UserScope): Promise<ReportJob | undefined> {
+  const values: unknown[] = [jobId];
+  const { rows } = await getPgPool().query(
+    `SELECT * FROM report_jobs WHERE ${['id = $1', ...visibleTo(actor, scope, values)].join(' AND ')}`,
+    values,
   );
-  if (!rows.length) return undefined;
-  const row = rows[0] as Record<string, unknown>;
-  if (!isAdmin(actor) && row.requested_by !== actor.sub) return undefined;
-  return rowToJob(row);
+  return rows.length ? rowToJob(rows[0]) : undefined;
 }
 
 export const reportService = { enqueueReport, listReports, getReport };

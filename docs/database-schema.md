@@ -560,7 +560,8 @@ ORDER BY month;
 | 025 | `users.totp_*`, `user_sessions.second_factor`, `user_recovery_codes` | Pending release |
 | 026 | `user_identities`; `user_sessions.ends_at` | Pending release |
 | 027 | `users.recovery_codes_kept_at` | Pending release |
-| 028+ | Optional historical boundary and payment partitioning work | Future |
+| 028 | `report_jobs.scope_region_ids` | Pending release |
+| 029+ | Optional historical boundary and payment partitioning work | Future |
 
 ---
 

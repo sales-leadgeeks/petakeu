@@ -5,20 +5,20 @@ import { allowVisitors, requireAuth, requireRole } from '../../middleware/auth';
 import { defisitwatchService } from '../../services/defisitwatch-service';
 import { requestParam } from '../../utils/request-param';
 import { AppError } from '../../utils/app-error';
-import { periodParam, revenueFilter, uuidParam } from '../../utils/revenue-request';
+import { periodParam, revenueFilter, scopeFilter, uuidParam } from '../../utils/revenue-request';
 
 export const defisitwatchRouter = Router();
 
 // GET /defisitwatch/watchlist?periode=YYYY-MM
 defisitwatchRouter.get('/watchlist', allowVisitors, asyncHandler(async (req, res) => {
-  const data = await defisitwatchService.getWatchlist(periodParam(req, 'periode'), revenueFilter(req));
+  const data = await defisitwatchService.getWatchlist(periodParam(req, 'periode'), await revenueFilter(req));
   res.json({ data });
 }));
 
 // GET /defisitwatch/daerah/:id/penjelasan
 defisitwatchRouter.get('/daerah/:id/penjelasan', requireAuth, requireRole('viewer'), asyncHandler(async (req, res) => {
   const regionId = uuidParam(requestParam(req, 'id'), 'ID wilayah tidak valid');
-  const data = await defisitwatchService.getRegionDetail(regionId, periodParam(req, 'periode'), revenueFilter(req));
+  const data = await defisitwatchService.getRegionDetail(regionId, periodParam(req, 'periode'), await revenueFilter(req, [regionId]));
   res.json({ data });
 }));
 
@@ -33,6 +33,6 @@ defisitwatchRouter.get('/alerts', requireAuth, requireRole('viewer'), asyncHandl
   if (!Number.isInteger(limitRaw) || limitRaw < 1 || limitRaw > 200) {
     throw new AppError('Parameter limit harus bilangan bulat 1-200.', 400);
   }
-  const data = await defisitwatchService.listRecentAlerts({ since, limit: limitRaw });
+  const data = await defisitwatchService.listRecentAlerts({ since, limit: limitRaw, ...(await scopeFilter(req)) });
   res.json({ data });
 }));

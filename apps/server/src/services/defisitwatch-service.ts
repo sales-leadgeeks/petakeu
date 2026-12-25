@@ -125,17 +125,17 @@ function toIsoString(value: unknown): string {
 }
 
 /** Alert events recorded by the IRF evaluator, newest first (not cached: it must reflect new rows). */
-export async function listRecentAlerts(params: { since?: Date; limit?: number } = {}): Promise<RecentAlert[]> {
+export async function listRecentAlerts(params: { since?: Date; limit?: number; scope?: readonly string[] } = {}): Promise<RecentAlert[]> {
   const limit = Math.min(Math.max(Math.trunc(params.limit ?? 50), 1), 200);
   const { rows } = await getPgPool().query(
     `SELECT e.id::text AS id, e.region_id::text AS region_id, r.name AS region_name,
             to_char(e.period, 'YYYY-MM') AS period, e.category, e.irf, e.reasons, e.created_at
        FROM fiscal_alert_events e
        JOIN regions r ON r.id = e.region_id
-      WHERE ($1::timestamptz IS NULL OR e.created_at > $1::timestamptz)
+      WHERE ($1::timestamptz IS NULL OR e.created_at > $1::timestamptz) AND ($3::uuid[] IS NULL OR e.region_id = ANY($3))
       ORDER BY e.created_at DESC, e.id
       LIMIT $2`,
-    [params.since ? params.since.toISOString() : null, limit]
+    [params.since ? params.since.toISOString() : null, limit, params.scope ?? null]
   );
   return rows.map((row: Record<string, unknown>) => ({
     id: String(row.id),

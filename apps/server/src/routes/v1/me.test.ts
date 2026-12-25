@@ -69,7 +69,7 @@ const operator = { sub: "op-jatim", role: "operator" };
 
 describe("GET /api/me", () => {
   it("returns sub, role and the effective scope for any authenticated role", async () => {
-    vi.mocked(scopeService.getUserScope).mockResolvedValue({ unrestricted: false, regionIds: [JATIM] });
+    vi.mocked(scopeService.getUserScope).mockResolvedValue({ unrestricted: false, regionIds: [JATIM], provinceIds: [] });
     vi.mocked(scopeService.scopeTopRegions).mockResolvedValue([{ regionId: JATIM, name: "Jawa Timur", level: 1 }]);
 
     const response = await fetch(`${baseUrl}/api/me`, { headers: headers({ ...operator, email: "op@contoh.go.id", name: "Operator Jatim" }) });

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { getPgPool } from '../db/postgres';
 import { invalidateCaches } from '../db/redis';
 import { logger } from '../utils/logger';
@@ -22,6 +24,8 @@ export interface RevenueFilter {
   provinceIds?: readonly string[];
   /** Kabupaten/kota, or provinces standing for all of theirs. */
   regionIds?: readonly string[];
+  /** The only regions the caller may see, on top of whatever they ask for. Absent: no limit. */
+  scope?: readonly string[];
 }
 
 export interface PeriodRange {
@@ -93,6 +97,7 @@ export function regionConditionSql(params: SqlParams, filter: RevenueFilter): st
     const ids = `${params.add(filter.regionIds)}::uuid[]`;
     conditions.push(`(r.id = ANY(${ids}) OR r.parent_id = ANY(${ids}))`);
   }
+  if (filter.scope) conditions.push(`r.id = ANY(${params.add(filter.scope)}::uuid[])`);
   return conditions.join(' AND ');
 }
 
@@ -304,6 +309,8 @@ export function filterKey(filter: RevenueFilter): string {
     list(filter.revenueTypes?.length ? filter.revenueTypes : undefined),
     list(filter.provinceIds?.length ? filter.provinceIds : undefined),
     list(filter.regionIds),
+    // Never shared between people who may see different regions.
+    filter.scope ? createHash('sha256').update([...filter.scope].sort().join(',')).digest('hex') : 'everywhere',
   ].join(':');
 }
 

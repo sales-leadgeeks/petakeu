@@ -74,12 +74,12 @@ beforeEach(() => {
 
 describe("getUserScope", () => {
   it("admin is unrestricted without touching the database", async () => {
-    await expect(getUserScope({ id: "admin-1", role: "admin" })).resolves.toEqual({ unrestricted: true, regionIds: [] });
+    await expect(getUserScope({ id: "admin-1", role: "admin" })).resolves.toEqual({ unrestricted: true, regionIds: [], provinceIds: [] });
     expect(query).not.toHaveBeenCalled();
   });
 
   it("an operator with zero DB rows is unrestricted", async () => {
-    await expect(getUserScope({ id: "op-new", role: "operator" })).resolves.toEqual({ unrestricted: true, regionIds: [] });
+    await expect(getUserScope({ id: "op-new", role: "operator" })).resolves.toEqual({ unrestricted: true, regionIds: [], provinceIds: [] });
   });
 
   it("a province row expands to the province and its regencies", async () => {
@@ -100,7 +100,7 @@ describe("getUserScope", () => {
 
   it("getUserScopeById reads DB rows only (no claim) and treats a missing uploader as unrestricted", async () => {
     await expect(getUserScopeById("op-jatim")).resolves.toMatchObject({ unrestricted: false });
-    await expect(getUserScopeById(null)).resolves.toEqual({ unrestricted: true, regionIds: [] });
+    await expect(getUserScopeById(null)).resolves.toEqual({ unrestricted: true, regionIds: [], provinceIds: [] });
   });
 });
 
@@ -131,11 +131,11 @@ describe("assertRegionsInScope", () => {
 
 describe("scopeFilterSql / buildScopeFilter / isUploadVisible", () => {
   it("returns an empty clause when unrestricted", () => {
-    expect(scopeFilterSql("x", { unrestricted: true, regionIds: [] }, "u", 1)).toEqual({ clause: "", params: [] });
+    expect(scopeFilterSql("x", { unrestricted: true, regionIds: [], provinceIds: [] }, "u", 1)).toEqual({ clause: "", params: [] });
   });
 
   it("numbers placeholders from firstParamIndex and encodes the visibility rule", () => {
-    const { clause, params } = scopeFilterSql("op-jatim", { unrestricted: false, regionIds: [SURABAYA] }, "up", 3);
+    const { clause, params } = scopeFilterSql("op-jatim", { unrestricted: false, regionIds: [SURABAYA], provinceIds: [] }, "up", 3);
     expect(clause).toContain("up.created_by = $3");
     expect(clause).toContain("ANY($4::uuid[])");
     expect(clause).toContain("EXISTS (SELECT 1 FROM staged_upload_rows scope_s WHERE scope_s.upload_id = up.id)");

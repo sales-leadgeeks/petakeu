@@ -9,6 +9,6 @@ export const rankfinRouter = Router();
 
 // GET /rankfin/league?periode=YYYY-MM
 rankfinRouter.get('/league', allowVisitors, asyncHandler(async (req, res) => {
-  const data = await rankfinService.getLeague(periodParam(req, 'periode'), revenueFilter(req));
+  const data = await rankfinService.getLeague(periodParam(req, 'periode'), await revenueFilter(req));
   res.json({ data });
 }));

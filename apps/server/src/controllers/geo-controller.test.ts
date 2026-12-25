@@ -4,6 +4,8 @@ import { geoService } from "../services/geo-service";
 
 import { geoController } from "./geo-controller";
 
+// Nobody here is limited to certain regions.
+vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query: async () => ({ rows: [] }) }) }));
 vi.mock("../services/geo-service", () => ({
   geoService: {
     buildChoropleth: vi.fn().mockResolvedValue({ type: "FeatureCollection", features: [], metadata: {} }),

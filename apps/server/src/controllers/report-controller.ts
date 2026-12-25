@@ -2,12 +2,14 @@ import { Request, Response } from "express";
 
 import { reportService } from "../services/report-service";
 import { logAudit } from "../services/audit-service";
+import { resolveRequestScope } from "../services/scope-service";
 import { asyncHandler } from "../utils/async-handler";
 import { AppError } from "../utils/app-error";
 import { reportRequestSchema } from "../validators/report";
 import { logger } from "../utils/logger";
 import { reportsTotal } from "../utils/metrics";
 import { requestParam } from "../utils/request-param";
+import { scopeFilter } from "../utils/revenue-request";
 
 import type { ReportActor, ReportStatus } from "../types/report";
 
@@ -43,6 +45,7 @@ const enqueueReport = asyncHandler(async (req: Request, res: Response) => {
     throw new AppError("Data permintaan laporan tidak valid", 400, parseResult.error.flatten());
   }
 
+  await scopeFilter(req, [...(parseResult.data.regionIds ?? []), ...(parseResult.data.provinceIds ?? [])]);
   const job = await reportService.enqueueReport(parseResult.data, reportActor(req));
   reportsTotal.inc({ format: parseResult.data.format, status: 'queued' });
   logger.info({
@@ -53,9 +56,6 @@ const enqueueReport = asyncHandler(async (req: Request, res: Response) => {
     branded: Boolean(parseResult.data.branding),
   }, 'Report queued');
 
-  const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim();
-  const ip = rawIp || req.socket.remoteAddress || req.ip || '';
-
   logAudit({
     event: 'report.requested',
     action: 'export',
@@ -65,7 +65,7 @@ const enqueueReport = asyncHandler(async (req: Request, res: Response) => {
     resource: 'report',
     resource_id: job.jobId,
     status_code: 201,
-    ip_address: ip,
+    ip_address: req.ip,
     user_agent: req.headers['user-agent'] || '',
     details: {
       period: parseResult.data.period,
@@ -79,7 +79,7 @@ const enqueueReport = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const listReports = asyncHandler(async (req: Request, res: Response) => {
-  const jobs = await reportService.listReports(reportActor(req), {
+  const jobs = await reportService.listReports(reportActor(req), await resolveRequestScope(req), {
     status: parseStatusFilter(req.query.status),
     limit: parseLimit(req.query.limit),
   });
@@ -88,7 +88,7 @@ const listReports = asyncHandler(async (req: Request, res: Response) => {
 
 const getReportById = asyncHandler(async (req: Request, res: Response) => {
   const id = requestParam(req, "id");
-  const job = await reportService.getReport(id, reportActor(req));
+  const job = await reportService.getReport(id, reportActor(req), await resolveRequestScope(req));
   if (!job) {
     throw new AppError("Laporan tidak ditemukan", 404);
   }

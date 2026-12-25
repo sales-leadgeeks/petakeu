@@ -51,6 +51,9 @@ export function isPercentCriterion(criterion: RankingCriterion): boolean {
 export const NOT_REPORTED = 'Belum lapor';
 export const NO_TARGET = 'Tanpa target';
 
+/** In reports by someone limited to some regions, whose totals are not those of a whole province. */
+export const SCOPE_NOTE = 'Hanya wilayah dalam cakupan akses pembuat laporan';
+
 const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 export function periodLabel(period: string): string {

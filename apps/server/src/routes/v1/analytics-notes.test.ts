@@ -2,7 +2,7 @@ import express, { json } from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { analyticsService } from "../../services/analytics-service";
-import { assertRegionsInScope } from "../../services/scope-service";
+import { resolveRequestScope } from "../../services/scope-service";
 import { AppError } from "../../utils/app-error";
 import { errorHandler } from "../../utils/error-handler";
 
@@ -43,7 +43,7 @@ vi.mock("../../services/analytics-service", async () => {
 
 vi.mock("../../services/scope-service", async () => {
   const actual = await vi.importActual<typeof import("../../services/scope-service")>("../../services/scope-service");
-  return { ...actual, assertRegionsInScope: vi.fn() };
+  return { ...actual, resolveRequestScope: vi.fn() };
 });
 
 const REGION_ID = "11111111-1111-4111-8111-111111111111";
@@ -69,8 +69,8 @@ afterAll(async () => {
 beforeEach(() => {
   vi.mocked(analyticsService.upsertReportingNote).mockReset();
   vi.mocked(analyticsService.deleteReportingNote).mockReset();
-  vi.mocked(assertRegionsInScope).mockReset();
-  vi.mocked(assertRegionsInScope).mockResolvedValue(undefined);
+  vi.mocked(resolveRequestScope).mockReset();
+  vi.mocked(resolveRequestScope).mockResolvedValue({ unrestricted: true, regionIds: [], provinceIds: [] });
 });
 
 function as(role: string, sub = `${role}-1`) {
@@ -158,24 +158,8 @@ describe("reporting-matrix note routes", () => {
     );
   });
 
-  it("checks the region scope with the actor on PUT and DELETE", async () => {
-    vi.mocked(analyticsService.upsertReportingNote).mockResolvedValue({ note: "x", updatedBy: "op", updatedAt: "2026-04-01T00:00:00.000Z" });
-    vi.mocked(analyticsService.deleteReportingNote).mockResolvedValue(undefined);
-    const user = { sub: "op-jatim", role: "operator" };
-    const headers = { "x-test-user": JSON.stringify(user), "content-type": "application/json" };
-
-    await fetch(`${baseUrl}${NOTE_PATH}`, { method: "PUT", headers, body: JSON.stringify({ note: "x" }) });
-    await fetch(`${baseUrl}${NOTE_PATH}`, { method: "DELETE", headers });
-
-    const expectedActor = { id: "op-jatim", role: "operator" };
-    expect(assertRegionsInScope).toHaveBeenNthCalledWith(1, expectedActor, [REGION_ID]);
-    expect(assertRegionsInScope).toHaveBeenNthCalledWith(2, expectedActor, [REGION_ID]);
-  });
-
   it("answers 403 REGION_SCOPE for a notes PUT/DELETE on an out-of-scope region and writes nothing", async () => {
-    vi.mocked(assertRegionsInScope).mockRejectedValue(
-      new AppError("Anda tidak memiliki akses untuk wilayah: Kota Bandung", 403, { code: "REGION_SCOPE", regionIds: [REGION_ID] })
-    );
+    vi.mocked(resolveRequestScope).mockResolvedValue({ unrestricted: false, regionIds: [], provinceIds: [] });
 
     const put = await fetch(`${baseUrl}${NOTE_PATH}`, {
       method: "PUT",
@@ -185,11 +169,10 @@ describe("reporting-matrix note routes", () => {
     const del = await fetch(`${baseUrl}${NOTE_PATH}`, { method: "DELETE", headers: as("operator", "op-jatim") });
 
     expect(put.status).toBe(403);
-    expect(await put.json()).toEqual({
-      error: "Anda tidak memiliki akses untuk wilayah: Kota Bandung",
-      details: { code: "REGION_SCOPE", regionIds: [REGION_ID] },
-    });
+    // The region is not named: the answer is the same when it does not exist.
+    expect(await put.json()).toEqual({ error: "Wilayah ini berada di luar cakupan akses Anda", details: { code: "REGION_SCOPE" } });
     expect(del.status).toBe(403);
+    expect(vi.mocked(resolveRequestScope).mock.calls.map(([req]) => req.user?.sub)).toEqual(["op-jatim", "op-jatim"]);
     expect(analyticsService.upsertReportingNote).not.toHaveBeenCalled();
     expect(analyticsService.deleteReportingNote).not.toHaveBeenCalled();
   });

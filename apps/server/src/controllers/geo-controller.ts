@@ -14,12 +14,12 @@ const getChoropleth = asyncHandler(async (req: Request, res: Response) => {
   const level = req.query.level === undefined || req.query.level === "" ? 2 : Number(req.query.level);
   if (level !== 1 && level !== 2) throw new AppError("Parameter level harus 1 (provinsi) atau 2 (kabupaten/kota)", 400);
   const parent = req.query.parent ? uuidParam(req.query.parent, "Parameter parent harus berupa ID wilayah") : undefined;
-  const payload = await geoService.buildChoropleth(period, { publicMode, level, parent, filter: revenueFilter(req) });
+  const payload = await geoService.buildChoropleth(period, { publicMode, level, parent, filter: await revenueFilter(req, [parent]) });
   res.json(payload);
 });
 
 const getPeriods = asyncHandler(async (req: Request, res: Response) => {
-  const data = await geoService.listPeriods(revenueFilter(req));
+  const data = await geoService.listPeriods(await revenueFilter(req));
   res.json({ data });
 });
 
