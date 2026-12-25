@@ -206,7 +206,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
       totalAmount: amount,
       periodRange: { from: period, to: period },
     });
-    storageKey = finalUpload.body.data.storagePath;
+    storageKey = (await pool.query<{ storage_path: string }>('SELECT storage_path FROM uploads WHERE id = $1', [uploadId])).rows[0].storage_path;
 
     const paymentResult = await pool.query(`
       SELECT amount::text AS amount,

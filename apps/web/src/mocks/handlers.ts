@@ -225,6 +225,13 @@ interface MockApprovalWorkflow {
   upload: { filename: string | null; createdBy: string | null; rowCount: number | null; confirmedAt: string | null };
 }
 
+/** One workflow, as the server answers everywhere but in the list. */
+function toWorkflow({ upload: _upload, submittedByName: _name, ...workflow }: MockApprovalWorkflow) {
+  return { ...workflow, reviewMetadata: {} };
+}
+const namedPeople = ({ submittedByName = null, reviewedBy, approvedBy, publishedBy }: MockApprovalWorkflow) =>
+  ({ submittedByName, reviewedByName: reviewedBy && "Dewi Lestari", approvedByName: approvedBy && "Dewi Lestari", publishedByName: publishedBy && "Dewi Lestari" });
+
 interface MockPeriodLock {
   period: string;
   lockedAt: string;
@@ -255,6 +262,21 @@ function seedApprovals(): MockApprovalWorkflow[] {
     }
   ];
 }
+
+/** The file behind the workflow above. */
+function seedApprovalUpload() {
+  const [{ uploadId, createdAt }] = seedApprovals();
+  uploadsStore.push({
+    id: uploadId, filename: "laporan-jatim-2024-08.xlsx", createdBy: "operator-demo", createdByName: "Budi Santoso", status: "persisted", errorCount: 0, createdAt, objectUrl: null, shaKey: uploadId
+  });
+  const names = [["city-surabaya", "3578", "Kota Surabaya", 92_400_000_000], ["reg-malang", "3507", "Kabupaten Malang", 31_250_000_000]] as const;
+  stagedRowsStore.set(uploadId, names.map(([regionId, regionCode, regionName, grossAmount], index): StagedMockRow => ({
+    rowId: `${uploadId}-row-${index + 1}`, rowNumber: index + 2, location: null, revision: 1, regionId, regionCode, regionName, regionRaw: regionName, regionInFile: regionName, province: "Jawa Timur",
+    period: "2024-08", revenueType: "setoran", revenueTypeRaw: null, grossAmount, shareAmount: grossAmount * 0.15, netAmount: grossAmount * 0.85, targetAmount: null, source: "PAD", excluded: false, unchanged: false,
+    findings: index === 1 ? [{ id: `${uploadId}-finding`, severity: "warning", code: "duplicate_overwrite", column: "region", message: "Rp 30.000.000.000 yang tersimpan akan diganti menjadi Rp 31.250.000.000" }] : []
+  })));
+}
+seedApprovalUpload();
 
 /** In-memory approval workflows; state machine mirrors `approval-service.ts`. */
 const approvalsStore: MockApprovalWorkflow[] = seedApprovals();
@@ -474,7 +496,7 @@ const handleGetChoropleth: ResponseResolver<RestRequest, RestContext> = (req, re
   if (parent && !allRegions.some((region) => region.id === parent && region.level === "province")) return res(ctx.status(404), ctx.json({ error: "Provinsi tidak ditemukan" }));
   return res(
     ctx.status(200),
-    ctx.json(buildChoropleth(dataset, period, parseFilter(req.url.searchParams), isPublicRequest(req), scenarioKey, { level: req.url.searchParams.get("level") === "1" ? 1 : 2, parent }))
+    ctx.json(buildChoropleth(dataset, period, parseFilter(req.url.searchParams), isPublicRequest(req), { level: req.url.searchParams.get("level") === "1" ? 1 : 2, parent }))
   );
 };
 
@@ -555,6 +577,24 @@ const handlePostUploads: ResponseResolver<RestRequest, RestContext> = async (req
 };
 
 /** `UploadRecord` as the server sends it, with the counters derived from the staged rows. */
+const isValidRow = (row: StagedMockRow) => !row.findings.some((finding) => finding.severity === "error");
+const countFindings = (rows: StagedMockRow[], severity: "error" | "warning") => rows.flatMap((row) => row.findings).filter((finding) => finding.severity === severity).length;
+
+/** After a change the server answers without names and workflow; the page asks again for those. */
+function toChangedUpload(upload: UploadItem) {
+  const { approval: _approval, fileAvailable: _available, ...record } = toUploadRecord(upload);
+  return { ...record, createdByName: null };
+}
+
+/** A row as the server sends it. */
+function toStagedRowAnswer(uploadId: string, row: StagedMockRow) {
+  const errorCount = countFindings([row], "error");
+  return {
+    ...row, id: row.rowId, uploadId, provinceRaw: row.province, codeBpsRaw: row.regionCode, sourceRaw: row.source, regionLevel: 2, provinceRegionId: allRegions.find((region) => region.id === row.regionId)?.parentId ?? row.regionId, rawValues: {},
+    status: errorCount > 0 ? "invalid" : "valid", errorCount, warningCount: countFindings([row], "warning"), createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z"
+  };
+}
+
 function toUploadRecord(upload: UploadItem) {
   const rows = (stagedRowsStore.get(upload.id) ?? []).filter((row) => !row.excluded);
   const periods = rows.map((row) => row.period).sort();
@@ -569,17 +609,26 @@ function toUploadRecord(upload: UploadItem) {
     updatedAt: upload.createdAt,
     createdBy: upload.createdBy ?? null,
     createdByName: upload.createdByName ?? null,
-    fileUrl: upload.objectUrl,
+    fileAvailable: true,
     errorCount: upload.errorCount,
-    errors: upload.errors,
+    errors: upload.errors ?? [],
     rowCount: rows.length,
+    validRowCount: rows.filter(isValidRow).length,
+    warningCount: countFindings(rows, "warning"),
+    confirmedBy: upload.status === "persisted" ? upload.createdBy ?? null : null,
+    confirmedAt: upload.status === "persisted" ? upload.createdAt : null,
+    committedAt: upload.status === "persisted" ? upload.createdAt : null,
+    cancelledBy: upload.status === "cancelled" ? upload.createdBy ?? null : null,
+    cancelledAt: upload.status === "cancelled" ? upload.createdAt : null,
     summary: {
       totalRows: rows.length,
-      validRows: rows.filter((row) => !row.findings.some((finding) => finding.severity === "error")).length,
+      validRows: rows.filter(isValidRow).length,
+      errorCount: countFindings(rows, "error"),
+      warningCount: countFindings(rows, "warning"),
       excludedRows: (stagedRowsStore.get(upload.id)?.length ?? 0) - rows.length,
       unchangedRows: rows.filter((row) => row.unchanged).length,
       totalAmount: rows.reduce((sum, row) => sum + (row.grossAmount ?? 0), 0),
-      periodRange: periods.length ? { from: periods[0], to: periods[periods.length - 1] } : {}
+      periodRange: periods.length ? { from: periods[0], to: periods[periods.length - 1] } : { from: null, to: null }
     },
     approval: uploadApprovalRef(upload.id)
   };
@@ -636,9 +685,9 @@ const handleGetUploadRows: ResponseResolver<RestRequest, RestContext> = (req, re
   const { id } = req.params as { id: string };
   const rows = stagedRowsStore.get(id);
   if (!rows) return res(ctx.status(404), ctx.json({ error: "Baris unggahan tidak ditemukan" }));
-  const page = Math.max(Number(req.url.searchParams.get("page") ?? "1"), 1);
-  const pageSize = Math.max(Number(req.url.searchParams.get("pageSize") ?? "25"), 1);
-  return res(ctx.status(200), ctx.json({ data: rows.slice((page - 1) * pageSize, page * pageSize), meta: { page, pageSize, total: rows.length, totalPages: Math.ceil(rows.length / pageSize) || 1 } }));
+  const wanted = req.url.searchParams.get("findings") === "true" ? rows.filter((row) => row.findings.length > 0) : rows;
+  const { data, meta } = paginate(wanted, req.url.searchParams.get("page"), req.url.searchParams.get("pageSize"));
+  return res(ctx.status(200), ctx.json({ data: data.map((row) => toStagedRowAnswer(id, row)), meta }));
 };
 
 /** "." groups thousands and "," starts the decimals, but "1250.5" can only be a decimal point. */
@@ -678,7 +727,7 @@ const handlePatchUploadRow: ResponseResolver<RestRequest, RestContext> = async (
     ? []
     : [{ id: `${row.rowId}-empty-${row.revision + 1}`, severity: "warning", code: "missing_amount", column: "gross_amount", message: "Nominal kosong; wilayah ini tetap tercatat belum lapor" }];
   Object.assign(row, patch, amounts, { revision: row.revision + 1, findings, ...(patch.regionName ? { regionRaw: patch.regionName } : {}) });
-  return res(ctx.status(200), ctx.json({ data: row }));
+  return res(ctx.status(200), ctx.json({ data: toStagedRowAnswer(id, row) }));
 };
 
 const handleConfirmUpload: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
@@ -714,7 +763,8 @@ const handleConfirmUpload: ResponseResolver<RestRequest, RestContext> = async (r
   }
   upload.status = "persisted";
   freshnessOverride = { dataAsOf: new Date().toISOString(), lastUploadId: id };
-  return res(ctx.status(200), ctx.json({ data: toUploadRecord(upload) }));
+  const record = toChangedUpload(upload);
+  return res(ctx.status(200), ctx.json({ data: record, persistedRows: record.validRowCount }));
 };
 
 const handleCancelUpload: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
@@ -722,7 +772,13 @@ const handleCancelUpload: ResponseResolver<RestRequest, RestContext> = (req, res
   const upload = uploadsStore.find((item) => item.id === id);
   if (!upload) return res(ctx.status(404), ctx.json({ error: "Unggahan tidak ditemukan" }));
   upload.status = "cancelled";
-  return res(ctx.status(200), ctx.json({ data: toUploadRecord(upload) }));
+  return res(ctx.status(200), ctx.json({ data: toChangedUpload(upload) }));
+};
+
+const handleGetUploadFile: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  const upload = uploadsStore.find((item) => item.id === req.params.id);
+  if (!upload) return res(ctx.status(404), ctx.json({ error: "Berkas asli tidak tersedia untuk akun Anda" }));
+  return res(ctx.status(200), ctx.set("Content-Disposition", `attachment; filename="${upload.filename}"`), ctx.body("contoh"));
 };
 
 const handleGetUploadTemplate: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) => {
@@ -740,12 +796,17 @@ const handleGetUploadTemplate: ResponseResolver<RestRequest, RestContext> = (_re
 // ---------------------------------------------------------------------------
 
 interface MockRegionAlias {
+  id: string;
   aliasId: string;
   alias: string;
   normalizedAlias: string;
   regionId: string;
-  regionName: string;
+  level: number;
+  parentId: string | null;
   active: boolean;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -754,7 +815,8 @@ function normalizeMockAlias(value: string): string {
 }
 
 function mockAlias(aliasId: string, alias: string, regionId: string, active: boolean, updatedAt: string): MockRegionAlias {
-  return { aliasId, alias, normalizedAlias: normalizeMockAlias(alias), regionId, regionName: mockRegionRef(regionId).name, active, updatedAt };
+  const parentId = allRegions.find((region) => region.id === regionId)?.parentId ?? null;
+  return { id: aliasId, aliasId, alias, normalizedAlias: normalizeMockAlias(alias), regionId, level: 2, parentId, active, createdBy: "admin-demo", updatedBy: "admin-demo", createdAt: updatedAt, updatedAt };
 }
 
 /** In-memory `region_aliases`, seeded for the admin alias page. */
@@ -782,7 +844,11 @@ const handleGetRegionAliases: ResponseResolver<RestRequest, RestContext> = (req,
     .filter((item) => !query || item.normalizedAlias.includes(query))
     .filter((item) => activeParam === null || item.active === (activeParam !== "false"))
     .filter((item) => !regionId || item.regionId === regionId)
-    .sort((a, b) => a.normalizedAlias.localeCompare(b.normalizedAlias));
+    .sort((a, b) => a.normalizedAlias.localeCompare(b.normalizedAlias))
+    .map((item) => {
+      const { code, name } = allRegions.find((region) => region.id === item.regionId) ?? { code: "", name: item.regionId };
+      return { ...item, region: { code, name }, regionName: name };
+    });
   return res(ctx.status(200), ctx.json({ data }));
 };
 
@@ -925,8 +991,8 @@ const handlePostAnalyticsTargets: ResponseResolver<RestRequest, RestContext> = a
   return res(ctx.status(201), ctx.json({ data: result.target }));
 };
 
-/** `ReportJob` as the server sends it. */
-function toReportJob(job: ReportJobItem) {
+/** `ReportJob` as the server sends it. A new one comes without the names of its template and schedule. */
+function toReportJob(job: ReportJobItem, named = true) {
   return {
     jobId: job.id,
     status: job.status,
@@ -934,9 +1000,9 @@ function toReportJob(job: ReportJobItem) {
     periodFrom: job.periodFrom,
     periodTo: job.periodTo,
     regionIds: job.regionIds,
-    scheduleId: job.scheduleId,
-    scheduleName: job.scheduleName,
-    templateName: mockTemplateName(job.templateId) ?? undefined,
+    provinceIds: [],
+    ...(named && job.scheduleId ? { scheduleId: job.scheduleId, scheduleName: job.scheduleName } : {}),
+    ...(job.templateId ? { templateId: job.templateId, ...(named ? { templateName: mockTemplateName(job.templateId) ?? undefined } : {}) } : {}),
     format: job.type,
     reportType: job.reportType,
     revenueTypes: job.revenueTypes,
@@ -947,19 +1013,12 @@ function toReportJob(job: ReportJobItem) {
     updatedAt: job.updatedAt,
     expiresAt: job.expiresAt,
     requestedBy: job.requestedBy ?? undefined,
-    errorMessage: job.errorMessage,
-    summary:
-      job.status === "completed"
-        ? {
-            gross: 1_500_000_000, share: 225_000_000, net: 1_275_000_000, target: 1_600_000_000, achievementPercentage: 93.75, regions: 1,
-            missingData: { expected: 1, reported: 1, missing: 0 }
-          }
-        : null
+    errorMessage: job.errorMessage
   };
 }
 
 function addReport(report: Omit<ReportJobItem, "id" | "status" | "requestedAt" | "updatedAt">): ReportJobItem {
-  const job: ReportJobItem = { ...report, id: crypto.randomUUID(), status: "queued", requestedAt: nowIso(), updatedAt: nowIso(), expiresAt: undefined, expired: false, errorMessage: undefined };
+  const job: ReportJobItem = { ...report, id: crypto.randomUUID(), status: "queued", requestedAt: nowIso(), updatedAt: nowIso(), expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(), expired: false, errorMessage: undefined };
   reportsStore.unshift(job);
   return job;
 }
@@ -992,7 +1051,7 @@ const handlePostReportExport: ResponseResolver<RestRequest, RestContext> = async
     regionIds: body.regionIds, periodFrom: body.from ?? period, periodTo: body.to ?? period, type: body.format, reportType: body.reportType ?? "full", revenueTypes: body.revenueTypes ?? [],
     requestedBy: mockActor(req).sub, templateId: body.templateId
   });
-  return res(ctx.status(201), ctx.json({ data: toReportJob(job) }));
+  return res(ctx.status(201), ctx.json({ data: toReportJob(job, false) }));
 };
 
 const handleGetReports: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
@@ -1003,7 +1062,7 @@ const handleGetReports: ResponseResolver<RestRequest, RestContext> = (req, res, 
   const data = reportsStore
     .filter((job) => canSeeReportJob(actor, job) && (!statusFilter || job.status === statusFilter))
     .slice(0, limit)
-    .map(toReportJob);
+    .map((job) => toReportJob(job));
   return res(ctx.status(200), ctx.json({ data }));
 };
 
@@ -1018,7 +1077,7 @@ const handleRepeatReport: ResponseResolver<RestRequest, RestContext> = (req, res
   const job = reportsStore.find((item) => item.id === req.params.id);
   if (!job || !canSeeReportJob(mockActor(req), job)) return res(ctx.status(404), ctx.json({ error: "Laporan tidak ditemukan" }));
   const again = addReport({ ...job, requestedBy: mockActor(req).sub, scheduleId: undefined, scheduleName: undefined });
-  return res(ctx.status(201), ctx.json({ data: toReportJob(again) }));
+  return res(ctx.status(201), ctx.json({ data: toReportJob(again, false) }));
 };
 
 const handleGetReportFile: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
@@ -1114,7 +1173,7 @@ const handleListApprovals: ResponseResolver<RestRequest, RestContext> = (req, re
     .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   return res(
     ctx.status(200),
-    ctx.json({ data: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize })
+    ctx.json({ data: filtered.slice((page - 1) * pageSize, page * pageSize).map((item) => ({ ...toWorkflow(item), ...namedPeople(item), upload: item.upload })), total: filtered.length, page, pageSize })
   );
 };
 
@@ -1122,7 +1181,7 @@ const handleGetApproval: ResponseResolver<RestRequest, RestContext> = (req, res,
   if (!hasMockRole(mockActor(req), "viewer")) return forbidden(res, ctx);
   const workflow = findWorkflow(String(req.params.workflowId));
   if (!workflow) return res(ctx.status(404), ctx.json({ error: "Alur persetujuan tidak ditemukan" }));
-  return res(ctx.status(200), ctx.json({ data: workflow }));
+  return res(ctx.status(200), ctx.json({ data: toWorkflow(workflow) }));
 };
 
 const handleSubmitApproval: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
@@ -1165,7 +1224,7 @@ const handleSubmitApproval: ResponseResolver<RestRequest, RestContext> = async (
     approvalsStore.unshift(workflow);
   }
   Object.assign(workflow, { status: "under_review", period, submittedBy: actor.sub, submittedByName: actor.name, submittedAt: now, updatedAt: now });
-  return res(ctx.status(200), ctx.json({ data: workflow }));
+  return res(ctx.status(200), ctx.json({ data: toWorkflow(workflow) }));
 };
 
 function workflowAction(
@@ -1186,7 +1245,7 @@ function workflowAction(
     if (outcome === null) return invalidTransition(res, ctx, workflow.status);
     workflow.status = outcome;
     workflow.updatedAt = nowIso();
-    return res(ctx.status(200), ctx.json({ data: workflow }));
+    return res(ctx.status(200), ctx.json({ data: toWorkflow(workflow) }));
   };
 }
 
@@ -1291,6 +1350,7 @@ export const handlers = [
   rest.get("/api/v1/uploads", handleGetUploads),
   rest.get("/api/uploads/template", handleGetUploadTemplate),
   rest.get("/api/v1/uploads/template", handleGetUploadTemplate),
+  ...["/api", "/api/v1"].map((prefix) => rest.get(`${prefix}/uploads/:id/file`, handleGetUploadFile)),
   rest.get("/api/uploads/:id", handleGetUploadById),
   rest.get("/api/v1/uploads/:id", handleGetUploadById),
   rest.get("/api/uploads/:id/rows", handleGetUploadRows),

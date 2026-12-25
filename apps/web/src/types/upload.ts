@@ -21,7 +21,6 @@ export interface UploadValidationFinding {
   message: string;
   /** The figures a warning is about, by finding code. */
   details?: Record<string, unknown> | null;
-  acknowledged?: boolean;
 }
 
 export interface StagedUploadRow {
@@ -132,7 +131,8 @@ export interface UploadRecord {
   createdAt: string;
   updatedAt: string;
   hash: string;
-  fileUrl: string | null;
+  /** Whether this person may download the file as it was sent. */
+  fileAvailable?: boolean;
   errorCount: number;
   errorFilePath?: string;
   summary?: UploadSummary;

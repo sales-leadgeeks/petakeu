@@ -21,7 +21,6 @@ export interface UploadErrorDetail {
   severity?: UploadFindingSeverity;
   message: string;
   details?: Record<string, unknown>;
-  acknowledged?: boolean;
 }
 
 export interface UploadSummary {
@@ -45,10 +44,8 @@ export interface UploadRecord {
   createdAt: string;
   updatedAt: string;
   hash: string;
-  storagePath?: string;
   errorCount: number;
   errorFilePath?: string;
-  fileUrl?: string | null;
   summary?: UploadSummary;
   errors?: UploadErrorDetail[];
   createdBy?: string | null;
@@ -61,6 +58,8 @@ export interface UploadRecord {
   rowCount?: number;
   validRowCount?: number;
   warningCount?: number;
+  /** Whether the reader may download the file as it was sent (list/get only). */
+  fileAvailable?: boolean;
   /** Approval workflow of this upload (list/get only); `null` when never submitted. */
   approval?: UploadApprovalRef | null;
 }
@@ -123,7 +122,6 @@ export interface StagedUploadRow {
   status: 'valid' | 'invalid' | 'pending';
   errorCount: number;
   warningCount: number;
-  acknowledgedWarningIds: string[];
   findings: UploadErrorDetail[];
   createdAt: string;
   updatedAt: string;
@@ -141,7 +139,6 @@ export interface StagedRowPatch {
   shareAmount?: number | string | null;
   netAmount?: number | string | null;
   targetAmount?: number | string | null;
-  acknowledgedWarningIds?: string[];
 }
 
 export interface ConfirmUploadInput {

@@ -4,7 +4,7 @@ import { inTransaction } from '../db/transaction';
 import { hasMinimumRole, isRole } from '../middleware/auth';
 import { periodLabel } from '../reports/report-sections';
 import { AppError } from '../utils/app-error';
-import { dbPeriod } from '../utils/db-period';
+import { dbPeriod, dbTimestamp } from '../utils/db-period';
 import { APPROVAL_STATUSES as APPROVAL_STATUS_VALUES } from '../types/approval';
 import { PERIOD_PATTERN } from '../utils/period';
 
@@ -115,15 +115,15 @@ function rowToWorkflow(row: ApprovalRow): ApprovalWorkflow {
     approvedAt: (row.approved_at as string | null) ?? null,
     publishedBy: (row.published_by as string | null) ?? null,
     publishedAt: (row.published_at as string | null) ?? null,
-    createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
+    createdAt: dbTimestamp(row.created_at),
+    updatedAt: dbTimestamp(row.updated_at),
   };
 }
 
 function rowToLock(row: ApprovalRow): FiscalPeriodLock {
   return {
     period: fromDatabasePeriod(row.period) ?? '',
-    lockedAt: String(row.locked_at),
+    lockedAt: dbTimestamp(row.locked_at),
     lockedBy: String(row.locked_by),
     reason: (row.reason as string | null) ?? null,
   };

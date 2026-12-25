@@ -13,7 +13,7 @@ Nothing has to be repaired in the database.
 - **Not published yet**: upload the corrected file. The review shows old and new side by side. Visitors saw nothing.
 - **Published**: upload the corrected file and publish it. Until then visitors keep seeing the figures published before.
 - **The month is locked**: an administrator unlocks it under "Persetujuan", and locks it again afterwards.
-- **A whole month must go back to an earlier state**: upload the earlier file again. The list on "Unggah Data" has every original file for download.
+- **A whole month must go back to an earlier state**: upload the earlier file again. "Riwayat" on "Unggah Data" has the original files, with "Unduh berkas asli".
 - **Who saved what**: `/admin/audit`, and the history on each upload.
 
 ## Everything is wrong

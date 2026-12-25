@@ -253,6 +253,16 @@ async function accountJson<T>(method: string, path: string, body?: unknown, sign
   return ((await response.json()) as { data: T }).data;
 }
 
+/** A file with the name that the server gives it; `filename*` has the letters that `filename` cannot hold. */
+async function download(path: string, fallback: string): Promise<{ file: Blob; filename: string }> {
+  const response = await fetchWithTimeout(buildUrl(path), { timeout: 5 * 60_000 });
+  if (!response.ok) throw await responseError(response);
+  const header = response.headers.get("content-disposition") ?? "";
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1];
+  const filename = encoded ? decodeURIComponent(encoded) : /filename="([^"]+)"/.exec(header)?.[1] ?? fallback;
+  return { file: new Blob([await response.arrayBuffer()], { type: response.headers.get("content-type") ?? "application/octet-stream" }), filename };
+}
+
 type JsonObject = Record<string, unknown>;
 
 function asObject(value: unknown): JsonObject {
@@ -502,8 +512,12 @@ export const apiClient = {
   getUpload(uploadId: string, options?: RequestOptions) {
     return fetchJson<{ data: UploadRecord }>(buildUrl(`/uploads/${encodeURIComponent(uploadId)}`), options).then((res) => res.data);
   },
-  getUploadRows(uploadId: string, params: { page?: number; pageSize?: number } = {}, options?: RequestOptions): Promise<UploadRowsPage> {
-    const url = buildUrl(`/uploads/${encodeURIComponent(uploadId)}/rows`, { page: params.page, pageSize: params.pageSize });
+  /** The file as it was sent. */
+  downloadUploadFile(uploadId: string) {
+    return download(`/uploads/${encodeURIComponent(uploadId)}/file`, `unggahan-${uploadId}`);
+  },
+  getUploadRows(uploadId: string, params: { page?: number; pageSize?: number; onlyFindings?: boolean } = {}, options?: RequestOptions): Promise<UploadRowsPage> {
+    const url = buildUrl(`/uploads/${encodeURIComponent(uploadId)}/rows`, { page: params.page, pageSize: params.pageSize, findings: params.onlyFindings ? "true" : undefined });
     return fetchJson<{ data: StagedRowPayload[]; meta: UploadRowsPage["meta"] }>(url, options).then(({ data, meta }) => ({ data: data.map(toStagedRow), meta }));
   },
   /** Corrects one row; the server checks the whole file again. */
@@ -596,11 +610,8 @@ export const apiClient = {
     return fetchJson<{ data: ReportJob[] }>(url, options).then((res) => res.data);
   },
   /** The file itself, fetched with the user's credentials. */
-  async downloadReport(jobId: string): Promise<{ file: Blob; filename: string }> {
-    const response = await fetchWithTimeout(buildUrl(`/reports/${encodeURIComponent(jobId)}/file`), { timeout: 5 * 60_000 });
-    if (!response.ok) throw await responseError(response);
-    const filename = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? `laporan-${jobId}`;
-    return { file: new Blob([await response.arrayBuffer()], { type: response.headers.get("content-type") ?? "application/octet-stream" }), filename };
+  downloadReport(jobId: string) {
+    return download(`/reports/${encodeURIComponent(jobId)}/file`, `laporan-${jobId}`);
   },
   listReportSchedules() {
     return fetchJson<ReportScheduleList>(buildUrl("/report-schedules"));

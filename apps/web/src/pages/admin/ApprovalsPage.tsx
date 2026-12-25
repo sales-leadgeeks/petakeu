@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ClipboardCheck, Lock, LockOpen, X } from "lucide-react";
 
 import { formatPeriod } from "../../components/analytics/analytics-utils";
+import { UploadContents } from "../../components/upload/UploadContents";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { Term } from "../../components/ui/Term";
 import { QueryState, queryStateProps } from "../../components/ui/QueryState";
@@ -78,7 +79,7 @@ function ReviewDialog({
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[9998] bg-slate-900/40" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[9999] w-[min(92vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[9999] max-h-[92vh] w-[min(94vw,760px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-lg font-bold text-slate-900 dark:text-slate-100">Tinjau unggahan</Dialog.Title>
@@ -90,13 +91,16 @@ function ReviewDialog({
               <X className="h-4 w-4" aria-hidden="true" />
             </Dialog.Close>
           </div>
+          <div className="mt-4">
+            <UploadContents uploadId={workflow.uploadId} />
+          </div>
           <label className="mt-4 block text-xs font-bold text-slate-700 dark:text-slate-200">
             Catatan tinjauan
             <textarea
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               maxLength={4000}
-              rows={4}
+              rows={2}
               className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700"
               placeholder="Opsional: hasil pemeriksaan data"
             />

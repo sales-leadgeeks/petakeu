@@ -246,7 +246,7 @@ const options: swaggerJsdoc.Options = {
             errorCount: { type: "integer" },
             createdAt: { type: "string", format: "date-time" },
             updatedAt: { type: "string", format: "date-time" },
-            fileUrl: { type: "string", format: "uri", nullable: true },
+            fileAvailable: { type: "boolean" },
             errors: { type: "array", items: { $ref: "#/components/schemas/UploadErrorDetail" } },
           },
         },

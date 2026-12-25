@@ -19,7 +19,6 @@ const record: UploadRecord = {
   createdAt: "2026-09-01T00:00:00.000Z",
   updatedAt: "2026-09-01T00:00:00.000Z",
   hash: "h",
-  fileUrl: null,
   errorCount: 0,
   createdBy: "user-sub-1"
 };

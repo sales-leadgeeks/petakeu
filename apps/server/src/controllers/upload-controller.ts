@@ -5,6 +5,7 @@ import { TEMPLATE_FILENAME, buildUploadTemplate } from "../services/upload-templ
 import { logAudit } from "../services/audit-service";
 import { asyncHandler } from "../utils/async-handler";
 import { AppError } from "../utils/app-error";
+import { auditRequest } from "../utils/audit-request";
 import { logger } from "../utils/logger";
 import { uploadsTotal } from "../utils/metrics";
 import { isRole } from "../middleware/auth";
@@ -85,6 +86,14 @@ const getUpload = asyncHandler(async (req: Request, res: Response) => {
   res.json({ data: record });
 });
 
+const downloadFile = asyncHandler(async (req: Request, res: Response) => {
+  const id = requestParam(req, "id");
+  const file = await uploadService.openUploadFile(id, scopeActor(req));
+  if (!file) throw new AppError("Berkas asli tidak tersedia untuk akun Anda", 404);
+  await auditRequest(req, { event: "upload.downloaded", action: "download", resource: "upload", resource_id: id, details: { filename: file.filename } });
+  res.attachment(file.filename).type(file.contentType).send(file.content);
+});
+
 const getTemplate = asyncHandler(async (_req: Request, res: Response) => {
   res
     .status(200)
@@ -96,7 +105,7 @@ const getTemplate = asyncHandler(async (_req: Request, res: Response) => {
 const getUploadRows = asyncHandler(async (req: Request, res: Response) => {
   const page = Number(req.query.page ?? 1);
   const pageSize = Number(req.query.pageSize ?? 50);
-  const result = await uploadService.getUploadRows(requestParam(req, "id"), page, pageSize, scopeActor(req));
+  const result = await uploadService.getUploadRows(requestParam(req, "id"), page, pageSize, scopeActor(req), { onlyFindings: req.query.findings === 'true' });
   res.json({
     data: result.data,
     meta: {
@@ -124,9 +133,6 @@ const updateUploadRow = asyncHandler(async (req: Request, res: Response) => {
     shareAmount: field('shareAmount', 'share_amount'),
     netAmount: field('netAmount', 'net_amount'),
     targetAmount: field('targetAmount', 'target_amount'),
-    acknowledgedWarningIds: Array.isArray(body.acknowledgedWarningIds)
-      ? body.acknowledgedWarningIds.map(String)
-      : undefined,
   };
   const revision = body.revision === undefined ? undefined : Number(body.revision);
   const row = await uploadService.updateUploadRow(
@@ -194,6 +200,7 @@ export const uploadController = {
   getTemplate,
   listUploads,
   getUpload,
+  downloadFile,
   getUploadRows,
   updateUploadRow,
   confirmUpload,

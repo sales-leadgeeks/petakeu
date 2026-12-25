@@ -34,6 +34,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { InvalidRowsTable } from "../components/upload/InvalidRowsTable";
 import { ReviewRowCards } from "../components/upload/ReviewRowCards";
 import { ReviewRowTable } from "../components/upload/ReviewRowTable";
+import { UploadContents } from "../components/upload/UploadContents";
 import { UploadHistory } from "../components/upload/UploadHistory";
 import { useReviewLayout } from "../components/upload/useReviewLayout";
 
@@ -215,9 +216,9 @@ export function UploadPage() {
     }
     return [...groups.values()];
   }, [allRows]);
-  const missingWarningAcknowledgements = warnings.filter((finding) => !finding.acknowledged && !acknowledged.has(finding.findingId));
+  const missingWarningAcknowledgements = warnings.filter((finding) => !acknowledged.has(finding.findingId));
   const acknowledgedWarningIds = warnings
-    .filter((finding) => finding.acknowledged || acknowledged.has(finding.findingId))
+    .filter((finding) => acknowledged.has(finding.findingId))
     .map((finding) => finding.findingId);
   const allWarningsAcknowledged = warnings.length > 0 && missingWarningAcknowledgements.length === 0;
   // What saving will write: rows left out, empty or already stored are not.
@@ -678,6 +679,15 @@ export function UploadPage() {
         </CardContent>
       </Card>
 
+      {uploadId && uploadQuery.data?.status === "persisted" && (
+        <Card className="border-slate-200/80 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg text-slate-900 dark:text-slate-100">Isi yang disimpan</CardTitle>
+          </CardHeader>
+          <CardContent><UploadContents uploadId={uploadId} /></CardContent>
+        </Card>
+      )}
+
       {reviewReady && (
         <Card className="border-slate-200/80 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <CardHeader className="pb-3">
@@ -732,7 +742,7 @@ export function UploadPage() {
                         <label className="flex items-start gap-2">
                           <input
                             type="checkbox"
-                            checked={findings.every((finding) => finding.acknowledged || acknowledged.has(finding.findingId))}
+                            checked={findings.every((finding) => acknowledged.has(finding.findingId))}
                             aria-label={`Setujui peringatan ${rowsLabel.toLowerCase()}: ${warning}`}
                             onChange={(event) =>
                               setAcknowledged((current) => {

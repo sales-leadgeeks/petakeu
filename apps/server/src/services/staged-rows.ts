@@ -211,7 +211,7 @@ export async function revalidateRows(client: PoolClient, uploadId: string, actor
           saved AS (
             UPDATE staged_upload_rows s
                SET ${DATA.map(([column]) => `${column} = computed.${column}`).join(', ')},
-                   revision = s.revision + 1, acknowledged_warning_ids = ARRAY[]::uuid[], updated_at = NOW()
+                   revision = s.revision + 1, updated_at = NOW()
               FROM computed WHERE s.id = computed.row_id AND s.upload_id = $1
             RETURNING s.id, s.row_number, s.revision)
      ${INSERT_FINDINGS}`,

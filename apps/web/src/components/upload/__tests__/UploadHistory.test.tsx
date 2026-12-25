@@ -30,7 +30,6 @@ function upload(overrides: Partial<UploadRecord>): UploadRecord {
     createdAt: "2026-09-01T03:00:00.000Z",
     updatedAt: "2026-09-01T03:00:00.000Z",
     hash: "h1",
-    fileUrl: null,
     errorCount: 0,
     ...overrides
   };

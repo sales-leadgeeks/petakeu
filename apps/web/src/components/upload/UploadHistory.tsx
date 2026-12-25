@@ -10,6 +10,7 @@ import { APPROVAL_STATUS_LABELS, UPLOAD_STATUS_LABELS } from "../../lib/labels";
 import { useUrlFilters } from "../../lib/url-filters";
 import { QueryState } from "../ui/QueryState";
 
+import { DownloadUploadFile } from "./DownloadUploadFile";
 import { useReviewLayout } from "./useReviewLayout";
 
 import type { UploadRecord, UploadStatus } from "../../types/upload";
@@ -154,6 +155,7 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
                         {upload.filename}
                       </button>
                       <p className="font-mono text-[10px] text-slate-600 dark:text-slate-300">{upload.uploadId}</p>
+                      <DownloadUploadFile upload={upload} className="mt-1.5" />
                     </td>
                     <td className="px-3 py-3" data-testid="upload-history-status">{UPLOAD_STATUS_LABELS[upload.status] ?? "—"}</td>
                     <td className="px-3 py-3" data-testid="upload-history-created-by">{upload.createdByName ?? "—"}</td>
@@ -189,6 +191,7 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
                   <dt className="font-bold text-slate-500 dark:text-slate-400">Dibuat</dt>
                   <dd className="tabular-nums">{uploadCreatedLabel(upload)}</dd>
                 </dl>
+                <DownloadUploadFile upload={upload} className="mt-3" />
               </li>
             ))}
           </ul>

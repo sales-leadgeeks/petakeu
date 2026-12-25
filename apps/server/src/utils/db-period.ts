@@ -14,3 +14,6 @@ export function dbPeriod(value: unknown): string | null {
   const raw = String(value);
   return raw.length >= 7 ? raw.slice(0, 7) : raw;
 }
+
+/** A moment, as every answer writes it. `String(date)` gives text that only some browsers can read. */
+export const dbTimestamp = (value: unknown): string => new Date(value as string | Date).toISOString();

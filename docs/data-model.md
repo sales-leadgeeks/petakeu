@@ -147,7 +147,8 @@ interface UploadRecord {
   errorCount: number;
   createdAt: string;
   updatedAt: string;
-  fileUrl: string | null;
+  /** Whether the reader may download the file as it was sent. */
+  fileAvailable?: boolean;
   errors?: UploadErrorDetail[];
 }
 

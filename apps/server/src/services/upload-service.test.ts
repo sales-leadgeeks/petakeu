@@ -73,7 +73,6 @@ function stagedRow(rowNumber: number, period: string) {
     status: "valid",
     error_count: 0,
     warning_count: 0,
-    acknowledged_warning_ids: [],
   };
 }
 
@@ -287,7 +286,7 @@ describe("updateRegionAlias hardening", () => {
       }
       if (sql.includes("UPDATE region_aliases") && updateImpl) return updateImpl();
       if (sql.includes("UPDATE region_aliases")) {
-        return { rows: [{ id: "al-1", alias: params?.[1], normalized_alias: params?.[2], region_id: BANDUNG, active: true }] };
+        return { rows: [{ id: "al-1", alias: params?.[1], normalized_alias: params?.[2], region_id: BANDUNG, active: true, created_at: new Date(0), updated_at: new Date(0) }] };
       }
       return { rows: [] };
     });

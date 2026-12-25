@@ -34,10 +34,10 @@ export function useUpload(uploadId: string | null) {
   });
 }
 
-export function useUploadRows(uploadId: string | null, page = 1, pageSize = 25, pollEmpty = true) {
+export function useUploadRows(uploadId: string | null, page = 1, pageSize = 25, pollEmpty = true, onlyFindings = false) {
   return useQuery({
-    queryKey: ["upload-rows", uploadId, page, pageSize],
-    queryFn: () => apiClient.getUploadRows(uploadId as string, { page, pageSize }),
+    queryKey: ["upload-rows", uploadId, page, pageSize, onlyFindings],
+    queryFn: () => apiClient.getUploadRows(uploadId as string, { page, pageSize, onlyFindings }),
     enabled: Boolean(uploadId),
     placeholderData: (previousData) => previousData,
     // The worker may finish parsing after this query's first request. Keep

@@ -7,13 +7,13 @@ import { enqueueAlertEvaluation } from '../jobs/alert-evaluation-queue';
 import { AppError } from '../utils/app-error';
 import { isUnavailable } from '../utils/unavailable';
 import { logger } from '../utils/logger';
-import { dbPeriod } from '../utils/db-period';
+import { dbPeriod, dbTimestamp } from '../utils/db-period';
 import { uploadsTotal } from '../utils/metrics';
 import { addMonths, currentPeriod, listMonths } from '../utils/period';
 
 import { HISTORY_MONTHS } from './defisitwatch-service';
 import { revalidateRows } from './staged-rows';
-import { storeUploadObject } from './storage-service';
+import { readUploadObject, storeUploadObject } from './storage-service';
 import { UPLOAD_SYSTEM_FAILURE, failUpload } from './upload-failure';
 import { LEGACY_XLS_MESSAGE, UNKNOWN_FILE_MESSAGE, detectUploadKind } from './upload-file';
 import { normalizeAlias, type ParsedUploadRow } from './upload-validation';
@@ -30,6 +30,7 @@ import {
 
 import type { PoolClient } from 'pg';
 import type { ApprovalStatus, ScopeActor } from '../types/approval';
+import type { UserScope } from '../types/scope';
 import type {
   ConfirmUploadInput,
   RegionAlias,
@@ -74,13 +75,11 @@ function rowToRecord(row: Record<string, unknown>): UploadRecord {
     size: Number(row.size_bytes ?? 0),
     status: row.status as UploadRecord['status'],
     hash: String(row.hash),
-    storagePath: (row.storage_path as string | null) ?? undefined,
-    fileUrl: (row.file_url as string | null) ?? undefined,
     errorCount: Number(row.error_count ?? 0),
     errors: parseJson<UploadErrorDetail[]>(row.errors, []),
     summary: parseJson<UploadRecord['summary']>(row.summary, undefined),
-    createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
+    createdAt: dbTimestamp(row.created_at),
+    updatedAt: dbTimestamp(row.updated_at),
     createdBy: (row.created_by as string | null) ?? null,
     createdByName: (row.created_by_name as string | null) ?? null,
     confirmedBy: (row.confirmed_by as string | null) ?? null,
@@ -111,10 +110,6 @@ const UPLOAD_WITH_APPROVAL_SELECT = `
 const UPLOAD_LIST_SELECT = UPLOAD_WITH_APPROVAL_SELECT.replace('u.*,', "u.*, jsonb_path_query_array(u.errors, '$[0 to 9]') AS errors,");
 
 function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[] = []): StagedUploadRow {
-  const acknowledged = Array.isArray(row.acknowledged_warning_ids)
-    ? row.acknowledged_warning_ids.map(String)
-    : [];
-  const acknowledgedIds = new Set(acknowledged);
   return {
     id: String(row.id),
     rowId: String(row.id),
@@ -147,13 +142,9 @@ function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[]
     status: row.status as StagedUploadRow['status'],
     errorCount: Number(row.error_count ?? 0),
     warningCount: Number(row.warning_count ?? 0),
-    acknowledgedWarningIds: acknowledged,
-    findings: findings.map((finding) => ({
-      ...finding,
-      acknowledged: finding.id ? acknowledgedIds.has(finding.id) : false,
-    })),
-    createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
+    findings,
+    createdAt: dbTimestamp(row.created_at),
+    updatedAt: dbTimestamp(row.updated_at),
   };
 }
 
@@ -238,8 +229,12 @@ export async function listUploads(actor: ScopeActor): Promise<UploadRecord[]> {
     `${UPLOAD_LIST_SELECT}${where} ORDER BY u.created_at DESC LIMIT 100`,
     filter.params,
   );
-  return rows.map(rowToRecord);
+  return rows.map((row) => ({ ...rowToRecord(row), fileAvailable: mayReadFile(row, actor, scope) }));
 }
+
+/** Unlike the rows that were read, the file may hold every region. So a limit on regions leaves only one's own. */
+const mayReadFile = (row: Record<string, unknown>, actor: ScopeActor, scope: UserScope): boolean =>
+  row.storage_path !== null && (scope.unrestricted || row.created_by === actor.id);
 
 /** `undefined` (-> 404) when missing OR not visible to a scoped actor; existence is not revealed. */
 export async function getUpload(uploadId: string, actor: ScopeActor): Promise<UploadRecord | undefined> {
@@ -247,7 +242,19 @@ export async function getUpload(uploadId: string, actor: ScopeActor): Promise<Up
   const filter = scopeFilterSql(actor.id, scope, 'u', 2);
   const where = filter.clause ? ` AND ${filter.clause}` : '';
   const { rows } = await getPgPool().query(`${UPLOAD_WITH_APPROVAL_SELECT} WHERE u.id = $1${where}`, [uploadId, ...filter.params]);
-  return rows.length ? rowToRecord(rows[0]) : undefined;
+  return rows.length ? { ...rowToRecord(rows[0]), fileAvailable: mayReadFile(rows[0], actor, scope) } : undefined;
+}
+
+const FILE_TYPES: Record<string, string> = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv: 'text/csv; charset=utf-8' };
+
+/** The file as it was sent. Null when there is none, or none for this person. */
+export async function openUploadFile(uploadId: string, actor: ScopeActor): Promise<{ filename: string; contentType: string; content: Buffer } | null> {
+  const upload = await getUpload(uploadId, actor);
+  if (!upload?.fileAvailable) return null;
+  const { rows } = await getPgPool().query<{ storage_path: string }>('SELECT storage_path FROM uploads WHERE id = $1', [uploadId]);
+  const content = await readUploadObject(rows[0].storage_path);
+  // What the sender said about its type is not repeated.
+  return content && { filename: upload.filename, contentType: FILE_TYPES[detectUploadKind(content)] ?? 'application/octet-stream', content };
 }
 
 const STAGED_ROW_COLUMNS = `
@@ -257,13 +264,14 @@ const STAGED_ROW_COLUMNS = `
   period, revenue_type, gross_amount, share_amount, net_amount, target_amount,
   status, excluded, unchanged, input->>'location' AS location, input->>'regionInFile' AS region_in_file,
   input->>'revenueTypeRaw' AS revenue_type_raw,
-  error_count, warning_count, acknowledged_warning_ids, created_at, updated_at`;
+  error_count, warning_count, created_at, updated_at`;
 
 export async function getUploadRows(
   uploadId: string,
   page: number,
   pageSize: number,
   actor: ScopeActor,
+  { onlyFindings = false }: { onlyFindings?: boolean } = {},
 ): Promise<{ data: StagedUploadRow[]; total: number; page: number; pageSize: number; totalPages: number }> {
   const safePage = Math.max(1, Number.isFinite(page) ? page : 1);
   const safePageSize = Math.min(1000, Math.max(1, Number.isFinite(pageSize) ? pageSize : 50));
@@ -271,12 +279,13 @@ export async function getUploadRows(
   if (!(await isUploadVisible(pool, uploadId, actor))) {
     throw new AppError('Unggahan tidak ditemukan', 404);
   }
-  const countResult = await pool.query('SELECT COUNT(*)::int AS total FROM staged_upload_rows WHERE upload_id = $1', [uploadId]);
+  const which = `upload_id = $1${onlyFindings ? ' AND error_count + warning_count > 0' : ''}`;
+  const countResult = await pool.query(`SELECT COUNT(*)::int AS total FROM staged_upload_rows WHERE ${which}`, [uploadId]);
   const total = Number(countResult.rows[0]?.total ?? 0);
   const result = await pool.query(
     `SELECT ${STAGED_ROW_COLUMNS}
        FROM staged_upload_rows
-      WHERE upload_id = $1
+      WHERE ${which}
       ORDER BY row_number
       LIMIT $2 OFFSET $3`,
     [uploadId, safePageSize, (safePage - 1) * safePageSize],
@@ -470,10 +479,7 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
       throw new AppError('Unggahan berisi kesalahan validasi yang harus diperbaiki', 409, { findings: errors });
     }
     if (rows.length === 0) throw new AppError('Semua baris diabaikan; tidak ada yang dapat disimpan', 409);
-    const acknowledged = new Set([
-      ...(input.acknowledgedWarningIds ?? []),
-      ...rows.flatMap((row) => row.acknowledgedWarningIds),
-    ]);
+    const acknowledged = new Set(input.acknowledgedWarningIds ?? []);
     const unacknowledged = findings.filter((finding) => !finding.id || !acknowledged.has(finding.id));
     if (unacknowledged.length > 0) {
       throw new AppError('Semua peringatan harus disetujui sebelum konfirmasi', 409, { findings: unacknowledged });
@@ -595,8 +601,8 @@ function aliasRow(row: Record<string, unknown>): RegionAlias {
     active: Boolean(row.active),
     createdBy: String(row.created_by),
     updatedBy: String(row.updated_by),
-    createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
+    createdAt: dbTimestamp(row.created_at),
+    updatedAt: dbTimestamp(row.updated_at),
     region: row.region_code ? { code: String(row.region_code), name: String(row.region_name) } : undefined,
     regionName: row.region_name ? String(row.region_name) : undefined,
   };
@@ -717,6 +723,7 @@ export const uploadService = {
   enqueueUpload,
   listUploads,
   getUpload,
+  openUploadFile,
   getUploadRows,
   updateUploadRow,
   confirmUpload,

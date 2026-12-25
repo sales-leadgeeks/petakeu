@@ -17,9 +17,10 @@ import { createRule, endRule, listRules, previewRule } from "../services/fiscal-
 import { initStorage, storeUploadObject } from "../services/storage-service";
 import { readUploadFile } from "../services/upload-file";
 import { parseUploadSheets } from "../services/upload-layout";
-import { cancelUpload, confirmUpload, createRegionAlias, enqueueUpload, requeueLostUploads, updateUploadRow } from "../services/upload-service";
+import { cancelUpload, confirmUpload, createRegionAlias, enqueueUpload, getUpload, requeueLostUploads, updateUploadRow } from "../services/upload-service";
 import { buildUploadTemplate } from "../services/upload-template";
-import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
+import { createApp } from "../server";
+import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts, testAccount, type IntegrationGate } from "../test-utils/integration";
 import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workOn, workbook } from "../test-utils/revenue-fixtures";
 
 import type { ScopeActor } from "../types/approval";
@@ -132,6 +133,34 @@ describe("upload workflow", () => {
     expect(await codesOf(again.uploadId)).toEqual([["duplicate_overwrite"]]);
     await confirmSeen(again.uploadId);
     expect(await payments()).toMatchObject([{ gross: 100, share: 20, rate: 0.2 }]);
+  });
+
+  it("gives the file back as it was sent, to those who may see all of it", async () => {
+    const content = await workbook([HEADER, line(SURABAYA, "2026-01", 5), line(BANDUNG, "2026-01", 7)]);
+    const scoped = (id: string): ScopeActor => ({ id, role: "operator" });
+    const [sender, colleague] = [await testAccount("operator", "Pengirim", [SURABAYA]), await testAccount("operator", "Rekan", [SURABAYA])];
+    const { uploadId } = await enqueueUpload({ filename: 'Setoran "akhir" März.xlsx', mimetype: "text/html", buffer: content, size: content.length, actor: scoped(sender.id) });
+    await workOn(uploadId);
+    expect([await getUpload(uploadId, scoped(sender.id)), await getUpload(uploadId, admin)]).toMatchObject([{ fileAvailable: true }, { fileAvailable: true }]);
+    // Every row that was read is about the colleague's region, but the file may say more than its rows.
+    const other = await stage([line(SURABAYA, "2026-02", 5)], admin);
+    expect(await getUpload(other, scoped(colleague.id))).toMatchObject({ fileAvailable: false });
+    const app = await listenApp(await createApp());
+    try {
+      const get = (header: string, id = uploadId) => fetch(`${app.baseUrl}/api/uploads/${id}/file`, { headers: { Authorization: header } });
+      const answer = await get(sender.header);
+      expect(Buffer.from(await answer.arrayBuffer()).equals(content)).toBe(true);
+      // A name that the sender made up must not reach the browser as a page.
+      expect(answer.headers.get("content-type")).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      expect(answer.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(answer.headers.get("content-disposition")).toBe(`attachment; filename="Setoran \\"akhir\\" M?rz.xlsx"; filename*=UTF-8''Setoran%20%22akhir%22%20M%C3%A4rz.xlsx`);
+      expect([(await get(colleague.header)).status, (await get(colleague.header, other)).status]).toEqual([404, 404]);
+      const { rows } = await getPgPool().query("SELECT user_id FROM audit_logs WHERE event = 'upload.downloaded' AND resource_id = $1", [uploadId]);
+      expect(rows).toEqual([{ user_id: sender.id }]);
+    } finally {
+      await closeServer(app.server);
+      await removeTestAccounts();
+    }
   });
 
   it("lets a cancelled file be uploaded again but not the same file twice", async () => {

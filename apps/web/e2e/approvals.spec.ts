@@ -24,6 +24,14 @@ test.describe("Persetujuan & kunci periode", () => {
 
     await row.getByRole("button", { name: "Tinjau" }).click();
     const dialog = page.getByRole("dialog", { name: "Tinjau unggahan" });
+    // What is being approved, before approving it.
+    await expect(dialog.getByRole("row", { name: /Kota Surabaya.*Rp\s92\.400\.000\.000/ })).toBeVisible();
+    await dialog.getByRole("checkbox", { name: "Hanya baris dengan peringatan" }).check();
+    await expect(dialog.getByRole("row", { name: /Kabupaten Malang.*akan diganti/ })).toBeVisible();
+    await expect(dialog.getByRole("row", { name: /Surabaya/ })).toHaveCount(0);
+    const download = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: /Unduh berkas asli/ }).click();
+    expect((await download).suggestedFilename()).toBe("laporan-jatim-2024-08.xlsx");
     await dialog.getByLabel("Catatan tinjauan").fill("Data sesuai rekap kas daerah.");
     await dialog.getByRole("button", { name: "Setujui" }).click();
     await expect(dialog).toBeHidden();

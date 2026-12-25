@@ -149,6 +149,7 @@ const rejectLockedUploadPeriod = asyncHandler(async (req, _res, next) => {
 
 uploadRouter.get("/template", requireAuth, canManageUploads, uploadController.getTemplate);
 uploadRouter.get("/", requireAuth, canManageUploads, uploadController.listUploads);
+uploadRouter.get("/:id/file", requireAuth, canManageUploads, uploadController.downloadFile);
 uploadRouter.get("/:id/rows", requireAuth, canManageUploads, uploadController.getUploadRows);
 uploadRouter.patch("/:id/rows/:rowId", requireAuth, canManageUploads, uploadController.updateUploadRow);
 uploadRouter.post("/:id/confirm", requireAuth, canManageUploads, uploadController.confirmUpload);

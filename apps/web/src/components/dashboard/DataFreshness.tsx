@@ -67,8 +67,8 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
       <Tooltip.Provider delayDuration={200}>
         <Tooltip.Root>
           <Tooltip.Trigger asChild>
-            <span
-              tabIndex={0}
+            <button
+              type="button"
               data-testid="data-freshness"
               aria-label={`${label}. ${REFRESH_NOTE}`}
               className="hidden sm:inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
@@ -76,14 +76,14 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
               <Clock className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" aria-hidden="true" />
               {/* Where the bar is too narrow for it, the tooltip has it. */}
               <span className="hidden @min-[66rem]/topbar:inline">{label}</span>
-            </span>
+            </button>
           </Tooltip.Trigger>
           <Tooltip.Portal>
             <Tooltip.Content
               sideOffset={6}
               className="z-[9999] rounded-xl bg-slate-900 px-3 py-2 text-[11px] font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900"
             >
-              <span className="block @min-[66rem]/topbar:hidden">{label}</span>
+              <span className="block">{label}</span>
               {REFRESH_NOTE}
               <Tooltip.Arrow className="fill-slate-900 dark:fill-slate-100" />
             </Tooltip.Content>

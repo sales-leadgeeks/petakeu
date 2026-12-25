@@ -7,7 +7,6 @@ import { getPgPool } from '../db/postgres';
 import { getS3Client } from '../db/minio';
 import { invalidateCaches } from '../db/redis';
 import { generateReport } from '../jobs/report-worker';
-import { API_ROUTERS } from '../routes/v1';
 import { createApp } from '../server';
 import { initStorage } from '../services/storage-service';
 import {
@@ -20,6 +19,7 @@ import {
   requestJson,
 } from '../test-utils/integration';
 import { admin, importRows, regionId, resetRevenue, stageFile, workbook } from '../test-utils/revenue-fixtures';
+import { servedRoutes } from '../test-utils/routes';
 
 import type { Job } from 'bullmq';
 import type { AppServer, IntegrationGate } from '../test-utils/integration';
@@ -79,6 +79,7 @@ const ROUTES: readonly RouteCase[] = [
   { route: 'POST /uploads/', least: 'operator' },
   { route: 'GET /uploads/:id', least: 'operator' },
   { route: 'GET /uploads/:id/rows', least: 'operator' },
+  { route: 'GET /uploads/:id/file', least: 'operator' },
   { route: 'PATCH /uploads/:id/rows/:rowId', least: 'operator', body: {} },
   { route: 'POST /uploads/:id/confirm', least: 'operator', body: {} },
   { route: 'POST /uploads/:id/cancel', least: 'operator' },
@@ -178,20 +179,6 @@ const ROUTES: readonly RouteCase[] = [
 ];
 
 const RANK: Record<Role, number> = { public: 0, viewer: 1, operator: 2, admin: 3 };
-
-interface RouterLayer {
-  route?: { path: string; stack: Array<{ method?: string }> };
-}
-
-/** What Express really serves. */
-function servedRoutes(): string[] {
-  return API_ROUTERS.flatMap(([prefix, router]) =>
-    (router.stack as unknown as RouterLayer[]).flatMap(({ route }) => {
-      if (!route) return [];
-      const methods = new Set(route.stack.map((handler) => handler.method?.toUpperCase()).filter(Boolean));
-      return [...methods].map((method) => `${method} ${`${prefix}${route.path}`.replace('//', '/')}`);
-    }));
-}
 
 describe('access control', { timeout: 60_000 }, () => {
   let gate: IntegrationGate = { available: false };
