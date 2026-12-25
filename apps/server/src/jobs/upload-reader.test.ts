@@ -4,7 +4,12 @@ import { promisify } from 'node:util';
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 
+import { UploadParseError } from '../services/upload-file';
+
 import { TOO_HARD, readUpload } from './upload-reader';
+import { read } from './upload-reader-thread';
+
+import type { ReadRequest } from './upload-reader';
 
 const PLACES = { regions: [{ id: 'k', code: '3319', kemendagriCode: '33.19', name: 'Kabupaten Kudus', level: 2, parentId: null }], aliases: [] };
 const csv = (text: string) => ({ content: Buffer.from(text), ...PLACES });
@@ -55,6 +60,47 @@ describe('reading uploads beside everything else', { timeout: 60_000 }, () => {
     };
     expect(await attempt(50)).toEqual([TOO_HARD, 1]);
     expect(await attempt(400)).toEqual([34_000, 1]);
+  });
+
+  it('tells a file that cannot be read from a fault of its own', async () => {
+    expect(await read(csv('wilayah;periode;nominal\nKudus;2026-01;100'))).toEqual({ rows: [expect.objectContaining({ regionRaw: 'Kudus' })] });
+    expect(await read(csv('ini;bukan\ntabel;apa'))).toEqual({ unusable: expect.stringContaining('Judul kolom tidak dikenali') });
+    const broken = { ...csv('wilayah;periode;nominal\nKudus;2026-01;100'), regions: null } as unknown as ReadRequest;
+    expect(await read(broken)).toEqual({ failed: expect.stringMatching(/TypeError[^]*region-directory/) });
+
+    // Tried again as a job, instead of blaming the file.
+    const fault = await readUpload(broken).catch((error: unknown) => error);
+    expect(fault).toBeInstanceOf(Error);
+    expect(fault).not.toBeInstanceOf(UploadParseError);
+    expect(await readUpload(csv('wilayah;periode;nominal\nKudus;2026-01;100'))).toHaveLength(1);
+  });
+
+  it('starts another thread when one ends while it waits', async () => {
+    const { Worker } = await import('node:worker_threads');
+    const waiting: InstanceType<typeof Worker>[] = [];
+    const original = Worker.prototype.unref;
+    Worker.prototype.unref = function unref() { waiting.push(this); return original.call(this); };
+    try {
+      await readUpload(csv('wilayah;periode;nominal\nKudus;2026-01;100'));
+    } finally {
+      Worker.prototype.unref = original;
+    }
+    expect(waiting).toHaveLength(1);
+    await waiting[0].terminate();
+    expect(await readUpload(csv('wilayah;periode;nominal\nKudus;2026-01;100'))).toHaveLength(1);
+  });
+
+  it.each([
+    ['of memory, which is the file\'s fault', 'ERR_WORKER_OUT_OF_MEMORY', UploadParseError, TOO_HARD],
+    ['for another reason, which is not', undefined, Error, 'Error: something broke'],
+  ])('says so when the thread ends because %s', async (_why, code, kind, message) => {
+    const { Worker } = await import('node:worker_threads');
+    const original = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function postMessage() { this.emit('error', Object.assign(new Error('something broke'), { code })); };
+    const fault = await readUpload(csv('wilayah;periode;nominal\nKudus;2026-01;100')).catch((error: unknown) => error).finally(() => { Worker.prototype.postMessage = original; });
+    expect((fault as Error).constructor).toBe(kind);
+    expect((fault as Error).message).toContain(message);
+    expect(await readUpload(csv('wilayah;periode;nominal\nKudus;2026-01;100'))).toHaveLength(1);
   });
 
   it('is not held up by a line made for slow patterns', async () => {

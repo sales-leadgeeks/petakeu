@@ -8,7 +8,7 @@ import type { ReadAnswer, ReadRequest } from './upload-reader';
 
 /** The other side of `upload-reader.ts`. Nothing here may need the settings, the database or the network. */
 
-async function read({ content, regions, aliases }: ReadRequest): Promise<ReadAnswer> {
+export async function read({ content, regions, aliases }: ReadRequest): Promise<ReadAnswer> {
   try {
     const sheets = await readUploadFile(Buffer.from(content.buffer, content.byteOffset, content.byteLength));
     const directory = new RegionDirectory(regions, aliases);

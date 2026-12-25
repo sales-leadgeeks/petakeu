@@ -117,6 +117,14 @@ describe("MV refresh cron trigger", () => {
     expect(mocks.recordMvRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it("has nothing to evaluate before the first figures are saved", async () => {
+    state.mvLatestPeriod = null;
+    await expect(latestAlertPeriod()).resolves.toBeNull();
+    await runMvRefreshTick();
+    expect(mocks.queueAdd).not.toHaveBeenCalled();
+    expect(mocks.recordMvRefresh).toHaveBeenCalledTimes(1);
+  });
+
   it("does not enqueue when the refresh throws", async () => {
     mocks.query.mockImplementationOnce(async () => {
       throw new Error("refresh failed");

@@ -73,6 +73,13 @@ describe("generateReport", () => {
     expect(delivery.deliverReport).toHaveBeenCalledOnce();
   });
 
+  it("tells nobody about a report that another worker has finished or given up meanwhile", async () => {
+    query.mockImplementation(async (sql: string) => ({ rows: sql.includes("RETURNING id::text") ? [row] : [], rowCount: sql.includes("status = 'completed'") ? 0 : 1 }));
+    await generateReport(job());
+    expect(update("status = 'completed'")).toBeDefined();
+    expect(delivery.deliverReport).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["generation", () => iteratePayments.mockImplementation(() => { throw new Error("db at 10.0.0.5 gone"); })],
     ["storage", () => storage.storeReportObject.mockRejectedValue(new Error("s3 at 10.0.0.5 gone"))]

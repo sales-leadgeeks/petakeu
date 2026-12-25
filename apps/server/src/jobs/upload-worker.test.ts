@@ -54,6 +54,14 @@ describe("processUpload", () => {
     expect(JSON.parse(params[1])[0]).toMatchObject({ row: 0, column: "file" });
   });
 
+  it("drops the rows when the upload is cancelled while its file is being read", async () => {
+    client.query.mockResolvedValue({ rows: [] }); // No longer `parsing`.
+    await processUpload(job(await workbook([HEADER, ["3319", "Kudus", "2026-01", 1, "PAD"]])));
+    const statements = client.query.mock.calls.map(([sql]) => String(sql));
+    expect(statements.some((sql) => sql.includes("FOR UPDATE"))).toBe(true);
+    expect(statements.filter((sql) => /INSERT|UPDATE uploads/.test(sql))).toEqual([]);
+  });
+
   it("retries an outage and only reports failure to the user on the last attempt", async () => {
     const buffer = await workbook([HEADER, ["3319", "Kudus", "2026-01", 1, "PAD"]]);
     client.query.mockImplementation(async (sql: string) => {
