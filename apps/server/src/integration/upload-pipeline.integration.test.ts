@@ -158,7 +158,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
 
     period = await findUnlockedPeriod(pool);
     source = uniqueLabel('integration-upload');
-    const amount = 987_654;
+    const amount = 987_654_321;
 
     const before = await buildChoropleth(period);
     const beforeFeature = before.features.find((feature) => String(feature.id) === region!.id);

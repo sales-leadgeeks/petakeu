@@ -1,4 +1,4 @@
-import type { ApprovalStatus } from './approval';
+import type { ApprovalStatus, ScopeActor } from './approval';
 
 export type UploadStatus =
   | 'queued'
@@ -75,7 +75,7 @@ export interface UploadRequest {
   mimetype: string;
   buffer: Buffer;
   size: number;
-  actorId?: string;
+  actor?: ScopeActor;
 }
 
 export interface UploadResult {

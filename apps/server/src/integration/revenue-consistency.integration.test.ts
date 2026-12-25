@@ -16,7 +16,7 @@ import { geoService } from "../services/geo-service";
 import { rankfinService } from "../services/rankfin-service";
 import { regionService } from "../services/region-service";
 import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
-import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows } from "../test-utils/revenue-fixtures";
+import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workbook } from "../test-utils/revenue-fixtures";
 import { sumAmounts } from "../utils/money";
 
 import type { AnalyticsOverviewParams } from "../types/analytics";
@@ -243,6 +243,48 @@ describe("revenue figures", () => {
     expect(await visible()).toEqual({ seen: 103, current: 104 });
     await publish(draft);
     expect(await visible()).toEqual({ seen: 104, current: 104 });
+  });
+
+  it("stay visible when a correction is saved while they are being published", async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    await resetRevenue();
+    const file = (gross: number, target: number) => [HEADER, ["7371", "Kota Makassar", PERIOD, "", gross, "", target, "PAD"]];
+    const first = await importRows(file(100, 900));
+    const actors = [{ ...operator, role: "operator" as const }, { ...admin, role: "admin" as const }] as const;
+    await submitUpload(first, actors[0]);
+    await reviewWorkflow(first, actors[1]);
+    await approveWorkflow(first, actors[1]);
+    const correction = await stageFile(await workbook(file(250, 950)));
+
+    // Stops the publication just before it is complete, and lets the correction try to overtake it.
+    const gatekeeper = await getPgPool().connect();
+    await gatekeeper.query("BEGIN; LOCK TABLE approval_workflow_events IN EXCLUSIVE MODE");
+    const publication = publishWorkflow(first, actors[1]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const saving = confirmSeen(correction).then(() => "saved", (error: { statusCode?: number }) => error.statusCode);
+    await Promise.race([saving, new Promise((resolve) => setTimeout(resolve, 800))]);
+    await gatekeeper.query("COMMIT");
+    gatekeeper.release();
+    await publication;
+    // The file it was checked against has changed meanwhile, so the operator may have to look again.
+    if ((await saving) !== "saved") await confirmSeen(correction);
+
+    const { rows } = await getPgPool().query("SELECT p.public_gross_amount::float8 AS gross, p.gross_amount::float8 AS current, t.public_target::float8 AS target FROM payment_facts p JOIN target_facts t USING (region_id)");
+    expect(rows).toEqual([{ gross: 100, current: 250, target: 900 }]);
+  });
+
+  it("are not published into a month that is locked, whichever month of the file it is", async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    await resetRevenue();
+    const upload = await importRows([HEADER, ...["2026-01", "2026-02"].map((period) => ["7371", "Kota Makassar", period, "", 100, "", "", "PAD"])]);
+    const reviewer = { ...admin, role: "admin" as const };
+    await submitUpload(upload, { ...operator, role: "operator" });
+    await reviewWorkflow(upload, reviewer);
+    await approveWorkflow(upload, reviewer);
+    await getPgPool().query("INSERT INTO fiscal_period_locks(period, locked_by, reason) VALUES ('2026-02-01', 'it-admin', 'uji')");
+    await expect(publishWorkflow(upload, reviewer)).rejects.toMatchObject({ statusCode: 409 });
+    await getPgPool().query("DELETE FROM fiscal_period_locks");
+    await expect(publishWorkflow(upload, reviewer)).resolves.toMatchObject({ status: "published" });
   });
 
   it("do not go back when an older file is published after a newer one", async ({ skip }) => {

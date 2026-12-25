@@ -463,6 +463,24 @@ psql -c "DROP DATABASE petakeu_verify;"
 
 ---
 
+## Notes on single migrations
+
+- **023, before upgrading**: targets that came from saved uploads which are still drafts keep counting as published, because older
+  versions did not record which upload a target came from. If visitors must not see them yet, publish those uploads first, or set
+  the targets again after the upgrade. (A saved upload can no longer be cancelled.)
+- **023, rolling back**: the comment in the file misses some steps. Clear every reference to voided rules before deleting them:
+
+  ```sql
+  UPDATE payments SET fiscal_rule_id = NULL WHERE fiscal_rule_id IN (SELECT id FROM fiscal_rules WHERE voided);
+  UPDATE staged_upload_rows SET fiscal_rule_id = NULL WHERE fiscal_rule_id IN (SELECT id FROM fiscal_rules WHERE voided);
+  DELETE FROM fiscal_rules WHERE voided;
+  ALTER TABLE fiscal_rules DROP COLUMN voided CASCADE;
+  ```
+
+  The last statement also drops the overlap constraint; add it again as written in 021.
+
+---
+
 ## References
 
 - [Database Schema](./database-schema.md)

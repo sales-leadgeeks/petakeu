@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { getPgPool } from '../db/postgres';
 import { uploadQueue } from '../jobs/upload-worker';
@@ -14,6 +14,7 @@ import { LEGACY_XLS_MESSAGE, UNKNOWN_FILE_MESSAGE, detectUploadKind } from './up
 import { normalizeAlias, type ParsedUploadRow } from './upload-validation';
 import { refreshRevenue } from './revenue-read-model';
 import { findLockedPeriods } from './approval-service';
+import { lockSavedFigures } from './save-lock';
 import {
   assertRegionsInScope,
   getUserScope,
@@ -39,8 +40,6 @@ import type {
 const MAX_UPLOAD_SIZE = 10 * 1024 * 1024;
 /** Rows can be edited and confirmed in these states only. */
 const REVIEWABLE = ['awaiting_confirmation', 'parsed'];
-/** Held while an upload is checked and saved, so two files cannot both find a figure missing and then both write it. */
-const SAVE_LOCK = 'petakeu:save-payments';
 
 /** Judged by content: the name and declared type come from the sender and prove nothing. */
 function validateUpload(request: UploadRequest): void {
@@ -102,6 +101,9 @@ const UPLOAD_WITH_APPROVAL_SELECT = `
   SELECT u.*, user_display_name(u.created_by) AS created_by_name, w.id::text AS approval_workflow_id, w.status AS approval_status
     FROM uploads u
     LEFT JOIN approval_workflows w ON w.upload_id = u.id`;
+
+/** The list shows counts; a large file can have megabytes of findings. */
+const UPLOAD_LIST_SELECT = UPLOAD_WITH_APPROVAL_SELECT.replace('u.*,', "u.*, jsonb_path_query_array(u.errors, '$[0 to 9]') AS errors,");
 
 function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[] = []): StagedUploadRow {
   const acknowledged = Array.isArray(row.acknowledged_warning_ids)
@@ -175,23 +177,37 @@ export async function enqueueUpload(request: UploadRequest): Promise<UploadResul
   const hash = createHash('sha256').update(request.buffer).digest('hex');
   // The same file again leads back to the upload in progress. One that is finished
   // does not count: after a new fiscal rule, or to restore figures, it is uploaded again.
-  const existing = await pool.query(
-    `SELECT id::text, status FROM uploads WHERE hash = $1 AND status NOT IN ('failed', 'cancelled', 'persisted')`,
-    [hash],
-  );
-  if (existing.rows.length > 0) {
-    return { uploadId: existing.rows[0].id, status: existing.rows[0].status, hash, alreadyUploaded: true };
-  }
+  const inProgress = async (): Promise<UploadResult | null> => {
+    const { rows } = await pool.query(
+      `SELECT id::text, status FROM uploads WHERE hash = $1 AND status NOT IN ('failed', 'cancelled', 'persisted')`,
+      [hash],
+    );
+    if (rows.length === 0) return null;
+    if (request.actor && !(await isUploadVisible(pool, rows[0].id, request.actor))) {
+      throw new AppError('Berkas yang sama sedang ditinjau pengguna lain. Tunggu sampai selesai, atau minta admin membatalkannya', 409, { code: 'UPLOAD_IN_PROGRESS' });
+    }
+    return { uploadId: rows[0].id, status: rows[0].status, hash, alreadyUploaded: true };
+  };
+  const existing = await inProgress();
+  if (existing) return existing;
 
   const { uploadFile } = await import('./storage-service');
-  const storageKey = `${Date.now()}-${request.filename}`;
+  // The name comes from the sender, so it is no part of the address; the record keeps it.
+  const storageKey = `${randomUUID()}.${detectUploadKind(request.buffer)}`;
   const fileUrl = await uploadFile(storageKey, request.buffer, request.mimetype);
   const { rows } = await pool.query(
     `INSERT INTO uploads(filename, mimetype, size_bytes, hash, status, storage_path, file_url, created_by)
      VALUES($1, $2, $3, $4, 'queued', $5, $6, $7)
+     ON CONFLICT DO NOTHING
      RETURNING id::text, status`,
-    [request.filename, request.mimetype, request.size, hash, storageKey, fileUrl, request.actorId ?? null],
+    [request.filename, request.mimetype, request.size, hash, storageKey, fileUrl, request.actor?.id ?? null],
   );
+  // The same file arrived twice at the same moment.
+  if (rows.length === 0) {
+    const other = await inProgress();
+    if (other) return other;
+    throw new AppError('Berkas ini baru saja diproses. Coba lagi', 409);
+  }
   const uploadId = String(rows[0].id);
   await uploadQueue.add(
     'process-upload',
@@ -207,7 +223,7 @@ export async function listUploads(actor: ScopeActor): Promise<UploadRecord[]> {
   const filter = scopeFilterSql(actor.id, scope, 'u', 1);
   const where = filter.clause ? ` WHERE ${filter.clause}` : '';
   const { rows } = await getPgPool().query(
-    `${UPLOAD_WITH_APPROVAL_SELECT}${where} ORDER BY u.created_at DESC LIMIT 100`,
+    `${UPLOAD_LIST_SELECT}${where} ORDER BY u.created_at DESC LIMIT 100`,
     filter.params,
   );
   return rows.map(rowToRecord);
@@ -253,7 +269,7 @@ export async function getUploadRows(
       LIMIT $2 OFFSET $3`,
     [uploadId, safePageSize, (safePage - 1) * safePageSize],
   );
-  const findings = await currentFindings(pool, uploadId);
+  const findings = await currentFindings(pool, uploadId, result.rows.map((row) => String(row.id)));
   const data = result.rows.map((row) => rowToStaged(row, findings.get(String(row.id)) ?? []));
   return { data, total, page: safePage, pageSize: safePageSize, totalPages: Math.ceil(total / safePageSize) };
 }
@@ -291,14 +307,14 @@ function patchedInput(patch: StagedRowPatch, currentRegion: string): Partial<Par
   return input;
 }
 
-async function currentFindings(client: Pick<PoolClient, 'query'>, uploadId: string, rowId?: string): Promise<Map<string, UploadErrorDetail[]>> {
+async function currentFindings(client: Pick<PoolClient, 'query'>, uploadId: string, rowIds?: readonly string[]): Promise<Map<string, UploadErrorDetail[]>> {
   const { rows } = await client.query(
     `SELECT f.id::text, f.staged_row_id::text, s.row_number, f.severity, f.code, f.column_name, f.message, f.details
        FROM upload_validation_findings f
        JOIN staged_upload_rows s ON s.id = f.staged_row_id AND s.revision = f.revision
-      WHERE f.upload_id = $1 AND NOT s.excluded AND ($2::uuid IS NULL OR s.id = $2)
+      WHERE f.upload_id = $1 AND NOT s.excluded AND ($2::uuid[] IS NULL OR s.id = ANY($2))
       ORDER BY s.row_number, f.severity, f.code`,
-    [uploadId, rowId ?? null],
+    [uploadId, rowIds ?? null],
   );
   const byRow = new Map<string, UploadErrorDetail[]>();
   for (const finding of rows as Array<Record<string, unknown>>) {
@@ -343,8 +359,10 @@ export async function updateUploadRow(
     if (expectedRevision !== undefined && Number(row.revision) !== expectedRevision) {
       throw new AppError('Baris telah berubah; muat ulang sebelum mengedit', 409);
     }
+    // Leaving a row out is always possible: files often hold more regions than one may work on.
+    const leavesOut = patch.excluded === true && Object.entries(patch).every(([field, value]) => field === 'excluded' || value === undefined);
     // A NULL current region is ignored so scoped operators can fix unresolved rows in their own upload.
-    if (!scope.unrestricted && row.region_id) {
+    if (!scope.unrestricted && row.region_id && !leavesOut) {
       await assertRegionsInScope(actor, [String(row.region_id)], client);
     }
     await revalidateRows(client, uploadId, actorId, {
@@ -364,7 +382,7 @@ export async function updateUploadRow(
       }
       await assertRegionsInScope(actor, [String(updated.region_id)], client);
     }
-    return rowToStaged(updated, (await currentFindings(client, uploadId, rowId)).get(rowId) ?? []);
+    return rowToStaged(updated, (await currentFindings(client, uploadId, [rowId])).get(rowId) ?? []);
   });
 }
 
@@ -395,7 +413,7 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
     if (!REVIEWABLE.includes(String(upload.status))) {
       throw new AppError('Unggahan belum siap dikonfirmasi', 409);
     }
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [SAVE_LOCK]);
+    await lockSavedFigures(client);
 
     // The database may have moved on since these rows were staged: a period locked,
     // the same region saved from another file, a new fiscal rule.
@@ -571,9 +589,15 @@ function aliasRow(row: Record<string, unknown>): RegionAlias {
   };
 }
 
-export async function listRegionAliases(params: { regionId?: string; provinceId?: string; query?: string; active?: boolean } = {}): Promise<RegionAlias[]> {
+export async function listRegionAliases(
+  params: { regionId?: string; provinceId?: string; query?: string; active?: boolean; scope?: readonly string[] } = {},
+): Promise<RegionAlias[]> {
   const conditions: string[] = [];
   const values: unknown[] = [];
+  if (params.scope) {
+    values.push(params.scope);
+    conditions.push(`a.region_id = ANY($${values.length}::uuid[])`);
+  }
   if (params.regionId) {
     values.push(params.regionId);
     conditions.push(`a.region_id = $${values.length}`);
@@ -621,6 +645,10 @@ export async function createRegionAlias(input: RegionAliasInput, actor: ScopeAct
   if (!normalized) throw new AppError('Alias harus berisi huruf atau angka', 400);
   const context = await regionAliasContext(input.regionId);
   await assertRegionsInScope(actor, [context.regionId]);
+  // A name applies to every file of every user, also for regions this person cannot see.
+  if (!(await getUserScope(actor)).unrestricted) {
+    throw new AppError('Nama lain wilayah berlaku untuk semua pengguna. Minta admin menambahkannya', 403, { code: REGION_SCOPE_CODE });
+  }
   try {
     const result = await getPgPool().query(
       `INSERT INTO region_aliases(alias, normalized_alias, region_id, level, parent_id, created_by, updated_by)

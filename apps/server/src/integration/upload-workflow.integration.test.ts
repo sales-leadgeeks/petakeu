@@ -18,7 +18,7 @@ import { clearScopeCache } from "../services/scope-service";
 import { initStorage } from "../services/storage-service";
 import { readUploadFile } from "../services/upload-file";
 import { parseUploadSheets } from "../services/upload-layout";
-import { cancelUpload, confirmUpload, enqueueUpload, updateUploadRow } from "../services/upload-service";
+import { cancelUpload, confirmUpload, createRegionAlias, enqueueUpload, updateUploadRow } from "../services/upload-service";
 import { buildUploadTemplate } from "../services/upload-template";
 import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
 import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workbook } from "../test-utils/revenue-fixtures";
@@ -28,14 +28,17 @@ import type { ScopeActor } from "../types/approval";
 import type { FiscalRuleInput } from "../types/fiscal-rule";
 
 const HEADER = ["Kode BPS", "Wilayah", "Periode", "Jenis", "Nominal", "Bagi Hasil", "Target", "Sumber"];
+/** Amounts below are in millions: a file with a few hundred rupiah earns a warning about its unit. */
+const MILLION = 1_000_000;
+const millions = (value: unknown) => (typeof value === "number" ? value * MILLION : value);
 /** Official names by code, so rows look like real ones; a code alone earns a warning. */
 const names = new Map<string, string>();
 const line = (code: string, period: string, gross: unknown, extra: { type?: string; share?: unknown; target?: unknown; source?: string } = {}) =>
-  [code, names.get(code) ?? "", period, extra.type ?? "", gross, extra.share ?? "", extra.target ?? "", extra.source ?? "PAD"];
+  [code, names.get(code) ?? "", period, extra.type ?? "", millions(gross), millions(extra.share) ?? "", millions(extra.target) ?? "", extra.source ?? "PAD"];
 const stage = async (rows: unknown[][], actor: ScopeActor = operator) => stageFile(await workbook([HEADER, ...rows]), actor);
 const payments = async () =>
   (await getPgPool().query(
-    `SELECT r.code_bps AS code, to_char(p.period, 'YYYY-MM') AS period, p.revenue_type AS type, p.gross_amount::float8 AS gross, p.share_amount::float8 AS share, rule.rate::float8 AS rate
+    `SELECT r.code_bps AS code, to_char(p.period, 'YYYY-MM') AS period, p.revenue_type AS type, p.gross_amount::float8 / ${MILLION} AS gross, p.share_amount::float8 / ${MILLION} AS share, rule.rate::float8 AS rate
        FROM payments p JOIN regions r ON r.id = p.region_id LEFT JOIN fiscal_rules rule ON rule.id = p.fiscal_rule_id ORDER BY r.code_bps, p.period, p.revenue_type`
   )).rows;
 const codesOf = async (uploadId: string) => (await stagedRows(uploadId)).map((row) => row.findings.map((finding) => finding.code));
@@ -86,7 +89,7 @@ describe("upload workflow", () => {
     await importRows([HEADER, line("3319", "2026-01", 100, { type: "PKB", target: 500 }), line("3319", "2026-01", 200, { type: "BPHTB", target: 700 }), line("3319", "2026-01", 300, { type: "Setoran" })]);
     expect(await payments()).toMatchObject([{ type: "bphtb", gross: 200 }, { type: "pkb", gross: 100 }, { type: "setoran", gross: 300 }]);
     const { rows } = await getPgPool().query("SELECT revenue_type, target::float8 FROM revenue_targets ORDER BY revenue_type");
-    expect(rows).toEqual([{ revenue_type: "bphtb", target: 700 }, { revenue_type: "pkb", target: 500 }]);
+    expect(rows).toEqual([{ revenue_type: "bphtb", target: 700 * MILLION }, { revenue_type: "pkb", target: 500 * MILLION }]);
   });
 
   it("replaces figures for the same region, month, type and source instead of adding them", async () => {
@@ -120,7 +123,7 @@ describe("upload workflow", () => {
 
   it("accepts a saved file again, to apply a new rule or restore figures", async () => {
     const buffer = await workbook([HEADER, line("3319", "2026-01", 100)]);
-    const request = { filename: "a.xlsx", mimetype: "application/octet-stream", buffer, size: buffer.length, actorId: operator.id };
+    const request = { filename: "a.xlsx", mimetype: "application/octet-stream", buffer, size: buffer.length, actor: operator };
     const first = await enqueueUpload(request);
     await processUpload({ id: first.uploadId, data: { uploadId: first.uploadId, buffer: buffer.toString("base64") } } as unknown as Job);
     await confirmSeen(first.uploadId);
@@ -135,7 +138,7 @@ describe("upload workflow", () => {
 
   it("lets a cancelled file be uploaded again but not the same file twice", async () => {
     const buffer = await workbook([HEADER, line("3319", "2026-01", 100)]);
-    const request = { filename: "a.xlsx", mimetype: "application/octet-stream", buffer, size: buffer.length, actorId: operator.id };
+    const request = { filename: "a.xlsx", mimetype: "application/octet-stream", buffer, size: buffer.length, actor: operator };
     const first = await enqueueUpload(request);
     await expect(enqueueUpload(request)).resolves.toMatchObject({ uploadId: first.uploadId, alreadyUploaded: true });
     await cancelUpload(first.uploadId, operator);
@@ -172,7 +175,7 @@ describe("upload workflow", () => {
   });
 
   it("replaces a wrong code when the name is corrected", async () => {
-    const uploadId = await stage([["3320", "Kudus", "2026-01", "", 1, "", "", "PAD"]]);
+    const uploadId = await stage([["3320", "Kudus", "2026-01", "", MILLION, "", "", "PAD"]]);
     const [row] = await stagedRows(uploadId);
     expect(row.findings.map((finding) => finding.code)).toEqual(["code_name_mismatch"]);
     await expect(updateUploadRow(uploadId, row.id, { region: "Kabupaten Kudus" }, operator)).resolves.toMatchObject({ regionCode: "3319", findings: [] });
@@ -203,9 +206,9 @@ describe("upload workflow", () => {
     const uploadId = await stage([line("3319", "2026-01", 1), line("3320", "2026-01", 2), line("3321", "2026-01", 3)]);
     const rows = await stagedRows(uploadId);
     for (let round = 0; round < 5; round += 1) {
-      await Promise.all(rows.map((row) => updateUploadRow(uploadId, row.id, { grossAmount: round + 10 }, operator)));
+      await Promise.all(rows.map((row) => updateUploadRow(uploadId, row.id, { grossAmount: (round + 10) * MILLION }, operator)));
     }
-    const [edit, confirm] = await Promise.allSettled([updateUploadRow(uploadId, rows[0].id, { grossAmount: 50 }, operator), confirmUpload(uploadId, operator)]);
+    const [edit, confirm] = await Promise.allSettled([updateUploadRow(uploadId, rows[0].id, { grossAmount: 50 * MILLION }, operator), confirmUpload(uploadId, operator)]);
     expect(confirm.status).toBe("fulfilled");
     // Whoever came first: the edit counts, or it is refused because the data was saved.
     if (edit.status === "rejected") expect(edit.reason).toMatchObject({ statusCode: 409 });
@@ -217,7 +220,7 @@ describe("upload workflow", () => {
     const [row] = await stagedRows(uploadId);
     await confirmUpload(uploadId, operator);
     await expect(updateUploadRow(uploadId, row.id, { grossAmount: 999 }, admin)).rejects.toMatchObject({ statusCode: 409 });
-    expect((await stagedRows(uploadId))[0].grossAmount).toBe(100);
+    expect((await stagedRows(uploadId))[0].grossAmount).toBe(100 * MILLION);
   });
 
   it("submits the month that was saved, even when the file also held unchanged or empty months", async () => {
@@ -312,6 +315,36 @@ describe("upload workflow", () => {
       expect(await payments()).toHaveLength(2);
     });
 
+    it("lets the operator leave out what others are responsible for, and submit the rest", async () => {
+      const uploadId = await stage([line(SURABAYA, "2026-01", 5000), line(BANDUNG, "2026-01", 6000), ["", "Kota Entah", "2026-01", "", 7e9, "", "", "PAD"]], jatimOperator);
+      const rows = await stagedRows(uploadId);
+      await expect(updateUploadRow(uploadId, rows[1].id, { grossAmount: 1 }, jatimOperator)).rejects.toMatchObject({ statusCode: 403 });
+      await expect(updateUploadRow(uploadId, rows[1].id, { excluded: true, grossAmount: 1 }, jatimOperator)).rejects.toMatchObject({ statusCode: 403 });
+      for (const row of rows.slice(1)) await updateUploadRow(uploadId, row.id, { excluded: true }, jatimOperator);
+      await confirmSeen(uploadId, jatimOperator);
+      await expect(submitUpload(uploadId, { ...jatimOperator, role: "operator" })).resolves.toMatchObject({ status: "under_review" });
+      expect((await payments()).map((row) => row.code)).toEqual([SURABAYA]);
+    });
+
+    it("keeps names that apply to everyone out of the hands of one region", async () => {
+      const alias = { alias: "Pemkot Percobaan", regionId: await regionId(MALANG) };
+      await expect(createRegionAlias(alias, jatimOperator)).rejects.toMatchObject({ statusCode: 403 });
+      await getPgPool().query("DELETE FROM region_aliases WHERE created_by LIKE 'it-%'");
+      await expect(createRegionAlias(alias, operator)).resolves.toMatchObject({ alias: "Pemkot Percobaan" });
+      await getPgPool().query("DELETE FROM region_aliases WHERE created_by LIKE 'it-%'");
+    });
+
+    it("tells someone that the file is with a colleague, instead of showing nothing", async () => {
+      const jatengOperator: ScopeActor = { id: "it-op-jateng", role: "operator" };
+      await getPgPool().query("INSERT INTO user_region_scopes(user_sub, region_id, created_by) VALUES ($1, $2, 'it')", [jatengOperator.id, await regionId("33")]);
+      const buffer = await workbook([HEADER, line(SURABAYA, "2026-01", 5000)]);
+      const send = (actor: ScopeActor) => enqueueUpload({ filename: "sama.xlsx", mimetype: "application/octet-stream", size: buffer.length, buffer, actor });
+      const both = await Promise.all([send(jatimOperator), send(jatimOperator), send(jatimOperator)]);
+      expect(new Set(both.map((result) => result.uploadId)).size).toBe(1);
+      await expect(send(jatengOperator)).rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/pengguna lain/) });
+      await expect(send(admin)).resolves.toMatchObject({ uploadId: both[0].uploadId, alreadyUploaded: true });
+    });
+
     it("does not restrict admins or operators without scope rows", async () => {
       await confirmUpload(await stage([line(BANDUNG, "2026-01", 1)], admin), admin);
       await confirmUpload(await stage([line(BANDUNG, "2026-02", 1)]), operator);
@@ -378,11 +411,49 @@ describe("upload workflow", () => {
       expect(rule.effectiveTo).toBeNull();
     });
 
+    const ofRegion = async (id: string) =>
+      (await listRules()).filter((item) => item.regionId === id && !item.voided).map((item) => [item.rate, item.effectiveFrom, item.effectiveTo]).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+
+    it("do not bring a corrected mistake back when the correction ends", async () => {
+      const kudus = await regionId("3319");
+      await createRule(input({ regionId: kudus, rate: 0.2, effectiveFrom: "2025-01" }), "it-admin");
+      await createRule(input({ regionId: kudus, rate: 0.51, effectiveFrom: "2026-01" }), "it-admin");
+      const correction = input({ regionId: kudus, rate: 0.155, effectiveFrom: "2026-01", effectiveTo: "2026-12" });
+      await expect(previewRule(correction)).resolves.toMatchObject({ resumes: { from: "2027-01", rate: 0.2 } });
+      await createRule(correction, "it-admin");
+      expect(await ofRegion(kudus)).toEqual([[0.2, "2025-01", "2025-12"], [0.155, "2026-01", "2026-12"], [0.2, "2027-01", null]]);
+
+      // Where nothing applied before, the wider rule takes over again.
+      const jepara = await regionId("3320");
+      await createRule(input({ regionId: jepara, rate: 0.51, effectiveFrom: "2026-01" }), "it-admin");
+      await expect(previewRule({ ...correction, regionId: jepara })).resolves.toMatchObject({ resumes: null });
+      await createRule({ ...correction, regionId: jepara }, "it-admin");
+      expect(await ofRegion(jepara)).toEqual([[0.155, "2026-01", "2026-12"]]);
+      // The national rule may not end that way.
+      await createRule(input({ rate: 0.5, effectiveFrom: "2026-01" }), "it-admin");
+      await createRule(input({ rate: 0.16, effectiveFrom: "2026-01", effectiveTo: "2026-06" }), "it-admin");
+      expect((await listRules()).filter((item) => item.regionId === null && !item.voided).map((item) => [item.rate, item.effectiveFrom]).sort()).toEqual([[0.15, "1900-01"], [0.15, "2026-07"], [0.16, "2026-01"]]);
+    });
+
+    it("let a permanent rule take the place of a temporary one and what followed it", async () => {
+      const kudus = await regionId("3319");
+      await createRule(input({ regionId: kudus, rate: 0.2, effectiveFrom: "2025-01" }), "it-admin");
+      await createRule(input({ regionId: kudus, rate: 0.1, effectiveFrom: "2026-03", effectiveTo: "2026-05" }), "it-admin");
+      await createRule(input({ regionId: kudus, rate: 0.12, effectiveFrom: "2026-03" }), "it-admin");
+      expect(await ofRegion(kudus)).toEqual([[0.2, "2025-01", "2026-02"], [0.12, "2026-03", null]]);
+      // One that ends within what followed leaves the rest of it.
+      await createRule(input({ regionId: kudus, rate: 0.3, effectiveFrom: "2026-08", effectiveTo: "2026-09" }), "it-admin");
+      await createRule(input({ regionId: kudus, rate: 0.4, effectiveFrom: "2026-09", effectiveTo: "2026-11" }), "it-admin");
+      expect(await ofRegion(kudus)).toEqual([
+        [0.2, "2025-01", "2026-02"], [0.12, "2026-03", "2026-07"], [0.3, "2026-08", "2026-08"], [0.4, "2026-09", "2026-11"], [0.12, "2026-12", null]
+      ]);
+    });
+
     it("return to the interrupted rule after a temporary one", async () => {
       const jateng = await regionId("33");
       await createRule(input({ regionId: jateng, rate: 0.2, effectiveFrom: "2025-01" }), "it-admin");
       const temporary = input({ regionId: jateng, rate: 0.1, effectiveFrom: "2026-01", effectiveTo: "2026-03" });
-      await expect(previewRule(temporary)).resolves.toMatchObject({ resumesFrom: "2026-04" });
+      await expect(previewRule(temporary)).resolves.toMatchObject({ resumes: { from: "2026-04", rate: 0.2 } });
       await createRule(temporary, "it-admin");
       await createRule(input({ rate: 0.12, effectiveFrom: "2026-02", effectiveTo: "2026-02" }), "it-admin");
       await importRows([HEADER, ...["2025-12", "2026-02", "2026-04"].map((period) => line("3319", period, 1000)), line("5171", "2026-02", 1000), line("5171", "2026-03", 1000)]);
@@ -394,7 +465,7 @@ describe("upload workflow", () => {
     it("preview the effect without changing anything", async () => {
       vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T00:00:00Z") });
       try {
-        await importRows([HEADER, line("3319", "2026-03", 1_000_000), line("3320", "2026-04", 1_000_000), line("5171", "2026-04", 1_000_000)]);
+        await importRows([HEADER, line("3319", "2026-03", 1), line("3320", "2026-04", 1), line("5171", "2026-04", 1)]);
         await createRule(input({ rate: 0.1, regionId: await regionId("3320"), effectiveFrom: "2026-04" }), "it-admin");
         const before = await listRules();
         const preview = await previewRule(input({ regionId: await regionId("33"), effectiveFrom: "2026-04" }));

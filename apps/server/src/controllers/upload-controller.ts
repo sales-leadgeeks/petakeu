@@ -9,6 +9,7 @@ import { logger } from "../utils/logger";
 import { uploadsTotal } from "../utils/metrics";
 import { isRole } from "../middleware/auth";
 import { requestParam } from "../utils/request-param";
+import { scopeFilter } from "../utils/revenue-request";
 import { scopeActorFromUser } from "../services/scope-service";
 
 import type { ScopeActor } from "../types/approval";
@@ -41,14 +42,11 @@ const handleUpload = asyncHandler(async (req: Request, res: Response) => {
     mimetype: file.mimetype,
     buffer: file.buffer,
     size: file.size,
-    actorId: actorId(req),
+    actor: scopeActor(req),
   });
 
   uploadsTotal.inc({ status: 'queued' });
   logger.info({ uploadId: result.uploadId, filename: file.originalname, size: file.size }, 'Upload queued');
-
-  const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim();
-  const ip = rawIp || req.socket.remoteAddress || req.ip || '';
 
   logAudit({
     event: 'upload.created',
@@ -59,7 +57,7 @@ const handleUpload = asyncHandler(async (req: Request, res: Response) => {
     resource: 'upload',
     resource_id: result.uploadId,
     status_code: 202,
-    ip_address: ip,
+    ip_address: req.ip,
     user_agent: req.headers['user-agent'] || '',
     details: {
       filename: file.originalname,
@@ -164,7 +162,7 @@ const listRegionAliases = asyncHandler(async (req: Request, res: Response) => {
   const provinceId = typeof req.query.provinceId === 'string' ? req.query.provinceId : undefined;
   const query = typeof req.query.query === 'string' ? req.query.query : undefined;
   const active = typeof req.query.active === 'string' ? req.query.active !== 'false' : undefined;
-  const aliases = await uploadService.listRegionAliases({ regionId, provinceId, query, active });
+  const aliases = await uploadService.listRegionAliases({ regionId, provinceId, query, active, ...(await scopeFilter(req, [regionId, provinceId])) });
   res.json({ data: aliases });
 });
 

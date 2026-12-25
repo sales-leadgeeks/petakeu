@@ -7,6 +7,7 @@ import { APPROVAL_STATUSES as APPROVAL_STATUS_VALUES } from '../types/approval';
 
 import { notifyApprovalTransition } from './approval-notification-service';
 import { refreshRevenue } from './revenue-read-model';
+import { lockSavedFigures } from './save-lock';
 import { assertUploadRegionsInScope } from './scope-service';
 
 import type { PoolClient } from 'pg';
@@ -223,9 +224,16 @@ async function loadWorkflow(client: PoolClient, identifier: string, forUpdate = 
   return result.rows[0] as ApprovalRow;
 }
 
+/** One upload may hold several months; none of them may be locked. */
 async function assertWorkflowPeriodUnlocked(client: PoolClient, workflow: ApprovalRow): Promise<void> {
-  const period = fromDatabasePeriod(workflow.period);
-  if (period) {
+  const { rows } = await client.query<{ period: string }>(
+    `SELECT DISTINCT to_char(period, 'YYYY-MM') AS period
+       FROM staged_upload_rows WHERE upload_id = $1::uuid AND NOT excluded AND NOT unchanged AND period IS NOT NULL
+      ORDER BY 1`,
+    [String(workflow.upload_id)],
+  );
+  const own = fromDatabasePeriod(workflow.period);
+  for (const period of new Set([...(own ? [own] : []), ...rows.map((row) => row.period)])) {
     await assertPeriodUnlockedWithClient(client, period);
   }
 }
@@ -493,6 +501,7 @@ export async function publishWorkflow(
   requireActor(actor, 'admin');
 
   const result = await withTransaction(async (client) => {
+    await lockSavedFigures(client);
     const workflow = await loadWorkflow(client, identifier, true);
     if (workflow.status !== 'approved') {
       throw new AppError(`Transisi persetujuan dari status ${String(workflow.status)} tidak valid`, 409);

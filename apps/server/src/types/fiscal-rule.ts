@@ -31,8 +31,8 @@ export interface FiscalRule extends FiscalRuleInput {
 export interface FiscalRulePreview {
   /** The rule that ends the month before this one starts, or is void when it starts in the same month. */
   supersedes: FiscalRule | null;
-  /** For a temporary rule: the month from which the superseded one applies again. */
-  resumesFrom: string | null;
+  /** For a temporary rule: what applies again after it, and from which month. Null when a wider rule takes over. */
+  resumes: { from: string; rate: number } | null;
   estimate: {
     from: string;
     to: string;

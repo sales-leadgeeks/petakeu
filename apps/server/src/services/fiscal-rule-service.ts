@@ -93,15 +93,41 @@ function sameScope(rule: FiscalRule, input: FiscalRuleInput): boolean {
   return rule.revenueType === input.revenueType && rule.regionId === input.regionId;
 }
 
-/** The rule in force when `input` starts, which it would take over from. One that starts in the same month was a mistake. */
-function supersededRule(rules: readonly FiscalRule[], input: FiscalRuleInput): FiscalRule | null {
-  return rules.find((rule) =>
-    !rule.voided && sameScope(rule, input) && rule.effectiveFrom <= input.effectiveFrom && (rule.effectiveTo === null || rule.effectiveTo >= input.effectiveFrom)) ?? null;
+/** Rules that this service adds to go on with an interrupted one start their reason like this. */
+const CONTINUATION = 'Lanjutan versi';
+
+/** What adding a rule does to the ones with the same scope. */
+interface RulePlan {
+  /** In force when the new rule starts. */
+  superseded: FiscalRule | null;
+  /** It starts in the same month, so it was a mistake: it never applied. */
+  voids: boolean;
+  /** An automatic continuation of the superseded rule that the new one also covers. */
+  dropped: FiscalRule | null;
+  /** Applies again after a temporary rule. */
+  resumes: { version: number; rate: number; from: string; to: string | null } | null;
 }
 
-/** A temporary rule leaves the later months of the one it interrupts; those must stay covered by it. */
-function continuesAfter(superseded: FiscalRule, input: FiscalRuleInput): boolean {
-  return input.effectiveTo !== null && (superseded.effectiveTo === null || superseded.effectiveTo > input.effectiveTo);
+function planRule(rules: readonly FiscalRule[], input: FiscalRuleInput): RulePlan {
+  const live = rules.filter((rule) => !rule.voided && sameScope(rule, input));
+  const superseded = live.find((rule) => rule.effectiveFrom <= input.effectiveFrom && (rule.effectiveTo === null || rule.effectiveTo >= input.effectiveFrom)) ?? null;
+  if (!superseded) return { superseded, voids: false, dropped: null, resumes: null };
+  const voids = superseded.effectiveFrom === input.effectiveFrom;
+  const next = superseded.effectiveTo === null ? undefined
+    : live.find((rule) => rule.effectiveFrom === addMonths(superseded.effectiveTo!, 1) && rule.reason.startsWith(CONTINUATION));
+  const dropped = next && (input.effectiveTo === null || input.effectiveTo >= next.effectiveFrom) ? next : null;
+
+  const last = dropped ?? superseded;
+  if (input.effectiveTo === null || (last.effectiveTo !== null && last.effectiveTo <= input.effectiveTo)) return { superseded, voids, dropped, resumes: null };
+  // A mistake must not come back later. What it had replaced does.
+  const before = dropped ?? (voids ? live.find((rule) => rule.effectiveTo === addMonths(superseded.effectiveFrom, -1)) : superseded);
+  if (!before && input.regionId === null && input.revenueType === null) {
+    throw new AppError('Aturan nasional untuk semua jenis harus selalu ada. Kosongkan periode akhirnya', 409);
+  }
+  return {
+    superseded, voids, dropped,
+    resumes: before ? { version: before.version, rate: before.rate, from: addMonths(input.effectiveTo, 1), to: last.effectiveTo } : null,
+  };
 }
 
 async function assertScopeExists(db: Queryable, input: FiscalRuleInput): Promise<void> {
@@ -120,7 +146,7 @@ export async function previewRule(input: FiscalRuleInput): Promise<FiscalRulePre
   const pool = getPgPool();
   await assertScopeExists(pool, input);
   const rules = await fetchRules(pool);
-  const superseded = supersededRule(rules, input);
+  const { superseded, resumes } = planRule(rules, input);
   const candidate = { ...input, id: 'preview' } as FiscalRule;
   const before = new FiscalRuleBook(rules);
   const after = new FiscalRuleBook([...rules.filter((rule) => rule.id !== superseded?.id), candidate]);
@@ -160,7 +186,7 @@ export async function previewRule(input: FiscalRuleInput): Promise<FiscalRulePre
 
   return {
     supersedes: superseded,
-    resumesFrom: superseded && continuesAfter(superseded, input) ? addMonths(input.effectiveTo!, 1) : null,
+    resumes: resumes && { from: resumes.from, rate: resumes.rate },
     estimate: {
       from,
       to,
@@ -184,18 +210,17 @@ export async function createRule(input: FiscalRuleInput, actorId: string): Promi
     await client.query('LOCK TABLE fiscal_rules IN SHARE ROW EXCLUSIVE MODE');
     await assertScopeExists(client, input);
     const rules = await fetchRules(client);
-    const superseded = supersededRule(rules, input);
+    const { superseded, voids, dropped, resumes } = planRule(rules, input);
     const version = Math.max(0, ...rules.filter((rule) => sameScope(rule, input)).map((rule) => rule.version)) + 1;
-    if (superseded) {
-      const voided = superseded.effectiveFrom === input.effectiveFrom;
-      await client.query(
-        `UPDATE fiscal_rules
-            SET voided = $2, effective_to = CASE WHEN $2 THEN effective_to ELSE ($3 || '-01')::date END,
-                ended_by = $4, ended_at = NOW(), end_reason = $5
-          WHERE id = $1`,
-        [superseded.id, voided, addMonths(input.effectiveFrom, -1), actorId, `${voided ? 'Dibatalkan dan digantikan' : 'Digantikan'} oleh versi ${version}`],
-      );
-    }
+    const close = (rule: FiscalRule, voided: boolean) => client.query(
+      `UPDATE fiscal_rules
+          SET voided = $2, effective_to = CASE WHEN $2 THEN effective_to ELSE ($3 || '-01')::date END,
+              ended_by = $4, ended_at = NOW(), end_reason = $5
+        WHERE id = $1`,
+      [rule.id, voided, addMonths(input.effectiveFrom, -1), actorId, `${voided ? 'Dibatalkan dan digantikan' : 'Digantikan'} oleh versi ${version}`],
+    );
+    if (superseded) await close(superseded, voids);
+    if (dropped) await close(dropped, true);
     const insert = async (rate: number, from: string, to: string | null, ruleVersion: number, reason: string): Promise<string> => {
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO fiscal_rules (revenue_type, region_id, rate, effective_from, effective_to, version, reason, created_by)
@@ -205,9 +230,7 @@ export async function createRule(input: FiscalRuleInput, actorId: string): Promi
       return inserted.rows[0].id;
     };
     const id = await insert(input.rate, input.effectiveFrom, input.effectiveTo, version, input.reason);
-    if (superseded && continuesAfter(superseded, input)) {
-      await insert(superseded.rate, addMonths(input.effectiveTo!, 1), superseded.effectiveTo, version + 1, `Lanjutan versi ${superseded.version} setelah versi ${version} berakhir`);
-    }
+    if (resumes) await insert(resumes.rate, resumes.from, resumes.to, version + 1, `${CONTINUATION} ${resumes.version} setelah versi ${version} berakhir`);
     const { rows } = await client.query(`SELECT ${RULE_COLUMNS} ${RULE_FROM} WHERE rule.id = $1`, [id]);
     await client.query('COMMIT');
     return { rule: rows[0] as FiscalRule, superseded };
