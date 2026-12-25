@@ -60,8 +60,8 @@ try {
       assert.equal(host.ReadonlyRootfs, true, `${service} can write to its own files`);
       assert.deepEqual(host.CapDrop, ["ALL"], service);
       assert.ok(host.SecurityOpt.includes("no-new-privileges:true"), service);
-      // `alloy` may read the log files of Docker, which belong to root.
-      if (!["volumes", "alloy"].includes(service)) assert.ok(config.User && !/^(0|root)\b/.test(config.User), `${service} runs as root`);
+      // The first two give volumes to the right users and end. `alloy` may read the log files of Docker, which belong to root.
+      if (!["volumes", "backup-volumes", "alloy"].includes(service)) assert.ok(config.User && !/^(0|root)\b/.test(config.User), `${service} runs as root`);
       assert.ok(container.RestartCount === 0 && !container.State.Restarting, `${service} stops again and again`);
       assert.ok(host.Memory > 0, `${service} has no memory limit`);
       assert.equal(host.LogConfig.Config["max-size"], "10m", service);
