@@ -13,7 +13,8 @@ import "./styles/theme.css";
 import "./styles/global.css";
 import "leaflet/dist/leaflet.css";
 
-const queryClient = new QueryClient();
+// Also without a connection: requests then answer from what was kept, and changes fail at once instead of waiting in silence.
+const queryClient = new QueryClient({ defaultOptions: { queries: { networkMode: "always" }, mutations: { networkMode: "always" } } });
 
 // Nothing one person loaded may be shown to the next.
 onIdentityChange(() => queryClient.clear());
@@ -79,3 +80,16 @@ async function bootstrap() {
 }
 
 bootstrap();
+
+if (import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker?.register("/sw.js").catch(() => undefined);
+  });
+  // A page from before a new release asks for a file that is gone: once more, from the start.
+  window.addEventListener("vite:preloadError", () => {
+    const last = Number(window.sessionStorage.getItem("petakeu-reloaded"));
+    if (Date.now() - last < 60_000) return;
+    window.sessionStorage.setItem("petakeu-reloaded", String(Date.now()));
+    window.location.reload();
+  });
+}

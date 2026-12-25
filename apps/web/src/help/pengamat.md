@@ -35,6 +35,12 @@ Di [Ringkasan Laporan](/reports), pilih rentang bulan, provinsi, dan format, lal
 
 [Peringatan Fiskal](/alerts) mendaftar wilayah yang setorannya nol atau turun jauh. Lonceng di kanan atas mengumpulkan pesan untuk Anda. Di [Profil & keamanan](/profile) Anda memilih apa yang masuk lewat aplikasi, surel, atau keduanya.
 
+## Tanpa koneksi
+
+Petakeu dapat dipasang dari menu peramban, di komputer maupun ponsel. Tanpa koneksi, halaman yang pernah dibuka tetap dapat dibaca. Bilah kuning di atas menyebutkan kapan angkanya disimpan.
+
+Angka itu dihapus dari perangkat saat Anda keluar. Di komputer bersama, selalu pilih `Keluar` setelah selesai.
+
 ## Menyimpan tampilan
 
 Atur filter pada peta atau analitik, buka `Tampilan tersimpan`, lalu `Simpan tampilan ini`. Dengan `Bagikan ke tim`, rekan yang boleh melihat wilayahnya dapat memakainya juga.

@@ -21,6 +21,7 @@
 - **Proyeksi akhir tahun**: expected achievement per region with its range and the error the method made in earlier years. See [ADR-015](adr/015-explainable-analysis.md).
 - **Executive dashboard**: analytics now covers January to the chosen month, with scorecards, a running total against target, coverage per province, and totals and status in the reporting matrix.
 - **Bantuan** (`/bantuan`): guides in Indonesian for viewers, operators and administrators, a list of terms, explanations beside the figures, and three first steps for each role. The guides are in [`apps/web/src/help`](../apps/web/src/help).
+- **Installable app** that opens without a connection and shows the last figures seen, with their date. They are removed on signing out. See [ADR-016](adr/016-reading-without-a-connection.md).
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Security

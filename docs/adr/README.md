@@ -23,6 +23,7 @@ This directory contains Architecture Decision Records for the Petakeu project. E
 | [013](013-own-accounts-and-sessions.md) | Own Accounts, Sessions and Tokens | Accepted | 2026-12-24 |
 | [014](014-reports-drawn-by-a-browser.md) | PDF Reports Drawn by a Browser | Accepted | 2026-12-25 |
 | [015](015-explainable-analysis.md) | Analysis That Can Be Explained | Accepted | 2026-12-25 |
+| [016](016-reading-without-a-connection.md) | Reading Without a Connection | Accepted | 2026-12-25 |
 
 ---
 

@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 
 import { buildUrl } from "../config/api";
 
+import { lastContact, rememberContact } from "./kept-data";
+
 export type UserRole = "public" | "viewer" | "operator" | "admin";
 
 export interface SignedInUser {
@@ -27,8 +29,11 @@ export interface TwoFactorStep {
 export type SignInResult = SignedInSession | TwoFactorStep;
 
 export interface AuthState {
-  /** `unreachable`: the server could not be asked who this is. */
-  status: "loading" | "signed-in" | "visitor" | "unreachable";
+  /**
+   * `unreachable`: the server could not be asked who this is. `offline`: nor could it, but the last
+   * person on this device may read on in what was kept for them.
+   */
+  status: "loading" | "signed-in" | "visitor" | "unreachable" | "offline";
   user: SignedInUser | null;
   /** Null until known; `public` for visitors. */
   role: UserRole | null;
@@ -54,7 +59,7 @@ const CHANNEL = "petakeu-session";
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL);
 
 function update(next: Omit<AuthState, "epoch">) {
-  const settledBefore = state.status === "signed-in" || state.status === "visitor";
+  const settledBefore = state.status === "signed-in" || state.status === "visitor" || state.status === "offline";
   const changed = settledBefore && (state.user?.id !== next.user?.id || state.role !== next.role);
   state = { ...next, epoch: changed ? state.epoch + 1 : state.epoch };
   for (const listener of listeners) listener();
@@ -62,11 +67,13 @@ function update(next: Omit<AuthState, "epoch">) {
 
 function applySession(session: SignedInSession) {
   accessToken = { value: session.accessToken, expiresAt: Date.now() + session.expiresIn * 1000 };
+  rememberContact(session.user);
   update({ status: "signed-in", user: session.user, role: session.user.role, expired: false });
 }
 
 function forgetSession(expired: boolean) {
   accessToken = null;
+  rememberContact(null);
   update({ status: "visitor", user: null, role: "public", expired });
 }
 
@@ -118,6 +125,14 @@ function exclusively<T>(work: () => Promise<T>): Promise<T> {
   return result;
 }
 
+/** The server could not be asked. That says nothing about the session. */
+export class SessionCheckError extends Error {
+  constructor() {
+    super("Tidak dapat terhubung ke server");
+    this.name = "SessionCheckError";
+  }
+}
+
 async function requestSession(): Promise<void> {
   try {
     const response = await fetch(buildUrl("/auth/refresh"), {
@@ -129,13 +144,14 @@ async function requestSession(): Promise<void> {
     if (!response.ok) throw new Error(`Pembaruan sesi gagal (status ${response.status})`);
     const { data } = (await response.json()) as { data: SignedInSession | null };
     if (data) applySession(data);
-    else forgetSession(state.status === "signed-in");
-  } catch (error) {
+    else forgetSession(state.status === "signed-in" || state.status === "offline");
+  } catch {
     // Not proof that the session ended: keep it, or say that the server is away.
     if (state.status !== "signed-in" && state.status !== "visitor") {
-      update({ status: "unreachable", user: null, role: null, expired: false });
+      const last = lastContact();
+      update(last ? { status: "offline", user: last.user, role: last.user?.role ?? "public", expired: false } : { status: "unreachable", user: null, role: null, expired: false });
     }
-    throw error;
+    throw new SessionCheckError();
   }
 }
 
@@ -163,7 +179,7 @@ export async function replaceRejected({ userId, token }: Credentials): Promise<C
 
 /** What to send requests with; without a token for visitors. */
 export async function getCredentials(): Promise<Credentials> {
-  const unknown = state.status === "loading" || state.status === "unreachable";
+  const unknown = state.status === "loading" || state.status === "unreachable" || state.status === "offline";
   const runningOut = accessToken !== null && accessToken.expiresAt - RENEW_BEFORE_MS < Date.now();
   const sender = state.user?.id;
   if (unknown || runningOut) await renewSession();

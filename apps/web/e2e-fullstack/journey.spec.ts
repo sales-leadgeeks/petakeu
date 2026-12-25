@@ -203,4 +203,30 @@ test("a messy workbook travels from upload to published figures and exports", as
     await expect(visitor.locator(".leaflet-interactive").first()).toBeVisible();
     expect(await visitor.locator("body").innerText()).not.toMatch(/Rp\s*\d/);
   });
+
+  await test.step("without a connection a person reads on in their own figures, and leaves none behind", async () => {
+    const kept = () => viewer.evaluate(async () => (await caches.keys()).filter((name) => /^petakeu-data:(?!pengunjung)/.test(name)).length);
+    await viewer.goto(`/map?period=${PERIOD}`);
+    await expect(viewer.locator(".leaflet-interactive").first()).toBeVisible();
+    const total = await viewer.getByTestId("kpi-gross").innerText();
+    await viewer.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await expect.poll(kept).toBe(1);
+
+    await viewer.context().setOffline(true);
+    await viewer.reload();
+    await expect(viewer.getByTestId("connection-banner")).toContainText("tersimpan pada");
+    await expect(viewer.getByTestId("kpi-gross")).toHaveText(total);
+    await expect(viewer.locator(".leaflet-interactive").first()).toBeVisible();
+
+    await viewer.context().setOffline(false);
+    await expect(viewer.getByTestId("connection-banner")).toHaveCount(0);
+    await viewer.getByRole("button", { name: /^Menu akun/ }).click();
+    await viewer.getByRole("menuitem", { name: "Keluar" }).click();
+    await expect(viewer.getByRole("link", { name: "Masuk" })).toBeVisible();
+    await expect.poll(kept).toBe(0);
+    await viewer.context().setOffline(true);
+    await viewer.goto("/analytics");
+    await expect(viewer.getByRole("alert")).toContainText("Tidak dapat terhubung ke server");
+    expect(await viewer.locator("body").innerText()).not.toMatch(/Rp\s*\d/);
+  });
 });

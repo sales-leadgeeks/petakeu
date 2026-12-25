@@ -1,5 +1,6 @@
 import { buildUrl } from "../config/api";
-import { getCredentials, replaceRejected } from "../lib/auth";
+import { SessionCheckError, getAuthState, getCredentials, replaceRejected } from "../lib/auth";
+import { isKept, keepAnswer, keptAnswer, showsKept } from "../lib/kept-data";
 
 import type {
   ApprovalListParams,
@@ -201,12 +202,27 @@ async function send(input: string | URL, init: RequestOptions, token: string | n
   }
 }
 
+/** No server at the other end: no connection, no answer in time, or only a gateway that says so. */
+const isUnreachable = (error: unknown) =>
+  error instanceof TypeError || error instanceof SessionCheckError || error instanceof ApiTimeoutError || (error instanceof ApiHttpError && [502, 503, 504].includes(error.status));
+
 async function fetchJson<T>(input: string | URL, init?: RequestOptions): Promise<T> {
-  const response = await fetchWithTimeout(input, init);
-  if (!response.ok) {
-    throw await responseError(response);
+  const url = String(input);
+  const kept = isKept(url, init?.method);
+  try {
+    const response = await fetchWithTimeout(input, init);
+    // Whoever is signed in once the answer is there, is who it was sent for.
+    const { epoch, user } = getAuthState();
+    if (!response.ok) throw await responseError(response);
+    const data = (await response.json()) as T;
+    if (kept) void keepAnswer(user?.id ?? null, url, data, () => getAuthState().epoch === epoch);
+    return data;
+  } catch (error) {
+    const answer = kept && isUnreachable(error) ? await keptAnswer(getAuthState().user?.id ?? null, url) : null;
+    if (!answer) throw error;
+    showsKept(answer.savedAt);
+    return answer.data as T;
   }
-  return response.json() as Promise<T>;
 }
 
 /**

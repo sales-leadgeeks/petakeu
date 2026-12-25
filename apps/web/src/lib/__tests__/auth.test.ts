@@ -36,6 +36,7 @@ describe("session store", () => {
   let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
   beforeEach(async () => {
+    window.localStorage.clear();
     vi.resetModules();
     vi.stubGlobal("BroadcastChannel", FakeChannel);
     fetchMock = vi.fn<typeof fetch>();
@@ -66,7 +67,7 @@ describe("session store", () => {
 
   it("does not mistake an unreachable server for a signed-out person, and tries again", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await expect(token()).rejects.toThrow("Failed to fetch");
+    await expect(token()).rejects.toThrow("Tidak dapat terhubung ke server");
     expect(auth.getAuthState()).toMatchObject({ status: "unreachable", role: null });
     fetchMock.mockResolvedValueOnce(answer(session("t-1")));
     expect(await token()).toBe("t-1");
@@ -135,6 +136,39 @@ describe("session store", () => {
     answerRenewal(answer(null));
     await Promise.all([renewal, signingIn]);
     expect(auth.getAuthState()).toMatchObject({ status: "signed-in", user: { id: "u-9" } });
+  });
+
+  describe("without a connection", () => {
+    const start = async () => {
+      vi.resetModules();
+      auth = await import("../auth");
+      await expect(auth.renewSession()).rejects.toThrow();
+      return auth.getAuthState();
+    };
+
+    it("lets the last person on this device read on, until the server says otherwise", async () => {
+      await signIn(session("t-1"));
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+      expect(await start()).toMatchObject({ status: "offline", role: "viewer", user: { id: "u-1" } });
+      // Nothing can be sent in their name.
+      await expect(auth.getCredentials()).rejects.toThrow();
+      fetchMock.mockResolvedValue(answer(null));
+      await auth.renewSession();
+      expect(auth.getAuthState()).toMatchObject({ status: "visitor", expired: true, epoch: 1 });
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+      expect(await start()).toMatchObject({ status: "offline", role: "public", user: null });
+    });
+
+    it("forgets who that was after a week, and after signing out", async () => {
+      await signIn(session("t-1"));
+      vi.useFakeTimers({ now: Date.now() + 8 * 24 * 60 * 60 * 1000, toFake: ["Date"] });
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+      expect(await start()).toMatchObject({ status: "unreachable", user: null });
+      vi.useRealTimers();
+      await signIn(session("t-2"));
+      await auth.signOut(async () => undefined);
+      expect(await start()).toMatchObject({ status: "offline", role: "public", user: null });
+    });
   });
 
   it("gives up on a renewal that never ends", async () => {

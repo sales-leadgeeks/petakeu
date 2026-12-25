@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import react from "@vitejs/plugin-react";
@@ -258,6 +259,34 @@ function devMockServerPlugin(): Plugin {
   };
 }
 
+/** Writes `sw.js` with the names of all files of this build. */
+function serviceWorker(): Plugin {
+  return {
+    name: "petakeu-service-worker",
+    apply: "build",
+    generateBundle: {
+      order: "post",
+      handler(_options, bundle) {
+        const built = Object.keys(bundle).filter((file) => !file.endsWith(".map")).map((file) => `/${file}`);
+        const fixed = ["/theme.js", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"];
+        const files = [...new Set(["/index.html", ...built, ...fixed])].sort();
+        // Files in /assets carry a hash; the others need theirs counted in.
+        const contents = files.map((file) => {
+          const item = bundle[file.slice(1)];
+          return item ? (item.type === "chunk" ? item.code : item.source) : readFileSync(new URL(`./public${file}`, import.meta.url));
+        });
+        const hash = createHash("sha256");
+        for (const content of contents) hash.update(content);
+        const source = readFileSync(new URL("./src/sw.js", import.meta.url), "utf8")
+          .replace("__CACHE__", `petakeu-app-${hash.digest("hex").slice(0, 12)}`)
+          .replace('["__FILES__"]', JSON.stringify(files));
+        if (source.includes("__")) this.error("sw.js still has a placeholder");
+        this.emitFile({ type: "asset", fileName: "sw.js", source });
+      }
+    }
+  };
+}
+
 /** The headers that Caddy sends in production, so that tests of the built app notice what they block. */
 function productionHeaders(env: Record<string, string | undefined>): Record<string, string> {
   const caddyfile = readFileSync(new URL("./Caddyfile", import.meta.url), "utf8")
@@ -276,7 +305,7 @@ export default defineConfig(({ mode }) => {
     preview: { proxy, headers: productionHeaders(env) },
     // Small files would otherwise become data: addresses, which the content policy refuses for fonts.
     build: { assetsInlineLimit: 0 },
-    plugins: [react(), useMsw && devMockServerPlugin()],
+    plugins: [react(), serviceWorker(), useMsw && devMockServerPlugin()],
     test: {
       globals: true,
       environment: "jsdom",

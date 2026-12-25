@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
+import { ConnectionBanner } from "./components/dashboard/ConnectionBanner";
 import { CommandPalette } from "./components/CommandPalette";
 import { useFocusTrap } from "./hooks/useFocusTrap";
 import { useTheme } from "./hooks/useTheme";
@@ -69,7 +70,7 @@ function RouteGate({ route, children }: RouteGateProps) {
   if (canAccessRoute(role, route)) return <>{children}</>;
   if (status === "loading") return <PageSkeleton />;
   if (status === "visitor") return <Navigate replace to={loginPath(location)} />;
-  return status === "unreachable" ? <ServerUnreachable /> : <ForbiddenRoute route={route} />;
+  return status === "unreachable" || (status === "offline" && role === "public") ? <ServerUnreachable /> : <ForbiddenRoute route={route} />;
 }
 
 function ServerUnreachable() {
@@ -287,6 +288,7 @@ export function AppShell() {
           {/* Only the routed page suspends; Topbar/Sidebar live outside and never unmount.
               Keyed by pathname so each route gets a fresh boundary: router navigations run in a
               transition, which would otherwise keep the previous page on screen instead of the skeleton. */}
+          <ConnectionBanner />
           <Suspense key={location.pathname} fallback={<PageSkeleton />}>
             <Routes>
               <Route path="/" element={<RootRedirect />} />
