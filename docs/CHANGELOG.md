@@ -11,6 +11,7 @@
 - **Peringatan Fiskal** (`/alerts`): an inbox for fiscal alerts, to read, assign, follow up with a note and open again. Alerts close by themselves when a corrected upload removes the cause.
 - **Scheduled reports** (tab "Jadwal" in reports): weekly or monthly, in WIB, WITA or WIT, sent to up to 20 addresses.
 - **Messages**: a bell for everyone who is signed in, and a choice per kind of message between the app, e-mail or both. See [Notifications](notifications.md).
+- **Saved views** can be renamed, given new filters and shared with the team. A shared view is hidden from people who may not see the regions it names.
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Security

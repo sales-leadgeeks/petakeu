@@ -368,7 +368,7 @@ Writes are audited (`event: 'reporting_note'`).
 ### 13. Saved View
 
 **Table**: `saved_views` (migration 013) — `{ user_sub, page ('map'|'analytics'),
-name (1-80 chars), params JSONB }`, unique per `(user_sub, page, name)`.
+name (1-80 chars), params JSONB, visibility ('private'|'team') }`, unique per `(user_sub, page, name)`.
 
 ---
 
@@ -594,9 +594,10 @@ interface ApprovalReviewInput {
 // GET    /api/analytics/reporting-matrix/:regionId/:period  -> detail gains `note: { note, updatedBy, updatedAt } | null`
 // PUT    /api/analytics/reporting-matrix/:regionId/:period/note   (operator+) body { note } -> 200 { data: note }
 // DELETE /api/analytics/reporting-matrix/:regionId/:period/note   (operator+) -> 204
-// GET    /api/saved-views?page=map|analytics   (viewer+) -> { data: SavedView[] } (own views only)
-// POST   /api/saved-views   (viewer+) body { page, name, params } -> 201; 409 on duplicate name
-// DELETE /api/saved-views/:id   (viewer+) -> 204; 404 when not the owner
+// GET    /api/saved-views?page=map|analytics   (viewer+) -> { data: SavedView[] } (own views, and shared ones whose regions the reader may see)
+// POST   /api/saved-views   (viewer+) body { page, name, params, visibility? } -> 201; 409 on duplicate name
+// PATCH  /api/saved-views/:id   (owner; admin once shared) body { name?, params?, visibility? } -> 200; 403 when only readable
+// DELETE /api/saved-views/:id   (owner; admin once shared) -> 204; 404 when not visible
 // GET    /api/me   (any authenticated role)
 //   -> { data: { sub, email, name, role, scope: { unrestricted, regionIds, regions: { regionId, name, level }[] } } }
 // PUT    /api/users/:id/regions   (admin) body { regionIds: string[] } ([] means all regions)

@@ -1,12 +1,12 @@
 import { http, HttpResponse } from "msw";
 
-import { SAVED_VIEW_NAME_MAX_LENGTH, SAVED_VIEW_PARAM_KEYS } from "../lib/saved-views";
 
 import { allRegions, getScenarioDataset } from "./data/scenarios";
 import { authHandlers } from "./auth-handlers";
 import { fiscalRuleHandlers } from "./fiscal-rule-handlers";
 import { inboxHandlers } from "./inbox-handlers";
 import { reportScheduleHandlers } from "./report-schedule-handlers";
+import { savedViewHandlers } from "./saved-view-handlers";
 import { actorOf, type MockActor } from "./identity";
 import { mockRegionRef, scopesStore } from "./scopes";
 import { userHandlers } from "./user-handlers";
@@ -28,7 +28,6 @@ import {
 
 import type { RegionLevel } from "../types/region";
 import type { ReportType } from "../types/report";
-import type { SavedView, SavedViewPage } from "../types/saved-view";
 import type { DefaultBodyType, HttpResponseResolver as MswHttpResponseResolver, JsonBodyType, PathParams } from "msw";
 
 /**
@@ -848,50 +847,6 @@ const handleGetMe: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) 
 
 const NOTE_PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** In-memory saved views keyed by the decoded token `sub` (mirrors `saved_views.user_sub`). */
-const savedViewsStore = new Map<string, SavedView[]>();
-
-const handleGetSavedViews: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  const actor = mockActor(req);
-  if (!hasMockRole(actor, "viewer")) return forbidden(res, ctx);
-  const page = req.url.searchParams.get("page");
-  const views = (savedViewsStore.get(actor.sub) ?? []).filter((view) => !page || view.page === page);
-  return res(ctx.status(200), ctx.json({ data: views }));
-};
-
-const handlePostSavedView: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
-  const actor = mockActor(req);
-  if (!hasMockRole(actor, "viewer")) return forbidden(res, ctx);
-  const body = (await req.json().catch(() => null)) as { page?: unknown; name?: unknown; params?: unknown } | null;
-  const page = body?.page === "map" || body?.page === "analytics" ? (body.page as SavedViewPage) : null;
-  const name = typeof body?.name === "string" ? body.name.trim() : "";
-  const rawParams = body?.params && typeof body.params === "object" ? (body.params as Record<string, unknown>) : {};
-  const allowed = page ? SAVED_VIEW_PARAM_KEYS[page] : [];
-  const paramsValid = Object.entries(rawParams).every(([key, value]) => allowed.includes(key) && typeof value === "string");
-  if (!page || name.length < 1 || name.length > SAVED_VIEW_NAME_MAX_LENGTH || !paramsValid) {
-    return res(ctx.status(400), ctx.json({ error: "Permintaan tampilan tersimpan tidak valid" }));
-  }
-  const views = savedViewsStore.get(actor.sub) ?? [];
-  if (views.some((view) => view.page === page && view.name === name)) {
-    return res(ctx.status(409), ctx.json({ error: "Nama tampilan sudah digunakan" }));
-  }
-  const now = nowIso();
-  const view: SavedView = { id: crypto.randomUUID(), page, name, params: rawParams as Record<string, string>, createdAt: now, updatedAt: now };
-  savedViewsStore.set(actor.sub, [view, ...views]);
-  return res(ctx.status(201), ctx.json({ data: view }));
-};
-
-const handleDeleteSavedView: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  const actor = mockActor(req);
-  if (!hasMockRole(actor, "viewer")) return forbidden(res, ctx);
-  const views = savedViewsStore.get(actor.sub) ?? [];
-  const remaining = views.filter((view) => view.id !== req.params.id);
-  // Another user's view is simply not in this user's list: 404, like the server.
-  if (remaining.length === views.length) return res(ctx.status(404), ctx.json({ error: "Tampilan tidak ditemukan" }));
-  savedViewsStore.set(actor.sub, remaining);
-  return res(ctx.status(204));
-};
-
 /** Mirrors `PUT /analytics/reporting-matrix/:regionId/:period/note` (operator+). */
 const handlePutReportingNote: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
   const actor = mockActor(req);
@@ -1275,6 +1230,7 @@ export const handlers = [
   ...fiscalRuleHandlers,
   ...inboxHandlers,
   ...reportScheduleHandlers,
+  ...savedViewHandlers,
   // Regions
   rest.get("/api/regions", handleGetRegions),
   rest.get("/api/v1/regions", handleGetRegions),
@@ -1337,12 +1293,6 @@ export const handlers = [
   // Saved views (per user)
   rest.get("/api/me", handleGetMe),
   rest.get("/api/v1/me", handleGetMe),
-  rest.get("/api/saved-views", handleGetSavedViews),
-  rest.get("/api/v1/saved-views", handleGetSavedViews),
-  rest.post("/api/saved-views", handlePostSavedView),
-  rest.post("/api/v1/saved-views", handlePostSavedView),
-  rest.delete("/api/saved-views/:id", handleDeleteSavedView),
-  rest.delete("/api/v1/saved-views/:id", handleDeleteSavedView),
 
   // Reports
   rest.post("/api/reports/export", handlePostReportExport),

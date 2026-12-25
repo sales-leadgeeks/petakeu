@@ -360,7 +360,8 @@ unique on `(user_sub, page, name)` (that index also serves `(user_sub, page)` lo
 | `user_sub` | `TEXT` | `NOT NULL` | Owner (JWT `sub`) |
 | `page` | `TEXT` | `NOT NULL CHECK IN ('map','analytics')` | Page the view belongs to |
 | `name` | `TEXT` | `NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80)` | Display name |
-| `params` | `JSONB` | `NOT NULL DEFAULT '{}'` | Whitelisted URL params (map: `period`, `region`; analytics: `period`, `from`, `to`, `prov`, `rank`, `basis`) |
+| `params` | `JSONB` | `NOT NULL DEFAULT '{}'` | Whitelisted URL params (map: `period`, `region`, `jenis`; analytics: `period`, `from`, `to`, `prov`, `rank`, `basis`, `jenis`) |
+| `visibility` | `TEXT` | `NOT NULL DEFAULT 'private'` | `private`, or `team` for everyone who may see the regions it names (migration 033) |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Timestamps |
 
 ### 8d. `user_region_scopes` - Region-Scoped Operator Accounts
@@ -567,6 +568,7 @@ ORDER BY month;
 | 030 | `notifications`, `notification_preferences`, `outgoing_mails` | Pending release |
 | 031 | `report_schedules`; `report_jobs.file_key`, `branding`, `schedule_id`, `scheduled_for`; locked months no longer stop reports | Pending release |
 | 032 | `fiscal_alert_events.status`, `status_note`, `status_changed_by`, `status_changed_at`, `assigned_to`, `digested_at`; `alert_reads` | Pending release |
+| 033 | `saved_views.visibility` (`private` or `team`) | Pending release |
 
 ---
 

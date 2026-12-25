@@ -15,7 +15,7 @@ import type { ReportSchedule, ReportScheduleInput, ReportScheduleList } from "..
 import type { FiscalRule, FiscalRuleInput, FiscalRulePreview } from "../types/fiscal-rule";
 import type { ChoroplethResponse } from "../types/geo";
 import type { DataFreshness, SystemHealth, SystemHealthCheck } from "../types/meta";
-import type { SavedView, SavedViewInput, SavedViewPage } from "../types/saved-view";
+import type { SavedView, SavedViewChange, SavedViewInput, SavedViewPage } from "../types/saved-view";
 import type { MeResponse } from "../types/scope";
 import type { Region } from "../types/region";
 import type { ReportTemplate, ReportTemplateInput } from "../types/report-template";
@@ -656,23 +656,20 @@ export const apiClient = {
       throw await responseError(response);
     }
   },
-  /** The current user's saved views, optionally for one page (viewer+). */
+  /** One's own saved views and the ones shared with the team, optionally for one page (viewer+). */
   listSavedViews(page?: SavedViewPage, options?: RequestOptions) {
     const url = buildUrl("/saved-views", { page });
     return fetchJson<{ data: SavedView[] }>(url, options).then((res) => res.data ?? []);
   },
   /** Save the current filters under a name; a duplicate name for the page answers 409. */
-  createSavedView(input: SavedViewInput, options?: RequestOptions) {
-    const url = buildUrl("/saved-views");
-    return postJson<{ data: SavedView }>(url, input, options).then((res) => res.data);
+  createSavedView(input: SavedViewInput) {
+    return accountJson<SavedView>("POST", "/saved-views", input, true);
   },
-  /** Delete one of the current user's views; the server answers 204. */
-  async deleteSavedView(id: string, options?: RequestOptions): Promise<void> {
-    const url = buildUrl(`/saved-views/${encodeURIComponent(id)}`);
-    const response = await fetchWithTimeout(url, { ...options, method: "DELETE" });
-    if (!response.ok) {
-      throw await responseError(response);
-    }
+  updateSavedView({ id, change }: { id: string; change: SavedViewChange }) {
+    return accountJson<SavedView>("PATCH", `/saved-views/${encodeURIComponent(id)}`, change, true);
+  },
+  async deleteSavedView(id: string) {
+    await sendAccountRequest("DELETE", `/saved-views/${encodeURIComponent(id)}`, undefined, true);
   },
   /** The caller's identity and effective region scope (any authenticated role). */
   getAuthOptions() {

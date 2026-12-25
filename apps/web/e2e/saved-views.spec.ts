@@ -78,4 +78,33 @@ test.describe("Tampilan tersimpan", () => {
 
     expect(result).toEqual({ listA: 0, deleteAsA: 404, tooLong: 400 });
   });
+
+  test("a view shared with the team is open to others, but only its owner changes it", async ({ page }) => {
+    await signInAs(page, { sub: "viewer-a", role: "viewer" });
+    await page.goto("/map");
+    await expect(menu(page)).toBeVisible({ timeout: 30_000 });
+    await page.evaluate(async (authorization) => {
+      await fetch("/api/saved-views", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: authorization },
+        body: JSON.stringify({ page: "analytics", name: "Rapat bulanan", params: { from: "2025-01" }, visibility: "team" })
+      });
+    }, mockAuthorization({ sub: "viewer-b", role: "viewer" }));
+    await menu(page).getByRole("button", { name: "Tampilan tersimpan" }).click();
+
+    // One's own view: named, then renamed and shared.
+    await menu(page).getByRole("button", { name: "Simpan tampilan ini" }).click();
+    await menu(page).getByLabel("Nama tampilan").fill("Peta saya");
+    await menu(page).getByRole("button", { name: "Simpan", exact: true }).click();
+    await menu(page).getByRole("button", { name: "Ubah tampilan Peta saya" }).click();
+    await menu(page).getByLabel("Nama tampilan").fill("Peta kami");
+    await menu(page).getByLabel("Bagikan ke tim").check();
+    await menu(page).getByRole("button", { name: "Simpan", exact: true }).click();
+    await expect(menu(page).getByTestId("saved-view-item").filter({ hasText: "Peta kami" })).toContainText("Tim, oleh Akun Contoh");
+
+    const shared = menu(page).getByTestId("saved-view-item").filter({ hasText: "Rapat bulanan" });
+    await expect(shared.getByRole("button")).toHaveCount(1);
+    await shared.getByRole("button").click();
+    await expect(page).toHaveURL(/\/analytics\?from=2025-01/);
+  });
 });

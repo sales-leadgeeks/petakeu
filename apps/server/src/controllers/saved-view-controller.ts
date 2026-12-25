@@ -1,53 +1,39 @@
-import { Request, Response } from 'express';
-import { z } from 'zod';
-
-import { savedViewService } from '../services/saved-view-service';
+import { createSavedView, deleteSavedView, listSavedViews, updateSavedView } from '../services/saved-view-service';
+import { scopeActor } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
+import { parseBody } from '../utils/parse-body';
 import { requestParam } from '../utils/request-param';
-import { savedViewCreateSchema, savedViewIdSchema, savedViewListQuerySchema } from '../validators/saved-view';
+import { savedViewChangeSchema, savedViewCreateSchema, savedViewListQuerySchema, savedViewParams } from '../validators/saved-view';
 
-function validationError(error: z.ZodError): AppError {
-  return new AppError('Permintaan tampilan tersimpan tidak valid', 400, error.flatten());
+import type { Request } from 'express';
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** A malformed id is answered like an unknown one. */
+function viewId(req: Request): string {
+  const id = requestParam(req, 'id');
+  if (!UUID.test(id)) throw new AppError('Tampilan tidak ditemukan', 404);
+  return id;
 }
 
-function userSub(req: Request): string {
-  if (!req.user?.sub) {
-    throw new AppError('Tidak terautentikasi', 401);
-  }
-  return req.user.sub;
-}
-
-const list = asyncHandler(async (req: Request, res: Response) => {
-  const sub = userSub(req);
-  const page = Array.isArray(req.query.page) ? req.query.page[0] : req.query.page;
-  const parsed = savedViewListQuerySchema.safeParse({ page });
-  if (!parsed.success) throw validationError(parsed.error);
-
-  const data = await savedViewService.listSavedViews(sub, parsed.data.page);
-  res.json({ data });
+const list = asyncHandler(async (req, res) => {
+  const { page } = parseBody(savedViewListQuerySchema, req.query);
+  res.json({ data: await listSavedViews(scopeActor(req), page) });
 });
 
-const create = asyncHandler(async (req: Request, res: Response) => {
-  const sub = userSub(req);
-  const parsed = savedViewCreateSchema.safeParse(req.body);
-  if (!parsed.success) throw validationError(parsed.error);
-
-  const params = Object.fromEntries(
-    Object.entries(parsed.data.params).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
-  );
-  const data = await savedViewService.createSavedView(sub, { page: parsed.data.page, name: parsed.data.name, params });
-  res.status(201).json({ data });
+const create = asyncHandler(async (req, res) => {
+  const input = parseBody(savedViewCreateSchema, req.body);
+  res.status(201).json({ data: await createSavedView(scopeActor(req), { ...input, params: savedViewParams(input.page, input.params) }) });
 });
 
-const remove = asyncHandler(async (req: Request, res: Response) => {
-  const sub = userSub(req);
-  const parsed = savedViewIdSchema.safeParse(requestParam(req, 'id'));
-  // A malformed id cannot belong to the caller: answer like an unknown view.
-  if (!parsed.success) throw new AppError('Tampilan tidak ditemukan', 404);
+const update = asyncHandler(async (req, res) => {
+  res.json({ data: await updateSavedView(scopeActor(req), viewId(req), parseBody(savedViewChangeSchema, req.body)) });
+});
 
-  await savedViewService.deleteSavedView(sub, parsed.data);
+const remove = asyncHandler(async (req, res) => {
+  await deleteSavedView(scopeActor(req), viewId(req));
   res.status(204).send();
 });
 
-export const savedViewController = { list, create, remove };
+export const savedViewController = { list, create, update, remove };

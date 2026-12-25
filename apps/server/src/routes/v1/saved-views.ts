@@ -5,7 +5,8 @@ import { savedViewController } from '../../controllers/saved-view-controller';
 
 export const savedViewRouter = Router();
 
-// Views are per user (`req.user.sub`); every route is own-data only.
-savedViewRouter.get('/', requireAuth, requireRole('viewer'), savedViewController.list);
-savedViewRouter.post('/', requireAuth, requireRole('viewer'), savedViewController.create);
-savedViewRouter.delete('/:id', requireAuth, requireRole('viewer'), savedViewController.remove);
+savedViewRouter.use(requireAuth, requireRole('viewer'));
+savedViewRouter.get('/', savedViewController.list);
+savedViewRouter.post('/', savedViewController.create);
+savedViewRouter.patch('/:id', savedViewController.update);
+savedViewRouter.delete('/:id', savedViewController.remove);

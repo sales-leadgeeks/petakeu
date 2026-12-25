@@ -1,5 +1,6 @@
 import { getPgPool } from '../db/postgres';
 import { AppError } from '../utils/app-error';
+import { isUniqueViolation } from '../utils/pg-errors';
 import { REPORT_SECTION_TYPES } from '../types/report-template';
 
 import type {
@@ -27,7 +28,6 @@ interface ReportTemplateRow {
   updated_at: string | Date;
 }
 
-const UNIQUE_VIOLATION = '23505';
 const REPORT_TEMPLATE_LIST_LIMIT = 200;
 
 const RETURNING_COLUMNS = `
@@ -94,10 +94,6 @@ function mapReportTemplate(row: ReportTemplateRow): ReportTemplate {
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return Boolean(error && typeof error === 'object' && (error as { code?: unknown }).code === UNIQUE_VIOLATION);
 }
 
 function duplicateError(): AppError {

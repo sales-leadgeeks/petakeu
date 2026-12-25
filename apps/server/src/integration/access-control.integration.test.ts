@@ -135,6 +135,7 @@ const ROUTES: readonly RouteCase[] = [
   { route: 'GET /meta/health', least: 'viewer' },
   { route: 'GET /saved-views/', least: 'viewer' },
   { route: 'POST /saved-views/', least: 'viewer', body: {} },
+  { route: 'PATCH /saved-views/:id', least: 'viewer', body: {} },
   { route: 'DELETE /saved-views/:id', least: 'viewer' },
   { route: 'GET /report-templates/', least: 'operator' },
   { route: 'GET /report-templates/:id', least: 'operator' },

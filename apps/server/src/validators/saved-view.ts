@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { SAVED_VIEW_PAGES } from '../types/saved-view';
+import { SAVED_VIEW_PAGES, SAVED_VIEW_VISIBILITIES, type SavedViewPage, type SavedViewParams } from '../types/saved-view';
+import { AppError } from '../utils/app-error';
 
 export const SAVED_VIEW_NAME_MAX_LENGTH = 80;
 
@@ -42,20 +43,33 @@ export const analyticsViewParamsSchema = z
   .strict();
 
 const savedViewName = z
-  .string()
+  .string({ error: 'Nama tampilan wajib diisi' })
   .trim()
   .min(1, 'Nama tampilan wajib diisi')
-  .max(SAVED_VIEW_NAME_MAX_LENGTH, 'Nama tampilan maksimal 80 karakter');
+  .max(SAVED_VIEW_NAME_MAX_LENGTH, `Nama tampilan paling panjang ${SAVED_VIEW_NAME_MAX_LENGTH} karakter`);
+const visibility = z.enum(SAVED_VIEW_VISIBILITIES, { error: 'Pilih pribadi atau tim' });
 
-export const savedViewCreateSchema = z.discriminatedUnion('page', [
-  z.object({ page: z.literal('map'), name: savedViewName, params: mapViewParamsSchema.default({}) }).strict(),
-  z.object({ page: z.literal('analytics'), name: savedViewName, params: analyticsViewParamsSchema.default({}) }).strict(),
-]);
+const PARAMS = { map: mapViewParamsSchema, analytics: analyticsViewParamsSchema };
 
-export const savedViewListQuerySchema = z.object({
-  page: z.enum(SAVED_VIEW_PAGES).optional(),
+/** The filters that belong to the page, or a 400. */
+export function savedViewParams(page: SavedViewPage, params: unknown): SavedViewParams {
+  const parsed = PARAMS[page].safeParse(params);
+  if (!parsed.success) throw new AppError('Filter tampilan tidak valid', 400, z.flattenError(parsed.error));
+  return JSON.parse(JSON.stringify(parsed.data)) as SavedViewParams;
+}
+
+export const savedViewCreateSchema = z.strictObject({
+  page: z.enum(SAVED_VIEW_PAGES, { error: 'Halaman tampilan tidak dikenal' }),
+  name: savedViewName,
+  params: z.record(z.string(), z.unknown()).default({}),
+  visibility: visibility.default('private'),
 });
 
-export const savedViewIdSchema = z.string().uuid();
+export const savedViewChangeSchema = z
+  .strictObject({ name: savedViewName, params: z.record(z.string(), z.unknown()), visibility })
+  .partial()
+  .refine((change) => Object.keys(change).length > 0, 'Tidak ada yang diubah');
 
-export type SavedViewCreateInput = z.infer<typeof savedViewCreateSchema>;
+export const savedViewListQuerySchema = z.object({
+  page: z.enum(SAVED_VIEW_PAGES, { error: 'Halaman tampilan tidak dikenal' }).optional(),
+});
