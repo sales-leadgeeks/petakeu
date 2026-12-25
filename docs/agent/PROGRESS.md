@@ -152,6 +152,7 @@ Choices made where the mission left room. Newest last.
 | 2026-12-25 | Region limits of an account are read with each request instead of cached for 30 s | With several processes a removed region would stay readable in the others; the query takes about a millisecond |
 | 2026-12-25 | PostgreSQL, Caddy and restic come from images of our own | The PostGIS image stays on PostgreSQL 16.4 and Caddy and restic were built with an older Go; each had known holes with fixes. Ubuntu packages and a pinned Go module bring them in with every build |
 | 2026-12-25 | A comparison also needs the same revenue types on both sides | Found in review: a type that is not reported yet looked like a fall of 89% |
+| 2026-12-25 | The file of an upload can be downloaded by its sender and by people without a limit on regions | It may hold regions that a limited colleague must not see, which the rows on screen leave out |
 
 ## Differences from the mission text
 
@@ -165,6 +166,7 @@ Where the code did not match what MISSION.md describes.
 - A confirmed upload has no approval workflow until someone submits it. Item 1.7 must not treat such uploads as legacy data, or unpublished figures would be public.
 - Item 4.1 asks to split `MapPage.tsx` without behaviour change. It was split together with the 1.x data changes; the dead arrow buttons on the KPI cards were removed at the same time.
 - Item 2.1 was marked done before `AUTH_SECRET_PREVIOUS` existed and with 10-minute access tokens; both were corrected with item 2.4.
+- Whoever approved an upload saw only its file name, although PRD and help speak of reviewing the data. Found while the mocks were compared with the API; the dialog now shows sums, rows, warnings and the original file.
 
 ## Blocked on a human
 - (Solved by the owner on 25 December 2026: GitHub now starts CI for each push by itself. Before, it had to be started with `workflow_dispatch`.)
