@@ -59,7 +59,9 @@ optional backup_storage_key
 # The last line of a file that people wrote may have no end.
 [ -z "$(tail -c 1 "$settings")" ] || echo >> "$settings"
 line() {
-  grep -q "^$1=" "$settings" && return
+  [ -n "$(setting "$1")" ] && return
+  # One that is empty would win or lose against a second one, depending on who reads the file.
+  sed -i "/^$1=[[:space:]]*\$/d" "$settings"
   echo "$1=$2" >> "$settings"
   echo "added $1 to $settings"
 }

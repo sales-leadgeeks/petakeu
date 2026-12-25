@@ -3,10 +3,12 @@
 
 settings=${ENV_FILE:-.env}
 
-# setting NAME: from the environment, else from the file, as Compose does it.
+# setting NAME: from the environment, else from the file, as Compose does it. In single quotes everything
+# is as it stands; otherwise $$ is one $, and without quotes a comment may follow.
 setting() {
   eval "value=\${$1:-}"
-  [ -n "$value" ] || value=$(sed -n "s/^$1=//p" "$settings" 2> /dev/null | tail -n 1 | sed "s/^\([\"']\)\(.*\)\1\$/\2/")
+  [ -n "$value" ] || value=$(sed -n "s/^$1=//p" "$settings" 2> /dev/null | tr -d '\r' | tail -n 1 | sed \
+    -e "s/^'\([^']*\)'.*/\1/; t" -e 's/^"\([^"]*\)".*/\1/; t pairs' -e 's/[[:space:]]#.*//; s/[[:space:]]*$//' -e ': pairs' -e 's/\$\$/$/g')
   printf '%s' "$value"
 }
 

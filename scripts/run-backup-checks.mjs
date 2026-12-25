@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createEvidence, rootDir } from "./lib/isolated-stack.mjs";
@@ -108,6 +108,11 @@ try {
     assert.match(await refused(tool(["run"], ["--volume", `${wrong}:/run/secrets/backup_password:ro`])), /wrong password[\s\S]*Backup FAILED/);
   });
 
+  // The files belong to the user of the container, and only that one may read them.
+  const shell = (script) => tool(["-c", script], ["--entrypoint", "sh"]);
+  const names = (list) => list.split("\n").filter((line) => /^[0-9a-f]{64}$/.test(line.trim()));
+  const locks = async () => names(await shell("ls /backups/locks"));
+
   await check("a backup disk that is not mounted is noticed, instead of beginning anew below it", async () => {
     const away = `${settings.BACKUP_DIR}-away`;
     await compose(["stop", "backup"], { logFile: "stop-backup.log" });
@@ -118,20 +123,20 @@ try {
     // Whoever wants to begin anew can.
     await tool(["init"]);
     id(await tool(["run"]));
-    await rm(settings.BACKUP_DIR, { recursive: true });
+    await shell("rm -rf /backups/*");
+    await rmdir(settings.BACKUP_DIR);
     await rename(away, settings.BACKUP_DIR);
   });
 
-  const locks = () => readdir(path.join(settings.BACKUP_DIR, "locks"));
   await check("a backup that is cut off, politely or not, does not hold up the next one", async () => {
     // Enough to be caught in the middle of it.
     await compose(["exec", "-T", "storage", "sh", "-c", "head -c 400000000 /dev/urandom > /data/uploads/large.bin"], { logFile: "large.log" });
     const busy = async () => {
-      await tool(["-c", "rm -f /work/last-success"], ["--entrypoint", "sh"]);
+      await shell("rm -f /work/last-success");
       await compose(["up", "--detach", "--no-deps", "backup"], { logFile: "up-busy.log" });
       let before = [];
       for (let tries = 0; tries < 100; tries += 1) {
-        const now = await locks();
+        const now = names((await compose(["exec", "-T", "backup", "ls", "/backups/locks"], { capture: true })).stdout);
         // The one of the backup itself: the short steps before it have theirs for a moment only.
         if (now.some((lock) => before.includes(lock))) return;
         before = now;
@@ -152,7 +157,7 @@ try {
 
   await check("servers that share a repository keep their own backups, and older ones go only when they are due", async () => {
     const old = "for hour in 1 2 3; do RESTIC_REPOSITORY=/backups RESTIC_PASSWORD_FILE=/run/secrets/backup_password RESTIC_CACHE_DIR=/tmp/restic restic backup --quiet --host $SERVER_ID --tag petakeu --time \"2020-01-01 0$hour:00:00\" /etc/hostname; done";
-    await tool(["-c", old], ["--entrypoint", "sh"]);
+    await shell(old);
     const [mine] = [id(await tool(["run", "--keep-all"]))];
     const theirs = id(await tool(["run", "--keep-all"], ["--env", "SERVER_ID=other"]));
     assert.equal((await tool(["list"])).match(/2020-01-01/g).length, 3);

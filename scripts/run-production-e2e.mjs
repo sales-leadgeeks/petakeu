@@ -10,7 +10,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile, readdir, rm } from "node:fs/promises";
+import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createEvidence } from "./lib/isolated-stack.mjs";
@@ -31,6 +31,16 @@ async function inspect() {
 let exitCode = 0;
 try {
   await stack.setUp();
+  await check("the scripts read .env as Compose does, whatever people write into it", async () => {
+    const [odd, probe] = [path.join(evidence.dir, "odd.env"), path.join(evidence.dir, "odd.yml")];
+    await writeFile(odd, `A=abc # note\nB=pa$$word\nC="dq$$x y"\nD='sq$$x # y'   # note\nE=trailing   \nF=a#b\nG=\nH="with spaces" # note\nI=windows\r\nJ="w q"\r\n`);
+    const names = [..."ABCDEFGHIJ"];
+    await writeFile(probe, `services: { x: { image: x, environment: { ALL: "${names.map((name) => `\${${name}}`).join("|")}" } } }\n`);
+    const { stdout } = await evidence.run("docker", ["compose", "--env-file", odd, "--file", probe, "config", "--format", "json"], { capture: true });
+    const { stdout: ours } = await evidence.run("sh", ["-c", `. scripts/lib/production.sh; for name in ${names.join(" ")}; do setting $name; printf '|'; done`], { env: { ...process.env, ENV_FILE: odd }, capture: true });
+    // Compose writes $ as $$, so that its answer can be read again.
+    assert.equal(ours, `${JSON.parse(stdout).services.x.environment.ALL.replaceAll("$$", "$")}|`);
+  });
   if (process.env.PETAKEU_SKIP_BUILD !== "1") {
     await check("the images are built", () => compose(["build"], { logFile: "build.log" }));
   }
