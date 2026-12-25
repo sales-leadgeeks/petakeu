@@ -1,3 +1,6 @@
+> **Early ideas, kept for their background.** FiscalView, RankFin and DefisitWatch began here. What was built differs in many places: see
+> [Architecture](ARCHITECTURE.md), and [Roadmap](ROADMAP.md) for what is left.
+
 siap! berikut rancangan produk/teknis yang rapi untuk ketiga ide—dibuat saling-kompatibel supaya pengembangan hemat biaya dan waktu. semua contoh menyesuaikan konteks Pemprov Jawa Timur (zona waktu Asia/Jakarta).
 
 # Fondasi Bersama (untuk 3 aplikasi)

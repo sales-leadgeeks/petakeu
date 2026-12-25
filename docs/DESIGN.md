@@ -1,9 +1,9 @@
 # UI/UX Design Specification — Petakeu Dashboard
 
 **Document Version:** 1.0.0  
-**Target Platform:** Web (React + Vite + Tailwind CSS + Framer Motion + Leaflet + ECharts)  
-**Last Updated:** August 2026  
-**Status:** Active Specification
+**Target Platform:** Web (React, Vite, Tailwind CSS, Framer Motion, Leaflet, Recharts)  
+**Last Updated:** December 2026  
+**Status:** The intended look. Where the app differs, the components in `apps/web/src/components` count; the drawings show the idea, not each control
 
 ---
 
@@ -89,25 +89,20 @@ Petakeu employs a color tokens system built on Tailwind CSS color primitives.
 
 ## 3. Typography
 
-Petakeu uses **Inter** as the primary font family for UI controls, body text, and headings, and **JetBrains Mono** for financial numbers, spatial coordinates, percentages, and telemetry data.
+Petakeu uses **Plus Jakarta Sans** for controls and text, **Outfit** for headings, and **JetBrains Mono** for financial numbers, spatial coordinates, percentages, and telemetry data.
 
 ```css
-/* Base Font Stacks */
-font-sans:
-  "Inter",
-  -apple-system,
-  BlinkMacSystemFont,
-  "Segoe UI",
-  Roboto,
-  sans-serif;
-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+/* apps/web/src/styles/global.css; the files come with the app, not from a font service */
+--font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+--font-heading: "Outfit Variable", "Plus Jakarta Sans Variable", system-ui, sans-serif;
+--font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 ```
 
 ### 3.1 Type Scale & Hierarchy
 
 | Role                      | Font Size     | Line Height | Weight         | Font Family | Tailwind Class                                         |
 | :------------------------ | :------------ | :---------- | :------------- | :---------- | :----------------------------------------------------- |
-| **Display Title**         | 30px (`3xl`)  | 36px        | Bold (700)     | `font-sans` | `text-3xl font-bold tracking-tight text-slate-900`     |
+| **Display Title**         | 30px (`3xl`)  | 36px        | Bold (700)     | `font-heading` | `text-3xl font-bold tracking-tight text-slate-900`     |
 | **Section Heading**       | 24px (`2xl`)  | 32px        | Semibold (600) | `font-sans` | `text-2xl font-semibold tracking-tight text-slate-800` |
 | **Card Heading**          | 20px (`xl`)   | 28px        | Semibold (600) | `font-sans` | `text-xl font-semibold text-slate-800`                 |
 | **Subheading**            | 16px (`base`) | 24px        | Medium (500)   | `font-sans` | `text-base font-medium text-slate-700`                 |
@@ -205,16 +200,17 @@ Anchored to the top of the shell layout (`h-16 border-b border-slate-100 bg-whit
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
-│ 🔍 Cari Wilayah / Kab (⌘K)   │  📅 Periode: [ Agt 2025 ▼ ]  │ 🟢 PostGIS Active │ 👤 Noah (Admin) │
+│ 🔍 Cari Wilayah / Kab (⌘K)   │  📅 Periode: [ Agt 2025 ▼ ]  │ 🔔 Pesan │ 👤 Noah (Admin) │
 └─────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 #### Topbar Controls
 
 1. **Command Palette Search Trigger (`⌘K`)**: Input-style trigger opening full-screen modal search for provinces, regencies, or fiscal reports.
-2. **Period Selector**: Dropdown selector with quick-select options (_Bulan Ini_, _Triwulan II_, _YTD 2025_, _Custom Range_).
-3. **PostGIS Telemetry Badge**: Real-time DB status indicator (`bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full text-xs font-mono`). Shows query execution latency (e.g. `PostGIS: 14ms`).
-4. **User Profile Chip**: User avatar, display name, and role badge (`Admin Spasial`).
+2. **Notifications**: The bell with the number of unread messages, from the server.
+3. **User Menu**: Name and role, own profile, theme, help, and signing out.
+
+Each page has its own period selector, beside the figures it changes.
 
 ---
 
@@ -490,7 +486,7 @@ focus:outline-none focus:ring-2 focus:ring-[#10b981] focus:ring-offset-2 focus:r
 
 ## 9. Data Visualization Standards
 
-Petakeu uses **Apache ECharts** for analytical charts and **Leaflet** for spatial choropleth maps.
+Petakeu uses **Recharts** for analytical charts and **Leaflet** for spatial choropleth maps.
 
 ### 9.1 Semantic Chart Colors
 
@@ -561,32 +557,7 @@ export function cn(...inputs: ClassValue[]) {
 }
 ```
 
-### 10.2 Recommended Component Directory Structure
+### 10.2 Where Components Live
 
-```
-apps/web/src/
-├── components/
-│   ├── ui/                   # Reusable primitive UI design tokens & controls
-│   │   ├── badge.tsx
-│   │   ├── button.tsx
-│   │   ├── card.tsx
-│   │   └── tabs.tsx
-│   ├── dashboard/            # Executive workspace & map widgets
-│   │   ├── InfoCard.tsx
-│   │   ├── LegendCard.tsx
-│   │   ├── Sidebar.tsx
-│   │   ├── ToastContainer.tsx
-│   │   └── Topbar.tsx
-│   └── filters/              # Map state controls
-│       └── MapModeToggle.tsx
-├── layouts/
-│   └── AppLayout.tsx         # Outer shell container
-└── pages/
-    ├── MapPage.tsx           # Main Spatial Dashboard
-    ├── UploadPage.tsx        # Import & validation workflow
-    └── ReportsPage.tsx       # Export job runner
-```
-
----
-
-_End of Petakeu UI/UX Design Specification._
+`components/ui` holds the building blocks (see [UI design system](UI-DESIGN-SYSTEM.md)), `components/<area>` the parts of one page, `layouts` the
+frame around all pages, and `pages` one file for each page.

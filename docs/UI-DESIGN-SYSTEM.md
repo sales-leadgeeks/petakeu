@@ -43,7 +43,7 @@ Desain Petakeu mengadopsi aesthetic **Donezo Executive Dashboard** dengan best p
 
 ### Font Family
 ```css
-font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+font-family: "Plus Jakarta Sans Variable", system-ui, sans-serif;   /* headings: Outfit, figures: JetBrains Mono */
 ```
 
 ### Font Sizes
@@ -181,7 +181,7 @@ Use `cubic-bezier(0.4, 0, 0.2, 1)` for smooth, natural motion
 ### Focus States
 All interactive elements have visible focus rings:
 ```css
-focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2
+focus:outline-none focus:ring-2 focus:ring-[#10b981] focus:ring-offset-2
 ```
 
 ### Color Contrast

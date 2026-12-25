@@ -1,391 +1,144 @@
-# Petakeu System Architecture
+# Architecture
 
-System architecture and component design document for **Petakeu**, an Indonesian regional fiscal visualization and financial tracking dashboard.
+How Petakeu is built and why it works the way it does. The decisions behind it are in the [ADRs](adr/README.md), the tables in
+[Database schema](database-schema.md), and the running system in the [Deployment guide](deployment-guide.md).
 
----
-
-## 1. System Overview
-
-Petakeu is a high-performance web platform designed to analyze, visualize, and report on regional fiscal revenue cuts and net distributions across administrative levels in Indonesia.
-
-The repository is structured as a **Turborepo** monorepo managed with **pnpm workspaces**:
-
-```
-petakeu/
-├── apps/
-│   ├── server/               # Express + TypeScript REST API backend
-│   │   ├── migrations/       # Sequential raw SQL migration scripts
-│   │   └── src/
-│   │       ├── config/       # Environment & Swagger configs
-│   │       ├── controllers/  # Express HTTP request handlers
-│   │       ├── db/           # Postgres, Redis, and MinIO clients
-│   │       ├── jobs/         # BullMQ worker handlers (upload & report)
-│   │       ├── middleware/   # Auth (JWT) & file upload (Multer)
-│   │       ├── routes/       # API route modules (mounted at /api)
-│   │       ├── services/     # Core domain business logic
-│   │       ├── types/        # Shared TypeScript interface definitions
-│   │       └── utils/        # Logger, metrics, error helpers
-│   └── web/                  # React 18 + Vite frontend SPA
-│       └── src/
-│           ├── api/          # HTTP client
-│           ├── components/   # Shared UI & layout components
-│           ├── hooks/        # React Query custom data hooks
-│           ├── pages/        # Page route components (MapPage, AnalyticsPage, etc.)
-│           └── lib/          # Utilities & formatting functions
-├── docs/                     # Technical documentation & guides
-├── monitoring/               # Prometheus rules and Grafana dashboard
-├── docker-compose.dev.yml    # Local development container orchestration
-└── docker-compose.prod.yml   # Production container orchestration
-```
-
----
-
-## 2. Architecture Diagram
-
-### Request Flow Overview
-
-The diagram below illustrates the end-to-end flow of network requests and background data processing:
-
-```
-Users → Nginx → React App (static)
-                   ↓
-             Express API (port 4000)
-                /    |    \
-         PgSQL  Redis  MinIO
-                |
-           BullMQ Workers
-           (upload + report)
-```
-
-### Component Interaction (Mermaid)
+## The parts
 
 ```mermaid
-flowchart TD
-    Client[Browser / User] -->|HTTP / HTTPS| Nginx[Nginx Reverse Proxy]
-    Nginx -->|Static Assets| ReactApp[React 18 SPA]
-    Nginx -->|/api/*| Express[Express API - Port 4000]
-
-    Express -->|Auth / Dynamic Queries| Postgres[(PostgreSQL 16 + PostGIS)]
-    Express -->|Enqueue Jobs| Redis[(Redis 7)]
-    Express -->|Store Upload Files| MinIO[(MinIO Object Storage)]
-
-    Redis -->|Job Queue| Workers[BullMQ Workers]
-    Workers -->|Parse & UPSERT Payments| Postgres
-    Workers -->|Generate PDF/Excel Reports| MinIO
-    Workers -->|Refresh View| Postgres
+flowchart LR
+    People[Browser] -->|HTTPS| Web[web: Caddy with the app]
+    Systems[Other systems] -->|API key| Web
+    Web -->|/api| Api[api]
+    Api --> Database[(PostgreSQL + PostGIS)]
+    Api --> Cache[(cache: Redis)]
+    Api -->|jobs| Queues[(redis: queues)]
+    Api --> Storage[(storage: S3)]
+    Queues --> Worker[worker]
+    Worker --> Database
+    Worker --> Storage
+    Worker -->|print page| Browser[browser: Chromium]
+    Browser --> Web
+    Worker -->|SMTP| Mail[Mail server]
+    Worker -->|signed calls| Receivers[Webhook receivers]
+    Api -->|OpenID Connect| Provider[Identity provider]
 ```
 
----
-
-## 3. Frontend Architecture
-
-The frontend is a single-page application (SPA) built with **React 18** and **Vite**, configured for rapid rendering and interactive spatial visualization.
-
-### Key Libraries & Responsibilities
-
-| Tech / Library | Purpose & Responsibilities |
-| :--- | :--- |
-| **React 18** | UI framework utilizing functional components, hooks, and concurrent features. |
-| **Vite** | Build tool and fast HMR development server. |
-| **React Query (v5)** | Server-state management, caching, polling background jobs, and query invalidation. |
-| **React Leaflet** | Geographic map rendering, choropleth layer generation, and spatial hover/click triggers. |
-| **Recharts** | Rendering regional fiscal ranking charts, trend sparklines, and breakdown bar charts. |
-| **Tailwind CSS v4** | Utility-first responsive styling and theme configuration. |
-
-### Module & Page Organization
-
-The application codebase is organized around route-level page views and reusable components:
-
-*   [`pages/MapPage`](file:///home/noah/project/petakeu/apps/web/src/pages/MapPage.tsx): Interactive map workspace combining Leaflet choropleth layers, quantile legend scales, and period controls.
-*   [`pages/AnalyticsPage`](file:///home/noah/project/petakeu/apps/web/src/pages/AnalyticsPage.tsx): Executive KPI, trend, target, YoY, province-comparison, and reporting-matrix views.
-*   [`pages/UploadPage`](file:///home/noah/project/petakeu/apps/web/src/pages/UploadPage.tsx): Regional revenue data upload interface and processing log table.
-
----
-
-## 4. Backend Architecture
-
-The backend is built with **Express 4** and **TypeScript**, following a clean **Controller → Service → Database/Storage** architecture.
-
-```
-Incoming Request
-       │
-  Middleware (auth.ts, upload.ts, error-handler)
-       │
-  Controller Layer (Extract params, validate schema)
-       │
-  Service Layer (Business logic, calculations, queue dispatch)
-       │
-  Data / Storage Access (PgPool, Redis, MinIO)
-```
-
-### Core Middleware
-
-*   [`auth.ts`](file:///home/noah/project/petakeu/apps/server/src/middleware/auth.ts): Handles JWT Bearer token authentication (`requireAuth`) and role authorization (`requireRole`). Supports bypass via `AUTH_DISABLED=true` during local development.
-*   [`request-context.ts`](file:///home/noah/project/petakeu/apps/server/src/middleware/request-context.ts): Propagates bounded `X-Request-Id` values and request-scoped user, region, period, and duration fields into logs and metrics.
-*   [`upload.ts`](file:///home/noah/project/petakeu/apps/server/src/middleware/upload.ts): Configures **Multer** in-memory buffer storage for secure file validation and upload processing.
-*   [`audit.ts`](file:///home/noah/project/petakeu/apps/server/src/middleware/audit.ts): Automatically records all mutative requests (`POST`, `PUT`, `PATCH`, `DELETE`) to the `audit_logs` table — capturing `user_id`, `action`, endpoint, IP address, and request metadata.
-
-### API Route Structure
-
-Application routes are mounted under `/api`:
-
-| Route Endpoint | Module | Description |
-| :--- | :--- | :--- |
-| `/api/regions` | [`regions.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/regions.ts) | Administrative region metadata and parent-child hierarchy queries. |
-| `/api/geo` | [`geo.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/geo.ts) | Spatial GeoJSON boundaries and choropleth metrics payloads (Redis-cached). |
-| `/api/uploads` | [`uploads.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/uploads.ts) | Spreadsheet upload ingestion, hash verification, and job status. |
-| `/api/reports` | [`reports.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/reports.ts) | Report jobs and their files. |
-| `/api/rankfin` | [`rankfin.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/rankfin.ts) | Fiscal ranking calculations and sortable summaries (Redis-cached). |
-| `/api/defisitwatch` | [`defisitwatch.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/defisitwatch.ts) | Regional surplus and deficit monitoring statistics (Redis-cached): `GET /watchlist`, `GET /daerah/:id/penjelasan` (`viewer+`), and `GET /alerts?since=&limit=` (`viewer+`) listing recent IRF alert events from `fiscal_alert_events`, newest first. |
-| `/api/audit-logs` | [`audit.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/audit.ts) | Immutable audit log endpoints (admin role required): `GET /?userId=&event=&action=&resource=&from=&to=&limit=&offset=` (paged JSON) and `GET /export` (same filters; streamed XLSX `petakeu-audit-log.xlsx`, sheet "Log audit", newest first, keyset-paged in batches of 1,000 by `(timestamp, id)`, capped at the 50,000 newest rows, string cells clamped to 32,767 characters with a `…[dipotong]` marker). Bad filters return JSON 400 before any XLSX header. Each export writes one `audit_logs` row (`event = 'audit_logs.export'`, `action = 'export'`, `details = { filters, rowCount, truncated, outcome }` with `outcome` ∈ `completed\|aborted\|failed`); a client abort stops the query loop and never finalises the workbook. |
-| `/api/analytics` | [`analytics.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/analytics.ts) | Executive analytics overview and revenue-target APIs (`viewer+` reads, `operator+` writes): `GET /overview`, `/rankings`, `/reporting-matrix`, `/reporting-matrix/:regionId/:period` (detail includes `note`), `PUT` / `DELETE /reporting-matrix/:regionId/:period/note` (`operator+`, region-scope checked, audited), `GET` / `POST /targets`. `GET /overview` `kpis` also carries `reportingExpected` and `reportingSubmitted` counts (nullable on cached pre-deploy payloads). |
-| `/api/approvals` | [`approvals.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/approvals.ts) | Upload approval transitions and fiscal-period lock/unlock actions. List endpoints: `GET /?status=&period=&page=&pageSize=` (`operator`/`admin`; filtered by the caller's region scope) and `GET /periods/locks` (`viewer+`); `GET /uploads/:workflowId` (`viewer+`). Transitions: `POST /uploads/:id/submit|review|approve|publish`; locks: `POST /periods/:period/lock|unlock` (`admin`). |
-| `/api/region-aliases` | [`region-aliases.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/region-aliases.ts) | Canonical import aliases: list (`viewer+`), create (`operator+`, region-scope checked), update/delete (`admin`). |
-| `/api/rank`, `/api/surplus-defisit` | [`fiscal.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/fiscal.ts) | Fiscal ranking and surplus/deficit endpoints mounted at the API root. |
-| `/api/meta` | [`meta.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/meta.ts) | `GET /freshness` (any authenticated role, including `public`): `{ dataAsOf, mvRefreshedAt, lastUploadId }`; contains no rupiah values. `GET /health` (`viewer+`): system status envelope `{ data: SystemHealth }` (200 or 503) with component details stripped. |
-| `/api/report-templates` | [`report-templates.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/report-templates.ts) | Shared report-template library: `GET /` and `GET /:id` (`operator+`); `POST /`, `PUT /:id`, `DELETE /:id` (`admin`, audited). Names are unique case-insensitively (409 on conflict); rows record `created_by`/`updated_by`. |
-| `/api/saved-views` | [`saved-views.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/saved-views.ts) | Per-user saved views (`viewer+`): `GET /?page=map\|analytics` (own views), `POST /` (409 on duplicate name), `DELETE /:id` (404 when not the owner). |
-| `/api/me` | [`me.ts`](file:///home/noah/project/petakeu/apps/server/src/routes/v1/me.ts) | `GET /` (signed in): id, name, e-mail, role and region scope. `PATCH /`: own name. |
-| `/api/auth` | [`auth.ts`](../apps/server/src/routes/v1/auth.ts) | Sign-in, renewal, sign-out, password reset and change, invitations, own sessions. |
-| `/api/users` | [`users.ts`](../apps/server/src/routes/v1/users.ts) | Accounts (`admin`, audited): list, invite, change role and regions, disable, reset link, end sessions. |
-
----
-
-## 5. Database Layer
-
-Petakeu uses **PostgreSQL 16** with the **PostGIS 3.4** extension for spatial data operations.
-
-### Key Tables
-
-```mermaid
-erDiagram
-    regions ||--o{ regions : "parent_id"
-    regions ||--o{ payments : "has"
-    uploads ||--o{ payments : "ingests"
-    report_jobs ||--o{ regions : "filters"
-    regions ||--o{ revenue_targets : "has targets"
-    uploads ||--|| approval_workflows : "has workflow"
-    approval_workflows ||--o{ approval_workflow_events : "records"
-
-    regions {
-        uuid id PK
-        text code_bps UK
-        text name
-        smallint level
-        uuid parent_id FK
-        geometry geom "MultiPolygon 4326"
-    }
-
-    payments {
-        uuid id PK
-        uuid region_id FK
-        date period
-        numeric amount
-        text source
-        jsonb meta
-    }
-
-    uploads {
-        uuid id PK
-        text filename
-        text mimetype
-        integer size_bytes
-        text hash UK
-        text status
-        text storage_path
-        jsonb errors
-        jsonb summary
-    }
-
-    report_jobs {
-        uuid id PK
-        text period
-        text_array region_ids
-        text format
-        text status
-        text download_url
-        timestamptz expires_at
-    }
-
-    revenue_targets {
-        uuid id PK
-        uuid region_id FK
-        date period
-        numeric target
-        text created_by
-        text updated_by
-    }
-
-    approval_workflows {
-        uuid id PK
-        uuid upload_id FK
-        date period
-        text status
-        text review_notes
-    }
-
-    approval_workflow_events {
-        uuid id PK
-        uuid workflow_id FK
-        text event_type
-        text actor_id
-        text actor_role
-        timestamptz created_at
-    }
-
-    fiscal_period_locks {
-        date period PK
-        timestamptz locked_at
-        text locked_by
-        text reason
-    }
-```
-
-### Materialized Views (`mv_payments_with_cut`, `mv_monthly_figures`)
-
-`mv_payments_with_cut` sums the view `payment_facts` per region, month and revenue type: gross, share and net, once for all
-confirmed data and once for what is published. `services/revenue-read-model.ts` is the only reader, so the map, analytics,
-rankings, reports and exports cannot disagree ([ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md)). It is refreshed after an
-upload is confirmed or published, and every 15 minutes (`src/jobs/mv-refresh-cron.ts`). `mv_monthly_figures` adds the types up
-and puts the targets beside them, for all questions that name no type.
-
-### Migration Management
-
-Database migrations are stored as sequential SQL files in [`apps/server/migrations/`](file:///home/noah/project/petakeu/apps/server/migrations/) and executed automatically on startup via [`db/migrate.ts`](file:///home/noah/project/petakeu/apps/server/src/db/migrate.ts):
-
-| File | Description |
-| :--- | :--- |
-| `001_init.sql` | Core schema: `regions`, `payments`, `mv_payments_with_cut`, PostGIS setup |
-| `002_uploads_reports.sql` | Upload tracking (`uploads`) and report job (`report_jobs`) tables |
-| `003_gamification.sql` | Gamification league tables and scoring schema |
-| `004_audit_logs.sql` | Immutable audit trail (`audit_logs`) table with indexes |
-| `005_analytics_targets.sql` | Monthly `revenue_targets` used by the analytics read model |
-| `006_approval_workflow.sql` | Approval workflow/event history, fiscal-period locks, and write-protection triggers |
-| `007_staged_ingestion.sql` | Staged upload rows/findings, canonical region aliases, upload lifecycle fields, and persisted gross/share/net/target values |
-| `008_report_filters.sql` | Persisted report range, province, ranking, amount-basis, and report-type filters |
-| `010_report_jobs_requested_by.sql` | `report_jobs.requested_by` + index for per-user report scoping |
-| `030`-`032` | Messages and outgoing mails, report schedules, the alert inbox. See [Database schema](database-schema.md) |
-| `011_fiscal_alert_events.sql` | `fiscal_alert_events`: idempotent IRF alert events with delivered channels |
-| `012_reporting_matrix_notes.sql` | `reporting_matrix_notes`: one note per region/month |
-| `013_saved_views.sql` | `saved_views`: per-user named filter sets for `/map` and `/analytics` |
-| `014_user_region_scopes.sql` | `user_region_scopes`: accounts limited to regions |
-
----
-
-## 6. Background Jobs & Worker Queue
-
-Asynchronous background processes are powered by **BullMQ** running on **Redis 7**.
-
-### Queue Summary
-
-```
-                      ┌──────────────────────┐
-                      │    Redis Queue       │
-                      └──────────┬───────────┘
-                                 │
-                 ┌───────────────┴───────────────┐
-                 ▼                               ▼
-       ┌──────────────────┐            ┌──────────────────┐
-       │ upload-processing│            │ report-generation│
-       └─────────┬────────┘            └─────────┬────────┘
-                 │                               │
-                 ▼                               ▼
-      • Parse XLSX / CSV              • Query aggregated data
-      • Header validation             • Render PDF (pdfkit)
-      • DB UPSERT payments            • Render Excel (exceljs)
-      • Refresh Materialized View     • Upload to MinIO bucket
-```
-
-1.  **Upload Processing Worker** ([`upload-worker.ts`](file:///home/noah/project/petakeu/apps/server/src/jobs/upload-worker.ts)):
-    *   Ingests uploaded Excel/CSV file buffers.
-    *   Validates mandatory header columns (`kode_bps`, `nama_wilayah`, `periode`, `nominal`, `sumber`).
-    *   **Future Period Flag**: Tags payments with `meta: { forecast: false }` when the period exceeds `CURRENT_DATE`, without rejecting valid historic records.
-    *   Performs bulk `UPSERT` into the `payments` table using a unique index on `(region_id, period, source)`.
-    *   Triggers `refresh_mv_payments_with_cut()` to update choropleth metrics.
-    *   **Cache Invalidation**: Clears Redis cache keys for choropleth, region summaries, fiscal, defisitwatch, and rankfin after successful processing.
-
-2.  **Report Generation Worker** ([`report-worker.ts`](file:///home/noah/project/petakeu/apps/server/src/jobs/report-worker.ts)):
-    *   Reads the figures through the revenue read model, within the limits its maker has at that moment.
-    *   Follows one layout, from a template or from the kind of report, for every format.
-    *   **PDF**: a browser draws the print page of the web app, with map and charts; `pdfkit` writes a plain one when that fails. See [ADR-014](adr/014-reports-drawn-by-a-browser.md).
-    *   **Excel** (`exceljs`, streamed): a cover with a template, one sheet per section, and "Data Impor", which can be uploaded again.
-    *   Stores the file in object storage. `GET /api/reports/:id/file` hands it out, after checking who asks. Files are kept for 30 days.
-    *   Keeps the key figures in `report_jobs.summary`.
-
-### Failure Handling & Retries
-
-*   Queues are configured with **3 automatic retry attempts**.
-*   Failed jobs use **exponential backoff** to handle transient database locks or network delays gracefully.
-
-### Recurring work
-
-`jobs/recurring.ts` is the one list of what runs by itself: figures refreshed, alerts looked for, schedules run, mails sent,
-expired files and old audit entries removed, and work that a crash left behind put back into its queue. Every part may run on several servers at once:
-rows are taken with locks, and what must happen once has a unique key in the database.
-
-### Messages and e-mail
-
-Everything Petakeu tells people goes through `services/notification-service.ts`, and every mail through one outbox in the database.
-See [Notifications](notifications.md).
-
----
-
-## 7. Object Storage
-
-Petakeu integrates **MinIO** as an S3-compatible object storage layer.
-
-### Bucket Structure
-
-*   `uploads`: Stores raw submitted spreadsheet files (`.xlsx`, `.csv`).
-*   `reports`: Stores generated output files (`.pdf`, `.xlsx`).
-
-### Security & Deduplication
-
-*   **No public links**: files are never served by the storage itself. The API reads them after it has checked who asks.
-*   **SHA-256 Deduplication**: Uploaded files are hashed (`SHA-256`). Re-uploading an identical file returns existing metadata, preventing duplicate processing.
-
----
-
-## 8. Caching Strategy
-
-Petakeu uses **Redis 7** as both the BullMQ job broker and the application-level read cache. All caches are implemented through the `getCached<T>()` helper in [`db/redis.ts`](file:///home/noah/project/petakeu/apps/server/src/db/redis.ts), which automatically records `petakeu_cache_hits_total` and `petakeu_cache_misses_total` Prometheus counters.
-
-| Cache Key Pattern | Service | Default TTL | Invalidated By |
-| :--- | :--- | :--- | :--- |
-| `geo:choropleth:{period}:{level}:{parent}:…` | `geo-service` | 1 hour | Upload completion, MV cron refresh |
-| `geo:boundaries:{level}:{parent}:{coarse\|exact}` | `geo-service` | 1 day | Region import |
-| `analytics:forecast:{period}:…` | `forecast-service` | 5 min | Upload completion, MV cron refresh |
-| `region:list` | `region-service` | 5 min | Upload completion, MV cron refresh |
-| `summary:{regionId}:{from}:{to}` | `region-service` | 5 min | Upload completion, MV cron refresh |
-| `fiscal:{...params}` | `fiscal-service` | 5 min | Upload completion, MV cron refresh |
-| `defisitwatch:{...params}` | `defisitwatch-service` | 5 min | Upload completion, MV cron refresh |
-| `rankfin:{...params}` | `rankfin-service` | 5 min | Upload completion, MV cron refresh |
-
----
-
-## 9. Observability
-
-Application telemetry is exposed without coupling the API to a vendor-specific backend:
-
-*   `GET /metrics` exposes Prometheus metrics for HTTP latency, database and Redis operations, cache hit/miss rates, worker jobs, upload parsing, reports, and GeoJSON payload sizes.
-*   `GET /healthz` and `GET /ready` cover service health and readiness; `GET /live` provides a liveness probe.
-*   Pino JSON logs receive the request context from `request-context.ts`, and BullMQ workers use the same structured logger.
-*   OpenTelemetry instruments HTTP, PostgreSQL, Redis, and worker execution when tracing is enabled.
-*   Deployable alert rules and a dashboard are maintained in `monitoring/prometheus-rules.yml` and `monitoring/grafana-dashboard.json`.
-
----
-
-## 10. Authentication & Authorization
-
-Petakeu issues its own tokens for accounts in `users` ([ADR-013](adr/013-own-accounts-and-sessions.md)). `requireAuth` verifies the
-bearer token, then reads its session and account from the database. `requireRole` compares roles. `allowVisitors` marks routes
-that also answer people without an account, with role `public` and without rupiah.
-
-*   **Development**: `AUTH_DISABLED=true` makes everyone the administrator `dev-user`. Production refuses it.
-*   **Role Enforcement**: The hierarchy is `public` → `viewer` → `operator` → `admin`. Analytics reads require `viewer+`, target registration and approval submission/review require `operator+`, and approval/publish/period-lock actions require `admin`.
-*   **Report ownership**: `GET /api/reports` and `GET /api/reports/:id` return only the caller's own jobs (`report_jobs.requested_by = sub`) for non-admins; admins see all, and legacy (`NULL`) and scheduled (`system:scheduler`) jobs are admin-only.
-
-### Region Scoping
+The repository is a monorepo (Turborepo, pnpm):
+
+| Directory | Holds |
+| --- | --- |
+| `apps/web` | The app: React 19, Vite, Tailwind CSS 4, Leaflet, Recharts, React Query, React Router |
+| `apps/server` | The server: Express 5, raw SQL through `pg`, BullMQ, Zod, ExcelJS, pdfkit |
+| `apps/server/migrations` | Numbered SQL files. A released one never changes |
+| `apps/server/data` | Regions and boundaries of BPS, words that are no passwords |
+| `docker`, `docker-compose.*.yml`, `scripts` | Images, stacks, deployment, backup, and the tests that need containers |
+| `monitoring` | Prometheus rules, Alertmanager, Grafana dashboard, Loki, Tempo |
+
+## The server
+
+One image runs in four roles (`src/process.ts`):
+
+| Role | Does |
+| --- | --- |
+| `migrate` | Migrations, regions, buckets, the database role of the others; then it ends. Nothing starts before it has |
+| `api` | Answers requests. Keeps nothing, so there can be several |
+| `worker` | Reads uploads, makes reports, sends mails and webhooks, evaluates alerts, does what runs by the clock. There can be several |
+| `all` | Everything in one process, for development |
+
+A request passes `routes/v1` (who may), `controllers` (reads and checks the input), `services` (does it) and the database.
+Services are the only place with SQL. What a caller may see is part of each query, see [Region scoping](#region-scoping).
+
+Middleware, in order: a request id that goes into every log line and answer; metrics; security headers; allowed origins; request
+limits; body sizes. `middleware/audit.ts` writes down every change that a signed-in person makes. Errors are `AppError` with a
+message in Indonesian that says what to do; `utils/error-handler.ts` turns anything else into a sentence without details.
+
+| Address below `/api` | About |
+| --- | --- |
+| `/auth`, `/me`, `/users` | Signing in, own account, accounts of others |
+| `/geo`, `/regions`, `/analytics`, `/rank`, `/surplus-defisit`, `/defisitwatch`, `/rankfin` | Figures. `/geo/boundaries` has the shapes, which never change with a month |
+| `/uploads`, `/approvals`, `/region-aliases` | From a file to published figures |
+| `/fiscal-rules`, `/revenue-types`, `/analytics/targets` | What figures are compared and shared by |
+| `/alerts`, `/notifications` | What needs attention |
+| `/reports`, `/report-templates`, `/report-schedules`, `/print` | Reports |
+| `/saved-views` | Named filters |
+| `/audit-logs`, `/failed-work`, `/meta`, `/client-errors` | Running it |
+| `/api-keys`, `/webhooks`, `/integration/v1` | Other systems, see [Integration API](integration-api.md) |
+
+`src/integration/access-control.integration.test.ts` lists every route with the least role it needs, and fails when one is missing.
+What each route accepts is in `src/validators`, what it answers in `src/types`. This API is the app's own and changes with it; the one
+that other systems can rely on is the [Integration API](integration-api.md).
+
+## Figures
+
+1. **An upload** is stored as it came, then read by a worker in a thread with limits (`jobs/upload-reader.ts`): titles, units, months
+   across or down, several tables and sheets (`services/upload-layout.ts`). Each figure becomes a staged row.
+2. **Every row is checked** against regions, rules, locks and what is stored (`services/upload-validation.ts`). People correct rows,
+   leave them out, and accept each warning. Whether one row is right depends on the others, so the whole file is checked again
+   after each change and once more when it is saved.
+3. **Saving** writes `payments` and `revenue_targets`, with the share by the [fiscal rule](adr/012-fiscal-rules-and-one-revenue-model.md) of the month.
+   From then on people who are signed in see the figures, marked "Belum dipublikasikan".
+4. **Approval** goes from draft to review, approved and published, the last two by administrators, and the approval by somebody else than
+   the uploader. Only then visitors and other systems see them. Until a correction is published they keep seeing the figures before it.
+
+**There is one way to read revenue**: `services/revenue-read-model.ts`, over two materialized views. Map, analytics, rankings, reports,
+exports and alerts use it, so equal filters give equal totals. `NULL` means not reported and `0` a reported zero, everywhere. The views are
+refreshed when figures, publication or targets change, and every 15 minutes in case that failed. See [Performance](performance.md).
+
+Money is added up in SQL as `NUMERIC`, or in whole sen (`utils/money.ts`). Months are calendar months in Jakarta (`utils/period.ts`).
+
+**Comparisons, unusual amounts and projections** are computed with methods that can be explained in a sentence, see
+[ADR-015](adr/015-explainable-analysis.md).
+
+## Work in the background
+
+Three queues in Redis hold uploads, reports and alert evaluations, each tried three times. A job holds an id only; what is to be done is in the
+database, so a lost queue loses no work: `jobs/recurring.ts` finds what waits in the database and not in the queue, and puts it back.
+What broke for good is on "Pekerjaan Gagal", where an administrator tries it again.
+
+`jobs/recurring.ts` is also the one list of what runs by the clock. Several workers may run it at once: rows are taken with locks, and what must
+happen once has a unique key in the database.
+
+Mails and webhook calls wait in tables (`outgoing_mails`, `webhook_deliveries`), written in the transaction of what they are about. See
+[Notifications](notifications.md).
+
+**Reports** follow one layout for every format, from a template or from the kind of report. A browser in a container of its own draws the
+print page of the app into a PDF, with map and charts; pdfkit makes a plain one when that fails ([ADR-014](adr/014-reports-drawn-by-a-browser.md)).
+Excel files have a sheet "Data Impor" that can be uploaded again. Files are kept for 30 days, and handed out by the API after it has checked
+who asks. The storage itself is never open to anyone.
+
+## Caching
+
+`db/redis.ts` reads through the cache. Every key contains what the caller may see, the filter and a generation; any change to figures raises the
+generation, so no answer from before is found again. When many ask the same before it is there, one request works it out. While Redis is away,
+answers come from the database.
+
+Production has two servers: `redis` for queues, which refuses new work when it is full, and `cache`, which forgets the oldest.
+
+## The app
+
+`src/pages` has one file for each page, `src/hooks` the queries, `src/api/client.ts` every call to the server. Filters live in the address, so
+that every view can be reloaded and shared. Pages and Leaflet are loaded when they are needed.
+
+- **Signing in**: the access token is kept in memory, the one that renews it in a cookie that scripts cannot read (`lib/auth.ts`).
+- **Without a connection** the app opens and shows the last answers, with their date ([ADR-016](adr/016-reading-without-a-connection.md)).
+- **Mocks** (`src/mocks`) answer in browser tests and when `VITE_USE_MSW=true`. Recorded answers of the server keep them honest:
+  `api-contract.test.ts`. See [Working with mocks](MSW-DEVELOPMENT.md).
+
+## Observing it
+
+JSON logs with a request id, metrics at `/metrics`, traces with OpenTelemetry, and `/live`, `/ready` and `/healthz`. See
+[Error handling and observability](error-handling-observability.md).
+
+## Accounts
+
+See [Security](security.md) for the whole picture and [ADR-013](adr/013-own-accounts-and-sessions.md) for the reasons. `requireAuth` checks the token,
+then reads its session and account from the database for each request. `requireRole` compares roles: `public`, `viewer`, `operator`, `admin`.
+`allowVisitors` marks routes that also answer people without an account, with published figures and without rupiah.
+
+For development `AUTH_DISABLED=true` makes everyone the administrator `dev-user`. Production refuses it.
+
+## Region Scoping
 
 Accounts other than administrators can be limited to regions: rows in `user_region_scopes`, managed at `/admin/users`. Each row
 covers everything below it, so a province stands for all its kabupaten/kota. Without rows an account may work on all regions.
@@ -411,101 +164,4 @@ Scheduled system reports have no such limit.
 Everything is in `services/scope-service.ts`. `access-control.integration.test.ts` visits every route with every role, fails when
 a route is not listed there, and searches all answers to a limited account for traces of another region.
 
-Limits that remain: a changed scope takes up to 30 seconds to reach other server processes, and `AUTH_DISABLED=true` makes
-everyone an administrator.
-
----
-
-## 11. Deployment
-
-Deployment is containerized using **Docker Compose**, with environment-specific configurations:
-
-*   [`docker-compose.dev.yml`](file:///home/noah/project/petakeu/docker-compose.dev.yml): Mounts local source code for live hot-reloading across web and server.
-*   [`docker-compose.prod.yml`](file:///home/noah/project/petakeu/docker-compose.prod.yml): Multi-stage production builds with resource limits, Nginx static file serving, and production Redis settings.
-
-### Service Overview
-
-| Service Name | Base Image / Build Target | Exposed Ports | Internal Communication |
-| :--- | :--- | :--- | :--- |
-| `web` | `nginx:alpine` (Prod) / `vite` (Dev) | `80:80` / `5173:5173` | Communicates with `api` backend |
-| `api` | `node:20-alpine` | `4000:4000` | Connects to Postgres, Redis, and MinIO |
-| `postgres` | `postgis/postgis:16-3.4` | `5432:5432` | Relational database & spatial store |
-| `redis` | `redis:7-alpine` | `6379:6379` | BullMQ message broker |
-| `minio` | `quay.io/minio/minio` | `9000:9000`, `9001:9001` | S3 object storage server & console |
-
----
-
-## 12. Key Data Flows
-
-### Flow 1: Excel Data Upload & Ingestion
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Admin as Admin User
-    participant Client as React Web App
-    participant API as Express API
-    participant Storage as MinIO Storage
-    participant Queue as Redis (BullMQ)
-    participant Worker as Upload Worker
-    participant DB as Postgres DB
-
-    Admin->>Client: Select & upload Excel file
-    Client->>API: POST /api/uploads (multipart/form-data)
-    API->>API: Calculate SHA-256 hash & check duplicate
-    API->>Storage: Store raw file in 'uploads' bucket
-    API->>DB: INSERT INTO uploads (status='queued')
-    API->>Queue: Enqueue 'upload-processing' job
-    API-->>Client: Return upload ID & status 'queued'
-
-    Queue->>Worker: Consume upload job
-    Worker->>DB: UPDATE uploads SET status='processing'
-    Worker->>Worker: Parse sheet & validate headers
-    Worker->>DB: UPSERT INTO payments (period, amount, source)
-    Worker->>DB: CALL refresh_mv_payments_with_cut()
-    Worker->>DB: UPDATE uploads SET status='persisted'
-
-    loop Poll Status
-        Client->>API: GET /api/uploads/:id
-        API->>DB: Query status & summary
-        API-->>Client: Return status 'persisted'
-    end
-```
-
-### Flow 2: Async Report Generation & Download
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as User / Admin
-    participant Client as React Web App
-    participant API as Express API
-    participant Queue as Redis (BullMQ)
-    participant Worker as Report Worker
-    participant DB as Postgres DB
-    participant Storage as MinIO Storage
-
-    User->>Client: Request PDF / Excel Report
-    Client->>API: POST /api/reports/export (period, region_ids, format)
-    API->>DB: INSERT INTO report_jobs (status='queued')
-    API->>Queue: Enqueue 'report-generation' job
-    API-->>Client: Return job ID & status 'queued'
-
-    Queue->>Worker: Consume report job
-    Worker->>DB: UPDATE report_jobs SET status='processing'
-    Worker->>DB: Query mv_payments_with_cut & regions
-    Worker->>Worker: Render PDF (pdfkit) or Excel (exceljs)
-    Worker->>Storage: Save file to 'reports' bucket
-    Worker->>DB: UPDATE report_jobs SET file_key, status='completed'; message for the owner
-
-    loop Poll Job Status
-        Client->>API: GET /api/reports/:id
-        API->>DB: Query report_jobs status
-        API-->>Client: Return status 'completed'
-    end
-
-    User->>Client: Click download
-    Client->>API: GET /api/reports/:id/file
-    API->>Storage: Read file
-    API-->>Client: File
-```
+A changed scope takes up to 30 seconds to reach other server processes.

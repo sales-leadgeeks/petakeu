@@ -5,8 +5,8 @@ This document defines how AI coding agents should work within the Petakeu codeba
 ## Project Context
 
 Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indonesian regional fiscal revenue. It consists of:
-- `apps/web` — React 18 + Vite frontend (Leaflet maps, Recharts, React Query, Tailwind CSS v4)
-- `apps/server` — Express 4 + TypeScript backend (PostgreSQL + PostGIS, Redis + BullMQ, MinIO)
+- `apps/web` — React 19 + Vite frontend (Leaflet maps, Recharts, React Query, Tailwind CSS v4)
+- `apps/server` — Express 5 + TypeScript backend (PostgreSQL + PostGIS, Redis + BullMQ, S3 storage)
 
 ## Conventions
 
@@ -26,25 +26,26 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 - New endpoints must be behind `requireAuth` (and `requireRole`); use `allowVisitors` only for data the public may see. The integration API (`/api/integration/v1`) uses `requireApiKey` instead and gives published figures only
 
 ### Frontend Patterns
-- Page routes in `apps/web/src/pages/` and UI components in `apps/web/src/components/`
 - API client in `apps/web/src/api/client.ts` and React Query hooks in `apps/web/src/hooks/`
 - Reusable UI components in `apps/web/src/components/`
 - Pages (route-level) in `apps/web/src/pages/`
-- Styling: Tailwind CSS v4 with design tokens in `global.css`
+- Styling: Tailwind CSS v4 with design tokens in `global.css`; there is no Tailwind config file
+- Texts for users are in Bahasa Indonesia, also the errors of the API
 
 ### Database
 - PostgreSQL 16 + PostGIS 3.4
-- Tables: `regions`, `payments`, `uploads`, `report_jobs`, `_migrations`, `fiscal_alert_events`, `reporting_matrix_notes`, `saved_views`, `user_region_scopes`, `users`, `user_sessions`, `refresh_tokens`, `password_reset_tokens`, `user_recovery_codes`, `user_invites`, `user_identities`, `login_attempts`, `revenue_types`, `fiscal_rules`, `api_keys`, `webhooks`, `webhook_deliveries`
+- [Database Schema](docs/database-schema.md) lists every table and migration. A released migration never changes; a new one says in its header how to undo it by hand
+- `api` and `worker` connect as a role that can only read and write rows (`db/application-role.ts`): anything that changes tables belongs in a migration, and functions that refresh views run as their owner
 - Materialized views: `mv_payments_with_cut` over the view `payment_facts`, and `mv_monthly_figures` with its types added up and the targets (refreshed on confirm, on publish and every 15 minutes; the second also after a change to targets)
 - Read revenue only through `services/revenue-read-model.ts`; `null` means not reported, `0` means a reported zero
-- Always create a new migration file for schema changes (never edit existing ones)
+- Take rows from a queue with `= ANY(ARRAY(SELECT … LIMIT n FOR UPDATE SKIP LOCKED))`, never with `IN (SELECT …)`, which may ignore the limit
+- Months: `utils/period.ts` and `utils/db-period.ts`, never `toISOString()`. Money: `NUMERIC` in SQL or `utils/money.ts`, never sums of floats
 - The server loads region data at start; `pnpm seed:regions` does it by hand
 
 ### Testing
-- E2E tests: Playwright in `apps/web/e2e/`
-- Unit tests: Vitest
-- Run with `pnpm test` or workspace-specific commands
-- `pnpm test:performance` measures the budgets of [Performance](docs/performance.md)
+- [Testing](docs/testing-strategy.md) says which kind of test belongs where. `pnpm test` needs nothing, `pnpm test:integration` and `pnpm test:fullstack` need Docker
+- A new route needs an entry in `access-control.integration.test.ts` and `api-shapes.integration.test.ts`; its mock must then match (`api-contract.test.ts`)
+- Never skip or loosen a failing test
 
 ## Key Documentation
 
@@ -57,6 +58,8 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 - [Database Schema](docs/database-schema.md) — DDL reference
 - [Performance](docs/performance.md) — Budgets, measurements and how to find what is slow
 - [Integration API](docs/integration-api.md) — Keys, webhooks and the public contract
+- [Security](docs/security.md) — Who may do what, and what was decided
+- [CI, Releases and Deployment](docs/ci-cd-pipeline.md) — What CI checks and what to do when it fails
 
 ## graphify
 

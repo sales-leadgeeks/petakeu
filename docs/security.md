@@ -16,9 +16,10 @@ sessions are in [ADR-013](adr/013-own-accounts-and-sessions.md).
 than administrators can be limited to regions, see [Region Scoping](ARCHITECTURE.md#region-scoping).
 `access-control.integration.test.ts` lists every route with the least role it needs, and fails when a new route is missing there.
 
-**Approval needs a second person**: whoever uploaded, saved or submitted a file cannot approve it while there is another active
-administrator (`APPROVAL_BY_SECOND_PERSON=false` turns this off). Administrators can still act for each other by changing a
-colleague's address, password or second factor. Nothing prevents that, but all other administrators get a message about it.
+**Approval needs a second person**: whoever uploaded or saved a file cannot approve it while there is an active administrator who
+did neither (`APPROVAL_BY_SECOND_PERSON=false` turns this off). Administrators can still get around it: by changing a colleague's
+address, password or second factor, by making another administrator, or by being the only one left. Nothing prevents that, but the
+other administrators get a message about each of these, and so does whoever is no administrator any more.
 
 **Targets typed in by hand are public at once**, unlike those in a file. The audit trail has the former and the new amount.
 
@@ -56,7 +57,7 @@ colleague's address, password or second factor. Nothing prevents that, but all o
 | Whole API | 3,000 in 5 minutes | account, or address for visitors |
 | Signing in, codes, links | 100 failures in 10 minutes | address |
 | Asking for a reset link | 20 in an hour | address |
-| Uploads | 30 in 10 minutes, 200 in a day | account |
+| Uploads | 30 in 10 minutes, 500 in a day | account |
 | Integration API | what the key says; 100 in 10 minutes for keys that do not exist | key, or address |
 | Reports | 30 in 10 minutes | account |
 
@@ -78,8 +79,8 @@ name a network that visitors connect from, because then they could invent their 
 ## Files people upload
 
 - The content decides the type, not the name. Only `.xlsx` and CSV are read; the original name is never part of a storage path.
-- An `.xlsx` is unpacked once with limits before anything reads it: 150 MB, 2,000 parts, 650,000 cells including those of merged
-  areas (`services/workbook-guard.ts`). Sizes stated in the archive are not believed, and one that two programs could read
+- An `.xlsx` is unpacked once with limits before anything reads it: 150 MB, 2,000 parts, 650,000 cells with something in them and
+  2.5 million without, including those of merged areas (`services/workbook-guard.ts`). Sizes stated in the archive are not believed, and one that two programs could read
   differently is refused.
 - Files are read in a thread of its own with 1 GB of memory and two minutes (`jobs/upload-reader.ts`). Whatever is in a file,
   mails, reports and alerts go on.

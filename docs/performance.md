@@ -31,7 +31,7 @@ CI does not run this, because its computers are too different from one day to th
 
 ## What makes it fast
 
-- **Sums are made when figures change, not when somebody asks.** `mv_monthly_figures` has one row per region and month, `mv_payments_with_cut` one per type as well. See [Database schema](database-schema.md#9-payment_facts-mv_payments_with_cut-and-mv_monthly_figures). Refreshing both takes 2.4 seconds with five years of figures; confirming and publishing wait for it.
+- **Sums are made when figures change, not when somebody asks.** `mv_monthly_figures` has one row per region and month, `mv_payments_with_cut` one per type as well. See [Database schema](data-model.md#figures). Refreshing both takes 2.4 seconds with five years of figures; confirming and publishing wait for it.
 - **Answers are cached** until figures change. When many ask the same before it is there, one request works it out and the others wait.
 - **The cost of a query is in its plan.** The indexes were used well from the start. What was slow was found with `auto_explain`: JIT compilation of queries that ran for milliseconds, sorting thousands of rows by the name of their region, and a subquery that ran once for each of 17,000 rows.
 - **The map comes after the page.** Leaflet is loaded beside the data, and all files are compressed when the app is built.
