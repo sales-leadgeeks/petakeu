@@ -45,7 +45,7 @@ export function ReportingDetailDrawer({ selection, revenueTypes, onClose }: { se
           <p id="reporting-detail-title" className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Detail pelaporan</p>
           <h2 className="mt-1 text-lg font-extrabold text-slate-900 dark:text-slate-100">{selection.regionName}</h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {formatPeriod(selection.period)} · {REPORTING_STATUS_LABELS[selection.cell.status]}
+            {detail?.bpsCode && `Kode BPS ${detail.bpsCode} · `}{formatPeriod(selection.period)} · {REPORTING_STATUS_LABELS[selection.cell.status]}
           </p>
           {detail?.isPublished === false && (
             <p className="mt-2 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">

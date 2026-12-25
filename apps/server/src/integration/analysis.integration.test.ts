@@ -106,6 +106,21 @@ describe('analysis', () => {
     expect(overview.crossProvinceComparison.find((province) => province.provinceName === 'Jawa Tengah')?.growthPercentage).toBeNull();
   });
 
+  it('sums up the chosen months: received, target, missing reports and coverage of each province', async () => {
+    await importRows([
+      HEADER, row('3319', '2026-01', 100.1, 200), row('3319', '2026-02', 100.2, 200), row('3319', '2026-03', 0, 200), row('3320', '2026-01', 50), row('3578', '2026-02', 70, 100),
+    ], importer);
+    const { data } = (await get<{ data: AnalyticsOverview }>(`/analytics/overview?period=2026-04&from=2026-01&to=2026-04&provinceIds=${jateng}`)).body;
+    expect(data.kpis).toMatchObject({ grossTotal: 250.3, reportingExpected: 35 * 4, reportingSubmitted: 4 });
+    expect(data.targetVsActual).toMatchObject({ from: '2026-01', to: '2026-04', totalActual: 200.3, totalTarget: 600, achievementPercentage: 33.38 });
+    expect(data.targetVsActual.regions.slice(0, 2).map((region) => [region.regionName, region.grossAmount])).toEqual([['Kabupaten Kudus', 200.3], ['Kabupaten Jepara', 50]]);
+    // Exact sums; after the last report there is nothing to draw, not a flat line.
+    expect(data.monthlyTrend.map((month) => month.cumulative)).toEqual([{ actual: 150.1, target: 200 }, { actual: 250.3, target: 400 }, { actual: 250.3, target: 600 }, { actual: null, target: 600 }]);
+    expect(data.crossProvinceComparison).toMatchObject([{ provinceName: 'Jawa Tengah', grossAmount: 250.3, expectedReports: 140, submittedReports: 4, coveragePercentage: 2.86 }]);
+    expect(data.reportingMatrix.summary).toMatchObject({ expected: 140, reported: 4, missing: 136 });
+    expect(data.reportingMatrix.regions.filter((region) => region.total !== null).map((region) => [region.regionName, region.total])).toEqual([['Kabupaten Jepara', 50], ['Kabupaten Kudus', 200.3]]);
+  });
+
   it('flags amounts that are far from usual', async () => {
     const usual = listMonths(addMonths('2026-05', -8), '2026-04').flatMap((period, index) => [row('3319', period, 1000 + (index % 3) * 10), row('3320', period, 1000 + (index % 3) * 10)]);
     await importRows([HEADER, ...usual, row('3319', '2026-05', 9000), row('3320', '2026-05', 1015)], importer);

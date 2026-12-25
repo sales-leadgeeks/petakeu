@@ -14,10 +14,8 @@
   --color-chart-axis: #64748b;
   --color-chart-axis-strong: #475569;
   --color-chart-tooltip-border: #cbd5e1;
-  --color-chart-actual: #10b981;
-  --color-chart-actual-strong: #059669;
+  --color-chart-actual: #059669;
   --color-chart-target: #8b5cf6;
-  --color-chart-target-soft: #c4b5fd;
 }
 
 :root {
@@ -42,10 +40,8 @@
   --color-chart-axis: #94a3b8;
   --color-chart-axis-strong: #cbd5e1;
   --color-chart-tooltip-border: #475569;
-  --color-chart-actual: #34d399;
-  --color-chart-actual-strong: #10b981;
-  --color-chart-target: #a78bfa;
-  --color-chart-target-soft: #7c3aed;
+  --color-chart-actual: #10b981;
+  --color-chart-target: #8b5cf6;
   --color-bg: #020617;
   --color-surface: #0f172a;
   --color-surface-border: #1e293b;

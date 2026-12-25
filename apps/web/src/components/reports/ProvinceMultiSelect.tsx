@@ -126,7 +126,7 @@ export function ProvinceMultiSelect({
               >
                 <span
                   aria-hidden="true"
-                  className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] font-bold leading-none ${checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800"}`}
+                  className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] font-bold leading-none ${checked ? "border-emerald-600 bg-emerald-700 text-white" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800"}`}
                 >
                   {checked ? "✓" : ""}
                 </span>

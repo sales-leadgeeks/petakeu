@@ -7,9 +7,11 @@ import { useRegions } from "../hooks/useRegions";
 import { analyticsParamDefaults, mergeAnalyticsParams, parseAnalyticsParams, type AnalyticsParamValues } from "../lib/analytics-params";
 import { AMOUNT_BASIS_LABELS, RANKING_CRITERION_LABELS } from "../lib/labels";
 import { QueryState, queryStateProps } from "../components/ui/QueryState";
+import { ProvinceFilter } from "../components/reports/ProvinceFilter";
 import { RevenueTypeSelect } from "../components/ui/RevenueTypeSelect";
 import { Button } from "../components/ui/button";
-import { KpiCards } from "../components/analytics/KpiCards";
+import { ProvinceCoverage } from "../components/analytics/ProvinceCoverage";
+import { Scorecards } from "../components/analytics/Scorecards";
 import { MonthlyTrendChart } from "../components/analytics/MonthlyTrendChart";
 import { ProvinceComparison } from "../components/analytics/ProvinceComparison";
 import { RegionComparison } from "../components/analytics/RegionComparison";
@@ -19,7 +21,6 @@ import { TargetVarianceChart } from "../components/analytics/TargetVarianceChart
 import { AnomalyList } from "../components/analytics/AnomalyList";
 import { ForecastSection } from "../components/analytics/ForecastSection";
 import { PeriodComparison } from "../components/analytics/PeriodComparison";
-import { YtdTargetGauge } from "../components/analytics/YtdTargetGauge";
 import { SavedViewsMenu } from "../components/dashboard/SavedViewsMenu";
 import { hasAnalyticsData, formatPeriod, formatUpdatedAt, normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
 import { ScopeNotice } from "../components/ui/ScopeNotice";
@@ -37,10 +38,12 @@ const LABEL_CLASS = "text-xs font-bold text-slate-700 dark:text-slate-200";
 function AnalyticsFilters({
   values,
   provinces,
+  provincesStatus,
   onChange
 }: {
   values: AnalyticsParamValues;
   provinces: Array<{ id: string; name: string }>;
+  provincesStatus: "pending" | "error" | "success";
   onChange: (patch: Partial<AnalyticsParamValues>) => void;
 }) {
   return (
@@ -68,18 +71,10 @@ function AnalyticsFilters({
             {Object.entries(AMOUNT_BASIS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <label className={LABEL_CLASS}>
-          Provinsi
-          <select
-            multiple
-            value={values.provinceIds}
-            onChange={(event) => onChange({ provinceIds: [...event.target.selectedOptions].map((option) => option.value) })}
-            className={`${FIELD_CLASS} h-10 py-1 text-xs`}
-            aria-label="Pilih satu atau beberapa provinsi"
-          >
-            {provinces.map((province) => <option key={province.id} value={province.id}>{province.name}</option>)}
-          </select>
-        </label>
+        <div className={LABEL_CLASS}>
+          <span aria-hidden="true">Provinsi</span>
+          <ProvinceFilter options={provinces} value={values.provinceIds} onChange={(provinceIds) => onChange({ provinceIds })} status={provincesStatus} className={FIELD_CLASS} />
+        </div>
       </div>
     </section>
   );
@@ -111,13 +106,14 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
   );
   const [selectedCell, setSelectedCell] = useState<SelectedReportingCell | null>(null);
   const provincesQuery = useRegions({ level: "province" });
-  const query = useAnalytics({ ...values, period: analyticsPeriod, from: values.from || undefined, to: values.to || undefined });
-  const filters = <AnalyticsFilters values={values} provinces={provincesQuery.data ?? []} onChange={updateFilters} />;
+  // Comparisons and unusual amounts are about the last month of the range.
+  const query = useAnalytics({ ...values, period: values.to || analyticsPeriod, from: values.from || undefined, to: values.to || undefined });
+  const filters = <AnalyticsFilters values={values} provinces={provincesQuery.data ?? []} provincesStatus={provincesQuery.status} onChange={updateFilters} />;
 
   const data = query.data;
   const isEmpty = !data || !hasAnalyticsData(data);
   const state = queryStateProps(query, isEmpty);
-  const pageClass = "mx-auto max-w-[1500px] space-y-5 overflow-y-auto px-4 pb-10 pt-5 sm:px-6 lg:px-8";
+  const pageClass = "mx-auto max-w-[1500px] space-y-5 pb-10";
   if (state.isLoading || state.isError || state.isEmpty || !data) {
     return (
       <div className={pageClass}>
@@ -137,35 +133,33 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
 
   return (
     <div className={pageClass}>
-      <header className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:flex-row sm:items-end sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+      <header className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div>
           <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-emerald-700 dark:text-emerald-400">Analitik eksekutif</p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">Kinerja penerimaan daerah</h1>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">Tren, target, perbandingan wilayah, dan kepatuhan pelaporan dalam satu tampilan.</p>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-          <span>{formatPeriod(data.filters.period)}</span>
-          <span aria-hidden="true">•</span>
-          <span>{formatUpdatedAt(new Date(query.dataUpdatedAt).toISOString())}</span>
-          <SavedViewsMenu page="analytics" isPublic={false} />
-          <Button type="button" variant="outline" size="icon" aria-label="Muat ulang analitik" onClick={() => void query.refetch()}>
-            <RefreshCcw className={query.isFetching ? "h-4 w-4 animate-spin" : "h-4 w-4"} aria-hidden="true" />
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            <span className="font-bold text-slate-900 dark:text-slate-100">{data.filters.from === data.filters.to ? formatPeriod(data.filters.to) : `${formatPeriod(data.filters.from)} – ${formatPeriod(data.filters.to)}`}</span>
+            <span className="ml-2">Dimuat {formatUpdatedAt(new Date(query.dataUpdatedAt).toISOString())}</span>
+          </p>
+          <div className="flex items-center gap-2">
+            <SavedViewsMenu page="analytics" isPublic={false} />
+            <Button type="button" variant="outline" size="icon" aria-label="Muat ulang analitik" className="shrink-0" onClick={() => void query.refetch()}>
+              <RefreshCcw className={query.isFetching ? "h-4 w-4 animate-spin" : "h-4 w-4"} aria-hidden="true" />
+            </Button>
+          </div>
         </div>
       </header>
       <ScopeNotice />
 
-      <KpiCards kpis={data.kpis} period={data.filters.period} amountBasis={data.filters.amountBasis} anomalies={data.anomalies.length} />
-
       {filters}
+
+      <Scorecards data={data} />
 
       {query.isError && <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status">Data yang tampil adalah hasil terakhir; pembaruan terbaru gagal dimuat.</p>}
 
-      <PeriodComparison data={data.comparison} onModeChange={(comparison) => updateFilters({ comparison })} />
-      <AnomalyList data={data.anomalies} period={data.filters.period} />
-
-      <YtdTargetGauge yearToDate={data.yearToDate} />
-      <ForecastSection period={data.filters.period} provinceIds={values.provinceIds} revenueTypes={values.revenueTypes} />
 
       <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
         <MonthlyTrendChart data={data.monthlyTrend} amountBasis={data.filters.amountBasis} />
@@ -174,6 +168,10 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
 
       <RegionComparison topRegions={data.topRegions} bottomRegions={data.bottomRegions} criterion={data.filters.rankingCriterion} />
       <ProvinceComparison data={data.crossProvinceComparison} amountBasis={data.filters.amountBasis} comparison={data.comparison.mode} />
+      <PeriodComparison data={data.comparison} onModeChange={(comparison) => updateFilters({ comparison })} />
+      <AnomalyList data={data.anomalies} period={data.filters.period} />
+      <ForecastSection period={data.filters.period} provinceIds={values.provinceIds} revenueTypes={values.revenueTypes} />
+      <ProvinceCoverage data={data.crossProvinceComparison} />
       <ReportingMatrixTable data={data.reportingMatrix} onSelect={setSelectedCell} />
       <ReportingDetailDrawer selection={selectedCell} revenueTypes={values.revenueTypes} onClose={() => setSelectedCell(null)} />
     </div>

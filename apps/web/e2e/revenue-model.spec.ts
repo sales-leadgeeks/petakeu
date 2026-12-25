@@ -27,7 +27,8 @@ test.describe("missing, zero, unpublished and per-type figures", () => {
     await expect(page.getByTestId("kpi-gross")).toHaveText("Rp 12 jt");
     await page.getByRole("button", { name: "Lihat Analitik Lengkap" }).click();
     await expect(page.getByRole("combobox", { name: "Jenis penerimaan" })).toHaveValue("pkb");
-    await expect(page.locator("main")).toContainText("1 dari 6 kab/kota");
+    // January to August for six kabupaten/kota, of which one reported this type, once.
+    await expect(page.getByText("1 dari 48 sudah masuk")).toBeVisible();
     await page.goto(`/reports?${PARTIAL}&jenis=pkb`);
     await expect(page.getByTestId("province-total-row")).toContainText("Rp 12 jt");
   });

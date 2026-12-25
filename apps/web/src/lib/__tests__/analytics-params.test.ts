@@ -14,7 +14,7 @@ const UUID_B = "22222222-2222-4222-8222-222222222222";
 describe("parseAnalyticsParams", () => {
   it("returns defaults derived from the selected period when the URL has no filters", () => {
     expect(parseAnalyticsParams(new URLSearchParams("period=2024-09&region=Bandung"), "2024-09")).toEqual({
-      from: "2024-09",
+      from: "2024-01",
       to: "2024-09",
       provinceIds: [],
       ranking: "total",
@@ -25,7 +25,7 @@ describe("parseAnalyticsParams", () => {
   });
 
   it("normalises a quarter default period to its last month", () => {
-    expect(analyticsParamDefaults("2024-Q3").from).toBe("2024-09");
+    expect(analyticsParamDefaults("2024-Q3").to).toBe("2024-09");
   });
 
   it("reads valid values", () => {

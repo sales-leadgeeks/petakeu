@@ -61,7 +61,7 @@ test.describe("Dasbor peta", () => {
     await expect(page).toHaveURL(/parent=prov-35/);
     await expect(page.getByTestId("kpi-regions")).toContainText("1/1");
     await page.getByLabel("Bandingkan dengan").selectOption("mom");
-    await expect(page.getByRole("columnheader", { name: /MoM/ })).toBeVisible();
+    await expect(page.getByTestId("region-table").getByRole("columnheader", { name: /MoM/ })).toBeVisible();
 
     await page.reload();
     await expect(page.getByRole("navigation", { name: "Wilayah pada peta" })).toContainText("Jawa Timur");

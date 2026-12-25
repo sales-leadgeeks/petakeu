@@ -10,10 +10,12 @@ const STATUSES: ReportingStatus[] = ["reported", "delayed", "missing"];
 
 function buildMatrix(count: number): AnalyticsReportingMatrix {
   return {
+    summary: { expected: count * 2, reported: 0, missing: 0, delayed: 0, pending: 0, coveragePercentage: 0 },
     periods: PERIODS,
     regions: Array.from({ length: count }, (_, index) => ({
       regionId: `region-${index + 1}`,
       regionName: `Wilayah ${String(index + 1).padStart(3, "0")}`,
+      total: null,
       months: PERIODS.map((period, periodIndex) => ({
         period,
         status: STATUSES[(index + periodIndex) % STATUSES.length],
@@ -47,6 +49,21 @@ describe("ReportingMatrixTable", () => {
     expect(bodyRows()).toHaveLength(14);
     expect(screen.getByText("Berikutnya")).toBeDisabled();
   }, 15_000);
+
+  it("says for each region what it reported in total and what is left to do", () => {
+    const row = (regionName: string, total: number | null, cells: Array<[ReportingStatus, boolean?]>) => ({
+      regionId: regionName, regionName, total, months: cells.map(([status, hasValidationWarnings = false], index) => ({ period: PERIODS[index], status, actual: null, hasValidationWarnings }))
+    });
+    render(<ReportingMatrixTable onSelect={vi.fn()} data={{ ...buildMatrix(0), regions: [
+      row("Lengkap", 1_500_000_000, [["reported"], ["reported"]]), row("Ada peringatan", 0, [["reported"], ["reported", true]]), row("Kurang", null, [["missing"], ["delayed"]]), row("Belum waktunya", 5, [["reported"], ["pending"]])
+    ] }} />);
+    const text = (name: string) => screen.getByRole("rowheader", { name }).closest("tr")!.textContent;
+    expect(text("Lengkap")).toMatch(/Rp\s1,5\sM.*Lengkap$/);
+    expect(text("Ada peringatan")).toMatch(/Rp\s0.*Perlu dicek$/);
+    expect(text("Kurang")).toMatch(/—Belum 2$/);
+    expect(text("Belum waktunya")).toMatch(/Menunggu$/);
+    expect(screen.getByRole("button", { name: "Lihat detail Ada peringatan Agu 2025 (ada peringatan)" })).toBeInTheDocument();
+  });
 
   it("toggles aria-sort when a header is clicked and reorders rows", () => {
     render(<ReportingMatrixTable data={buildMatrix(5)} onSelect={vi.fn()} />);

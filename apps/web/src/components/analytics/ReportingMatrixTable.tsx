@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Search, TriangleAlert } from "lucide-react";
 
+import { Rupiah } from "../ui/Rupiah";
 import { SortableHeader } from "../ui/SortableHeader";
 import { TablePagination } from "../ui/TablePagination";
 import { paginate, sortRows, useSortState } from "../../lib/table";
@@ -30,12 +31,22 @@ const STATUS_CLASSES: Record<ReportingStatus, string> = {
   missing: "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
 };
 
+/** What the whole row says: complete, something to check, or how many reports are missing. */
+function rowStatus(cells: MatrixRow["cells"]): { label: string; tone: ReportingStatus } {
+  const count = (...statuses: ReportingStatus[]) => cells.filter((cell) => cell && statuses.includes(cell.status)).length;
+  const missing = count("missing", "delayed");
+  if (missing > 0) return { label: `Belum ${missing}`, tone: "missing" };
+  if (cells.some((cell) => cell?.hasValidationWarnings)) return { label: "Perlu dicek", tone: "delayed" };
+  return count("pending") > 0 ? { label: "Menunggu", tone: "pending" } : { label: "Lengkap", tone: "reported" };
+}
+
 function StatusCell({ cell }: { cell: AnalyticsReportingCell }) {
   return (
     <span className={`relative inline-flex min-w-20 justify-center rounded-lg border px-2 py-1 text-[11px] font-bold ${STATUS_CLASSES[cell.status]} ${cell.isPublished === false ? "border-dashed" : ""}`}
       title={cell.isPublished === false ? UNPUBLISHED_LABEL : undefined}
     >
       {REPORTING_STATUS_LABELS[cell.status]}
+      {cell.hasValidationWarnings && <TriangleAlert className="ml-1 h-3.5 w-3.5 text-amber-700 dark:text-amber-300" aria-hidden="true" />}
       {cell.hasNote && (
         <span
           className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-sky-500"
@@ -52,9 +63,10 @@ interface MatrixRow {
   region: AnalyticsReportingRow;
   cells: Array<AnalyticsReportingCell | undefined>;
   reportedCount: number;
+  status: ReturnType<typeof rowStatus>;
 }
 
-type MatrixSortKey = "region" | "reported" | `period:${string}`;
+type MatrixSortKey = "region" | "reported" | "total" | `period:${string}`;
 
 export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReportingMatrix; onSelect: (selection: SelectedReportingCell) => void }) {
   const [search, setSearch] = useState("");
@@ -75,7 +87,7 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
     () =>
       data.regions.map((region) => {
         const cells = data.periods.map((period) => region.months.find((cell) => cell.period === period));
-        return { region, cells, reportedCount: cells.filter((cell) => cell?.status === "reported").length };
+        return { region, cells, reportedCount: cells.filter((cell) => cell?.status === "reported").length, status: rowStatus(cells) };
       }),
     [data]
   );
@@ -87,6 +99,7 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
     return sortRows(filtered, sort.key, sort.dir, (row, key) => {
       if (key === "region") return row.region.regionName;
       if (key === "reported") return row.reportedCount;
+      if (key === "total") return row.region.total;
       const periodIndex = data.periods.indexOf(key.slice("period:".length));
       const status = row.cells[periodIndex]?.status;
       return status ? STATUS_RANK[status] : null;
@@ -98,7 +111,7 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
   return (
     <AnalyticsSection
       title="Matriks kepatuhan pelaporan"
-      description="Status pelaporan setiap kabupaten/kota. Garis putus-putus berarti datanya belum dipublikasikan."
+      description="Status pelaporan setiap kabupaten/kota. Garis putus-putus berarti datanya belum dipublikasikan, segitiga berarti ada peringatan saat impor. Pilih satu sel untuk rinciannya."
       eyebrow="Kepatuhan"
     >
       {data.regions.length === 0 ? (
@@ -134,19 +147,21 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
                       className="px-3 py-3 text-center font-extrabold"
                     />
                   ))}
+                  <SortableHeader label="Total" sortKey="total" sort={sort} onSort={toggleSort} firstDir="desc" align="right" className="px-3 py-3 text-right font-extrabold" />
+                  <th scope="col" className="px-3 py-3 font-extrabold">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {current.rows.length === 0 ? (
                   <tr>
-                    <td colSpan={data.periods.length + 2} className="px-4 py-6 text-center text-sm text-slate-500">
+                    <td colSpan={data.periods.length + 4} className="px-4 py-6 text-center text-sm text-slate-500">
                       Tidak ada wilayah yang cocok.
                     </td>
                   </tr>
                 ) : (
                   current.rows.map((row) => (
                     <tr key={row.region.regionId}>
-                      <th scope="row" className="sticky left-0 bg-white px-4 py-3 text-left font-bold text-slate-800 dark:bg-slate-900 dark:text-slate-100">{row.region.regionName}</th>
+                      <th scope="row" className="sticky left-0 min-w-36 bg-white sm:min-w-52 px-4 py-3 text-left font-bold text-slate-800 dark:bg-slate-900 dark:text-slate-100">{row.region.regionName}</th>
                       <td className="px-3 py-2 text-center font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                         {row.reportedCount}/{data.periods.length}
                       </td>
@@ -159,7 +174,7 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
                                 type="button"
                                 className="rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
                                 onClick={() => onSelect({ regionId: row.region.regionId, regionName: row.region.regionName, period, cell })}
-                                aria-label={`Lihat detail ${row.region.regionName} ${formatPeriod(period)}${cell.isPublished === false ? " (belum dipublikasikan)" : ""}${cell.hasNote ? " (ada catatan)" : ""}`}
+                                aria-label={`Lihat detail ${row.region.regionName} ${formatPeriod(period)}${cell.isPublished === false ? " (belum dipublikasikan)" : ""}${cell.hasValidationWarnings ? " (ada peringatan)" : ""}${cell.hasNote ? " (ada catatan)" : ""}`}
                               >
                                 <StatusCell cell={cell} />
                               </button>
@@ -169,6 +184,10 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
                           </td>
                         );
                       })}
+                      <td className="px-3 py-2 text-right font-semibold text-slate-900 dark:text-slate-100">{row.region.total === null ? "—" : <Rupiah value={row.region.total} />}</td>
+                      <td className="px-3 py-2">
+                        <span className={`inline-flex whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-bold ${STATUS_CLASSES[row.status.tone]}`}>{row.status.label}</span>
+                      </td>
                     </tr>
                   ))
                 )}

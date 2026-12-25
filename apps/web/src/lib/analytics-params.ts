@@ -39,7 +39,8 @@ const MAX_PROVINCE_IDS = 100;
 
 export function analyticsParamDefaults(defaultPeriod: string | undefined): AnalyticsParamValues {
   const period = normalizeAnalyticsPeriod(defaultPeriod) ?? "";
-  return { from: period, to: period, provinceIds: [], ranking: "total", amountBasis: "gross", revenueTypes: [], comparison: "yoy" };
+  // The year so far.
+  return { from: period && `${period.slice(0, 4)}-01`, to: period, provinceIds: [], ranking: "total", amountBasis: "gross", revenueTypes: [], comparison: "yoy" };
 }
 
 function parseMonth(raw: string | null, fallback: string): string {

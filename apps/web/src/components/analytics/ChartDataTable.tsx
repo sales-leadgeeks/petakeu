@@ -55,7 +55,7 @@ export function ChartDataTable<T>({ caption, columns, rows, getRowKey }: ChartDa
 /** "Tampilkan tabel | Grafik" switch; both buttons expose `aria-pressed`. */
 export function ChartViewToggle({ showTable, onChange }: { showTable: boolean; onChange: (showTable: boolean) => void }) {
   const base = "px-3 py-1.5 text-xs font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500";
-  const on = "bg-emerald-600 text-white";
+  const on = "bg-emerald-700 text-white";
   const off = "bg-white text-slate-600 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800";
   return (
     <div className="inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700" role="group" aria-label="Tampilan data">

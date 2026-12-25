@@ -49,15 +49,14 @@ export function ForecastSection({ period, provinceIds, revenueTypes }: ForecastS
   const without = new Map<ForecastReason, number>();
   for (const { reason } of data?.regions ?? []) if (reason) without.set(reason, (without.get(reason) ?? 0) + 1);
   const scale = Math.max(120, ...projected.map((region) => Math.min(200, region.achievement.high)));
-  const year = data?.period.slice(0, 4);
 
   return (
     <AnalyticsSection
-      title={`Proyeksi akhir tahun${year ? ` ${year}` : ""}`}
-      description={`Setoran sampai ${formatPeriod(data?.period)} dibagi dengan bagian setahun yang biasanya sudah masuk pada bulan ini di wilayah tersebut. Ini perkiraan, bukan realisasi.`}
+      title={`Proyeksi akhir tahun${period ? ` ${period.slice(0, 4)}` : ""}`}
+      description={`Setoran sampai ${formatPeriod(period)} dibagi dengan bagian setahun yang biasanya sudah masuk pada bulan ini di wilayah tersebut. Ini perkiraan, bukan realisasi.`}
       eyebrow="Proyeksi"
     >
-      <QueryState {...queryStateProps(query, !data?.regions.length)} loadingLabel="Menghitung proyeksi…" errorTitle="Proyeksi belum dapat dimuat" emptyTitle="Belum ada target tahun ini" emptyDescription="Proyeksi membandingkan perkiraan setoran setahun dengan target setahun. Isi target untuk 12 bulan di halaman Data.">
+      <QueryState {...queryStateProps(query, !data?.regions.length)} loadingLabel="Menghitung proyeksi…" errorTitle="Proyeksi belum dapat dimuat" emptyTitle="Belum ada target tahun ini" emptyDescription="Proyeksi membandingkan perkiraan setoran setahun dengan target setahun. Isi target untuk 12 bulan di halaman Target Pendapatan.">
         {data?.total && (
           <p className="mb-4 text-sm text-slate-700 dark:text-slate-200">
             {formatNumber(data.total.regions)} wilayah diperkirakan mencapai <strong className="tabular-nums">{formatAmount(data.total.projected)}</strong>, atau{" "}
@@ -66,7 +65,7 @@ export function ForecastSection({ period, provinceIds, revenueTypes }: ForecastS
         )}
         {projected.length > 0 && (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} role="region" aria-label="Proyeksi per wilayah">
-            <table className="w-full min-w-[760px] text-left text-xs">
+            <table className="w-full min-w-[820px] text-left text-xs">
               <caption className="sr-only">Proyeksi capaian target akhir tahun per wilayah, yang terendah lebih dulu</caption>
               <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                 <tr>
@@ -82,8 +81,8 @@ export function ForecastSection({ period, provinceIds, revenueTypes }: ForecastS
                 {(showAll ? projected : projected.slice(0, FIRST)).map((region) => (
                   <tr key={region.regionId} className="text-slate-700 dark:text-slate-300">
                     <th scope="row" className="px-4 py-3 text-left font-bold text-slate-900 dark:text-slate-100">{region.regionName}</th>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatAmount(region.toDate)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatAmount(region.target)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatAmount(region.toDate)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{formatAmount(region.target)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <span className="w-14 shrink-0 text-right font-bold tabular-nums text-slate-900 dark:text-slate-100">{formatPercent(region.achievement.projected)}</span>

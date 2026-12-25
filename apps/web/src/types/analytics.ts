@@ -47,6 +47,7 @@ export interface AnalyticsAnomaly extends Anomaly {
   provinceName?: string;
 }
 
+/** Of the chosen months together. */
 export interface AnalyticsKpis {
   /** Total of the reporting regions in the requested basis; null when none reported. */
   nationalTotal: number | null;
@@ -55,6 +56,7 @@ export interface AnalyticsKpis {
   netTotal: number | null;
   momGrowth: number | null;
   reportingCoverage: number;
+  /** One report per kabupaten/kota and month. */
   reportingExpected: number;
   reportingSubmitted: number;
   /** Reporting kabupaten/kota whose data is confirmed but not published yet. */
@@ -73,6 +75,8 @@ export interface AnalyticsYearToDate {
 export interface AnalyticsTrendPoint {
   period: string;
   actual: number | null;
+  /** Everything from the first month of the range up to this one; no amount after the last report. */
+  cumulative: { actual: number | null; target: number | null };
   target: number | null;
   /** Gross revenue of just what has a target; what the target should be compared with. */
   targetedGross: number | null;
@@ -81,13 +85,14 @@ export interface AnalyticsTrendPoint {
 }
 
 export interface AnalyticsTargetVsActual {
-  period: string;
+  from: string;
+  to: string;
   /** Gross revenue of what has a target; `kpis.grossTotal` is the total of all. */
   totalActual: number | null;
   totalTarget: number | null;
   variance: number | null;
   achievementPercentage: number | null;
-  /** Largest gross first; regions without a report last. Growth is year over year. */
+  /** Largest gross first; regions without a report last. */
   regions: AnalyticsRegionMetric[];
 }
 
@@ -103,8 +108,9 @@ export interface AnalyticsProvinceMetric {
   achievementPercentage: number | null;
   /** Against the period of `comparison`; null when it cannot be compared. */
   growthPercentage: number | null;
-  expectedRegencies: number;
-  reportedRegencies: number;
+  /** One per kabupaten/kota and month. */
+  expectedReports: number;
+  submittedReports: number;
   coveragePercentage: number;
 }
 
@@ -129,10 +135,13 @@ export interface AnalyticsReportingRow {
   regionId: string;
   regionName: string;
   provinceName?: string;
+  /** Of the range, in the requested basis. */
+  total: number | null;
   months: AnalyticsReportingCell[];
 }
 
 export interface AnalyticsReportingMatrix {
+  summary: { expected: number; reported: number; missing: number; delayed: number; pending: number; coveragePercentage: number };
   periods: string[];
   regions: AnalyticsReportingRow[];
 }
@@ -173,6 +182,7 @@ export interface ReportingValidationFinding {
 
 /** One matrix cell (`GET /analytics/reporting-matrix/:regionId/:period`). */
 export interface ReportingMatrixDetail {
+  bpsCode?: string;
   status: ReportingStatus;
   grossAmount: number | null;
   shareAmount: number | null;

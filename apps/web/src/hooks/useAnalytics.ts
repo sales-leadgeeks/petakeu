@@ -4,6 +4,7 @@ import { apiClient, type RevenueFilters } from "../api/client";
 import { normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
 
 import type { AnalyticsOverviewParams } from "../types/analytics";
+import type { ComparisonMode } from "../types/comparison";
 
 /** `/analytics/overview` for a period, range and filters. The server applies the same defaults for absent filters. */
 export function useAnalytics(params: AnalyticsOverviewParams, options: { enabled?: boolean } = {}) {
@@ -29,8 +30,8 @@ export function useAnalytics(params: AnalyticsOverviewParams, options: { enabled
 }
 
 /** The figures of one month. Map, reports and the top bar share the cache entry without a province. */
-export function useMonthOverview(period: string | undefined, revenueTypes: string[], options: { enabled?: boolean; provinceIds?: string[] } = {}) {
-  return useAnalytics({ period, from: period, to: period, revenueTypes, provinceIds: options.provinceIds }, { enabled: Boolean(period) && (options.enabled ?? true) });
+export function useMonthOverview(period: string | undefined, revenueTypes: string[], options: { enabled?: boolean; provinceIds?: string[]; comparison?: ComparisonMode } = {}) {
+  return useAnalytics({ period, from: period, to: period, revenueTypes, provinceIds: options.provinceIds, comparison: options.comparison }, { enabled: Boolean(period) && (options.enabled ?? true) });
 }
 
 /** Where the regions will stand at the end of the year of `period`. */

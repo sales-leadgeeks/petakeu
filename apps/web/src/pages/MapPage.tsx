@@ -85,7 +85,7 @@ export function MapPage({
 
   // Inside a province every panel is about that province.
   const provinceIds = useMemo(() => (mapView.parent ? [mapView.parent] : undefined), [mapView.parent]);
-  const analytics = useMonthOverview(period, revenueTypes, { enabled: !isPublic, provinceIds });
+  const analytics = useMonthOverview(period, revenueTypes, { enabled: !isPublic, provinceIds, comparison: mapView.comparison });
   const watchlist = useWatchlist(period, { revenueTypes, provinceIds });
   const league = useLeague(period, { revenueTypes, provinceIds });
   const provinces = useRegions({ level: "province" });

@@ -21,7 +21,7 @@ function expectAccessibleTable(caption: RegExp) {
 
 describe("chart table toggle", () => {
   it("MonthlyTrendChart switches to a captioned table and back", () => {
-    render(<MonthlyTrendChart data={[{ period: "2025-08", actual: 1_000_000, target: 2_000_000, targetedGross: 1_000_000, variance: -1_000_000, reportedRegencies: 3 }]} />);
+    render(<MonthlyTrendChart data={[{ period: "2025-08", actual: 1_000_000, cumulative: { actual: 1_000_000, target: 2_000_000 }, target: 2_000_000, targetedGross: 1_000_000, variance: -1_000_000, reportedRegencies: 3 }]} />);
     const showTable = screen.getByRole("button", { name: "Tampilkan tabel" });
     const showChart = screen.getByRole("button", { name: "Grafik" });
     expect(showTable).toHaveAttribute("aria-pressed", "false");
@@ -33,6 +33,22 @@ describe("chart table toggle", () => {
 
     fireEvent.click(showChart);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("adds the months up unless asked for each one, and leaves out what is not known yet", () => {
+    const month = { variance: null, reportedRegencies: 1 };
+    render(<MonthlyTrendChart data={[
+      { ...month, period: "2025-07", actual: 100, target: 150, targetedGross: 60, cumulative: { actual: 100, target: 150 } },
+      { ...month, period: "2025-08", actual: 200, target: 150, targetedGross: 200, cumulative: { actual: 300, target: 300 } },
+      { ...month, period: "2025-09", actual: null, target: 150, targetedGross: null, cumulative: { actual: null, target: 450 } }
+    ]} />);
+    expect(screen.getByText("Setoran kumulatif terhadap target")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tampilkan tabel" }));
+    expect(screen.getByRole("row", { name: /Agu 2025/ })).toHaveTextContent(/Rp\s300.*Rp\s300/);
+    expect(screen.getByRole("row", { name: /Sep 2025/ })).toHaveTextContent(/—.*Rp\s450/);
+    fireEvent.click(screen.getByRole("radio", { name: "Per bulan" }));
+    expect(screen.getByRole("row", { name: /Agu 2025/ })).toHaveTextContent(/Rp\s200.*Rp\s150/);
+    expect(screen.getByRole("columnheader", { name: "Realisasi yang bertarget" })).toBeInTheDocument();
   });
 
   it("TargetVarianceChart switches to a captioned table and back", () => {
@@ -48,7 +64,7 @@ describe("chart table toggle", () => {
   });
 
   it("compares targets with gross revenue only", () => {
-    render(<MonthlyTrendChart amountBasis="net" data={[{ period: "2025-08", actual: 850, target: 1000, targetedGross: 850, variance: 0, reportedRegencies: 1 }]} />);
+    render(<MonthlyTrendChart amountBasis="net" data={[{ period: "2025-08", actual: 850, cumulative: { actual: 850, target: 1000 }, target: 1000, targetedGross: 850, variance: 0, reportedRegencies: 1 }]} />);
     fireEvent.click(screen.getByRole("button", { name: "Tampilkan tabel" }));
     expect(screen.queryByRole("columnheader", { name: "Target" })).not.toBeInTheDocument();
     expect(screen.getByText(/Target hanya tersedia untuk basis bruto/)).toBeInTheDocument();

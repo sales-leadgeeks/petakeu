@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Area, AreaChart, CartesianGrid, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
+import { SegmentedToggle } from "../map/SegmentedToggle";
 import { Rupiah } from "../ui/Rupiah";
 import { AMOUNT_BASIS_LABELS } from "../../lib/labels";
 
@@ -10,6 +11,8 @@ import { formatAmount, formatPeriod } from "./analytics-utils";
 
 import type { AnalyticsAmountBasis, AnalyticsTrendPoint } from "../../types/analytics";
 
+const MODES = [{ value: "cumulative", label: "Kumulatif" }, { value: "monthly", label: "Per bulan" }] as const;
+
 interface MonthlyTrendChartProps {
   data: AnalyticsTrendPoint[];
   amountBasis?: AnalyticsAmountBasis;
@@ -17,6 +20,10 @@ interface MonthlyTrendChartProps {
 
 export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendChartProps) {
   const [showTable, setShowTable] = useState(false);
+  const [mode, setMode] = useState<"cumulative" | "monthly">("cumulative");
+  // One month has nothing to add up.
+  const cumulative = mode === "cumulative" && data.length > 1;
+  const points = cumulative ? data.map((point) => ({ ...point, ...point.cumulative })) : data;
   const hasData = data.some((point) => point.actual !== null || point.target !== null);
   // Targets are set on gross revenue; next to share or net they would mislead.
   const showTarget = amountBasis === "gross";
@@ -25,12 +32,17 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
 
   return (
     <AnalyticsSection
-      action={hasData ? <ChartViewToggle showTable={showTable} onChange={setShowTable} /> : undefined}
-      title="Tren pendapatan bulanan"
+      action={hasData ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {data.length > 1 && <SegmentedToggle label="Cara menjumlahkan" options={MODES} value={mode} onChange={setMode} size="sm" />}
+          <ChartViewToggle showTable={showTable} onChange={setShowTable} />
+        </div>
+      ) : undefined}
+      title={cumulative ? "Setoran kumulatif terhadap target" : "Setoran dan target tiap bulan"}
       description={
         showTarget
-          ? `Realisasi setoran dan target tiap bulan. Bulan tanpa laporan dibiarkan kosong.${partlyTargeted ? " Sebagian realisasi belum memiliki target; lihat tabel untuk realisasi yang bertarget." : ""}`
-          : `Realisasi ${AMOUNT_BASIS_LABELS[amountBasis].toLowerCase()} tiap bulan. Target hanya tersedia untuk basis bruto.`
+          ? `${cumulative ? `Jumlah sejak ${formatPeriod(data[0]?.period)}, sampai bulan terakhir yang dilaporkan.` : "Bulan tanpa laporan dibiarkan kosong."}${partlyTargeted ? ` Sebagian setoran belum memiliki target${cumulative ? "" : "; lihat tabel untuk setoran yang bertarget"}.` : ""}`
+          : `Setoran ${AMOUNT_BASIS_LABELS[amountBasis].toLowerCase()}. Target hanya tersedia untuk basis bruto.`
       }
       eyebrow="Tren"
     >
@@ -41,7 +53,7 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
       ) : showTable ? (
         <ChartDataTable
           caption="Data tren realisasi dan target pendapatan bulanan"
-          rows={data}
+          rows={points}
           getRowKey={(row) => row.period}
           columns={[
             { key: "period", header: "Periode", render: (row) => formatPeriod(row.period) },
@@ -49,7 +61,7 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
             ...(showTarget
               ? [{ key: "target", header: "Target", numeric: true, render: (row: AnalyticsTrendPoint) => <Rupiah value={row.target} compact={false} /> }]
               : []),
-            ...(partlyTargeted
+            ...(partlyTargeted && !cumulative
               ? [{ key: "targeted", header: "Realisasi yang bertarget", numeric: true, render: (row: AnalyticsTrendPoint) => <Rupiah value={row.targetedGross} compact={false} /> }]
               : []),
             { key: "reported", header: "Wilayah melapor", numeric: true, render: (row) => row.reportedRegencies }
@@ -58,7 +70,7 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
       ) : (
         <div className="h-72 w-full" role="img" aria-label="Grafik tren realisasi dan target pendapatan bulanan">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
+            <AreaChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
               <defs>
                 <linearGradient id="analytics-actual-fill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="var(--color-chart-actual)" stopOpacity={0.28} />
@@ -74,7 +86,7 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
                 contentStyle={{ borderRadius: 14, borderColor: "var(--color-chart-tooltip-border)", fontSize: 12 }}
               />
               <Legend formatter={(value) => (value === "actual" ? "Realisasi" : "Target")} wrapperStyle={{ fontSize: 12 }} />
-              <Area type="monotone" dataKey="actual" stroke="var(--color-chart-actual-strong)" strokeWidth={2.5} fill="url(#analytics-actual-fill)" dot={{ r: 3 }} />
+              <Area type="monotone" dataKey="actual" stroke="var(--color-chart-actual)" strokeWidth={2.5} fill="url(#analytics-actual-fill)" dot={{ r: 3 }} />
               {showTarget && <Line type="monotone" dataKey="target" stroke="var(--color-chart-target)" strokeWidth={2} strokeDasharray="6 5" dot={{ r: 2 }} />}
             </AreaChart>
           </ResponsiveContainer>

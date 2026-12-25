@@ -67,7 +67,7 @@ function unsupportedReason(file: File): string | null {
 }
 
 function stepClasses(active: boolean, complete: boolean): string {
-  if (active) return "border-emerald-600 bg-emerald-600 text-white";
+  if (active) return "border-emerald-600 bg-emerald-700 text-white";
   if (complete) return "border-emerald-200 bg-emerald-50 text-emerald-700";
   return "border-slate-200 bg-white text-slate-500";
 }

@@ -17,16 +17,16 @@ export function emptyOverview(period = "2025-08"): AnalyticsOverview {
       unpublishedRegencies: 0
     },
     yearToDate: { from: `${period.slice(0, 4)}-01`, to: period, totalActual: null, totalTarget: null, achievementPercentage: null },
-    monthlyTrend: [{ period, actual: null, target: null, targetedGross: null, variance: null, reportedRegencies: 0 }],
+    monthlyTrend: [{ period, actual: null, cumulative: { actual: null, target: null }, target: null, targetedGross: null, variance: null, reportedRegencies: 0 }],
     topRegions: [],
     bottomRegions: [],
-    targetVsActual: { period, totalActual: null, totalTarget: null, variance: null, achievementPercentage: null, regions: [] },
+    targetVsActual: { from: period, to: period, totalActual: null, totalTarget: null, variance: null, achievementPercentage: null, regions: [] },
     crossProvinceComparison: [],
     comparison: {
       mode: "yoy", current: { from: period, to: period }, previous: { from: "2024-08", to: "2024-08" },
       total: { current: null, previous: null, percentage: null, reason: "not_reported" }, regions: []
     },
     anomalies: [],
-    reportingMatrix: { periods: [period], regions: [] }
+    reportingMatrix: { summary: { expected: 514, reported: 0, missing: 514, delayed: 0, pending: 0, coveragePercentage: 0 }, periods: [period], regions: [] }
   };
 }

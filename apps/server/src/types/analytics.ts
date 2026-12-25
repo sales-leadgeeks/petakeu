@@ -98,23 +98,26 @@ export interface AnalyticsProvinceComparison {
   provinceId?: string;
   provinceName: string;
   actual: number | null;
-  /** Gross, regional share (potongan Pemda) and net amounts for `period`, independent of `amountBasis`. */
+  /** Gross, regional share (potongan Pemda) and net amounts of the range, independent of `amountBasis`. */
   grossAmount: number | null;
   shareAmount: number | null;
   netAmount: number | null;
   target: number | null;
   variance: number | null;
   achievementPercentage: number | null;
-  /** Against the same month a year earlier. */
+  /** Of the last month, against the period of `comparison`; null when it cannot be compared. */
   growthPercentage: number | null;
-  expectedRegencies: number;
-  reportedRegencies: number;
+  /** One per kabupaten/kota and month. */
+  expectedReports: number;
+  submittedReports: number;
   coveragePercentage: number;
 }
 
 export interface AnalyticsMonthlyTrendPoint {
   period: string;
   actual: number | null;
+  /** Everything from the first month of the range up to this one. */
+  cumulative: { actual: number | null; target: number | null };
   target: number | null;
   /** Gross revenue of just what has a target; what the target should be compared with. */
   targetedGross: number | null;
@@ -144,6 +147,8 @@ export interface ReportingMatrixRegion {
   regionName: string;
   provinceId?: string;
   provinceName?: string;
+  /** Of the range, in the requested basis. */
+  total: number | null;
   months: ReportingMatrixCell[];
 }
 
@@ -233,7 +238,8 @@ export interface AnalyticsRankingsResponse {
 }
 
 export interface AnalyticsTargetVsActual {
-  period: string;
+  from: string;
+  to: string;
   /** Gross revenue of what has a target; `kpis.grossTotal` is the total of all. */
   totalActual: number | null;
   totalTarget: number | null;
@@ -266,9 +272,9 @@ export interface AnalyticsOverviewKpis {
   netTotal: number | null;
   momGrowth: number | null;
   reportingCoverage: number;
-  /** Regencies/cities in scope for the period (denominator of `reportingCoverage`). */
+  /** One report per regency/city in scope and month of the range (denominator of `reportingCoverage`). */
   reportingExpected: number;
-  /** Regencies/cities with at least one payment reported for the period. */
+  /** How many of them arrived. */
   reportingSubmitted: number;
   /** Reporting regencies/cities whose data is confirmed but not published yet. */
   unpublishedRegencies: number;

@@ -18,7 +18,8 @@ vi.mock("../../hooks/useAnalytics", () => ({
   },
   useForecast: () => analyticsState.forecast
 }));
-vi.mock("../../hooks/useRegions", () => ({ useRegions: () => ({ data: [] }) }));
+const regions = vi.hoisted(() => ({ current: [] as Array<{ id: string; name: string }> }));
+vi.mock("../../hooks/useRegions", () => ({ useRegions: () => ({ data: regions.current, status: "success" }) }));
 vi.mock("../../components/dashboard/SavedViewsMenu", () => ({ SavedViewsMenu: () => null }));
 vi.mock("../../hooks/useRevenueTypes", () => ({ useRevenueTypes: () => ({ data: [{ code: "pkb", name: "PKB" }] }) }));
 vi.mock("../../api/client", () => ({
@@ -33,17 +34,18 @@ vi.mock("../../api/client", () => ({
 function overview(): AnalyticsOverview {
   return {
     ...emptyOverview("2025-08"),
-    monthlyTrend: [{ period: "2025-08", actual: 100, target: 200, targetedGross: 100, variance: -100, reportedRegencies: 1 }],
+    monthlyTrend: [{ period: "2025-08", actual: 100, cumulative: { actual: 100, target: 200 }, target: 200, targetedGross: 100, variance: -100, reportedRegencies: 1 }],
     topRegions: [regionMetric({ regionName: "Kota Contoh", rankingValue: 12.5 })],
     crossProvinceComparison: [
       {
         provinceId: "p1", provinceName: "Bali", actual: null, grossAmount: null, shareAmount: null, netAmount: null, target: 500, variance: null,
-        achievementPercentage: null, growthPercentage: null, expectedRegencies: 9, reportedRegencies: 0, coveragePercentage: 0
+        achievementPercentage: null, growthPercentage: null, expectedReports: 9, submittedReports: 0, coveragePercentage: 0
       }
     ],
     reportingMatrix: {
+      summary: { expected: 9, reported: 1, missing: 7, delayed: 1, pending: 0, coveragePercentage: 11.11 },
       periods: ["2025-08"],
-      regions: [{ regionId: "r1", regionName: "Kota Contoh", months: [{ period: "2025-08", status: "reported", actual: 1000, isPublished: false }] }]
+      regions: [{ regionId: "r1", regionName: "Kota Contoh", total: 1000, months: [{ period: "2025-08", status: "reported", actual: 1000, isPublished: false }] }]
     }
   };
 }
@@ -86,10 +88,10 @@ describe("AnalyticsPage", () => {
     const shown = analyticsState.result.data as AnalyticsOverview;
     ready({ ...shown, filters: { ...shown.filters, rankingCriterion: "growth" } });
     renderWithProviders(<AnalyticsPage period="2025-08" />, { initialEntries: ["/analytics?rank=growth"] });
-    expect(screen.getByText("Belum lapor", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Belum lapor", { selector: "dd" })).toBeInTheDocument();
     const bali = within(screen.getByLabelText("Tabel perbandingan analitik")).getByRole("row", { name: /Bali/ });
-    expect(bali).toHaveTextContent("0/9 (0%)");
     expect(bali).not.toHaveTextContent("Rp 0");
+    expect(within(screen.getByRole("region", { name: "Tabel kelengkapan laporan" })).getByRole("row", { name: /Bali/ })).toHaveTextContent(/^Bali9090%$/);
     expect(screen.getByText(/menurut pertumbuhan pada rentang terpilih/)).toBeInTheDocument();
     expect(screen.getByText("+12,5%")).toBeInTheDocument();
   });
@@ -98,6 +100,34 @@ describe("AnalyticsPage", () => {
     renderWithProviders(<AnalyticsPage period="2025-08" />, { initialEntries: ["/analytics?basis=net"] });
     fireEvent.change(screen.getByRole("combobox", { name: "Jenis penerimaan" }), { target: { value: "pkb" } });
     expect(analyticsState.params).toMatchObject({ revenueTypes: ["pkb"], amountBasis: "net" });
+  });
+
+  it("starts with the year so far and says what is missing", () => {
+    const base = overview();
+    ready({
+      ...base, filters: { ...base.filters, from: "2025-01" },
+      kpis: { ...base.kpis, nationalTotal: 12e9, reportingExpected: 9, reportingSubmitted: 1, reportingCoverage: 11.11, unpublishedRegencies: 2 },
+      targetVsActual: { ...base.targetVsActual, totalActual: 9e9, totalTarget: 10e9, variance: -1e9, achievementPercentage: 90 }
+    });
+    renderWithProviders(<AnalyticsPage period="2025-08" />);
+    expect(analyticsState.params).toMatchObject({ from: "2025-01", to: "2025-08", period: "2025-08" });
+    const card = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement!;
+    expect(card("Setoran diterima (bruto)")).toHaveTextContent(/Rp\s12\sM2 wilayah memuat data yang belum dipublikasikan/);
+    expect(card("Capaian target")).toHaveTextContent(/90%kurang Rp\s1\sM dari target/);
+    expect(card("Laporan belum masuk")).toHaveTextContent("81 dari 9 sudah masuk (11,1%)");
+    expect(card("Provinsi melapor")).toHaveTextContent("0/1");
+    // Another end of the range is also the month that comparisons are about.
+    fireEvent.change(screen.getByLabelText("Sampai"), { target: { value: "2025-06" } });
+    expect(analyticsState.params).toMatchObject({ to: "2025-06", period: "2025-06" });
+  });
+
+  it("narrows to provinces chosen from a list behind a button", async () => {
+    regions.current = [{ id: "prov-33", name: "Jawa Tengah" }, { id: "prov-35", name: "Jawa Timur" }];
+    renderWithProviders(<AnalyticsPage period="2025-08" />);
+    fireEvent.click(screen.getByRole("button", { name: "Provinsi: Semua provinsi" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Jawa Timur/ }));
+    expect(analyticsState.params).toMatchObject({ provinceIds: ["prov-35"] });
+    expect(screen.getByLabelText("Provinsi: Jawa Timur")).toBeInTheDocument();
   });
 
   it("compares with the period of choice and gives a reason where it cannot", () => {

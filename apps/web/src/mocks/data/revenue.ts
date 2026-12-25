@@ -444,12 +444,17 @@ export function buildChoropleth(dataset: ScenarioDataset, period: string, filter
 
 function buildMatrix(dataset: ScenarioDataset, regions: Regency[], params: MockOverviewParams, now: Date): AnalyticsReportingMatrix {
   const periods = listMonths(params.from, params.to);
+  const rows = regions.flatMap(({ regionId }) => periods.map((period) => reportingStatus(period, windowOf(dataset, regionId, period, period, params).gross !== null, now)));
+  const count = (status: ReportingStatus) => rows.filter((row) => row === status).length;
+  const counts = { reported: count("reported"), missing: count("missing"), delayed: count("delayed"), pending: count("pending") };
   return {
     periods,
+    summary: { ...counts, expected: rows.length, coveragePercentage: percentOf(counts.reported, rows.length) ?? 0 },
     regions: regions.map(({ regionId, regionName, provinceName }) => ({
       regionId,
       regionName,
       provinceName,
+      total: windowOf(dataset, regionId, params.from, params.to, params)[params.amountBasis],
       months: periods.map((period) => {
         const window = windowOf(dataset, regionId, period, period, params);
         return {
@@ -472,17 +477,14 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
   const at = (from: string, to: string = from) => regions.map((regency) => windowOf(dataset, regency.regionId, from, to, params));
   const total = (windows: Window[], field: "gross" | "share" | "net") => sumKnown(windows.map((window) => window[field]));
   const months = monthCount(params.from, params.to);
-  const lastYear = addPeriodMonths(params.period, -12);
   const january = `${params.period.slice(0, 4)}-01`;
 
-  const current = at(params.period);
-  const previousYear = at(lastYear);
   const range = at(params.from, params.to);
   const previousRange = at(addPeriodMonths(params.from, -months), addPeriodMonths(params.to, -months));
-  const targets = targetTotals(current);
+  const targets = targetTotals(range);
   const yearTargets = targetTotals(at(january, params.period));
   const rangeMetrics = regions.map((regency, index) => metricOf(regency, range[index], previousRange[index], basis, months));
-  const reported = current.filter((window) => window.gross !== null);
+  const submitted = range.reduce((sum, window) => sum + window.reportedMonths, 0);
 
   const mode = params.comparison ?? "yoy";
   const windows = comparisonWindows(params.period, mode, addPeriodMonths);
@@ -494,9 +496,9 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
   const crossProvinceComparison = provinceIds
     .map((provinceId): AnalyticsProvinceMetric => {
       const members = regions.flatMap((regency, index) => (regency.provinceId === provinceId ? [index] : []));
-      const own = members.map((index) => current[index]);
+      const own = members.map((index) => range[index]);
       const provinceTargets = targetTotals(own);
-      const reportedRegencies = own.filter((window) => window.gross !== null).length;
+      const [expectedReports, submittedReports] = [own.length * months, own.reduce((sum, window) => sum + window.reportedMonths, 0)];
       return {
         provinceId,
         provinceName: regions[members[0]].provinceName ?? "Provinsi tidak diketahui",
@@ -508,9 +510,9 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
         variance: provinceTargets.variance,
         achievementPercentage: provinceTargets.achievementPercentage,
         growthPercentage: change(members).percentage,
-        expectedRegencies: members.length,
-        reportedRegencies,
-        coveragePercentage: percentOf(reportedRegencies, members.length) ?? 0
+        expectedReports,
+        submittedReports,
+        coveragePercentage: percentOf(submittedReports, expectedReports) ?? 0
       };
     })
     .sort((left, right) => left.provinceName.localeCompare(right.provinceName, "id"));
@@ -518,32 +520,34 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
   return {
     filters: { ...params, rankingCriterion: params.ranking },
     kpis: {
-      nationalTotal: total(current, basis),
-      grossTotal: total(current, "gross"),
-      shareTotal: total(current, "share"),
-      netTotal: total(current, "net"),
+      nationalTotal: total(range, basis),
+      grossTotal: total(range, "gross"),
+      shareTotal: total(range, "share"),
+      netTotal: total(range, "net"),
       momGrowth: change(everyone, comparisonWindows(params.period, "mom", addPeriodMonths)).percentage,
-      reportingCoverage: percentOf(reported.length, regions.length) ?? 0,
-      reportingExpected: regions.length,
-      reportingSubmitted: reported.length,
-      unpublishedRegencies: reported.filter((window) => window.isPublished === false).length
+      reportingCoverage: percentOf(submitted, regions.length * months) ?? 0,
+      reportingExpected: regions.length * months,
+      reportingSubmitted: submitted,
+      unpublishedRegencies: range.filter((window) => window.isPublished === false).length
     },
     yearToDate: { from: january, to: params.period, totalActual: yearTargets.gross, totalTarget: yearTargets.target, achievementPercentage: yearTargets.achievementPercentage },
     monthlyTrend: listMonths(params.from, params.to).map((period) => {
       const windows = at(period);
       const monthTargets = targetTotals(windows);
-      return { period, actual: total(windows, basis), target: monthTargets.target, targetedGross: monthTargets.gross, variance: monthTargets.variance, reportedRegencies: windows.filter((window) => window.gross !== null).length };
+      const soFar = at(params.from, period);
+      return { period, actual: total(windows, basis), cumulative: { actual: dataset.payments.some((record) => record.period >= period && record.period <= params.to) ? total(soFar, basis) : null, target: targetTotals(soFar).target }, target: monthTargets.target, targetedGross: monthTargets.gross, variance: monthTargets.variance, reportedRegencies: windows.filter((window) => window.gross !== null).length };
     }),
     topRegions: rank(rangeMetrics, params.ranking).slice(0, TOP_LIMIT),
     bottomRegions: rank(rangeMetrics, params.ranking, true).slice(0, TOP_LIMIT),
     targetVsActual: {
-      period: params.period,
+      from: params.from,
+      to: params.to,
       totalActual: targets.gross,
       totalTarget: targets.target,
       variance: targets.variance,
       achievementPercentage: targets.achievementPercentage,
       regions: regions
-        .map((regency, index) => metricOf(regency, current[index], previousYear[index], basis, 1))
+        .map((regency, index) => metricOf(regency, range[index], previousRange[index], basis, months))
         .sort((left, right) => (right.grossAmount ?? -1) - (left.grossAmount ?? -1) || left.regionName.localeCompare(right.regionName, "id"))
     },
     crossProvinceComparison,
@@ -585,6 +589,7 @@ export function buildReportingDetail(dataset: ScenarioDataset, regionId: string,
   if (!regencies([]).some((regency) => regency.regionId === regionId)) return null;
   const window = windowOf(dataset, regionId, period, period, { revenueTypes, provinceIds: [] });
   return {
+    bpsCode: allRegions.find((region) => region.id === regionId)?.code,
     status: reportingStatus(period, window.gross !== null, now),
     grossAmount: window.gross,
     shareAmount: window.share,
