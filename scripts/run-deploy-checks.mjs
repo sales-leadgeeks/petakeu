@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { appendFile, cp, readFile, writeFile } from "node:fs/promises";
+import { appendFile, cp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createEvidence, rootDir } from "./lib/isolated-stack.mjs";
@@ -86,7 +86,12 @@ try {
     await writeFile(path.join(clone, "docker-compose.own.yml"), "services:\n  api: { deploy: { resources: { limits: { memory: 700M } } } }\n  backup-volumes: { entrypoint: [\"false\"] }\n");
     await appendFile(stack.env.ENV_FILE, "COMPOSE_FILE=docker-compose.prod.yml:docker-compose.own.yml\n");
     await stack.compose(["stop", "backup"], { logFile: "stop-backup.log" });
+    // The version that installed this server did not know every secret.
+    const secret = path.join(stack.settings.SECRETS_DIR, "app_database_password");
+    await rm(secret);
     const { output } = await deploy("second.log", "--no-pull", second);
+    assert.match(output, /made \S*app_database_password/);
+    assert.ok((await readFile(secret, "utf8")).length >= 32);
     assert.match(output, /Not everything else starts/);
     const { stdout: api } = await stack.compose(["ps", "--quiet", "api"], { capture: true });
     assert.equal((await evidence.run("docker", ["inspect", "--format", "{{.HostConfig.Memory}}", api.trim()], { capture: true })).stdout.trim(), String(700 * 1024 * 1024));
@@ -113,6 +118,11 @@ try {
     await assert.rejects(deploy("unknown.log", "--no-pull", "v9.9.9"), /There is no version v9\.9\.9|exited with/);
     await git("tag", "v0.0.5-test");
     await assert.rejects(deploy("no-images.log", "v0.0.5-test"), /Nothing was changed/);
+    // Nor does one whose secrets cannot be made.
+    stack.env.SECRETS_DIR = "/dev/null/secrets";
+    await assert.rejects(deploy("no-secrets.log", "--no-pull", "v0.0.5-test"), /secrets and settings that v0\.0\.5-test needs could not be made/);
+    delete stack.env.SECRETS_DIR;
+    assert.equal(await git("rev-parse", "HEAD"), await git("rev-parse", `${second}^{commit}`));
     assert.equal((await stack.compose(["ps", "--quiet"], { capture: true })).stdout, before);
     assert.match(await readFile(stack.env.ENV_FILE, "utf8"), new RegExp(`PETAKEU_VERSION=${second}\n$`));
   });

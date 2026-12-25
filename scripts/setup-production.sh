@@ -4,20 +4,20 @@
 #   scripts/setup-production.sh petakeu.example.go.id
 #
 # Makes `secrets/` with random values and `.env` with the address of the site.
-# Nothing that exists is changed, so it is safe to run again, and right to do so
-# after an update that needs a new secret.
+# Nothing that exists is changed, so it is safe to run again. deploy.sh does so for
+# every version, without the host name, which the settings have by then.
 set -eu
 
+usage() {
+  echo "Usage: $0 <host name of the site, such as petakeu.example.go.id>" >&2
+  exit 2
+}
 host=${1:-}
-case "$host" in
-  "" | -* | *[!a-zA-Z0-9.:-]*)
-    echo "Usage: $0 <host name of the site, such as petakeu.example.go.id>" >&2
-    exit 2
-    ;;
-esac
+case "$host" in -* | *[!a-zA-Z0-9.:-]*) usage ;; esac
 cd "$(dirname "$0")/.."
 command -v openssl > /dev/null || { echo "openssl is missing. Install it first" >&2; exit 1; }
 . scripts/lib/production.sh
+[ -n "$host" ] || [ -e "$settings" ] || usage
 
 dir=$(setting SECRETS_DIR)
 dir=${dir:-secrets}
@@ -71,8 +71,10 @@ line() {
   echo "added $1 to $settings"
 }
 line COMPOSE_FILE docker-compose.prod.yml
-line SITE_ADDRESS "$host"
-line APP_PUBLIC_URL "https://$host"
+if [ -n "$host" ]; then
+  line SITE_ADDRESS "$host"
+  line APP_PUBLIC_URL "https://$host"
+fi
 line SERVER_ID "petakeu-$(random 4)"
 # Visitors over IPv6 have addresses of their own only when the network of the containers knows it.
 ipv6=false
