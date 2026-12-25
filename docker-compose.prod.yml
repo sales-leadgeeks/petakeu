@@ -67,6 +67,8 @@ services:
           memory: 512M
 
   api:
+    # Time to finish the mail or the report at hand.
+    stop_grace_period: 90s
     build:
       context: .
       dockerfile: apps/server/Dockerfile

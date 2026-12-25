@@ -310,9 +310,9 @@ describe("upload workflow", () => {
     await expect(getPgPool().query("DELETE FROM payments WHERE period = '2026-02-01'")).resolves.toBeDefined();
   });
 
-  it("evaluates alerts once per saved month up to now, and survives a queue outage", async () => {
+  it("evaluates alerts for the saved months and the six whose scores they count in, up to now, and survives a queue outage", async () => {
     await importRows([HEADER, line("3319", "2026-01", 1), line("3320", "2026-01", 1), line("3319", "2099-01", 1)]);
-    expect(enqueueAlertEvaluation.mock.calls).toEqual([["2026-01"]]);
+    expect(enqueueAlertEvaluation.mock.calls.flat()).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07"]);
     enqueueAlertEvaluation.mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
     await expect(importRows([HEADER, line("3321", "2026-01", 1)])).resolves.toBeDefined();
   });

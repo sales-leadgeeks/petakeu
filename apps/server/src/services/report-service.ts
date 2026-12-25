@@ -1,6 +1,10 @@
 import { getPgPool } from '../db/postgres';
-import { getQueue, putBackIfLost } from '../jobs/queues';
+import { inTransaction } from '../db/transaction';
+import { MAX_REQUEUES, VANISHED, getQueue, isOnItsWay, putInQueue } from '../jobs/queues';
 import { logger } from '../utils/logger';
+
+import { SYSTEM_FAILURE, failReport, type FinishedReport } from './report-delivery-service';
+import { assertRequestedRegions } from './scope-service';
 
 import type { ReportActor, ReportJob, ReportListOptions, ReportRequest, ReportStatus } from '../types/report';
 import type { Queryable } from '../types/database';
@@ -59,7 +63,7 @@ export async function insertReport(
 /** Asks a worker to make the report. When Redis is away, `requeueLostReports` does it later. */
 export async function queueReport(jobId: string): Promise<void> {
   try {
-    await getQueue('reports').add('generate-report', { jobId }, { jobId });
+    await putInQueue(getQueue('reports'), 'generate-report', jobId, { jobId });
   } catch (err) {
     logger.error({ err, jobId }, '[reports] Queue unavailable; the report will be queued later');
   }
@@ -71,15 +75,39 @@ export async function enqueueReport(request: ReportRequest, actor: Pick<ReportAc
   return job!;
 }
 
-/** Puts back reports that wait in the database but not in the queue: Redis was away, or lost its memory. */
+/** Puts back reports that wait in the database but not in the queue. */
 export async function requeueLostReports(): Promise<number> {
-  const { rows } = await getPgPool().query<{ id: string }>(
-    `SELECT id::text FROM report_jobs WHERE status IN ('queued', 'processing') AND updated_at < NOW() - INTERVAL '5 minutes' ORDER BY updated_at LIMIT 200`,
+  const { rows } = await getPgPool().query<FinishedReport & { requeues: number }>(
+    `SELECT id::text, requested_by, schedule_id::text, COALESCE(period_from, period) AS from, COALESCE(period_to, period) AS to, requeues
+       FROM report_jobs WHERE status IN ('queued', 'processing') AND updated_at < NOW() - INTERVAL '5 minutes' ORDER BY updated_at LIMIT 200`,
   );
   let lost = 0;
-  for (const { id } of rows) if (await putBackIfLost(getQueue('reports'), 'generate-report', id, { jobId: id })) lost += 1;
+  for (const report of rows) {
+    if (report.requeues >= MAX_REQUEUES && !(await isOnItsWay(getQueue('reports'), report.id))) {
+      await inTransaction((client) => failReport(client, report, SYSTEM_FAILURE, VANISHED));
+    } else if (await putInQueue(getQueue('reports'), 'generate-report', report.id, { jobId: report.id })) {
+      await getPgPool().query('UPDATE report_jobs SET requeues = requeues + 1 WHERE id = $1', [report.id]);
+      lost += 1;
+    }
+  }
   if (lost > 0) logger.warn({ lost }, '[reports] Lost reports queued again');
   return lost;
+}
+
+/** The same report again, with today's figures, for whoever asks. Undefined when they cannot see the original. */
+export async function repeatReport(id: string, actor: ReportActor, scope: UserScope): Promise<ReportJob | undefined> {
+  const original = await getReport(id, actor, scope);
+  if (!original) return undefined;
+  assertRequestedRegions(scope, [...original.regionIds, ...(original.provinceIds ?? [])]);
+  const { rows } = await getPgPool().query(
+    `INSERT INTO report_jobs(period, period_from, period_to, region_ids, province_ids, format, ranking_criterion, amount_basis, report_type, revenue_types, branding, template_id, status, requested_by)
+     SELECT period, period_from, period_to, region_ids, province_ids, format, ranking_criterion, amount_basis, report_type, revenue_types, branding, template_id, 'queued', $2
+       FROM report_jobs WHERE id = $1 RETURNING *`,
+    [id, actor.sub],
+  );
+  const job = rowToJob(rows[0]);
+  await queueReport(job.jobId);
+  return job;
 }
 
 const SELECT_JOB = 'SELECT j.*, s.name AS schedule_name FROM report_jobs j LEFT JOIN report_schedules s ON s.id = j.schedule_id';
@@ -112,4 +140,4 @@ export async function getReport(jobId: string, actor: ReportActor, scope: UserSc
   return rows.length > 0 ? rowToJob(rows[0]) : undefined;
 }
 
-export const reportService = { enqueueReport, listReports, getReport };
+export const reportService = { enqueueReport, listReports, getReport, repeatReport };

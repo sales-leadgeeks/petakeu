@@ -3,7 +3,7 @@ import { Worker, type Job, type Queue } from 'bullmq';
 import { evaluateAlerts } from '../services/alert-service';
 import { logger } from '../utils/logger';
 
-import { QUEUES, getQueue, redisConnection } from './queues';
+import { QUEUES, getQueue, redisConnection, soon } from './queues';
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -33,8 +33,8 @@ export function alertEvaluationRerunJobId(period: string): string {
 /** True when the period's base job is running right now. A failed lookup counts as "not active". */
 async function isBaseJobActive(jobQueue: Queue, period: string): Promise<boolean> {
   try {
-    const existing = await jobQueue.getJob(alertEvaluationJobId(period));
-    return existing !== undefined && existing !== null && (await existing.getState()) === 'active';
+    const existing = await soon(jobQueue.getJob(alertEvaluationJobId(period)));
+    return existing !== undefined && existing !== null && (await soon(existing.getState())) === 'active';
   } catch (err) {
     logger.warn({ err, period }, '[alert-evaluation] Could not inspect the existing job; enqueuing the base id');
     return false;
@@ -56,7 +56,7 @@ export async function enqueueAlertEvaluation(period: string): Promise<void> {
   const jobId = (await isBaseJobActive(jobQueue, period))
     ? alertEvaluationRerunJobId(period)
     : alertEvaluationJobId(period);
-  await jobQueue.add('evaluate', { period }, { jobId, attempts: 1, removeOnComplete: true, removeOnFail: true });
+  await soon(jobQueue.add('evaluate', { period }, { jobId, attempts: 1, removeOnComplete: true, removeOnFail: true }));
 }
 
 export async function processAlertEvaluation(job: Job<AlertEvaluationJobData>): Promise<void> {

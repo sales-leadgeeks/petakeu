@@ -9,6 +9,7 @@ import {
   sendInvite,
   sendResetLink,
 } from './account-service';
+import { withdrawLostAccess } from './access-change';
 import { sendMail } from './mailer';
 import { invalidateUserScope } from './scope-service';
 import { endAllSessions } from './session-service';
@@ -136,6 +137,7 @@ export async function changeAccess(
     await endAllSessions(client, before.id);
     await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [before.id]);
   }
+  if (disabled !== before.disabled || role !== before.role) await withdrawLostAccess(client, before.id);
   return true;
 }
 
@@ -186,6 +188,7 @@ export async function replaceRegions(client: Queryable, userId: string, regionId
     'INSERT INTO user_region_scopes (user_sub, region_id, created_by) SELECT $1, region_id, $3 FROM unnest($2::uuid[]) AS region_id',
     [userId, regionIds, actorId],
   );
+  await withdrawLostAccess(client, userId);
 }
 
 export async function setUserRegions(

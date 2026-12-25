@@ -8,11 +8,12 @@ import { loadReportData, type ReportData, type ReportQuery } from '../reports/re
 import { writeExcelReport } from '../reports/report-excel';
 import { writePdfReport } from '../reports/report-pdf';
 import { SECTIONS_BY_TYPE } from '../reports/report-sections';
-import { deliverReport, reportFailed, type FinishedReport } from '../services/report-delivery-service';
+import { SYSTEM_FAILURE, deliverReport, failReport, type FinishedReport } from '../services/report-delivery-service';
 import { REPORT_FORMATS } from '../services/report-file-service';
 import { assertRequestedRegions, getScopeOfRequester } from '../services/scope-service';
 import { storeReportObject } from '../services/storage-service';
 import { AppError } from '../utils/app-error';
+import { describeFailure } from '../utils/describe-failure';
 import { logger } from '../utils/logger';
 import { workerJobsTotal, workerJobDuration, reportsTotal } from '../utils/metrics';
 import { parseReportBranding } from '../validators/report';
@@ -92,7 +93,7 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
     // Finished and sent on together: neither a report nobody hears of, nor a message about one that failed.
     await inTransaction(async (client) => {
       const { rowCount } = await client.query(
-        `UPDATE report_jobs SET status = 'completed', file_key = $2, summary = $3, scope_region_ids = $4, error = NULL, updated_at = NOW() WHERE id = $1 AND status = 'processing'`,
+        `UPDATE report_jobs SET status = 'completed', file_key = $2, summary = $3, scope_region_ids = $4, error = NULL, updated_at = NOW(), expires_at = NOW() + INTERVAL '30 days' WHERE id = $1 AND status = 'processing'`,
         [jobId, key, JSON.stringify(summary), data.regions.map((region) => region.regionId)],
       );
       if (rowCount === 1) await deliverReport(client, report, summary);
@@ -102,12 +103,12 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
     logger.info({ jobId, format, regions: data.regions.length, duration_ms: Date.now() - startTime }, '[report-worker] Report completed');
   } catch (err) {
     const over = isRefusal(err) || (job.attemptsMade ?? 0) + 1 >= (job.opts?.attempts ?? 1);
-    // The page shows this text, so it must not carry internals; the log has them.
-    const reason = isRefusal(err) ? `Laporan tidak dibuat. ${err.message}` : 'Laporan gagal dibuat karena gangguan sistem. Coba buat ulang.';
-    await inTransaction(async (client) => {
-      await client.query('UPDATE report_jobs SET status = $2, error = $3, updated_at = NOW() WHERE id = $1', [jobId, over ? 'failed' : 'queued', over ? reason : null]);
-      if (over) await reportFailed(client, report, reason);
-    });
+    if (over) {
+      const [reason, systemFailure] = isRefusal(err) ? [`Laporan tidak dibuat. ${err.message}`, null] : [SYSTEM_FAILURE, describeFailure(err)];
+      await inTransaction((client) => failReport(client, report, reason, systemFailure));
+    } else {
+      await getPgPool().query("UPDATE report_jobs SET status = 'queued', updated_at = NOW() WHERE id = $1 AND status = 'processing'", [jobId]);
+    }
     if (over) reportsTotal.inc({ format, status: 'failed' });
     workerJobsTotal.inc({ worker: 'report', status: 'failed' });
     logger.error({ jobId, err, format, final: over, duration_ms: Date.now() - startTime }, '[report-worker] Report failed');

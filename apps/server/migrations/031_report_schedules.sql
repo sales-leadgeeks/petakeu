@@ -1,7 +1,6 @@
 -- Reports on a schedule, files served by the API instead of by public links, and reports on locked months.
 -- Manual rollback:
 --   DROP TABLE report_schedules CASCADE; ALTER TABLE report_jobs DROP COLUMN file_key, DROP COLUMN branding, DROP COLUMN schedule_id, DROP COLUMN scheduled_for;
---   ALTER TABLE report_jobs ALTER COLUMN expires_at SET DEFAULT NOW() + INTERVAL '24 hours';
 --   recreate prevent_locked_report_write and report_jobs_fiscal_period_lock as in 006; DELETE FROM _migrations WHERE name LIKE '031_%';
 
 -- A lock protects the figures of a month. Reading them, and so making a report, is always allowed.
@@ -29,6 +28,8 @@ CREATE TABLE IF NOT EXISTS report_schedules (
   template_id UUID REFERENCES report_templates(id) ON DELETE SET NULL,
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
   next_run_at TIMESTAMPTZ NOT NULL,
+  -- After a failed start: not again before this moment. `next_run_at` stays, because it decides which month is reported.
+  retry_at TIMESTAMPTZ,
   last_run_at TIMESTAMPTZ,
   last_status TEXT CHECK (last_status IN ('running', 'sent', 'failed')),
   last_error TEXT,
@@ -44,7 +45,7 @@ ALTER TABLE report_jobs ADD COLUMN IF NOT EXISTS file_key TEXT;
 ALTER TABLE report_jobs ADD COLUMN IF NOT EXISTS branding JSONB;
 ALTER TABLE report_jobs ADD COLUMN IF NOT EXISTS schedule_id UUID REFERENCES report_schedules(id) ON DELETE SET NULL;
 ALTER TABLE report_jobs ADD COLUMN IF NOT EXISTS scheduled_for TIMESTAMPTZ;
-ALTER TABLE report_jobs ALTER COLUMN expires_at SET DEFAULT NOW() + INTERVAL '30 days';
+-- `expires_at` keeps its default for the previous version. This one sets it when the report is finished.
 CREATE INDEX IF NOT EXISTS report_jobs_schedule_idx ON report_jobs(schedule_id, requested_at DESC) WHERE schedule_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS report_jobs_unfinished_idx ON report_jobs(updated_at) WHERE status IN ('queued', 'processing');
 CREATE INDEX IF NOT EXISTS report_jobs_files_idx ON report_jobs(expires_at) WHERE file_key IS NOT NULL;

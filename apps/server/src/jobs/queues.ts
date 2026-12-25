@@ -30,18 +30,36 @@ export function getQueue(key: QueueKey): Queue {
   return queue;
 }
 
+const PATIENCE_MS = 2_000;
+/** BullMQ waits for Redis as long as it takes. Whoever asked for the work should not have to. */
+export async function soon<T>(work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Redis does not answer')), PATIENCE_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+export async function isOnItsWay(queue: Queue, jobId: string): Promise<boolean> {
+  const state = await soon((async () => (await queue.getJob(jobId))?.getState())());
+  return state !== undefined && !['completed', 'failed', 'unknown'].includes(state);
+}
+
 /**
- * For work that is written down in the database but may be missing from the
- * queue, because Redis was away or lost its memory. False when a job is still on its way.
+ * Queues work that is written down in the database, unless a job for it is
+ * still on its way (then the answer is false). A job that is over makes room:
+ * BullMQ ignores a second one with the same id.
  */
-export async function putBackIfLost(queue: Queue, name: string, jobId: string, data: object): Promise<boolean> {
-  const job = await queue.getJob(jobId);
-  const state = await job?.getState();
-  if (state && state !== 'completed' && state !== 'failed') return false;
-  await job?.remove();
-  await queue.add(name, data, { jobId });
+export async function putInQueue(queue: Queue, name: string, jobId: string, data: object): Promise<boolean> {
+  if (await isOnItsWay(queue, jobId)) return false;
+  await soon(queue.remove(jobId));
+  await soon(queue.add(name, data, { jobId }));
   return true;
 }
+
+/** How often work may vanish from the queue, for example with the server it runs on, before it counts as failed. */
+export const MAX_REQUEUES = 3;
+export const VANISHED = 'Berhenti di tengah jalan berkali-kali; mungkin server kehabisan memori saat mengerjakannya';
 
 export async function closeQueues(): Promise<void> {
   const open = [...queues.values()];

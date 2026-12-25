@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const query = vi.hoisted(() => vi.fn());
 const storage = vi.hoisted(() => ({ storeReportObject: vi.fn() }));
-const delivery = vi.hoisted(() => ({ deliverReport: vi.fn(), reportFailed: vi.fn() }));
+const delivery = vi.hoisted(() => ({ deliverReport: vi.fn(), failReport: vi.fn(), SYSTEM_FAILURE: "Laporan gagal" }));
 const loadReportData = vi.hoisted(() => vi.fn());
 const iteratePayments = vi.hoisted(() => vi.fn());
 vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query, connect: async () => ({ query, release: vi.fn() }) }) }));
@@ -76,8 +76,8 @@ describe("generateReport", () => {
     breakIt();
     await expect(generateReport(job())).rejects.toThrow("10.0.0.5");
     expect(update("status = 'completed'")).toBeUndefined();
-    expect(update("SET status = $2")![1]).toEqual(["job-1", "failed", "Laporan gagal dibuat karena gangguan sistem. Coba buat ulang."]);
-    expect(delivery.reportFailed).toHaveBeenCalledOnce();
+    // People read that it failed; what broke is for the administrator.
+    expect(delivery.failReport.mock.calls).toEqual([[expect.anything(), expect.objectContaining({ id: "job-1" }), "Laporan gagal", expect.stringContaining("10.0.0.5")]]);
     expect(delivery.deliverReport).not.toHaveBeenCalled();
   });
 });

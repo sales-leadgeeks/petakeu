@@ -1,11 +1,14 @@
 import { Worker, type Job } from 'bullmq';
 
 import { getPgPool } from '../db/postgres';
+import { inTransaction } from '../db/transaction';
 import { RegionDirectory } from '../services/region-directory';
 import { stageRows } from '../services/staged-rows';
 import { readUploadObject } from '../services/storage-service';
+import { UPLOAD_SYSTEM_FAILURE, failUpload } from '../services/upload-failure';
 import { UploadParseError, readUploadFile } from '../services/upload-file';
 import { parseUploadSheets, type ParsedUploadRow } from '../services/upload-layout';
+import { describeFailure } from '../utils/describe-failure';
 import { logger } from '../utils/logger';
 import {
   workerJobsTotal,
@@ -88,12 +91,7 @@ export async function processUpload(job: Job<UploadJobData>): Promise<void> {
     if (unusableFile) uploadParseErrorsTotal?.inc();
     const lastAttempt = (job.attemptsMade ?? 0) + 1 >= (job.opts?.attempts ?? 1);
     if (unusableFile || lastAttempt) {
-      const message = unusableFile ? error.message : 'Terjadi gangguan saat memproses file. Unggah ulang beberapa saat lagi.';
-      await pool.query(
-        `UPDATE uploads SET status = 'failed', errors = $2, error_count = 1, updated_at = NOW()
-          WHERE id = $1 AND status IN ('processing', 'parsing')`,
-        [uploadId, JSON.stringify([{ row: 0, column: 'file', message }])],
-      );
+      await inTransaction((client) => (unusableFile ? failUpload(client, uploadId, error.message, null) : failUpload(client, uploadId, UPLOAD_SYSTEM_FAILURE, describeFailure(error))));
       uploadsTotal.inc({ status: 'failed' });
     }
     if (!unusableFile) throw error; // BullMQ retries.

@@ -106,6 +106,7 @@ reportRouter.post(
   exportLimit,
   reportController.enqueueReport
 );
+reportRouter.post("/:id/repeat", requireAuth, canReadReports, exportLimit, reportController.repeatReport);
 reportRouter.get("/", requireAuth, canReadReports, reportController.listReports);
 reportRouter.get("/:id", requireAuth, canReadReports, reportController.getReportById);
 reportRouter.get("/:id/file", requireAuth, canReadReports, reportController.downloadReport);

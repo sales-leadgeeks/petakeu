@@ -14,7 +14,7 @@ export function assertAllowedRecipients(recipients: readonly string[], ownerEmai
   if (refused.length === 0) return;
   throw new AppError(
     domains.length === 0
-      ? 'Laporan terjadwal hanya dapat dikirim ke alamat surel Anda sendiri. Minta pengelola server mengatur domain penerima bila perlu alamat lain.'
+      ? 'Laporan terjadwal hanya dapat dikirim ke alamat surel pemilik jadwalnya. Minta pengelola server mengatur domain penerima bila perlu alamat lain.'
       : `Alamat ${refused.join(', ')} tidak termasuk domain yang diizinkan (${domains.join(', ')})`,
     400,
     { code: 'RECIPIENT_DOMAIN', recipients: refused },

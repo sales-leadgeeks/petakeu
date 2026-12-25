@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
 CREATE TABLE IF NOT EXISTS outgoing_mails (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   kind TEXT NOT NULL,
+  -- The account it is for; empty for addresses outside, such as the recipients of a scheduled report.
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   dedupe_key TEXT UNIQUE,
   recipient TEXT NOT NULL,
   subject TEXT NOT NULL,

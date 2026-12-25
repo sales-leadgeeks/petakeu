@@ -46,6 +46,12 @@ export const NOTIFICATION_KINDS = {
     roles: ['operator', 'admin'],
     defaults: { inApp: true, email: true },
   },
+  failure: {
+    label: 'Gangguan sistem',
+    description: 'Unggahan, laporan, atau surel gagal karena gangguan dan perlu dicoba lagi. Paling banyak satu kabar per hari.',
+    roles: ['admin'],
+    defaults: { inApp: true, email: false },
+  },
 } as const satisfies Record<string, NotificationKindDefinition>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;

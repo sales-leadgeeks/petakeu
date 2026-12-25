@@ -31,7 +31,7 @@ export interface RegionDetail {
   };
 }
 
-const HISTORY_MONTHS = 6;
+export const HISTORY_MONTHS = 6;
 
 function computeIrf(
   currentAmount: number | null,

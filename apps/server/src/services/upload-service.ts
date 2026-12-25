@@ -2,16 +2,18 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { getPgPool } from '../db/postgres';
 import { inTransaction } from '../db/transaction';
-import { getQueue, putBackIfLost } from '../jobs/queues';
+import { MAX_REQUEUES, VANISHED, getQueue, isOnItsWay, putInQueue } from '../jobs/queues';
 import { enqueueAlertEvaluation } from '../jobs/alert-evaluation-queue';
 import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { dbPeriod } from '../utils/db-period';
 import { uploadsTotal } from '../utils/metrics';
-import { currentPeriod } from '../utils/period';
+import { addMonths, currentPeriod, listMonths } from '../utils/period';
 
+import { HISTORY_MONTHS } from './defisitwatch-service';
 import { revalidateRows } from './staged-rows';
 import { storeUploadObject } from './storage-service';
+import { UPLOAD_SYSTEM_FAILURE, failUpload } from './upload-failure';
 import { LEGACY_XLS_MESSAGE, UNKNOWN_FILE_MESSAGE, detectUploadKind } from './upload-file';
 import { normalizeAlias, type ParsedUploadRow } from './upload-validation';
 import { refreshRevenue } from './revenue-read-model';
@@ -155,9 +157,9 @@ function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[]
 }
 
 /** Asks a worker to read the file. When Redis is away, `requeueLostUploads` does it later. */
-async function queueUpload(uploadId: string): Promise<void> {
+export async function queueUpload(uploadId: string): Promise<void> {
   try {
-    await getQueue('uploads').add('process-upload', { uploadId }, { jobId: uploadId });
+    await putInQueue(getQueue('uploads'), 'process-upload', uploadId, { uploadId });
   } catch (err) {
     logger.error({ err, uploadId }, '[uploads] Queue unavailable; the file will be queued later');
   }
@@ -165,11 +167,18 @@ async function queueUpload(uploadId: string): Promise<void> {
 
 /** Puts back files that wait in the database but not in the queue. */
 export async function requeueLostUploads(): Promise<number> {
-  const { rows } = await getPgPool().query<{ id: string }>(
-    `SELECT id::text FROM uploads WHERE status IN ('queued', 'processing', 'parsing') AND updated_at < NOW() - INTERVAL '5 minutes' ORDER BY updated_at LIMIT 200`,
+  const { rows } = await getPgPool().query<{ id: string; requeues: number }>(
+    `SELECT id::text, requeues FROM uploads WHERE status IN ('queued', 'processing', 'parsing') AND updated_at < NOW() - INTERVAL '5 minutes' ORDER BY updated_at LIMIT 200`,
   );
   let lost = 0;
-  for (const { id } of rows) if (await putBackIfLost(getQueue('uploads'), 'process-upload', id, { uploadId: id })) lost += 1;
+  for (const { id, requeues } of rows) {
+    if (requeues >= MAX_REQUEUES && !(await isOnItsWay(getQueue('uploads'), id))) {
+      await inTransaction((client) => failUpload(client, id, UPLOAD_SYSTEM_FAILURE, VANISHED));
+    } else if (await putInQueue(getQueue('uploads'), 'process-upload', id, { uploadId: id })) {
+      await getPgPool().query('UPDATE uploads SET requeues = requeues + 1 WHERE id = $1', [id]);
+      lost += 1;
+    }
+  }
   if (lost > 0) logger.warn({ lost }, '[uploads] Lost uploads queued again');
   return lost;
 }
@@ -384,16 +393,17 @@ export async function updateUploadRow(
   });
 }
 
-/** Best-effort: a Redis outage delays alerts but never fails the confirm request. */
+/**
+ * A month counts in the scores of the months after it as well. Best-effort: a
+ * Redis outage delays alerts but never fails the confirm request.
+ */
 async function enqueueAlertsForPeriods(periods: Iterable<string>): Promise<void> {
-  const current = currentPeriod();
-  for (const period of new Set(periods)) {
-    if (period > current) continue;
-    try {
-      await enqueueAlertEvaluation(period);
-    } catch (err) {
-      logger.warn({ err, period }, '[upload] Failed to enqueue alert evaluation');
-    }
+  const [current, touched] = [currentPeriod(), new Set<string>()];
+  for (const period of periods) for (const month of listMonths(period, addMonths(period, HISTORY_MONTHS))) if (month <= current) touched.add(month);
+  try {
+    for (const period of touched) await enqueueAlertEvaluation(period);
+  } catch (err) {
+    logger.warn({ err }, '[upload] Failed to enqueue alert evaluation');
   }
 }
 

@@ -23,6 +23,7 @@ import { fiscalRuleRouter, revenueTypeRouter } from './fiscal-rules';
 import { alertRouter } from './alerts';
 import { notificationRouter } from './notifications';
 import { reportScheduleRouter } from './report-schedules';
+import { failedWorkRouter } from './failed-work';
 
 export const apiRouter = Router();
 
@@ -51,6 +52,7 @@ export const API_ROUTERS: ReadonlyArray<readonly [string, Router]> = [
   ['/alerts', alertRouter],
   ['/notifications', notificationRouter],
   ['/report-schedules', reportScheduleRouter],
+  ['/failed-work', failedWorkRouter],
   ['/revenue-types', revenueTypeRouter],
 ];
 

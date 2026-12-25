@@ -61,6 +61,7 @@ export async function notify(db: Queryable, to: { ids?: readonly string[]; roles
   await queueMails(db, (await wanted('email')).map((person) => ({
     kind: message.kind,
     recipient: person.email,
+    userId: person.id,
     subject: message.title,
     paragraphs: [`Yth. ${person.name},`, message.body || message.title],
     link: message.link ? { label: message.linkLabel ?? 'Buka di Petakeu', path: message.link } : undefined,
@@ -117,3 +118,10 @@ export async function purgeOldMessages(): Promise<void> {
   await getPgPool().query("DELETE FROM notifications WHERE COALESCE(read_at, created_at + INTERVAL '180 days') < NOW() - INTERVAL '180 days'");
   await getPgPool().query("DELETE FROM outgoing_mails WHERE status <> 'waiting' AND created_at < NOW() - INTERVAL '90 days'");
 }
+
+/** Tells administrators that something waits for them on the page with failed work. Once a day, however much fails. */
+export const reportSystemFailure = (db: Queryable): Promise<void> =>
+  notify(db, { roles: ['admin'] }, {
+    kind: 'failure', title: 'Ada pekerjaan yang gagal karena gangguan sistem', body: 'Periksa penyebabnya, lalu coba lagi dari daftar.',
+    link: '/admin/failed-work', linkLabel: 'Buka daftar', dedupeKey: `failure:${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })}`,
+  });

@@ -4,6 +4,7 @@ import { recipientDomains } from '../config/recipient-domains';
 import { getPgPool } from '../db/postgres';
 import { inTransaction } from '../db/transaction';
 import { AppError } from '../utils/app-error';
+import { isForeignKeyViolation } from '../utils/pg-errors';
 import { logger } from '../utils/logger';
 
 import { isMailConfigured } from './mailer';
@@ -68,10 +69,15 @@ async function getOwn(db: Queryable, id: string, actor: ReportActor): Promise<Sc
   return rows[0];
 }
 
-const columnsOf = (input: ReportScheduleInput) => [
+const columnsOf = (input: ReportScheduleInput, nextRunAt: Date) => [
   input.name, input.cadence, input.day, input.time, input.timezone, input.recipients, input.format, input.regionIds, input.provinceIds, input.revenueTypes,
-  input.rankingCriterion, input.amountBasis, input.reportType, input.templateId, input.enabled, nextRun(input, new Date()),
+  input.rankingCriterion, input.amountBasis, input.reportType, input.templateId, input.enabled, nextRunAt,
 ];
+
+const refuseUnknownTemplate = (error: unknown): never => {
+  if (isForeignKeyViolation(error)) throw new AppError('Templat laporan tidak ditemukan', 400, { code: 'TEMPLATE' });
+  throw error;
+};
 
 /** The caller has checked that the regions are within the owner's limits. */
 export async function createSchedule(input: ReportScheduleInput, actor: ReportActor): Promise<ReportSchedule> {
@@ -83,8 +89,8 @@ export async function createSchedule(input: ReportScheduleInput, actor: ReportAc
       `INSERT INTO report_schedules(name, cadence, day, time_of_day, timezone, recipients, format, region_ids, province_ids, revenue_types,
                                     ranking_criterion, amount_basis, report_type, template_id, enabled, next_run_at, owner_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id::text`,
-      [...columnsOf(input), actor.sub],
-    );
+      [...columnsOf(input, nextRun(input, new Date())), actor.sub],
+    ).catch(refuseUnknownTemplate);
     return toSchedule(await getOwn(client, rows[0].id, actor));
   });
 }
@@ -93,12 +99,14 @@ export async function updateSchedule(id: string, input: ReportScheduleInput, act
   return inTransaction(async (client) => {
     const before = await getOwn(client, id, actor);
     assertAllowedRecipients(input.recipients, before.owner_email);
+    // A run that is due but has not started yet is not skipped by, say, a new name.
+    const sameTime = before.enabled && (['cadence', 'day', 'time', 'timezone'] as const).every((field) => before[field] === input[field]);
     await client.query(
       `UPDATE report_schedules SET name = $1, cadence = $2, day = $3, time_of_day = $4, timezone = $5, recipients = $6, format = $7, region_ids = $8, province_ids = $9,
-              revenue_types = $10, ranking_criterion = $11, amount_basis = $12, report_type = $13, template_id = $14, enabled = $15, next_run_at = $16, updated_at = NOW()
+              revenue_types = $10, ranking_criterion = $11, amount_basis = $12, report_type = $13, template_id = $14, enabled = $15, next_run_at = $16, retry_at = NULL, updated_at = NOW()
         WHERE id = $17`,
-      [...columnsOf(input), id],
-    );
+      [...columnsOf(input, sameTime ? before.next_run_at : nextRun(input, new Date())), id],
+    ).catch(refuseUnknownTemplate);
     return toSchedule(await getOwn(client, id, actor));
   });
 }
@@ -122,8 +130,12 @@ function reportIdOf(scheduleId: string, runAt: Date): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-async function startRun(client: Queryable, row: ScheduleRow, runAt: Date, scheduledFor?: Date): Promise<string | null> {
-  const period = reportedPeriod(row, runAt);
+/**
+ * A monthly run that starts late still reports the month it was due for. A
+ * weekly one shows the month so far, and only the latest is of use.
+ */
+async function startRun(client: Queryable, row: ScheduleRow, now: Date, scheduledFor?: Date): Promise<string | null> {
+  const period = reportedPeriod(row, row.cadence === 'monthly' ? scheduledFor ?? now : now);
   const job = await insertReport(client, {
     period, periodFrom: period, periodTo: period, regionIds: row.region_ids, provinceIds: row.province_ids, format: row.format, revenueTypes: row.revenue_types,
     rankingCriterion: row.ranking_criterion, amountBasis: row.amount_basis, reportType: row.report_type, templateId: row.template_id ?? undefined,
@@ -157,7 +169,7 @@ async function runNextDue(now: Date): Promise<{ reportId: string | null } | null
   let current: ScheduleRow | undefined;
   try {
     return await inTransaction(async (client) => {
-      const { rows } = await client.query<ScheduleRow>(`${SELECT} WHERE s.enabled AND s.next_run_at <= $1 ORDER BY s.next_run_at LIMIT 1 FOR UPDATE OF s SKIP LOCKED`, [now]);
+      const { rows } = await client.query<ScheduleRow>(`${SELECT} WHERE s.enabled AND s.next_run_at <= $1 AND (s.retry_at IS NULL OR s.retry_at <= $1) ORDER BY s.next_run_at LIMIT 1 FOR UPDATE OF s SKIP LOCKED`, [now]);
       current = rows[0];
       if (!current) return null;
       if (current.owner_disabled || current.owner_role === 'viewer') {
@@ -165,7 +177,7 @@ async function runNextDue(now: Date): Promise<{ reportId: string | null } | null
         return { reportId: null };
       }
       const reportId = await startRun(client, current, now, current.next_run_at);
-      await client.query('UPDATE report_schedules SET next_run_at = $2 WHERE id = $1', [current.id, nextRun(current, now)]);
+      await client.query('UPDATE report_schedules SET next_run_at = $2, retry_at = NULL WHERE id = $1', [current.id, nextRun(current, current.cadence === 'monthly' ? current.next_run_at : now)]);
       return { reportId };
     });
   } catch (err) {
@@ -173,8 +185,8 @@ async function runNextDue(now: Date): Promise<{ reportId: string | null } | null
     // One broken schedule must not keep the others waiting, nor be tried every minute.
     logger.error({ err, scheduleId: current.id }, '[schedules] Run could not be started');
     await getPgPool().query(
-      "UPDATE report_schedules SET last_status = 'failed', last_error = 'Laporan gagal dimulai karena gangguan sistem', next_run_at = NOW() + INTERVAL '1 hour' WHERE id = $1",
-      [current.id],
+      "UPDATE report_schedules SET last_status = 'failed', last_error = 'Laporan gagal dimulai karena gangguan sistem', retry_at = $2::timestamptz + INTERVAL '1 hour' WHERE id = $1",
+      [current.id, now],
     );
     return { reportId: null };
   }
@@ -183,7 +195,7 @@ async function runNextDue(now: Date): Promise<{ reportId: string | null } | null
 /**
  * Starts every schedule whose time has come. Rows are locked, so several
  * processes share the work, and a run missed while the server was down happens
- * once. Limits on regions are judged by the worker that makes the report.
+ * once per month it is due for. Limits on regions are judged by the worker that makes the report.
  */
 export async function runDueSchedules(now: Date = new Date()): Promise<number> {
   let started = 0;

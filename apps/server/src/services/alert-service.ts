@@ -21,8 +21,9 @@ export type AlertCategory = 'red' | 'orange';
 export interface AlertEvaluationResult {
   /** Red and orange regions in this run. */
   evaluated: number;
+  /** New, or back after they had gone away. */
   created: number;
-  /** Open alerts whose region is no longer red or orange, for example after a corrected upload. */
+  /** Open alerts that no longer hold, for example after a corrected upload. */
   resolved: number;
   skipped?: 'disabled' | 'coverage';
   reported?: number;
@@ -30,7 +31,9 @@ export interface AlertEvaluationResult {
 }
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
-export const RESOLVED_NOTE = 'Ditutup otomatis: wilayah tidak lagi berstatus Merah atau Oranye pada periode ini';
+const SYSTEM = 'system:alerts';
+export const RESOLVED_NOTE = 'Ditutup otomatis: wilayah tidak lagi berstatus demikian pada periode ini';
+export const RETURNED_NOTE = 'Dibuka otomatis: setelah perubahan data, wilayah kembali berstatus demikian';
 
 export async function evaluateAlerts(period: string): Promise<AlertEvaluationResult> {
   const config = loadAlertConfig();
@@ -52,21 +55,34 @@ export async function evaluateAlerts(period: string): Promise<AlertEvaluationRes
       period, candidates.map((item) => item.regionId), candidates.map((item) => item.category), candidates.map((item) => item.irf),
       candidates.map((item) => JSON.stringify([item.topReason])),
     ];
-    // The unique key on region, month and category makes this safe to repeat.
-    const inserted = await client.query<{ category: AlertCategory }>(
-      `INSERT INTO fiscal_alert_events(region_id, period, category, irf, reasons)
-       SELECT c.region_id::uuid, ($1 || '-01')::date, c.category, c.irf, c.reasons
-         FROM unnest($2::text[], $3::text[], $4::numeric[], $5::jsonb[]) AS c(region_id, category, irf, reasons)
-       ON CONFLICT (region_id, period, category) DO NOTHING RETURNING category`,
+    const candidate = "($1 || '-01')::date AS period, c.* FROM unnest($2::text[], $3::text[], $4::numeric[], $5::jsonb[]) AS c(region_id, category, irf, reasons)";
+    // A correction may leave a region red with other figures.
+    await client.query(
+      `UPDATE fiscal_alert_events e SET irf = c.irf, reasons = c.reasons FROM (SELECT ${candidate}) c
+        WHERE e.region_id = c.region_id::uuid AND e.period = c.period AND e.category = c.category AND e.status <> 'closed' AND (e.irf, e.reasons) IS DISTINCT FROM (c.irf, c.reasons)`,
       values,
     );
-    const closed = await client.query(
-      `UPDATE fiscal_alert_events SET status = 'closed', status_note = $3, status_changed_by = 'system:alerts', status_changed_at = NOW()
-        WHERE period = ($1 || '-01')::date AND status = 'open' AND NOT (region_id::text = ANY($2::text[]))`,
-      [period, values[1], RESOLVED_NOTE],
+    // The unique key on region, month and category makes this safe to repeat. An alert that went away by itself and
+    // comes back is new again; one that a person closed stays closed.
+    const { rows: current } = await client.query<{ id: string; category: AlertCategory }>(
+      `INSERT INTO fiscal_alert_events AS e (region_id, period, category, irf, reasons)
+       SELECT c.region_id::uuid, c.period, c.category, c.irf, c.reasons FROM (SELECT ${candidate}) c
+       ON CONFLICT (region_id, period, category) DO UPDATE
+         SET irf = EXCLUDED.irf, reasons = EXCLUDED.reasons, status = 'open', status_note = $6, status_changed_by = '${SYSTEM}', status_changed_at = NOW(), digested_at = NULL
+         WHERE e.status = 'closed' AND e.status_changed_by = '${SYSTEM}'
+       RETURNING id::text, category`,
+      [...values, RETURNED_NOTE],
     );
-    for (const { category } of inserted.rows) alertsCreated.inc({ category });
-    return { created: inserted.rows.length, resolved: closed.rowCount ?? 0 };
+    await client.query('DELETE FROM alert_reads WHERE alert_id = ANY($1::uuid[])', [current.map((alert) => alert.id)]);
+    // Nor does the system close what a person opened again.
+    const closed = await client.query(
+      `UPDATE fiscal_alert_events e SET status = 'closed', status_note = $4, status_changed_by = '${SYSTEM}', status_changed_at = NOW()
+        WHERE e.period = ($1 || '-01')::date AND e.status = 'open' AND COALESCE(e.status_changed_by, '${SYSTEM}') = '${SYSTEM}'
+          AND NOT EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS c(region_id, category) WHERE c.region_id = e.region_id::text AND c.category = e.category)`,
+      [period, values[1], values[2], RESOLVED_NOTE],
+    );
+    for (const { category } of current) alertsCreated.inc({ category });
+    return { created: current.length, resolved: closed.rowCount ?? 0 };
   });
   return { evaluated: candidates.length, created, resolved, reported, expected };
 }
@@ -110,7 +126,7 @@ export async function sendAlertDigest(): Promise<number> {
           'Ringkasan ini dapat dimatikan di halaman Profil.',
         ],
         link: { label: 'Tindak lanjuti di Petakeu', path: '/alerts' },
-        dedupeKey: `alert-digest:${rows[0].id}:${person.id}`,
+        userId: person.id,
       });
     }
     await client.query('UPDATE fiscal_alert_events SET digested_at = NOW() WHERE id = ANY($1::uuid[])', [rows.map((row) => row.id)]);

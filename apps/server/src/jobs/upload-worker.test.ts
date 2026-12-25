@@ -24,7 +24,7 @@ function job(content: string | null, options: Partial<Job> = {}) {
   readUploadObject.mockResolvedValue(content === null ? null : Buffer.from(content, "base64"));
   return { id: "job-1", attemptsMade: 0, opts: { attempts: 3 }, data: { uploadId: "upload-1" }, ...options } as unknown as Job;
 }
-const failedUpdate = () => pool.query.mock.calls.find(([sql]) => String(sql).includes("status = 'failed'"));
+const failedUpdate = () => client.query.mock.calls.find(([sql]) => String(sql).includes("status = 'failed'"));
 const HEADER = ["kode_bps", "nama_wilayah", "periode", "nominal", "sumber"];
 
 describe("processUpload", () => {
@@ -57,7 +57,7 @@ describe("processUpload", () => {
   it("retries an outage and only reports failure to the user on the last attempt", async () => {
     const buffer = await workbook([HEADER, ["3319", "Kudus", "2026-01", 1, "PAD"]]);
     client.query.mockImplementation(async (sql: string) => {
-      if (sql === "BEGIN") throw new Error("connection refused at 10.0.0.5");
+      if (sql.includes("FOR UPDATE")) throw new Error("connection refused at 10.0.0.5");
       return { rows: [] };
     });
     await expect(processUpload(job(buffer))).rejects.toThrow("connection refused");
@@ -67,5 +67,6 @@ describe("processUpload", () => {
     await expect(processUpload(job(buffer, { attemptsMade: 2 }))).rejects.toThrow("connection refused");
     // Internal detail stays out of what the user reads.
     expect(failedUpdate()![1][1]).not.toContain("10.0.0.5");
+    expect(failedUpdate()![1][2]).toContain("10.0.0.5");
   });
 });

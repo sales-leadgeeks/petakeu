@@ -53,7 +53,7 @@ vi.mock('../services/storage-service', () => {
 
 vi.mock('../jobs/queues', () => {
   const queues = { uploads: { getJobCounts: vi.fn() }, reports: { getJobCounts: vi.fn() }, alerts: { getJobCounts: vi.fn() } };
-  return { getQueue: (key: keyof typeof queues) => queues[key], putBackIfLost: vi.fn() };
+  return { getQueue: (key: keyof typeof queues) => queues[key], putInQueue: vi.fn(), isOnItsWay: vi.fn() };
 });
 
 describe('Health Probes Unit & Integration Tests', () => {

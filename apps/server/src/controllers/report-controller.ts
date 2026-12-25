@@ -100,6 +100,14 @@ const getReportById = asyncHandler(async (req: Request, res: Response) => {
   res.json({ data: job });
 });
 
+const repeatReport = asyncHandler(async (req: Request, res: Response) => {
+  const job = await reportService.repeatReport(requestParam(req, "id"), reportActor(req), await resolveRequestScope(req));
+  if (!job) throw new AppError("Laporan tidak ditemukan", 404);
+  reportsTotal.inc({ format: job.format, status: "queued" });
+  await auditRequest(req, { event: "report.requested", action: "export", resource: "report", resource_id: job.jobId, status_code: 201, details: { repeats: requestParam(req, "id") } });
+  res.status(201).json({ data: job });
+});
+
 /** The file, through the API: storage itself is never reachable from outside. */
 const downloadReport = asyncHandler(async (req: Request, res: Response) => {
   const job = await reportService.getReport(requestParam(req, "id"), reportActor(req), await resolveRequestScope(req));
@@ -115,6 +123,7 @@ const downloadReport = asyncHandler(async (req: Request, res: Response) => {
 
 export const reportController = {
   enqueueReport,
+  repeatReport,
   listReports,
   getReportById,
   downloadReport

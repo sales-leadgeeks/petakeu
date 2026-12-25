@@ -50,15 +50,20 @@ function getTransport(): { mailer: MailTransport; from: string } | null {
       host: config.host, port: config.port, secure: config.secure, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 60_000,
       ...(config.user && config.pass ? { auth: { user: config.user, pass: config.pass } } : {}),
     });
-    // Nodemailer reports a lost connection the same way before and during the message. It opens
-    // the message only when the server is ready for it, so that is the moment to remember.
+    // Nodemailer reports a lost connection the same way before and during the message. It connects
+    // the message to the server only once the server is ready for it, so that is the moment to remember.
     mailer.use('stream', (mail, done) => {
       const { message } = mail;
       const open = message.createReadStream.bind(message);
       message.createReadStream = (...options) => {
         const { marker } = mail.data as { marker?: object };
-        if (marker) handedOver.add(marker);
-        return open(...options);
+        const stream = open(...options);
+        const pipe = stream.pipe.bind(stream);
+        stream.pipe = (...target) => {
+          if (marker) handedOver.add(marker);
+          return pipe(...target);
+        };
+        return stream;
       };
       done();
     });

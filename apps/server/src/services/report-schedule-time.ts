@@ -32,7 +32,7 @@ export function nextRun({ cadence, day, time, timezone }: ScheduleTime, after: D
   throw new Error('No next run found');
 }
 
-/** Monthly: the month before. Weekly: the month so far, which on the 1st is still the one that just ended. */
+/** `runAt` is when the run was due, which a late start does not change. Monthly: the month before. Weekly: the month so far, which on the 1st is still the one that just ended. */
 export function reportedPeriod({ cadence, timezone }: Pick<ScheduleTime, 'cadence' | 'timezone'>, runAt: Date): string {
   const local = wallClock(runAt, timezone);
   const within = cadence === 'monthly' ? new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 0)) : new Date(local.getTime() - DAY);

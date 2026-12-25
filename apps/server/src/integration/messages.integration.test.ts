@@ -108,6 +108,7 @@ describe('messages to people', () => {
       [550, 'failed', 'an address that does not exist is not tried again'],
       [451, 'waiting', 'a server that asks for patience gets another try later'],
       ['hang-up-at-once', 'waiting', 'a server that is down gets another try later'],
+      ['hang-up-at-recipient', 'waiting', 'a server that goes away before the message gets another try later'],
       ['hang-up-in-message', 'unknown', 'a message that may have arrived is not sent again'],
     ] as const)('%s: %s', async (mood, status, _why) => {
       mail.mood = mood;
@@ -136,6 +137,37 @@ describe('messages to people', () => {
       mail.mood = 'accept';
       await send();
       expect([(await outbox())[0].status, mail.received]).toEqual(['unknown', []]);
+    });
+
+    it('wait for the right password instead of being thrown away', async () => {
+      vi.stubEnv('SMTP_USER', 'petakeu');
+      vi.stubEnv('SMTP_PASS', 'salah');
+      await queue();
+      await send();
+      vi.stubEnv('SMTP_USER', '');
+      expect(await outbox()).toMatchObject([{ status: 'waiting', last_error: expect.stringContaining('535') }]);
+    });
+
+    it('are not sent again when only the note about it fails', async () => {
+      await getPgPool().query(`CREATE FUNCTION it_break_sent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'it'; END $$;
+        CREATE TRIGGER it_break_sent BEFORE UPDATE ON outgoing_mails FOR EACH ROW WHEN (NEW.status = 'sent') EXECUTE FUNCTION it_break_sent()`);
+      try {
+        await queue();
+        await send();
+      } finally {
+        await getPgPool().query('DROP TRIGGER it_break_sent ON outgoing_mails; DROP FUNCTION it_break_sent()');
+      }
+      expect([(await outbox())[0].status, mail.received.length]).toEqual(['sending', 1]);
+      await getPgPool().query("UPDATE outgoing_mails SET next_attempt_at = NOW(), claimed_at = NOW() - INTERVAL '11 minutes'");
+      await send();
+      expect([(await outbox())[0].status, mail.received.length]).toEqual(['unknown', 1]);
+    });
+
+    it('stay for the next start when the server is being stopped', async () => {
+      for (let n = 0; n < 12; n += 1) await queue(`a${n}@contoh.go.id`);
+      await sendDueMails(async () => undefined, () => mail.received.length > 0);
+      expect(mail.received).toHaveLength(5);
+      expect((await outbox()).filter((row) => row.status === 'waiting')).toHaveLength(7);
     });
 
     it('are not collected while there is no mail server', async () => {

@@ -12,8 +12,8 @@ export interface ReceivedMail {
   raw: string;
 }
 
-/** `accept` takes messages; a number refuses the recipient with that code; `hang-up-*` ends the connection at that step. */
-export type MailServerMood = 'accept' | number | 'hang-up-at-once' | 'hang-up-in-message';
+/** `accept` takes messages; a number refuses the recipient with that code; `hang-up-*` ends the connection at that step. Any password is wrong. */
+export type MailServerMood = 'accept' | number | 'hang-up-at-once' | 'hang-up-at-recipient' | 'hang-up-in-message';
 
 export interface TestMailServer {
   received: ReceivedMail[];
@@ -30,7 +30,12 @@ export async function startMailServer(): Promise<TestMailServer> {
     authOptional: true,
     disabledCommands: ['STARTTLS'],
     logger: false,
-    onRcptTo: (_address, _session, done) => done(typeof state.mood === 'number' ? Object.assign(new Error('no'), { responseCode: state.mood }) : null),
+    allowInsecureAuth: true,
+    onAuth: (_auth, _session, done) => done(Object.assign(new Error('no'), { responseCode: 535 })),
+    onRcptTo: (_address, _session, done) => {
+      if (state.mood === 'hang-up-at-recipient') return sockets.forEach((socket) => socket.destroy());
+      return done(typeof state.mood === 'number' ? Object.assign(new Error('no'), { responseCode: state.mood }) : null);
+    },
     onData: (stream, session, done) => {
       if (state.mood === 'hang-up-in-message') {
         stream.once('data', () => sockets.forEach((socket) => socket.destroy()));

@@ -327,7 +327,7 @@ const options: swaggerJsdoc.Options = {
             regionIds: { type: "array", items: { type: "string", format: "uuid" } },
             format: { type: "string", enum: ["pdf", "excel"] },
             status: { type: "string", enum: ["queued", "processing", "completed", "failed"] },
-            downloadUrl: { type: "string", format: "uri", nullable: true },
+            fileAvailable: { type: "boolean", description: "GET /reports/{id}/file answers the file" },
             requestedAt: { type: "string", format: "date-time" },
             updatedAt: { type: "string", format: "date-time" },
             expiresAt: { type: "string", format: "date-time", nullable: true },

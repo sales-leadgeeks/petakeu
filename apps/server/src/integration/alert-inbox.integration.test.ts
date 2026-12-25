@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { getPgPool } from '../db/postgres';
 import { createApp } from '../server';
-import { RESOLVED_NOTE, evaluateAlerts, sendAlertDigest } from '../services/alert-service';
+import { RESOLVED_NOTE, RETURNED_NOTE, evaluateAlerts, sendAlertDigest } from '../services/alert-service';
 import { sendDueMails } from '../services/mail-outbox';
 import { clearScopeCache } from '../services/scope-service';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts, requestJson, testAccount } from '../test-utils/integration';
@@ -67,6 +67,54 @@ describe('alert inbox', () => {
     const closed = await alerts(viewer, '?status=closed');
     expect(closed.data).toMatchObject([{ regionName: 'Kabupaten Kudus', statusNote: RESOLVED_NOTE, statusChangedBy: 'Sistem' }]);
     expect(closed.meta.counts).toEqual({ open: 1, acknowledged: 0, closed: 1 });
+  });
+
+  it('raises an alert again when a correction brings it back, but not one that a person closed', async () => {
+    const viewer = await testAccount('viewer');
+    const kudus = (march: number) => importRows([HEADER, ...['2026-01', '2026-02'].map((month) => ['3319', 'Kabupaten Kudus', month, 5e9]), ['3319', 'Kabupaten Kudus', '2026-03', march]], admin);
+    await sendAlertDigest();
+    await api(viewer, 'POST', '/alerts/read', {});
+    await kudus(5e9);
+    expect(await evaluateAlerts('2026-03')).toMatchObject({ resolved: 1 });
+    // Back, with other figures: new to everyone, and in the next summary.
+    await kudus(0);
+    expect(await evaluateAlerts('2026-03')).toMatchObject({ created: 1, resolved: 0 });
+    expect((await alerts(viewer, '?category=red')).data).toMatchObject([{ status: 'open', read: false, statusNote: RETURNED_NOTE }]);
+    expect((await getPgPool().query('SELECT 1 FROM fiscal_alert_events WHERE digested_at IS NULL')).rowCount).toBe(1);
+
+    // From red to orange: one alert goes, the other comes.
+    await kudus(1.6e9);
+    expect(await evaluateAlerts('2026-03')).toMatchObject({ created: 1, resolved: 1 });
+    expect((await alerts(viewer, '?status=open')).data.filter((alert) => alert.regionName === 'Kabupaten Kudus').map((alert) => alert.category)).toEqual(['orange']);
+  });
+
+  it('leaves what a person decided alone', async () => {
+    const siti = await testAccount('admin', 'Siti');
+    const [red] = (await alerts(siti, '?category=red')).data;
+    await importRows([HEADER, ...['2026-01', '2026-02', '2026-03'].map((month) => ['3319', 'Kabupaten Kudus', month, 5e9])], admin);
+    await evaluateAlerts('2026-03');
+    await api(siti, 'POST', `/alerts/${red.id}/reopen`, { note: 'Masih perlu dicek' });
+    expect(await evaluateAlerts('2026-03')).toMatchObject({ resolved: 0 });
+    expect((await alerts(siti, '?category=red')).data).toMatchObject([{ status: 'open', statusNote: 'Masih perlu dicek' }]);
+  });
+
+  it('goes away with the rights to see it', async () => {
+    const [ani, siti] = [await testAccount('operator', 'Ani'), await testAccount('admin', 'Siti')];
+    const [red] = (await alerts(siti, '?category=red')).data;
+    await api(siti, 'POST', `/alerts/${red.id}/assign`, { userId: ani.id });
+    const state = async () => ({
+      messages: (await api<{ data: AppNotification[] }>(ani, 'GET', '/notifications')).body.data.length,
+      mails: (await getPgPool().query("SELECT 1 FROM outgoing_mails WHERE user_id = $1 AND status = 'waiting'", [ani.id])).rowCount,
+      assignee: (await alerts(siti, '?category=red')).data[0].assignee?.name ?? null,
+    });
+    expect(await state()).toEqual({ messages: 1, mails: 1, assignee: 'Ani' });
+    const { rows } = await getPgPool().query<{ id: string }>("SELECT id::text FROM regions WHERE code_bps IN ('33', '3320') ORDER BY code_bps");
+    const [jateng, jepara] = rows.map((row) => row.id);
+    // Central Java contains Kudus, so the task stays. Jepara does not.
+    expect((await api(siti, 'PUT', `/users/${ani.id}/regions`, { regionIds: [jateng] })).status).toBe(200);
+    expect(await state()).toMatchObject({ assignee: 'Ani' });
+    expect((await api(siti, 'PUT', `/users/${ani.id}/regions`, { regionIds: [jepara] })).status).toBe(200);
+    expect(await state()).toEqual({ messages: 0, mails: 0, assignee: null });
   });
 
   it('stays silent when it is switched off or too few regions reported', async () => {

@@ -7,7 +7,7 @@ import { closeQueues, getQueue } from '../jobs/queues';
 import { generateReport } from '../jobs/report-worker';
 import { createApp } from '../server';
 import { sendDueMails } from '../services/mail-outbox';
-import { mailUndelivered } from '../services/report-delivery-service';
+import { SYSTEM_FAILURE, failReport, mailUndelivered } from '../services/report-delivery-service';
 import { purgeExpiredReportFiles } from '../services/report-file-service';
 import { runDueSchedules } from '../services/report-schedule-service';
 import { requeueLostReports } from '../services/report-service';
@@ -126,6 +126,46 @@ describe('reports', () => {
       expect(await inbox(ani)).toMatchObject([{ title: expect.stringContaining('gagal dibuat') }]);
     });
 
+    it('stay finished when a slower worker fails on the same one', async () => {
+      const ani = await testAccount('viewer', 'Ani');
+      const jobId = await ask(ani);
+      // The first worker finishes while the second is still reading.
+      await getPgPool().query("UPDATE report_jobs SET revenue_types = ARRAY['tidak-ada'] WHERE id = $1", [jobId]);
+      const report = { id: jobId, requested_by: ani.id, schedule_id: null, from: '2026-01', to: '2026-01' };
+      await workOn(jobId);
+      await failReport(getPgPool(), report, 'x', 'penyimpanan tidak menjawab');
+      expect((await reportsOf(ani))[0]).toMatchObject({ status: 'completed', fileAvailable: true });
+      expect((await inbox(ani)).map((item) => item.title)).toEqual(['Laporan Januari 2026 siap diunduh']);
+      const { rows } = await getPgPool().query("SELECT expires_at > NOW() + INTERVAL '29 days' AS long FROM report_jobs WHERE id = $1", [jobId]);
+      expect(rows).toEqual([{ long: true }]);
+    });
+
+    it('are made again with the same choices, by whoever may see them', async () => {
+      const [ani, budi] = [await testAccount('viewer', 'Ani'), await testAccount('viewer', 'Budi')];
+      const jobId = await ask(ani, { reportType: 'rankings', amountBasis: 'net' });
+      expect((await api(budi, 'POST', `/reports/${jobId}/repeat`)).status).toBe(404);
+      const again = await api<{ data: ReportJob }>(ani, 'POST', `/reports/${jobId}/repeat`);
+      expect([again.status, again.body.data]).toMatchObject([201, { status: 'queued', reportType: 'rankings', amountBasis: 'net', regionIds: [kudus], periodFrom: '2026-01' }]);
+      expect(again.body.data.jobId).not.toBe(jobId);
+      // Regions that are no longer theirs.
+      await getPgPool().query("INSERT INTO user_region_scopes(user_sub, region_id, created_by) VALUES ($1, $2, 'it')", [ani.id, surabaya]);
+      clearScopeCache();
+      expect((await api(ani, 'POST', `/reports/${jobId}/repeat`)).status).toBe(403);
+      expect(await reportsOf(ani)).toHaveLength(2);
+    });
+
+    it('count as failed when they keep vanishing with their server', async () => {
+      const ani = await testAccount('viewer', 'Ani');
+      const jobId = await ask(ani);
+      for (let crash = 0; crash < 5; crash += 1) {
+        await getPgPool().query("UPDATE report_jobs SET status = 'processing', updated_at = NOW() - INTERVAL '6 minutes' WHERE id = $1 AND status <> 'failed'", [jobId]);
+        await (await getQueue('reports').getJob(jobId))?.remove();
+        await requeueLostReports();
+      }
+      expect((await reportsOf(ani))[0]).toMatchObject({ status: 'failed', errorMessage: SYSTEM_FAILURE });
+      expect(await getQueue('reports').getJob(jobId)).toBeUndefined();
+    });
+
     it('are put back when the queue lost them', async () => {
       const ani = await testAccount('viewer');
       const [lost, waiting] = [await ask(ani), await ask(ani)];
@@ -178,6 +218,30 @@ describe('reports', () => {
       expect(await inbox(ani)).toEqual([]);
     });
 
+    it('report the month they were due for, however late they start', async () => {
+      const ani = await testAccount('operator', 'Ani');
+      const schedule = await makeSchedule(ani, { day: 31, time: '23:59' });
+      // Due on the last evening of January, started in February.
+      await makeDue(schedule.id, '2026-01-31T16:59:00Z');
+      expect(await runDueSchedules(new Date('2026-01-31T17:00:05Z'))).toBe(1);
+      expect((await reportsOf(ani))[0]).toMatchObject({ periodFrom: '2025-12' });
+      expect((await scheduleOf(schedule.id)).next_run_at.toISOString()).toBe('2026-02-28T16:59:00.000Z');
+      // Away for two months: each missed month is made up for.
+      expect(await runDueSchedules(new Date('2026-04-02T00:00:00Z'))).toBe(2);
+      expect((await reportsOf(ani)).map((job) => job.periodFrom).sort()).toEqual(['2025-12', '2026-01', '2026-02']);
+    });
+
+    it('keep a run that is due when something else about them changes', async () => {
+      const ani = await testAccount('operator', 'Ani');
+      const schedule = await makeSchedule(ani);
+      await makeDue(schedule.id);
+      await api(ani, 'PUT', `/report-schedules/${schedule.id}`, plan({ name: 'Nama baru', recipients: [ani.email] }));
+      expect((await scheduleOf(schedule.id)).next_run_at.toISOString()).toBe('2026-02-05T00:30:00.000Z');
+      await api(ani, 'PUT', `/report-schedules/${schedule.id}`, plan({ day: 6, recipients: [ani.email] }));
+      expect((await scheduleOf(schedule.id)).next_run_at.getTime()).toBeGreaterThan(Date.now());
+      expect(await api(ani, 'POST', '/report-schedules', plan({ recipients: [ani.email], templateId: randomUUID() }))).toMatchObject({ status: 400, body: { error: 'Templat laporan tidak ditemukan' } });
+    });
+
     it('run once after the server was away for weeks', async () => {
       const ani = await testAccount('operator');
       const schedule = await makeSchedule(ani, { cadence: 'weekly', day: 1 });
@@ -224,7 +288,7 @@ describe('reports', () => {
       vi.stubEnv('REPORT_SCHEDULE_RECIPIENT_DOMAINS', '');
       await api(ani, 'POST', `/report-schedules/${schedule.id}/run`);
       await workOn((await reportsOf(ani))[0].jobId);
-      expect(await scheduleOf(schedule.id)).toMatchObject({ last_status: 'failed', last_error: expect.stringContaining('tidak ada penerima yang diizinkan') });
+      expect(await scheduleOf(schedule.id)).toMatchObject({ last_status: 'failed', last_error: expect.stringContaining('salah@contoh.go.id karena domainnya tidak diizinkan lagi') });
       vi.stubEnv('REPORT_SCHEDULE_RECIPIENT_DOMAINS', '*.go.id');
     });
 
@@ -261,11 +325,14 @@ describe('reports', () => {
       const ani = await testAccount('operator');
       const [broken, good] = [await makeSchedule(ani), await makeSchedule(ani, { name: 'Baik' })];
       await getPgPool().query("UPDATE report_schedules SET ranking_criterion = 'tidak-ada' WHERE id = $1", [broken.id]);
-      await makeDue(broken.id, '2026-02-04T00:00:00Z');
-      await makeDue(good.id);
+      for (const { id } of [broken, good]) await makeDue(id);
       expect(await runDueSchedules(new Date('2026-02-05T00:31:00Z'))).toBe(1);
       expect(await scheduleOf(broken.id)).toMatchObject({ last_status: 'failed', enabled: true });
-      expect((await scheduleOf(broken.id)).next_run_at.getTime()).toBeGreaterThan(Date.now());
+      // Tried again after an hour, for the same month.
+      await getPgPool().query("UPDATE report_schedules SET ranking_criterion = 'total' WHERE id = $1", [broken.id]);
+      expect(await runDueSchedules(new Date('2026-02-05T01:00:00Z'))).toBe(0);
+      expect(await runDueSchedules(new Date('2026-02-05T01:32:00Z'))).toBe(1);
+      expect((await scheduleOf(broken.id)).next_run_at.toISOString()).toBe('2026-03-05T00:30:00.000Z');
     });
   });
 
