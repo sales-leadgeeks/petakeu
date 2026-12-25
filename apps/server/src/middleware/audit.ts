@@ -12,19 +12,18 @@ export function auditMiddleware(
   if (/\/(?:notifications|alerts)\/read$/.test(req.path) || req.path === '/client-errors') return next();
   const isMutative = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
 
-  // Every open tab renews its session every few minutes; failures are audited where they happen.
-  if (!isMutative || req.path === '/auth/refresh') {
-    return next();
-  }
+  // Signing in, invitations and resets have entries of their own, which say more. And every open tab renews its
+  // session every few minutes.
+  const hasOwnEntry = /^\/auth\/(?:login|second-factor|oidc\/\w+|refresh|forgot-password|reset-password|invite|accept-invite)$/.test(req.path);
+  if (!isMutative || hasOwnEntry) return next();
 
   res.on('finish', () => {
-    // What visitors may do with an account that is not theirs yet, such as signing in, has entries of its own.
-    // Anything else they send changes nothing, and must not fill a table from which nobody can delete.
+    // What visitors send changes nothing, and must not fill a table from which nobody can delete.
     if (!req.user || req.user.role === 'public') return;
     const endpoint = req.originalUrl || req.url;
 
     logAudit({
-      event: `${req.method.toLowerCase()}.${endpoint.split('?')[0].replace(/^\/api\/v1\//, '').replace(/\//g, '.')}`,
+      event: `${req.method.toLowerCase()}.${endpoint.split('?')[0].replace(/^\/api\/(?:v1\/)?/, '').replace(/\//g, '.')}`,
       action: req.method.toLowerCase(),
       endpoint,
       method: req.method,

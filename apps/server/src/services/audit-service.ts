@@ -117,9 +117,10 @@ export function buildAuditWhere(params: AuditLogFilters): AuditWhere {
   };
 
   if (params.userId) add((p) => `audit_logs.user_id = ${p}`, params.userId);
-  if (params.event) add((p) => `audit_logs.event = ${p}`, params.event);
-  if (params.action) add((p) => `audit_logs.action = ${p}`, params.action);
-  if (params.resource) add((p) => `audit_logs.resource = ${p}`, params.resource);
+  // Part of a word is enough: who looks for sign-ins does not know that the event is called auth.login_failed.
+  for (const column of ['event', 'action', 'resource'] as const) {
+    if (params[column]) add((p) => `position(lower(${p}) in lower(audit_logs.${column})) > 0`, params[column]);
+  }
   if (params.from) add((p) => `audit_logs.timestamp >= ${p}`, params.from);
   if (params.to) add((p) => `audit_logs.timestamp <= ${p}`, params.to);
 

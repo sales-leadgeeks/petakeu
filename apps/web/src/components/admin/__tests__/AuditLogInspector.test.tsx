@@ -46,7 +46,7 @@ describe("AuditLogInspector", () => {
     } as unknown as ReturnType<typeof useAuditLogs>);
   });
 
-  it("renders audit records and applies exact-match filters", () => {
+  it("renders audit records and applies filters", () => {
     renderWithProviders(<AuditLogInspector />);
 
     expect(screen.getByText("report.requested")).toBeInTheDocument();

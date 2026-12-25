@@ -43,7 +43,7 @@ describe("buildAuditWhere", () => {
   it("numbers placeholders in filter order with table-qualified columns", () => {
     const where = buildAuditWhere({ action: "post", from: "2026-10-01T00:00:00.000Z", to: "2026-10-31T00:00:00.000Z" });
     expect(where.clause).toBe(
-      "WHERE audit_logs.action = $1 AND audit_logs.timestamp >= $2 AND audit_logs.timestamp <= $3"
+      "WHERE position(lower($1) in lower(audit_logs.action)) > 0 AND audit_logs.timestamp >= $2 AND audit_logs.timestamp <= $3"
     );
     expect(where.values).toEqual(["post", "2026-10-01T00:00:00.000Z", "2026-10-31T00:00:00.000Z"]);
   });
@@ -79,7 +79,7 @@ describe("iterateAuditLogs", () => {
 
     const [secondSql, secondParams] = query.mock.calls[1] as [string, unknown[]];
     expect(secondSql).toContain("(SELECT a.timestamp FROM audit_logs a WHERE a.id =");
-    expect(secondSql).toContain("WHERE audit_logs.action = $1 AND (audit_logs.timestamp, audit_logs.id) <");
+    expect(secondSql).toContain("WHERE position(lower($1) in lower(audit_logs.action)) > 0 AND (audit_logs.timestamp, audit_logs.id) <");
     expect(secondParams).toEqual(["post", idNewer, 1]);
 
     const [, thirdParams] = query.mock.calls[2] as [string, unknown[]];

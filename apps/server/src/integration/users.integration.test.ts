@@ -227,7 +227,17 @@ describe('user administration', { timeout: 30_000 }, () => {
   it('records who changed what, by name and without links', async () => {
     const { id } = await invited('diaudit', 'operator', [regions.jatim]);
     await admin.send('PATCH', `/users/${id}`, { role: 'viewer' });
-    const { body } = await admin.send('GET', `/audit-logs?userId=${adminId}&resource=users`);
+    // Part of a word finds them, in any case; and signing in is one entry, not two.
+    const { body } = await admin.send('GET', `/audit-logs?userId=${adminId}&resource=USER`);
+    await new Browser(app.baseUrl).login(email('admin'));
+    const signIns = (await admin.send('GET', `/audit-logs?userId=${adminId}&event=login`)).body.data as unknown as Array<{ event: string }>;
+    expect(signIns.map((entry) => entry.event)).toEqual(['auth.login']);
+    const generic = (await admin.send('GET', `/audit-logs?userId=${adminId}&event=post.users`)).body.data as unknown as Array<{ event: string }>;
+    expect(generic.map((entry) => entry.event)).toContain('post.users.invites');
+    const visitor = new Browser(app.baseUrl);
+    await visitor.login(email('admin'));
+    await visitor.send('POST', '/auth/logout');
+    await vi.waitFor(async () => expect((await admin.send('GET', `/audit-logs?userId=${adminId}&event=logout`)).body.data).toHaveLength(1));
     const entries = body.data as unknown as { event: string; user_name: string; details: unknown }[];
     expect(entries.map((entry) => entry.event)).toEqual(['user.update', 'user.invite', 'auth.invite_accepted']);
     expect(entries[0]).toMatchObject({

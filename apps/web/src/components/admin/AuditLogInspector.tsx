@@ -129,7 +129,7 @@ function AuditLogRow({ item }: { item: AuditLogItem }) {
       <td data-label="Waktu" className="whitespace-nowrap px-4 py-4 text-xs font-medium text-slate-600 dark:text-slate-300">
         <time dateTime={item.timestamp}>{formatDateTime(item.timestamp)}</time>
       </td>
-      <td className="min-w-52 px-4 py-4">
+      <td className="min-w-44 px-4 py-4">
         <div className="font-semibold text-slate-900 dark:text-slate-100">{item.event}</div>
         <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
           <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono uppercase dark:border-slate-700 dark:bg-slate-800/60">{item.method}</span>
@@ -140,21 +140,14 @@ function AuditLogRow({ item }: { item: AuditLogItem }) {
         <div className="text-xs font-semibold text-slate-800 dark:text-slate-100" title={item.user_id ?? undefined}>{item.user_name ?? "Tanpa akun"}</div>
         {item.ip_address && <div className="mt-1 text-xs text-slate-600 dark:text-slate-300">{item.ip_address}</div>}
       </td>
-      <td data-label="Sumber daya" className="min-w-44 px-4 py-4">
+      <td data-label="Sumber daya" className="min-w-36 px-4 py-4">
         <div className="font-medium text-slate-800 dark:text-slate-100">{item.resource ?? "—"}</div>
         {item.resource_id && <div className="mt-1 break-all font-mono text-xs text-slate-500 dark:text-slate-400">{item.resource_id}</div>}
       </td>
-      <td data-label="Endpoint" className="min-w-52 px-4 py-4">
+      <td data-label="Endpoint" className="px-4 py-4">
         <code className="break-all text-xs text-slate-600 dark:text-slate-300">{item.endpoint}</code>
         {item.request_id && <div className="mt-1 break-all font-mono text-[11px] text-slate-600 dark:text-slate-300">ID permintaan {item.request_id}</div>}
-      </td>
-      <td data-label="Hasil" className="whitespace-nowrap px-4 py-4">
-        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${statusClass(item.status_code)}`}>
-          {statusLabel(item.status_code)}
-        </span>
-      </td>
-      <td className="px-4 py-4">
-        <details className="max-w-64">
+        <details className="mt-2">
           <summary className="cursor-pointer text-xs font-semibold text-emerald-800 underline decoration-emerald-300 underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:text-emerald-300">
             Lihat detail
           </summary>
@@ -163,6 +156,11 @@ function AuditLogRow({ item }: { item: AuditLogItem }) {
             {item.user_agent && <p className="break-words border-t border-slate-200 pt-2 dark:border-slate-700">{item.user_agent}</p>}
           </div>
         </details>
+      </td>
+      <td data-label="Hasil" className="whitespace-nowrap px-4 py-4">
+        <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${statusClass(item.status_code)}`}>
+          {statusLabel(item.status_code)}
+        </span>
       </td>
     </tr>
   );
@@ -253,7 +251,7 @@ export function AuditLogInspector() {
             Penelusuran jejak audit
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
-            Telusuri aktivitas perubahan dan akses untuk kebutuhan kepatuhan. Isian filter harus sama persis.
+            Telusuri aktivitas perubahan dan akses untuk kebutuhan kepatuhan. Sebagian kata sudah cukup, misalnya &ldquo;login&rdquo;.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -308,7 +306,7 @@ export function AuditLogInspector() {
               id="audit-event"
               value={draftFilters.event}
               onChange={(event) => updateFilter("event", event.target.value)}
-              placeholder="upload.created"
+              placeholder="mis. login atau user."
               className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </label>
@@ -318,7 +316,7 @@ export function AuditLogInspector() {
               id="audit-action"
               value={draftFilters.action}
               onChange={(event) => updateFilter("action", event.target.value)}
-              placeholder="upload atau export"
+              placeholder="mis. export"
               className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </label>
@@ -328,7 +326,7 @@ export function AuditLogInspector() {
               id="audit-resource"
               value={draftFilters.resource}
               onChange={(event) => updateFilter("resource", event.target.value)}
-              placeholder="upload atau report"
+              placeholder="mis. users"
               className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </label>
@@ -418,7 +416,7 @@ export function AuditLogInspector() {
         </QueryState>
       ) : (
         <div className="overflow-x-auto" tabIndex={0} aria-label="Tabel log audit" aria-busy={query.isFetching}>
-          <table className="stack-table w-full sm:min-w-[1100px] border-collapse text-left">
+          <table className="stack-table w-full sm:min-w-[820px] border-collapse text-left">
             <caption className="sr-only">Daftar log audit yang dapat difilter berdasarkan peristiwa, aksi, sumber daya, pengguna, dan waktu</caption>
             <thead className="bg-white text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 dark:bg-slate-900">
               <tr>
@@ -428,7 +426,6 @@ export function AuditLogInspector() {
                 <th className="whitespace-nowrap px-4 py-4" scope="col">Sumber daya</th>
                 <th className="whitespace-nowrap px-4 py-4" scope="col">Endpoint</th>
                 <th className="whitespace-nowrap px-4 py-4" scope="col">Hasil</th>
-                <th className="whitespace-nowrap px-4 py-4" scope="col">Detail</th>
               </tr>
             </thead>
             <tbody>
