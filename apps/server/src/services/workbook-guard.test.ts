@@ -62,7 +62,7 @@ describe('workbooks that are larger than they look', { timeout: 30_000 }, () => 
   const sheet = (inner: string) => zip([{ name: 'xl/worksheets/sheet1.xml', content: Buffer.from(`<worksheet><sheetData>${inner}`) }]);
   it('are refused by areas and cells in any spelling', async () => {
     for (const cell of ['<c ', '<c\t', '<c>', '<x:c r="A1">']) await expect(assertReasonableWorkbook(sheet(cell.repeat(650_001)))).rejects.toThrow(/terlalu besar/);
-    for (const cell of ['<c/>', '<x:c r="A1" />']) await expect(assertReasonableWorkbook(sheet(cell.repeat(2_500_001)))).rejects.toThrow(/terlalu besar/);
+    for (const cell of ['<c/>', '<x:c r="A1" />']) await expect(assertReasonableWorkbook(sheet(cell.repeat(2_000_001)))).rejects.toThrow(/terlalu besar/);
     await expect(assertReasonableWorkbook(sheet('</sheetData><mergeCells><mergeCell ref="A1:Z1048576"/></mergeCells>'))).rejects.toThrow(/terlalu besar/);
     await expect(assertReasonableWorkbook(sheet('<dimension ref="A1:XFD1048576"/><cols/><col/></sheetData><mergeCells><mergeCell ref="A1:XFD1"/></mergeCells><autoFilter ref="A1:XFD1048576"/>'))).resolves.toBeUndefined();
   });

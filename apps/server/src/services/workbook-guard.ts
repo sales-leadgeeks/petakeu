@@ -16,8 +16,12 @@ const MAX_ENTRIES = 2_000;
 const MAX_UNPACKED_BYTES = 150 * 1024 * 1024;
 /** 514 regions, 12 months and 5 types with 20 columns are 0.62 million. The memory of `worker` in docker-compose.prod.yml is made for this. */
 const MAX_CELLS = 650_000;
-/** Cells without a value need a fraction of that. Titles over all 16,384 columns are usual, a few on each sheet of a year. */
-const MAX_EMPTY_CELLS = 2_500_000;
+/**
+ * Cells without a value need a fraction of that. Titles over all 16,384 columns are usual, a few on each sheet of a year:
+ * 1.6 million. Beyond two million a list of them has to grow in one piece, and when that fails V8 ends the whole process
+ * instead of the thread.
+ */
+const MAX_EMPTY_CELLS = 2_000_000;
 
 const END_OF_DIRECTORY = 0x06054b50;
 const DIRECTORY_ENTRY = 0x02014b50;
