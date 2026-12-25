@@ -85,6 +85,20 @@ describe("AnalyticsPage", () => {
     expect(screen.getByRole("combobox", { name: "Jenis penerimaan" })).toBeInTheDocument();
   });
 
+  it("keeps its title and the list that somebody is in while the figures come and go", () => {
+    const { rerender } = renderWithProviders(<AnalyticsPage period="2025-08" />);
+    const list = screen.getByRole("combobox", { name: "Jenis penerimaan" });
+    list.focus();
+    const states = [loaded(emptyOverview()), { data: undefined, isLoading: true, isError: false, error: null }, { data: undefined, isLoading: false, isError: true, error: new Error("boom") }, loaded(overview())];
+    for (const state of states) {
+      analyticsState.result = { refetch: vi.fn(), ...state };
+      rerender(<AnalyticsPage period="2025-08" />);
+      expect(screen.getByRole("heading", { level: 1, name: "Kinerja penerimaan daerah" })).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Jenis penerimaan" })).toBe(list);
+      expect(list).toHaveFocus();
+    }
+  });
+
   it("describes missing figures as missing and labels the criterion of the figures shown", () => {
     // Until the new ranking has arrived, the old one keeps its own label.
     const { unmount } = renderWithProviders(<AnalyticsPage period="2025-08" />, { initialEntries: ["/analytics?rank=growth"] });

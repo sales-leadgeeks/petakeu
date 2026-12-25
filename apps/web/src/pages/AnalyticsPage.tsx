@@ -112,31 +112,14 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
   const chosen = { ...values, period: values.to || analyticsPeriod, from: values.from || undefined, to: values.to || undefined };
   const queryClient = useQueryClient();
   const query = useAnalytics(chosen);
-  const filters = <AnalyticsFilters values={values} provinces={provincesQuery.data ?? []} provincesStatus={provincesQuery.status} onChange={updateFilters} />;
 
   const data = query.data;
-  const isEmpty = !data || !hasAnalyticsData(data);
-  const state = queryStateProps(query, isEmpty);
-  const pageClass = "mx-auto max-w-[1500px] space-y-5 pb-10";
-  if (state.isLoading || state.isError || state.isEmpty || !data) {
-    return (
-      <div className={pageClass}>
-        {filters}
-        <QueryState
-          {...state}
-          loadingLabel="Memuat analitik…"
-          errorTitle="Data analitik belum dapat dimuat"
-          emptyTitle="Belum ada data analitik"
-          emptyDescription="Belum ada laporan maupun target untuk filter yang dipilih. Ubah periode, provinsi, atau jenis penerimaan."
-        >
-          {null}
-        </QueryState>
-      </div>
-    );
-  }
-
+  const state = queryStateProps(query, !data || !hasAnalyticsData(data));
+  const ready = data && !state.isLoading && !state.isError && !state.isEmpty;
+  const { from, to } = data?.filters ?? { from: chosen.from, to: chosen.to };
+  // Title and filters are there in every state. If they came and went, whoever has just chosen something would lose their place.
   return (
-    <div className={pageClass}>
+    <div className="mx-auto max-w-[1500px] space-y-5 pb-10">
       <header className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div>
           <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-emerald-700 dark:text-emerald-400">Analitik eksekutif</p>
@@ -145,8 +128,8 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-slate-600 dark:text-slate-300">
-            <span className="font-bold text-slate-900 dark:text-slate-100">{data.filters.from === data.filters.to ? formatPeriod(data.filters.to) : `${formatPeriod(data.filters.from)} – ${formatPeriod(data.filters.to)}`}</span>
-            <span className="ml-2">Dimuat {formatUpdatedAt(new Date(query.dataUpdatedAt).toISOString())}</span>
+            {to && <span className="font-bold text-slate-900 dark:text-slate-100">{!from || from === to ? formatPeriod(to) : `${formatPeriod(from)} – ${formatPeriod(to)}`}</span>}
+            {data && <span className="ml-2">Dimuat {formatUpdatedAt(new Date(query.dataUpdatedAt).toISOString())}</span>}
           </p>
           <div className="flex items-center gap-2">
             <SavedViewsMenu page="analytics" isPublic={false} />
@@ -158,26 +141,39 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
       </header>
       <ScopeNotice />
 
-      {filters}
+      <AnalyticsFilters values={values} provinces={provincesQuery.data ?? []} provincesStatus={provincesQuery.status} onChange={updateFilters} />
 
-      <Scorecards data={data} />
+      {!ready ? (
+        <QueryState
+          {...state}
+          loadingLabel="Memuat analitik…"
+          errorTitle="Data analitik belum dapat dimuat"
+          emptyTitle="Belum ada data analitik"
+          emptyDescription="Belum ada laporan maupun target untuk filter yang dipilih. Ubah periode, provinsi, atau jenis penerimaan."
+        >
+          {null}
+        </QueryState>
+      ) : (
+        <>
+          <Scorecards data={data} />
 
-      {query.isError && <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status">Data yang tampil adalah hasil terakhir; pembaruan terbaru gagal dimuat.</p>}
+          {query.isError && <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status">Data yang tampil adalah hasil terakhir; pembaruan terbaru gagal dimuat.</p>}
 
+          <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
+            <MonthlyTrendChart data={data.monthlyTrend} amountBasis={data.filters.amountBasis} />
+            <TargetVarianceChart data={data.targetVsActual.regions} />
+          </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
-        <MonthlyTrendChart data={data.monthlyTrend} amountBasis={data.filters.amountBasis} />
-        <TargetVarianceChart data={data.targetVsActual.regions} />
-      </div>
-
-      <RegionComparison topRegions={data.topRegions} bottomRegions={data.bottomRegions} criterion={data.filters.rankingCriterion} />
-      <ProvinceComparison data={data.crossProvinceComparison} amountBasis={data.filters.amountBasis} comparison={data.comparison.mode} />
-      <PeriodComparison data={data.comparison} onModeChange={(comparison) => updateFilters({ comparison })} />
-      <AnomalyList data={data.anomalies} period={data.filters.period} />
-      <ForecastSection period={data.filters.period} provinceIds={values.provinceIds} revenueTypes={values.revenueTypes} />
-      <ProvinceCoverage data={data.crossProvinceComparison} />
-      <ReportingMatrixSection params={chosen} onSelect={setSelectedCell} />
-      <ReportingDetailDrawer selection={selectedCell} revenueTypes={values.revenueTypes} onClose={() => setSelectedCell(null)} />
+          <RegionComparison topRegions={data.topRegions} bottomRegions={data.bottomRegions} criterion={data.filters.rankingCriterion} />
+          <ProvinceComparison data={data.crossProvinceComparison} amountBasis={data.filters.amountBasis} comparison={data.comparison.mode} />
+          <PeriodComparison data={data.comparison} onModeChange={(comparison) => updateFilters({ comparison })} />
+          <AnomalyList data={data.anomalies} period={data.filters.period} />
+          <ForecastSection period={data.filters.period} provinceIds={values.provinceIds} revenueTypes={values.revenueTypes} />
+          <ProvinceCoverage data={data.crossProvinceComparison} />
+          <ReportingMatrixSection params={chosen} onSelect={setSelectedCell} />
+          <ReportingDetailDrawer selection={selectedCell} revenueTypes={values.revenueTypes} onClose={() => setSelectedCell(null)} />
+        </>
+      )}
     </div>
   );
 }
