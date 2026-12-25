@@ -44,8 +44,7 @@ export function LeaguePanel({ status, onRetry, league }: { status: MapStatus; on
               </span>
               <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">{item.regionName}</h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Skor {item.score}
-                {item.badges.length > 0 ? ` · ${item.badges.join(", ")}` : ""}
+                {[...(item.score === undefined ? [] : [`Skor ${item.score}`]), ...(item.badges.length > 0 ? [item.badges.join(", ")] : [])].join(" · ")}
               </p>
             </div>
           ))}

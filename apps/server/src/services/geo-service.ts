@@ -69,8 +69,6 @@ export interface ChoroplethOptions {
   parent?: string;
   /** Adds the change against an earlier period; never in public mode, where amounts are left out. */
   comparison?: ComparisonMode;
-  /** Leave out the boundaries, for callers that have them from `getBoundaries`. */
-  withoutGeometry?: boolean;
   filter?: RevenueFilter;
 }
 
@@ -78,7 +76,6 @@ interface ChoroplethRow {
   id: string;
   code: string;
   name: string;
-  geometry: Geometry | null;
   centroid: { coordinates: [number, number] };
   gross: string | null;
   share: string | null;
@@ -135,7 +132,6 @@ async function queryChoropleth(period: string, level: 1 | 2, options: Choropleth
         WHERE ${regionConditionSql(params, filter)}
         GROUP BY 1)
      SELECT region.id::text, region.code_bps AS code, region.name,
-            ${options.withoutGeometry ? 'NULL::json' : 'ST_AsGeoJSON(region.geom, 4)::json'} AS geometry,
             ST_AsGeoJSON(ST_PointOnSurface(region.geom), 4)::json AS centroid,
             revenue.gross, revenue.share, revenue.net, revenue.is_published, revenue.reported, revenue.expected
        FROM revenue JOIN regions region ON region.id = revenue.id
@@ -148,7 +144,7 @@ async function queryChoropleth(period: string, level: 1 | 2, options: Choropleth
 export async function buildChoropleth(period: string, options: ChoroplethOptions = {}): Promise<ChoroplethResponse> {
   const level = options.level ?? 2;
   const cacheKey = [
-    'geo:choropleth', period, level, options.parent ?? 'all', filterKey(options.filter ?? {}), options.publicMode ? 'public' : 'full', options.comparison ?? 'alone', options.withoutGeometry ? 'figures' : 'shapes',
+    'geo:choropleth', period, level, options.parent ?? 'all', filterKey(options.filter ?? {}), options.publicMode ? 'public' : 'full', options.comparison ?? 'alone',
   ].join(':');
 
   return getCached<ChoroplethResponse>(
@@ -173,7 +169,8 @@ export async function buildChoropleth(period: string, options: ChoroplethOptions
         return {
           type: 'Feature',
           id: row.id,
-          geometry: row.geometry,
+          // Megabytes that never change: `getBoundaries` has them, once for all months.
+          geometry: null,
           properties: {
             regionId: row.id,
             code: row.code,

@@ -2,7 +2,8 @@
 export interface LeagueItem {
   regionId: string;
   regionName: string;
-  score: number;
+  /** Not for visitors: a share of the largest amount. */
+  score?: number;
   tier: "gold" | "silver" | "bronze";
   rank: number;
   badges: string[];

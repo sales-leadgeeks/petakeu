@@ -1,6 +1,7 @@
 import { Request } from 'express';
 
 import { isPublicRole } from '../middleware/auth';
+import { areRevenueTypes } from '../services/fiscal-rule-service';
 import { assertRequestedRegions, resolveRequestScope } from '../services/scope-service';
 import { COMPARISON_MODES } from '../types/comparison';
 
@@ -10,7 +11,6 @@ import { currentPeriod, PERIOD_PATTERN } from './period';
 import type { RevenueFilter } from '../services/revenue-read-model';
 import type { ComparisonMode } from '../types/comparison';
 
-const REVENUE_TYPE = /^[a-z][a-z0-9_]{0,31}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function text(value: unknown): string | undefined {
@@ -63,11 +63,12 @@ export async function revenueFilter(req: Request, requested: ReadonlyArray<strin
     ?.split(',')
     .map((type) => type.trim())
     .filter(Boolean);
-  if (types?.some((type) => !REVENUE_TYPE.test(type))) throw new AppError('Jenis penerimaan tidak valid', 400);
+  // Also those that do not exist: each would get answers of its own in the cache.
+  if (types?.length && !(await areRevenueTypes(types))) throw new AppError('Jenis penerimaan tidak dikenali', 400);
   const provinces = text(req.query.provinceIds)?.split(',').map((id) => uuidParam(id, 'Parameter provinceIds harus berisi ID provinsi'));
   return {
     publishedOnly: isPublicRole(req) && publicRequiresPublished(),
-    ...(types?.length ? { revenueTypes: types } : {}),
+    ...(types?.length ? { revenueTypes: [...new Set(types)].sort() } : {}),
     ...(provinces ? { provinceIds: provinces } : {}),
     ...(await scopeFilter(req, [...requested, ...(provinces ?? [])])),
   };

@@ -45,12 +45,6 @@ import { geoController } from "../../controllers/geo-controller";
  *           type: string
  *           enum: [yoy, mom, qoq]
  *         description: Add the change against the same month a year earlier, the month before, or the same part of the quarter before. Not in public mode.
- *       - name: geometry
- *         in: query
- *         schema:
- *           type: string
- *           enum: ["0"]
- *         description: Leave out the boundaries; get them once from /geo/boundaries
  *     responses:
  *       '200':
  *         description: Successful response

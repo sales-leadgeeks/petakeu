@@ -115,7 +115,8 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
 
   beforeEach(async ({ skip }) => {
     if (!gate.available) skip(gate.reason);
-    for (const name of ['OIDC_ROLE_CLAIM', 'OIDC_ROLE_MAP', 'OIDC_REGION_CLAIM', 'OIDC_DEFAULT_ROLE', 'REQUIRE_ADMIN_TWO_FACTOR']) vi.stubEnv(name, '');
+    for (const name of ['OIDC_ROLE_CLAIM', 'OIDC_ROLE_MAP', 'OIDC_REGION_CLAIM', 'OIDC_ALLOW_PASSWORDS', 'REQUIRE_ADMIN_TWO_FACTOR']) vi.stubEnv(name, '');
+    vi.stubEnv('OIDC_DEFAULT_ROLE', 'viewer');
     vi.stubEnv('OIDC_ISSUER_URL', provider.issuer);
     vi.stubEnv('OIDC_CLIENT_ID', OIDC_CLIENT.id);
     vi.stubEnv('OIDC_CLIENT_SECRET', OIDC_CLIENT.secret);
@@ -150,6 +151,15 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     expect((await signIn('ani')).answer.body.data?.user).toMatchObject({ id: account.id });
     // No password was ever set, so none can be guessed or reset.
     expect((await new Browser(app.baseUrl).login(`ani@${DOMAIN}`)).status).toBe(401);
+  });
+
+  it('lets nobody in just for belonging to the agency, unless told to', async () => {
+    vi.stubEnv('OIDC_DEFAULT_ROLE', '');
+    expect((await signIn('ani')).answer).toMatchObject({ status: 403, body: { details: { code: 'SSO_NO_ROLE' } } });
+    expect((await getPgPool().query('SELECT 1 FROM users WHERE email = $1', [`ani@${DOMAIN}`])).rowCount).toBe(0);
+    // Somebody who was invited comes in with what the invitation says.
+    await adminLink(`ani@${DOMAIN}`, 'Ani');
+    expect((await signIn('ani')).answer.status).toBe(200);
   });
 
   it('asks the provider with PKCE, state and nonce, and accepts only the matching answer once', async () => {
@@ -196,7 +206,7 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     const { answer } = await signIn('ani');
     expect(answer.body.data?.user).toMatchObject({ id, name: 'Ani Lama', role: 'admin' });
     await vi.waitFor(() => expect(mails.some((mail) => String(mail.subject).includes('terhubung'))).toBe(true));
-    expect((await browser.login(`ani@${DOMAIN}`)).status).toBe(200);
+    expect((await browser.login(`ani@${DOMAIN}`)).body.details?.code).toBe('SSO_ONLY');
 
     people.set('ani-baru', ani({ name: 'Ani Lain' }));
     expect((await signIn('ani-baru')).answer).toMatchObject({ status: 403, body: { details: { code: 'SSO_OTHER_PERSON' } } });
@@ -289,10 +299,19 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     expect((await browser.refresh()).body.data).toBeNull();
   });
 
-  it('works for someone who also has a password there', async () => {
+  it('is the only way for whoever has come through it, so that the provider decides', async () => {
     const { browser } = await acceptLink(app.baseUrl, (await adminLink(`ani@${DOMAIN}`, 'Ani')).link, 'Ani');
     await signIn('ani');
     expect((await browser.send('GET', '/users')).body.data).toEqual(expect.arrayContaining([expect.objectContaining({ email: `ani@${DOMAIN}`, sso: true })]));
-    expect((await browser.login(`ani@${DOMAIN}`, PASSWORD)).status).toBe(200);
+    const byPassword = (password = PASSWORD) => new Browser(app.baseUrl).login(`ani@${DOMAIN}`, password);
+    expect(await byPassword()).toMatchObject({ status: 403, body: { error: 'Akun Anda terhubung dengan SSO Pemprov. Masuk lewat tombol itu', details: { code: 'SSO_ONLY' } } });
+    // Only to whoever knows the password: others learn nothing about the account.
+    expect((await byPassword('bukan-kata-sandinya')).status).toBe(401);
+    // For an agency that wants both, and for the day on which the provider is gone for good.
+    vi.stubEnv('OIDC_ALLOW_PASSWORDS', 'true');
+    expect((await byPassword()).status).toBe(200);
+    vi.stubEnv('OIDC_ALLOW_PASSWORDS', '');
+    vi.stubEnv('OIDC_ISSUER_URL', '');
+    expect((await byPassword()).status).toBe(200);
   });
 });

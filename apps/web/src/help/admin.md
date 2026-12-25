@@ -13,7 +13,7 @@ Lewat `Kelola` Anda mengubah peran, membatasi wilayah kerja, mengatur ulang aute
 
 ## Persetujuan dan publikasi
 
-Di [Persetujuan](/admin/approvals) setiap unggahan melewati tiga tahap: diajukan, disetujui, dan diterbitkan. Pilih `Tinjau` untuk menyetujui dan `Publikasikan` untuk menampilkannya kepada umum. Koreksi yang belum diterbitkan tidak mengubah angka yang dilihat umum.
+Di [Persetujuan](/admin/approvals) setiap unggahan melewati tiga tahap: diajukan, disetujui, dan diterbitkan. Pilih `Tinjau` untuk menyetujui dan `Publikasikan` untuk menampilkannya kepada umum. Koreksi yang belum diterbitkan tidak mengubah angka yang dilihat umum. Berkas yang Anda unggah atau ajukan sendiri disetujui oleh admin lain.
 
 `Kunci periode` menutup satu bulan untuk unggahan dan perubahan target. Laporan tentang bulan itu tetap dapat dibuat.
 

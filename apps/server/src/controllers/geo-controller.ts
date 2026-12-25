@@ -19,7 +19,7 @@ const getChoropleth = asyncHandler(async (req: Request, res: Response) => {
   // can only add redaction, never remove it.
   const publicMode = isPublicRole(req) || req.query.public === "1" || req.query.public === "true";
   const { level, parent } = shownArea(req);
-  const payload = await geoService.buildChoropleth(period, { publicMode, level, parent, comparison: comparisonParam(req), withoutGeometry: req.query.geometry === "0", filter: await revenueFilter(req, [parent]) });
+  const payload = await geoService.buildChoropleth(period, { publicMode, level, parent, comparison: comparisonParam(req), filter: await revenueFilter(req, [parent]) });
   res.json(payload);
 });
 

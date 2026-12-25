@@ -81,6 +81,38 @@ describe('messages to people', () => {
     expect(mail.received.find((message) => message.subject.includes('Catatan'))!.raw).toContain('&lt;b&gt;Kudus&lt;/b&gt;');
   });
 
+  it('go to somebody else for approval than whoever brought the file in, as long as there is somebody', async () => {
+    await resetRevenue();
+    const [dewi, sari, budi] = [await testAccount('admin', 'Dewi'), await testAccount('admin', 'Sari'), await testAccount('operator', 'Budi')];
+    const file = async (month: string, uploader: typeof dewi, submitter: typeof dewi) => {
+      const uploadId = await importRows([['Kode BPS', 'Wilayah', 'Periode', 'Nominal'], ['3319', 'Kabupaten Kudus', month, 5e9]], uploader);
+      const { id } = await submitUpload(uploadId, submitter);
+      await reviewWorkflow(id, dewi);
+      return id;
+    };
+    const own = async (person: typeof dewi) => {
+      const { data } = (await api<{ data: Array<{ id: string; ownUpload: boolean }> }>(person, 'GET', '/approvals')).body;
+      return Object.fromEntries(data.map((item) => [item.id, item.ownUpload]));
+    };
+    const [uploaded, submitted, others] = [await file('2026-01', dewi, budi), await file('2026-02', budi, dewi), await file('2026-03', budi, budi)];
+    expect(await own(dewi)).toEqual({ [uploaded]: true, [submitted]: true, [others]: false });
+    expect(await own(sari)).toEqual({ [uploaded]: false, [submitted]: false, [others]: false });
+    for (const id of [uploaded, submitted]) await expect(approveWorkflow(id, dewi)).rejects.toMatchObject({ statusCode: 409, details: { code: 'OWN_UPLOAD' } });
+    await approveWorkflow(others, dewi);
+    await approveWorkflow(submitted, sari);
+    // An office that decided otherwise, or has nobody else.
+    vi.stubEnv('APPROVAL_BY_SECOND_PERSON', 'false');
+    expect((await own(dewi))[uploaded]).toBe(false);
+    vi.stubEnv('APPROVAL_BY_SECOND_PERSON', '');
+    const away = await getPgPool().query<{ id: string }>("UPDATE users SET disabled_at = NOW() WHERE role = 'admin' AND disabled_at IS NULL AND id <> $1 RETURNING id::text", [dewi.id]);
+    try {
+      expect((await own(dewi))[uploaded]).toBe(false);
+      await approveWorkflow(uploaded, dewi);
+    } finally {
+      await getPgPool().query('UPDATE users SET disabled_at = NULL WHERE id = ANY($1::uuid[])', [away.rows.map(({ id }) => id)]);
+    }
+  });
+
   it('exist only when what they are about does', async () => {
     const admin = await testAccount('admin');
     await expect(inTransaction(async (client) => {

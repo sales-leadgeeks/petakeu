@@ -94,6 +94,14 @@ export async function listRevenueTypes(db: Queryable = getPgPool()): Promise<Rev
   return rows as RevenueType[];
 }
 
+let known: { codes: ReadonlySet<string>; readAt: number } | null = null;
+/** Types only change with a migration, so they are looked up again at most once a minute. */
+export async function areRevenueTypes(codes: readonly string[]): Promise<boolean> {
+  const all = () => codes.every((code) => known!.codes.has(code));
+  if (!known || (!all() && Date.now() - known.readAt > 60_000)) known = { codes: new Set((await listRevenueTypes()).map(({ code }) => code)), readAt: Date.now() };
+  return all();
+}
+
 function sameScope(rule: FiscalRule, input: FiscalRuleInput): boolean {
   return rule.revenueType === input.revenueType && rule.regionId === input.regionId;
 }

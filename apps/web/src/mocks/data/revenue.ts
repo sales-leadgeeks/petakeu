@@ -395,8 +395,7 @@ export function buildChoropleth(dataset: ScenarioDataset, period: string, filter
     return [{
       type: "Feature",
       id: regency.regionId,
-      // Every boundary of the server is a MultiPolygon.
-      geometry: geometry.type === "MultiPolygon" ? geometry : { type: "MultiPolygon", coordinates: [geometry.coordinates] },
+      geometry: null,
       properties: {
         regionId: regency.regionId,
         code: regency.regionCode,

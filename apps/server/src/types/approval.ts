@@ -71,6 +71,8 @@ export interface ApprovalWorkflowListItem extends ApprovalWorkflow {
   reviewedByName: string | null;
   approvedByName: string | null;
   publishedByName: string | null;
+  /** Whoever asks brought this file in, and somebody else can approve it. */
+  ownUpload: boolean;
   upload: ApprovalUploadSummary;
 }
 
@@ -91,6 +93,8 @@ export interface ApprovalListOptions {
   offset?: number;
   /** Region scope filter; `undefined` means unrestricted (until Step 5.3 wires it). */
   scope?: ApprovalScopeFilter;
+  /** Who asks, to say which files are their own. */
+  viewerId?: string;
 }
 
 export interface ApprovalListResult {

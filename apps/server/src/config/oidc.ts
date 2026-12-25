@@ -23,6 +23,8 @@ export interface OidcConfig {
   roleMap: ReadonlyMap<string, AccountRole>;
   /** When set, the provider decides the regions (BPS codes, or `*`) at every sign-in. */
   regionClaim: string | null;
+  /** People who have come through the provider may use a password as well. */
+  allowPasswords: boolean;
   /** The provider is asked again after this long, so that people who left lose access. */
   sessionHours: number;
 }
@@ -61,7 +63,8 @@ export function loadOidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig
 
   // Without this, everyone with an account at a public provider would get in.
   const domains = required('OIDC_ALLOWED_DOMAINS').split(',').map((domain) => domain.trim().toLowerCase()).filter(Boolean);
-  const defaultRole = value('OIDC_DEFAULT_ROLE') ?? 'viewer';
+  // An account without regions sees all figures, also unpublished ones. So nobody gets one just by belonging to the agency.
+  const defaultRole = value('OIDC_DEFAULT_ROLE') ?? 'none';
   if (defaultRole !== 'viewer' && defaultRole !== 'none') throw new Error('OIDC_DEFAULT_ROLE must be "viewer" or "none"');
   const roleClaim = value('OIDC_ROLE_CLAIM') ?? null;
   const roleMap = parseRoleMap(value('OIDC_ROLE_MAP'));
@@ -82,6 +85,7 @@ export function loadOidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig
     roleClaim,
     roleMap,
     regionClaim: value('OIDC_REGION_CLAIM') ?? null,
+    allowPasswords: envFlag('OIDC_ALLOW_PASSWORDS', env),
     sessionHours,
   };
 }

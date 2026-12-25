@@ -49,6 +49,7 @@ function workflow(status: ApprovalStatus, id = "wf-1"): ApprovalWorkflowListItem
     submittedAt: "2024-09-01T00:00:00Z",
     createdAt: "2024-09-01T00:00:00Z",
     updatedAt: "2024-09-01T00:00:00Z",
+    ownUpload: false,
     upload: { filename: "laporan.xlsx", createdBy: "operator", rowCount: 10, confirmedAt: null }
   };
 }

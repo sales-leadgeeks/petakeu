@@ -1,4 +1,5 @@
 
+import { approvalNeedsSecondPerson } from '../config/approval';
 import { getPgPool } from '../db/postgres';
 import { inTransaction } from '../db/transaction';
 import { hasMinimumRole, isRole } from '../middleware/auth';
@@ -427,6 +428,13 @@ export async function reviewWorkflow(
   });
 }
 
+/**
+ * True when this person uploaded, saved or submitted the file and somebody else could approve it. An office with one
+ * administrator goes on by itself. `actor`: a placeholder in the query around it, over uploads `u` and workflows `w`.
+ */
+const ownUploadSql = (actor: string) => `(${actor}::text IN (COALESCE(u.created_by, ''), COALESCE(u.confirmed_by, ''), COALESCE(w.submitted_by, ''))
+  AND EXISTS (SELECT 1 FROM users other WHERE other.role = 'admin' AND other.disabled_at IS NULL AND other.id::text <> ${actor}::text))`;
+
 export async function approveWorkflow(
   identifier: string,
   actor: ApprovalActor
@@ -440,6 +448,14 @@ export async function approveWorkflow(
     }
     if (!workflow.reviewed_at) {
       throw new AppError('Alur persetujuan harus ditinjau sebelum disetujui', 409);
+    }
+    // Demo data and the like come from the server itself.
+    if (approvalNeedsSecondPerson() && !actor.id.startsWith('system:')) {
+      const { rows } = await client.query<{ own: boolean }>(
+        `SELECT ${ownUploadSql('$2')} AS own FROM approval_workflows w JOIN uploads u ON u.id = w.upload_id WHERE w.id::text = $1`,
+        [String(workflow.id), actor.id],
+      );
+      if (rows[0]?.own) throw new AppError('Anda mengunggah atau mengajukan berkas ini. Minta admin lain menyetujuinya', 409, { code: 'OWN_UPLOAD' });
     }
     await assertWorkflowPeriodUnlocked(client, workflow);
 
@@ -559,6 +575,7 @@ function rowToListItem(row: ApprovalRow): ApprovalWorkflowListItem {
     reviewedByName: (row.reviewed_by_name as string | null) ?? null,
     approvedByName: (row.approved_by_name as string | null) ?? null,
     publishedByName: (row.published_by_name as string | null) ?? null,
+    ownUpload: row.own_upload === true,
     upload: {
       filename: (row.upload_filename as string | null) ?? null,
       createdBy: (row.upload_created_by as string | null) ?? null,
@@ -601,6 +618,9 @@ export async function listWorkflows(options: ApprovalListOptions = {}): Promise<
   params.push(limit, offset);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
+  const forPage = [...params];
+  const viewer = options.viewerId && approvalNeedsSecondPerson() ? `$${forPage.push(options.viewerId)}` : null;
+
   const result = await getPgPool().query(
     `SELECT w.id::text, w.upload_id::text, w.period, w.status,
             w.submitted_by, w.submitted_at, w.reviewed_by, w.reviewed_at,
@@ -610,13 +630,14 @@ export async function listWorkflows(options: ApprovalListOptions = {}): Promise<
             user_display_name(w.approved_by) AS approved_by_name, user_display_name(w.published_by) AS published_by_name,
             u.filename AS upload_filename, user_display_name(u.created_by) AS upload_created_by,
             u.row_count AS upload_row_count, u.confirmed_at AS upload_confirmed_at,
+            ${viewer ? ownUploadSql(viewer) : 'FALSE'} AS own_upload,
             COUNT(*) OVER() AS total_count
        FROM approval_workflows w
        JOIN uploads u ON u.id = w.upload_id
        ${where}
       ORDER BY w.updated_at DESC, w.id
       LIMIT $${params.length - 1} OFFSET $${params.length}`,
-    params
+    forPage
   );
 
   const rows = result.rows as ApprovalRow[];

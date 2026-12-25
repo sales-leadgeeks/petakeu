@@ -149,6 +149,27 @@ describe('user administration', { timeout: 30_000 }, () => {
     expect((await new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token, password: NEW_PASSWORD })).status).toBe(410);
   });
 
+  it('tells all other administrators when somebody changes one of them', async () => {
+    const [rekan, eve, budi] = [await invited('rekan', 'admin'), await invited('eve', 'admin'), await invited('budi', 'operator')];
+    const inbox = async (person: { browser: Browser }) =>
+      ((await person.browser.send('GET', '/notifications')).body.data as unknown as Array<{ kind: string; title: string; body: string }>).filter((item) => item.kind === 'admin_account').map((item) => item.body.split(' Dilakukan')[0]);
+    await admin.send('PATCH', `/users/${eve.id}`, { email: email('eve2') });
+    await admin.send('POST', `/users/${eve.id}/reset-password`);
+    await admin.send('POST', `/users/${eve.id}/reset-two-factor`);
+    await admin.send('PATCH', `/users/${budi.id}`, { name: 'Budi Santoso' });
+    await admin.send('POST', `/users/${budi.id}/reset-password`);
+    await admin.send('PATCH', `/users/${budi.id}`, { role: 'admin' });
+    const heard = [
+      'Budi Santoso (budi@users.invalid) menjadi admin.', 'Autentikasi dua langkahnya dihapus.', 'Tautan untuk mengatur ulang kata sandinya dibuat.',
+      `Alamat emailnya diubah dari ${email('eve')} menjadi ${email('eve2')}.`,
+    ];
+    expect((await inbox(rekan)).sort()).toEqual([...heard].sort());
+    // Without her second factor she had to sign in again, with the address that somebody gave her.
+    await eve.browser.login(email('eve2'));
+    expect((await inbox(eve)).sort()).toEqual([...heard].sort());
+    expect(await inbox({ browser: admin })).toEqual([]);
+  });
+
   it('takes back the links of someone who is no longer an administrator', async () => {
     const eve = await invited('eve', 'admin');
     const link = async (path: string, body?: unknown) => tokenIn(String((await eve.browser.send('POST', path, body)).body.data?.link));

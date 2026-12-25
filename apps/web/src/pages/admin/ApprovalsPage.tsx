@@ -94,6 +94,12 @@ function ReviewDialog({
           <div className="mt-4">
             <UploadContents uploadId={workflow.uploadId} />
           </div>
+          {workflow.ownUpload && (
+            <p role="note" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              Anda mengunggah atau mengajukan berkas ini, jadi admin lain yang memeriksa dan menyetujuinya.
+            </p>
+          )}
+          {!workflow.ownUpload && (
           <label className="mt-4 block text-xs font-bold text-slate-700 dark:text-slate-200">
             Catatan tinjauan
             <textarea
@@ -105,16 +111,19 @@ function ReviewDialog({
               placeholder="Opsional: hasil pemeriksaan data"
             />
           </label>
+          )}
           <div className="mt-5 flex justify-end gap-2">
             <Dialog.Close className="rounded-full border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Batal</Dialog.Close>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void runApprove()}
-              className="rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-            >
-              {busy ? "Memproses…" : "Setujui"}
-            </button>
+            {!workflow.ownUpload && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void runApprove()}
+                className="rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {busy ? "Memproses…" : "Setujui"}
+              </button>
+            )}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

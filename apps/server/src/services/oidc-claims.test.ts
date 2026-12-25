@@ -41,9 +41,10 @@ describe('claims of an identity provider', () => {
     const roles = (...values: unknown[]) => ({ realm_access: { roles: values } });
     expect(roleFrom(roles('petakeu-op', 'cn=admins,ou=petakeu', 'lain'), mapped)).toBe('admin');
     expect(roleFrom(roles('petakeu-op'), mapped)).toBe('operator');
-    expect(roleFrom(roles('lain'), mapped)).toBe('viewer');
-    expect(roleFrom({}, mapped)).toBe('viewer');
-    expect(roleFrom({}, { ...mapped, defaultRole: null })).toBeNull();
+    // Unless the agency says so, belonging to it is not enough to see its figures.
+    expect(roleFrom(roles('lain'), mapped)).toBeNull();
+    expect(roleFrom({}, mapped)).toBeNull();
+    expect(roleFrom({}, { ...mapped, defaultRole: 'viewer' })).toBe('viewer');
     expect(roleFrom(roles('petakeu-op'), config())).toBeUndefined();
     expect(roleFrom({ 'https://contoh/roles': 'staf' }, config({ OIDC_ROLE_CLAIM: 'https://contoh/roles', OIDC_ROLE_MAP: '{"staf":"operator"}' }))).toBe('operator');
   });

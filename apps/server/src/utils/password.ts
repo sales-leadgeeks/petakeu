@@ -1,4 +1,6 @@
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { AppError } from './app-error';
 
@@ -12,12 +14,18 @@ const PARAMS = { N: 65536, r: 8, p: 2 };
 const KEY_LENGTH = 32;
 const STORED = /^scrypt\$N=(\d+),r=(\d+),p=(\d+)\$([\w+/=]+)\$([\w+/=]+)$/;
 
-/** Passwords people pick when a long one is required, without their digits and symbols. */
-const COMMON_WORDS = [
-  'password', 'passwd', 'katasandi', 'rahasia', 'sandirahasia', 'qwerty', 'qwertyuiop', 'administrator', 'admin',
-  'indonesia', 'indonesiaraya', 'merdeka', 'petakeu', 'bapenda', 'pendapatan', 'keuangan', 'welcome', 'selamatdatang',
-  'letmein', 'iloveyou', 'bismillah', 'sayangku', 'abcdefghijkl', 'default', 'changeme', 'gantisaya',
-];
+/** A file of `data/`, one entry to a line. */
+function entriesOf(file: string): Set<string> {
+  const lines = readFileSync(path.resolve(__dirname, '../../data', file), 'utf8').split('\n');
+  return new Set(lines.filter((line) => line && !line.startsWith('#')));
+}
+let known: { leaked: Set<string>; words: Set<string> } | undefined;
+const easyToGuess = () => (known ??= { leaked: entriesOf('common-passwords.txt'), words: entriesOf('common-words.txt') });
+
+const INSTEAD: Record<string, string> = { '@': 'a', '4': 'a', '3': 'e', '1': 'i', '!': 'i', '0': 'o', '5': 's', $: 's', '7': 't' };
+/** "P@ssw0rd2026!" is "password": without what stands around the letters, and with the letters that signs stand for. */
+const wordOf = (lower: string) =>
+  lower.replace(/^[^a-z]+|[^a-z]+$/g, '').replace(/[@4310!5$7]/g, (sign) => INSTEAD[sign]).replace(/[^a-z]/g, '');
 
 function derive(password: string, salt: Buffer, params: typeof PARAMS): Promise<Buffer> {
   const options: ScryptOptions = { ...params, maxmem: 256 * params.N * params.r };
@@ -65,8 +73,11 @@ export function assertStrongPassword(password: string, about: { email?: string; 
   const lower = password.toLowerCase();
   if (new Set(lower).size < 5) reject('Kata sandi terlalu sederhana. Gunakan karakter yang lebih beragam');
   if (/^\d+$/.test(lower)) reject('Kata sandi tidak boleh hanya berisi angka');
+  if (/^(.{1,6})\1+$/.test(lower)) reject('Kata sandi terlalu sederhana. Jangan mengulang bagian yang sama');
   const letters = lower.replace(/[^a-z]/g, '');
-  if (COMMON_WORDS.some((word) => letters === word || letters === word + word)) {
+  const { leaked, words } = easyToGuess();
+  const half = (word: string) => (word.length % 2 === 0 && word.slice(0, word.length / 2) === word.slice(word.length / 2) ? word.slice(word.length / 2) : word);
+  if (leaked.has(lower) || [letters, wordOf(lower)].some((word) => words.has(word) || words.has(half(word)))) {
     reject('Kata sandi terlalu umum. Gunakan gabungan beberapa kata yang tidak berkaitan');
   }
   const personal = [about.email?.split('@')[0], about.email, about.name, ...(about.name?.split(/\s+/) ?? [])]

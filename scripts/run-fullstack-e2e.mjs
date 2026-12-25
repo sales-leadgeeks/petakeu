@@ -41,6 +41,7 @@ try {
     OIDC_CLIENT_ID: "petakeu",
     OIDC_CLIENT_SECRET: "rahasia-klien-untuk-uji",
     OIDC_ALLOWED_DOMAINS: "contoh.go.id",
+    OIDC_DEFAULT_ROLE: "viewer",
     OIDC_LABEL: "SSO Pemprov",
     PDF_BROWSER_URL: `ws://127.0.0.1:${browserPort}/`
   };

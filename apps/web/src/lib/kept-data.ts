@@ -65,7 +65,13 @@ export function rememberContact(user: SignedInUser | null): void {
 export function lastContact(): { user: SignedInUser | null } | null {
   try {
     const last = JSON.parse(window.localStorage.getItem(PERSON_KEY) ?? "null") as { user: SignedInUser | null; seenAt: number } | null;
-    return last && Date.now() - last.seenAt < MAX_AGE_MS ? { user: last.user } : null;
+    if (last && Date.now() - last.seenAt < MAX_AGE_MS) return { user: last.user };
+    // Too old to be shown is too old to lie around.
+    if (last) {
+      window.localStorage.removeItem(PERSON_KEY);
+      void dropStores(() => true);
+    }
+    return null;
   } catch {
     return null;
   }

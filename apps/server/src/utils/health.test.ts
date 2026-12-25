@@ -282,9 +282,12 @@ describe('Health Probes Unit & Integration Tests', () => {
       vi.unstubAllEnvs();
     });
 
-    it('tells browsers not to share answers, and runs no scripts of its own', async () => {
+    it('tells browsers to keep nothing but figures, and runs no scripts of its own', async () => {
+      const cached = async (address: string) => (await fetch(`${baseUrl}${address}`)).headers.get('cache-control');
+      for (const address of ['/api/geo/choropleth', '/api/v1/analytics/overview', '/api/rank?period=x']) expect(await cached(address), address).toBe('private, no-cache');
+      for (const address of ['/api/users', '/api/audit-logs', '/api/uploads', '/api/rankings', '/api/nowhere']) expect(await cached(address), address).toBe('no-store');
       const res = await fetch(`${baseUrl}/api/auth/options`);
-      expect(res.headers.get('cache-control')).toBe('private, no-cache');
+      expect(res.headers.get('cache-control')).toBe('no-store');
       expect(res.headers.get('x-powered-by')).toBeNull();
       const tooLong = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'x'.repeat(1_100_000) }) });
       expect(tooLong.status).toBe(413);

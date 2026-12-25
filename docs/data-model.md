@@ -444,7 +444,7 @@ interface RegionSummaryResponse {
 
 #### Geography API
 ```typescript
-// GET /api/geo/choropleth?period=&level=1|2&parent=&cmp=yoy|mom|qoq&revenueTypes=&provinceIds=&geometry=0
+// GET /api/geo/choropleth?period=&level=1|2&parent=&cmp=yoy|mom|qoq&revenueTypes=&provinceIds=
 //   -> ChoroplethResponse, see apps/server/src/types/geo.ts. Without amounts, changes and flags in public mode
 // GET /api/geo/boundaries?level=1|2&parent=&detail=1   (public) -> { data: { [regionId]: GeoJSON.Geometry } }
 ```

@@ -127,9 +127,10 @@ export async function createApp(): Promise<Express> {
     })
   );
   app.use(cors({ origin: allowedOrigins(), credentials: true, exposedHeaders: ["Content-Disposition", "Retry-After", "X-Request-Id"] }));
-  app.use("/api", (_req: Request, res: Response, next: NextFunction) => {
+  app.use("/api", (req: Request, res: Response, next: NextFunction) => {
     // Figures depend on who asks. Browsers may keep them, but must ask again; proxies may not keep them at all.
-    res.setHeader("Cache-Control", "private, no-cache");
+    // Accounts, files, messages and the audit trail stay on no disk, also after whoever read them has gone.
+    res.setHeader("Cache-Control", /^\/(?:v1\/)?(?:geo|analytics|regions|revenue-types|defisitwatch|rankfin|rank|surplus-defisit)(?:\/|$)/.test(req.path) ? "private, no-cache" : "no-store");
     next();
   });
   app.use("/api", noticeUnknownProxy, apiLimit);

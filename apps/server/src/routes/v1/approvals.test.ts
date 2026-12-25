@@ -123,6 +123,7 @@ describe("GET /api/approvals", () => {
       limit: 50,
       offset: 0,
       scope: undefined,
+      viewerId: expect.any(String),
     });
   });
 

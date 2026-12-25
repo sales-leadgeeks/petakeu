@@ -42,7 +42,7 @@ export interface ChoroplethFeatureProperties {
 export interface ChoroplethFeature {
   type: "Feature";
   id: string;
-  /** Null in the app: the boundaries come from `/geo/boundaries`. */
+  /** The boundaries come from `/geo/boundaries`. */
   geometry?: GeoJSON.Geometry | null;
   properties: ChoroplethFeatureProperties;
 }

@@ -885,6 +885,7 @@
         "approvedByName": "null|string",
         "createdAt": "datetime",
         "id": "string",
+        "ownUpload": "boolean",
         "period": "null|period",
         "publishedAt": "datetime|null",
         "publishedBy": "null|string",
@@ -1002,8 +1003,8 @@
         "status_code": "null|number",
         "timestamp": "datetime",
         "user_agent": "string",
-        "user_id": "null|string",
-        "user_name": "null|string"
+        "user_id": "string",
+        "user_name": "string"
        }
       }
      },
@@ -1259,25 +1260,7 @@
       "items": {
        "is": "object",
        "keys": {
-        "geometry": {
-         "is": "object",
-         "keys": {
-          "coordinates": {
-           "is": "list",
-           "items": {
-            "is": "list",
-            "items": {
-             "is": "list",
-             "items": {
-              "is": "list",
-              "items": "number"
-             }
-            }
-           }
-          },
-          "type": "string"
-         }
-        },
+        "geometry": "null",
         "id": "string",
         "properties": {
          "is": "object",
@@ -1845,7 +1828,7 @@
         "rank": "number",
         "regionId": "string",
         "regionName": "string",
-        "score": "number",
+        "score": "number?",
         "tier": "string"
        }
       }

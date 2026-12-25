@@ -1,5 +1,8 @@
+import { getPgPool } from '../db/postgres';
+import { notify } from '../services/notification-service';
 import {
   endUserSessions,
+  getUser,
   inviteUser,
   listOpenInvites,
   listUsers,
@@ -66,11 +69,23 @@ const cancelInvite = asyncHandler(async (req: Request, res: Response) => {
   res.status(204).end();
 });
 
+/** An administrator who can act for another one could approve their own work. Nobody can prevent that, but all of them hear of it. */
+async function tellAdministrators(req: Request, account: Pick<ManagedUser, 'name' | 'email'>, change: string): Promise<void> {
+  const actor = await getUser(req.user!.sub);
+  await notify(getPgPool(), { roles: ['admin'], except: req.user!.sub }, {
+    kind: 'admin_account', title: `Akun admin ${account.name} diubah`,
+    body: `${change} Dilakukan oleh ${actor.name}. Bila tidak ada yang mengetahuinya, periksa jejak audit dan akhiri sesi akun tersebut.`,
+    link: '/admin/audit', linkLabel: 'Buka jejak audit',
+  });
+}
+
 const summary = ({ email, name, role, disabled }: ManagedUser) => ({ email, name, role, disabled });
 
 const update = asyncHandler(async (req: Request, res: Response) => {
   const { before, after } = await updateUser(userId(req), parseBody(updateUserSchema, req.body), req.user!.sub);
   await audit(req, 'update', after.id, { before: summary(before), after: summary(after) });
+  if (before.role !== 'admin' && after.role === 'admin') await tellAdministrators(req, after, `${after.name} (${after.email}) menjadi admin.`);
+  else if (before.role === 'admin' && before.email !== after.email) await tellAdministrators(req, after, `Alamat emailnya diubah dari ${before.email} menjadi ${after.email}.`);
   res.json({ data: after });
 });
 
@@ -86,6 +101,8 @@ const resetPassword = asyncHandler(async (req: Request, res: Response) => {
   const id = otherUserId(req);
   const result = await resetUserPassword(id, req.user!.sub);
   await audit(req, 'password_reset_link', id, { sent: result.sent });
+  const user = await getUser(id);
+  if (user.role === 'admin') await tellAdministrators(req, user, 'Tautan untuk mengatur ulang kata sandinya dibuat.');
   respondWithLink(res, result);
 });
 
@@ -100,6 +117,8 @@ const clearTwoFactor = asyncHandler(async (req: Request, res: Response) => {
   const id = otherUserId(req);
   await resetTwoFactor(id);
   await audit(req, 'reset_two_factor', id);
+  const user = await getUser(id);
+  if (user.role === 'admin') await tellAdministrators(req, user, 'Autentikasi dua langkahnya dihapus.');
   res.status(204).end();
 });
 

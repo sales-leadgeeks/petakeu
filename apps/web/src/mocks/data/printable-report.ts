@@ -1,6 +1,6 @@
 import { formatPeriod } from "../../components/analytics/analytics-utils";
 
-import { buildChoropleth, parseFilter } from "./revenue";
+import { buildBoundaries, buildChoropleth, parseFilter } from "./revenue";
 import { getScenarioDataset } from "./scenarios";
 
 import type { PrintableReport, ReportRegionRow } from "../../types/printable-report";
@@ -10,7 +10,8 @@ export function mockPrintableReport(): PrintableReport {
   const dataset = getScenarioDataset("normal");
   const period = dataset.defaultPeriod;
   const choropleth = buildChoropleth(dataset, period, parseFilter(new URLSearchParams()), false);
-  const { features } = choropleth;
+  const boundaries = buildBoundaries(2);
+  const features = choropleth.features.map((feature) => ({ ...feature, geometry: boundaries[feature.id] }));
   const ringsOf = (geometry: GeoJSON.Geometry | null | undefined) => (geometry?.type === "Polygon" ? geometry.coordinates : geometry?.type === "MultiPolygon" ? geometry.coordinates.flat() : []);
   const points = features.flatMap(({ geometry }) => ringsOf(geometry).flat());
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => -y)];

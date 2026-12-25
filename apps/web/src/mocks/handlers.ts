@@ -231,7 +231,7 @@ function toWorkflow({ upload: _upload, submittedByName: _name, ...workflow }: Mo
   return { ...workflow, reviewMetadata: {} };
 }
 const namedPeople = ({ submittedByName = null, reviewedBy, approvedBy, publishedBy }: MockApprovalWorkflow) =>
-  ({ submittedByName, reviewedByName: reviewedBy && "Dewi Lestari", approvedByName: approvedBy && "Dewi Lestari", publishedByName: publishedBy && "Dewi Lestari" });
+  ({ submittedByName, reviewedByName: reviewedBy && "Dewi Lestari", approvedByName: approvedBy && "Dewi Lestari", publishedByName: publishedBy && "Dewi Lestari", ownUpload: false });
 
 interface MockPeriodLock {
   period: string;

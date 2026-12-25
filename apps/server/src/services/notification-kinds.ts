@@ -52,6 +52,12 @@ export const NOTIFICATION_KINDS = {
     roles: ['admin'],
     defaults: { inApp: true, email: false },
   },
+  admin_account: {
+    label: 'Perubahan akun admin',
+    description: 'Seseorang menjadi admin, atau alamat email, kata sandi, atau autentikasi dua langkah seorang admin diubah oleh admin lain.',
+    roles: ['admin'],
+    defaults: { inApp: true, email: true },
+  },
   backup: {
     label: 'Pencadangan berhenti',
     description: 'Setiap hari selama tidak ada cadangan data yang berhasil dalam 26 jam terakhir.',

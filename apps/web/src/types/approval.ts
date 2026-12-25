@@ -21,6 +21,8 @@ export interface ApprovalWorkflow {
 }
 
 export interface ApprovalWorkflowListItem extends ApprovalWorkflow {
+  /** The reader brought this file in, and somebody else can approve it. */
+  ownUpload: boolean;
   upload: {
     filename: string | null;
     /** Name of the uploader. */

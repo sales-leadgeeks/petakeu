@@ -360,7 +360,6 @@ export const apiClient = {
       level,
       parent,
       cmp: comparison,
-      geometry: "0",
       revenueTypes: listParam(revenueTypes)
     });
     return fetchJson<ChoroplethResponse>(url, requestOptions);

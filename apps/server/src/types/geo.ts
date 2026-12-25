@@ -29,7 +29,8 @@ export interface ChoroplethFeatureProperties {
 export interface ChoroplethFeature {
   type: "Feature";
   id: string;
-  geometry: Geometry | null;
+  /** The boundaries come from `/geo/boundaries`. */
+  geometry: null;
   properties: ChoroplethFeatureProperties;
 }
 

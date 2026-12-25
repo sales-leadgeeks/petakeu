@@ -48,13 +48,19 @@ describe('password rules', () => {
     ['Password12345!', /terlalu umum/],
     ['Katasandi2026', /terlalu umum/],
     ['Petakeu-2026!!', /terlalu umum/],
+    ['P@ssw0rd2026!', /terlalu umum/],
+    ['Jakarta12345!', /terlalu umum/],
+    ['2026-Surab4ya-2026', /terlalu umum/],
+    ['KudusKudus2026', /terlalu umum/],
+    ['1qaz2wsx3edc', /terlalu umum/],
+    ['abc123abc123', /mengulang/],
     ['Siti.Rahma12345', /nama atau email/],
     ['sitirahmawati99', /nama atau email/],
   ])('refuses %s', (password, message) => {
     expect(() => assertStrongPassword(password, about)).toThrow(message);
   });
 
-  it.each(['kuda batu tangga', 'Tr0mbon-senja-lumut', 'пароль длинный 12', 'kopi panas di Solo'])('accepts %s', (password) => {
+  it.each(['kuda batu tangga', 'Tr0mbon-senja-lumut', 'пароль длинный 12', 'kopi panas di Solo', 'Kudus-gerimis-2026'])('accepts %s', (password) => {
     expect(() => assertStrongPassword(password, about)).not.toThrow();
   });
 });

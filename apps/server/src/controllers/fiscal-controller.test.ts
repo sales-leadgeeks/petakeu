@@ -28,7 +28,7 @@ vi.mock("../services/fiscal-service", async (importOriginal) => {
   };
 });
 // Nobody here is limited to certain regions.
-vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query: async () => ({ rows: [] }) }) }));
+vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query: async (sql: string) => ({ rows: sql.includes("revenue_types") ? [{ code: "pkb" }, { code: "bbnkb" }] : [] }) }) }));
 vi.mock("../db/redis", () => ({ getCached: vi.fn(), invalidateCaches: vi.fn() }));
 
 type TestUser = { sub: string; role?: string };
@@ -53,7 +53,7 @@ describe("fiscalController.getRanking", () => {
 
   it("parses period, top and revenue types", async () => {
     await call(fiscalController.getRanking, rankQuery, { sub: "v", role: "viewer" });
-    expect(fiscalService.getRanking).toHaveBeenCalledWith("2026-08", 5, { publishedOnly: false, revenueTypes: ["pkb", "bbnkb"] });
+    expect(fiscalService.getRanking).toHaveBeenCalledWith("2026-08", 5, { publishedOnly: false, revenueTypes: ["bbnkb", "pkb"] });
   });
 
   it("redacts rupiah fields for the public role", async () => {
@@ -97,7 +97,7 @@ describe("what visitors may ask for", () => {
     expect(fiscalService.getRanking).toHaveBeenLastCalledWith("2026-08", 5, expect.objectContaining({ publishedOnly: false }));
   });
 
-  it.each([{ period: "2026-13" }, { period: "2026-08'--" }, { period: "2026-08", revenueTypes: "pkb;drop" }])("answers 400 for %o", async (query) => {
+  it.each([{ period: "2026-13" }, { period: "2026-08'--" }, { period: "2026-08", revenueTypes: "pkb;drop" }, { period: "2026-08", revenueTypes: "pkb,a1" }])("answers 400 for %o", async (query) => {
     const next = vi.fn();
     (fiscalController.getRanking as unknown as Handler)({ query, user: { sub: "v", role: "viewer" } } as never, { json: vi.fn() } as never, next as never);
     await new Promise(setImmediate);

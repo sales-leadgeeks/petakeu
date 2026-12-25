@@ -58,6 +58,8 @@ function reviewInput(req: Request): ApprovalReviewInput {
   if (metadata !== undefined && (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))) {
     throw new AppError('Metadata tinjauan harus berupa objek', 400);
   }
+  // It is kept for good, with every review.
+  if (metadata !== undefined && JSON.stringify(metadata).length > 4000) throw new AppError('Metadata tinjauan terlalu panjang', 400);
 
   return {
     notes: notes as string | undefined,
@@ -149,6 +151,7 @@ const list = asyncHandler(async (req: Request, res: Response) => {
     offset: (page - 1) * pageSize,
     // Region scope (Step 5.3): `undefined` for admins and unscoped users.
     scope: await buildScopeFilter(actorFromRequest(req)),
+    viewerId: req.user?.sub,
   });
   res.status(200).json({ data: result.data, total: result.total, page, pageSize });
 });

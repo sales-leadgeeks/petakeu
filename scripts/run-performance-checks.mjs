@@ -124,9 +124,9 @@ try {
     const times = await crowd(address);
     note(`${what}, p95`, budget, at(times, 0.95), "ms", summary(times));
   }
-  const warm = await crowd(() => `/geo/choropleth?period=${LAST}&cmp=yoy&geometry=0`);
+  const warm = await crowd(() => `/geo/choropleth?period=${LAST}&cmp=yoy`);
   note("Map of the country, cached, p95", 300, at(warm, 0.95), "ms", summary(warm));
-  for (const [what, address] of [["Map of the country", (month) => `/geo/choropleth?period=${month}&cmp=yoy&geometry=0`], ["Ranking", (month) => `/analytics/rankings?period=${month}&from=${month.slice(0, 4)}-01&to=${month}`], ["Matrix of a year", (month) => `/analytics/reporting-matrix?period=${month}&from=${month.slice(0, 4)}-01&to=${month}`], ["Overview of a year", (month) => `/analytics/overview?period=${month}&from=${month.slice(0, 4)}-01&to=${month}&cmp=yoy`], ["Forecast", (month) => `/analytics/forecast?period=${month}`]]) {
+  for (const [what, address] of [["Map of the country", (month) => `/geo/choropleth?period=${month}&cmp=yoy`], ["Ranking", (month) => `/analytics/rankings?period=${month}&from=${month.slice(0, 4)}-01&to=${month}`], ["Matrix of a year", (month) => `/analytics/reporting-matrix?period=${month}&from=${month.slice(0, 4)}-01&to=${month}`], ["Overview of a year", (month) => `/analytics/overview?period=${month}&from=${month.slice(0, 4)}-01&to=${month}&cmp=yoy`], ["Forecast", (month) => `/analytics/forecast?period=${month}`]]) {
     const times = [];
     for (const month of months) {
       await forget();

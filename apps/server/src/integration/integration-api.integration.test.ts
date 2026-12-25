@@ -26,7 +26,8 @@ const KEY = { name: 'SIPD', permissions: ['revenue:read', 'targets:read'], regio
 async function publish(rows: unknown[][]): Promise<string> {
   const { id } = await submitUpload(await importRows([HEADER, ...rows], importer), importer);
   await reviewWorkflow(id, importer);
-  await approveWorkflow(id, importer);
+  // Whoever brings a file in does not approve it.
+  await approveWorkflow(id, { ...importer, id: `${importer.id}-lain` });
   await publishWorkflow(id, importer);
   return id;
 }

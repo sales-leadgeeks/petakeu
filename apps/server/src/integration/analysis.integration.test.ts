@@ -80,7 +80,7 @@ describe('analysis', () => {
     expect(JSON.stringify(province.data[kudus]).length).toBeGreaterThan(JSON.stringify(country.data[kudus]).length);
     expect(country.data[kudus]).toMatchObject({ type: expect.stringMatching(/Polygon$/) });
     expect((await boundaries(`parent=${kudus}`)).status).toBe(404);
-    const figures = await map('period=2026-05&geometry=0');
+    const figures = await map('period=2026-05');
     expect(figures.features).toHaveLength(514);
     expect(figures.features.every((feature) => feature.geometry === null)).toBe(true);
   });

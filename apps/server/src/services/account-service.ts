@@ -90,6 +90,20 @@ async function lockVerified(client: Queryable, account: AccountRow): Promise<voi
   }
 }
 
+/**
+ * People who come through the provider come through it always. Otherwise someone whom the provider has let go, or
+ * lowered, would go on with their password here. An account that was never connected keeps its password, for the day
+ * on which the provider does not answer.
+ */
+async function assertPasswordStillCounts(account: AccountRow, info: ClientInfo): Promise<void> {
+  const sso = loadOidcConfig();
+  if (!sso || sso.allowPasswords) return;
+  const { rowCount } = await getPgPool().query('SELECT 1 FROM user_identities WHERE user_id = $1 LIMIT 1', [account.id]);
+  if (!rowCount) return;
+  await auditAuth('login_refused', account.id, info, { reason: 'sso_only' });
+  throw new AppError(`Akun Anda terhubung dengan ${sso.label}. Masuk lewat tombol itu`, 403, { code: 'SSO_ONLY' });
+}
+
 export async function login(emailInput: string, password: string, info: ClientInfo, devices: DeviceReader = NO_DEVICE): Promise<SignInResult> {
   const email = normaliseEmail(emailInput);
   const account = await checkPassword(email, password, info, (found) =>
@@ -99,6 +113,7 @@ export async function login(emailInput: string, password: string, info: ClientIn
     await auditAuth('login_refused', account.id, info, { reason: 'disabled' });
     throw new AppError('Akun Anda dinonaktifkan. Hubungi admin', 403, { code: 'ACCOUNT_DISABLED' });
   }
+  await assertPasswordStillCounts(account, info);
   const stronger = account.password_hash && needsRehash(account.password_hash) ? await hashPassword(password) : null;
   const result = await inTransaction(async (client) => {
     await lockVerified(client, account);
