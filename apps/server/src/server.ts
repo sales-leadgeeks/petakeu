@@ -19,6 +19,7 @@ import { metricsAccess } from "./middleware/metrics-access";
 import { apiLimit } from "./middleware/rate-limit";
 
 const env = loadEnv();
+const HEALTH_AGE_MS = env.nodeEnv === "test" ? 0 : 3_000;
 
 export async function createApp(): Promise<Express> {
   const app = express();
@@ -89,8 +90,11 @@ export async function createApp(): Promise<Express> {
 
   // Health & Readiness Endpoints
   // Anyone may call these, so they say whether the server works and nothing about what it consists of.
+  // Asked too often, they get the same answer for a few seconds, so nobody can wear the services out with them.
+  let latest: { at: number; result: ReturnType<typeof performHealthChecks> } | undefined;
   const publicHealth = async (_req: Request, res: Response) => {
-    const { status } = await performHealthChecks(env);
+    if (!latest || Date.now() - latest.at > HEALTH_AGE_MS) latest = { at: Date.now(), result: performHealthChecks(env) };
+    const { status } = await latest.result;
     res.status(status === "unhealthy" ? 503 : 200).json({ status });
   };
   app.get("/health", publicHealth);

@@ -1,5 +1,6 @@
 import { rateLimitFactor } from '../config/rate-limit-factor';
 import { connectedRedisClient } from '../db/redis';
+import { accountOfToken } from '../services/session-service';
 import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { rateLimitedTotal } from '../utils/metrics';
@@ -17,6 +18,8 @@ export interface RateLimit {
   windowSeconds: number;
   /** Who is counted. Null: not counted. */
   keyOf: (req: Request) => string | null;
+  /** Requests that succeed do not count. */
+  failuresOnly?: boolean;
 }
 
 /** One household or office gets a whole IPv6 /64, so single addresses mean nothing there. */
@@ -33,7 +36,12 @@ export function clientNetwork(ip: string | undefined): string {
 }
 
 export const byAddress = (req: Request) => clientNetwork(req.ip);
-/** Use after `requireAuth`: people behind one office address each get their own count. */
+/** Before `requireAuth`: whose token it is, if it is a valid one. People behind one office address each get their own count. */
+const byToken = (req: Request) => {
+  const account = accountOfToken(/^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]);
+  return account ? `account:${account}` : byAddress(req);
+};
+/** Use after `requireAuth`. */
 export const byAccount = (req: Request) => req.user?.sub ?? byAddress(req);
 
 const localCounts = new Map<string, { count: number; endsAt: number }>();
@@ -48,25 +56,54 @@ function countLocally(key: string, windowSeconds: number): { count: number; seco
   return { count: entry.count, secondsLeft: Math.ceil((entry.endsAt - now) / 1000) };
 }
 
-async function count(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }> {
+/** A request waits this long for Redis at most; then this process counts alone for a while. */
+const REDIS_WAIT_MS = 200;
+const REDIS_REST_MS = 5_000;
+let restUntil = 0;
+
+/** Null when Redis does not answer in time. */
+async function askRedis<T>(ask: (client: Awaited<ReturnType<typeof connectedRedisClient>>) => Promise<T>): Promise<T | null> {
+  if (Date.now() < restUntil) return null;
+  let timer: NodeJS.Timeout | undefined;
+  const answer = connectedRedisClient().then(ask);
+  // It may still fail after nobody waits for it any more.
+  answer.catch(() => undefined);
   try {
-    const client = await connectedRedisClient();
-    const [total, , left] = await client.multi().incr(key).expire(key, windowSeconds, 'NX').ttl(key).exec();
-    return { count: Number(total), secondsLeft: Math.max(1, Number(left)) };
+    return await Promise.race([answer, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('Redis did not answer in time')), REDIS_WAIT_MS); })]);
   } catch (err) {
-    logger.debug({ err }, '[rate-limit] Redis unavailable; counting in this process');
-    return countLocally(key, windowSeconds);
+    restUntil = Date.now() + REDIS_REST_MS;
+    logger.warn({ err }, '[rate-limit] Redis unavailable; counting in this process');
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-export function rateLimit({ name, limit, windowSeconds, keyOf }: RateLimit) {
+async function count(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }> {
+  const reply = await askRedis((client) => client.multi().incr(key).expire(key, windowSeconds, 'NX').ttl(key).exec());
+  return reply ? { count: Number(reply[0]), secondsLeft: Math.max(1, Number(reply[2])) } : countLocally(key, windowSeconds);
+}
+
+/** Takes one request back out of the count. */
+function uncount(key: string): void {
+  const local = localCounts.get(key);
+  if (local && local.count > 0) local.count -= 1;
+  else void askRedis((client) => client.decr(key));
+}
+
+export function rateLimit({ name, limit, windowSeconds, keyOf, failuresOnly }: RateLimit) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const factor = rateLimitFactor();
     const who = keyOf(req);
     if (factor === 0 || who === null) return next();
     const allowed = Math.max(1, Math.ceil(limit * factor));
-    const { count: total, secondsLeft } = await count(`petakeu:rate:${name}:${who}`, windowSeconds);
-    if (total <= allowed) return next();
+    const key = `petakeu:rate:${name}:${who}`;
+    const { count: total, secondsLeft } = await count(key, windowSeconds);
+    if (total <= allowed) {
+      // Counted first and taken back later, so that many guesses at the same moment all count.
+      if (failuresOnly) res.on('finish', () => { if (res.statusCode < 400) uncount(key); });
+      return next();
+    }
     rateLimitedTotal.inc({ limit: name });
     res.setHeader('Retry-After', String(secondsLeft));
     const wait = secondsLeft >= 60 ? `${Math.ceil(secondsLeft / 60)} menit` : `${secondsLeft} detik`;
@@ -76,10 +113,10 @@ export function rateLimit({ name, limit, windowSeconds, keyOf }: RateLimit) {
 
 const MINUTE = 60;
 
-/** Everything together, for scripts that hammer the server. An office of a hundred people stays far below it. */
-export const apiLimit = rateLimit({ name: 'api', limit: 3000, windowSeconds: 5 * MINUTE, keyOf: byAddress });
-/** Guessing passwords, codes and links over many accounts; single accounts have their own lock. */
-export const signInLimit = rateLimit({ name: 'sign-in', limit: 100, windowSeconds: 10 * MINUTE, keyOf: byAddress });
+/** Everything together, for scripts that hammer the server. Opening a page takes 5 to 15 requests. */
+export const apiLimit = rateLimit({ name: 'api', limit: 3000, windowSeconds: 5 * MINUTE, keyOf: byToken });
+/** Guessing passwords, codes and links over many accounts; single accounts have their own lock. An office may sign in at eight all together. */
+export const signInLimit = rateLimit({ name: 'sign-in', limit: 100, windowSeconds: 10 * MINUTE, keyOf: byAddress, failuresOnly: true });
 /** Each of these may send an e-mail to someone. */
 export const mailLimit = rateLimit({ name: 'mail', limit: 20, windowSeconds: 60 * MINUTE, keyOf: byAddress });
 export const uploadLimit = rateLimit({ name: 'upload', limit: 30, windowSeconds: 10 * MINUTE, keyOf: byAccount });

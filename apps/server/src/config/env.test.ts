@@ -59,6 +59,7 @@ describe('assertProductionConfig', () => {
     [{ STORAGE_SECRET_KEY: '' }, /must be set/],
     [{ STORAGE_SECRET_KEY: 'password123' }, /well-known/],
     [{ DATABASE_URL: 'postgres://petakeu:petakeu@db/petakeu' }, /well-known/],
+    [{ DATABASE_URL: 'postgres://petakeu@db/petakeu?password=petakeu' }, /well-known/],
     [{ DATABASE_URL: '' }, /DATABASE_URL/],
     [{ TRUST_PROXY: 'true' }, /TRUST_PROXY/],
     [{ RATE_LIMIT_FACTOR: '0' }, /not allowed/],
@@ -68,6 +69,7 @@ describe('assertProductionConfig', () => {
   });
 
   it('accepts a complete setup, and leaves development alone', () => {
+    expect(() => assertProductionConfig(envWith({ ...good, DATABASE_URL: 'postgres://app:100%zebra-Kuat@db:5432/petakeu' }))).not.toThrow();
     expect(() => assertProductionConfig(envWith(good))).not.toThrow();
     expect(() => assertProductionConfig(envWith({ ...good, NODE_ENV: 'development', STORAGE_SECRET_KEY: '', DATABASE_URL: '' }))).not.toThrow();
   });

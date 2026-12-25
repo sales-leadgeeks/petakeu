@@ -285,6 +285,7 @@ describe('Health Probes Unit & Integration Tests', () => {
       vi.stubEnv('NODE_ENV', 'production');
       expect(await metrics()).toBe(404);
       vi.stubEnv('METRICS_TOKEN', 'token-untuk-prometheus');
+      expect(await fetch(`${baseUrl}/metrics`, { headers: { authorization: 'Bearer \u00e9' } }).then((res) => res.status)).toBe(401);
       expect(await Promise.all([metrics(), metrics('salah'), metrics('token-untuk-prometheu'), metrics('token-untuk-prometheus')])).toEqual([401, 401, 401, 200]);
       vi.unstubAllEnvs();
     });

@@ -95,6 +95,12 @@ export function readPurposeToken(purpose: string, token: string): { subject: str
   return claims?.sub && claims.jti ? { subject: claims.sub, id: claims.jti, claims } : null;
 }
 
+/** Whose access token this is, by its signature alone. Good enough to count requests, not to let anyone in. */
+export function accountOfToken(token: string | undefined): string | null {
+  if (!token || !loadEnv().authSecret) return null;
+  return verifyToken(token, loadEnv().authAudience)?.sub ?? null;
+}
+
 /** Session id of a valid access token, or null. */
 function readAccessToken(token: string): string | null {
   const sessionId = String(verifyToken(token, loadEnv().authAudience)?.sid);

@@ -1,7 +1,10 @@
+import { parse as parseConnectionString } from 'pg-connection-string';
+
 import {
   parseScheduledReportConfig,
   ScheduledReportConfig,
 } from '../types/scheduled-report';
+
 
 import { envFlag } from './env-flag';
 import { loadOidcConfig } from './oidc';
@@ -84,8 +87,7 @@ export function assertProductionConfig(env: EnvConfig): void {
   if (!env.storageAccessKey || !env.storageSecretKey) throw new Error('STORAGE_ACCESS_KEY and STORAGE_SECRET_KEY must be set in production');
   if (KNOWN_PASSWORDS.has(env.storageSecretKey)) throw new Error('STORAGE_SECRET_KEY is a well-known password. Choose another one');
   if (!env.databaseUrl) throw new Error('DATABASE_URL must be set in production');
-  const databasePassword = URL.canParse(env.databaseUrl) ? decodeURIComponent(new URL(env.databaseUrl).password) : '';
-  if (KNOWN_PASSWORDS.has(databasePassword)) throw new Error('DATABASE_URL uses a well-known password. Choose another one');
+  if (KNOWN_PASSWORDS.has(parseConnectionString(env.databaseUrl).password ?? '')) throw new Error('DATABASE_URL uses a well-known password. Choose another one');
   if (rateLimitFactor() === 0) throw new Error('RATE_LIMIT_FACTOR=0 is not allowed in production');
 }
 

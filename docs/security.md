@@ -39,25 +39,26 @@ than administrators can be limited to regions, see [Region Scoping](ARCHITECTURE
 | Only the app's own address may call the API from a browser (`APP_PUBLIC_URL`, `CORS_ORIGIN`) | `config/origins.ts` |
 | Requests per visitor and account, see below | `middleware/rate-limit.ts` |
 | Bodies up to 1 MB; 5 MB for `/api/uploads`; files up to 10 MB | `server.ts`, `middleware/upload.ts` |
-| Every input checked with Zod; SQL only with parameters | `validators/`, services |
+| Bodies checked with Zod; SQL only with parameters; malformed ids answer 400 | `validators/`, `utils/error-handler.ts` |
 | Answers are `private, no-cache`, so no proxy keeps them | `server.ts` |
 | Errors say what the person can do, and nothing about the inside | `utils/error-handler.ts` |
 
 | Limit | Requests | Counted by |
 | --- | --- | --- |
-| Whole API | 3,000 in 5 minutes | address |
-| Signing in, codes, links | 100 in 10 minutes | address |
+| Whole API | 3,000 in 5 minutes | account, or address for visitors |
+| Signing in, codes, links | 100 failures in 10 minutes | address |
 | Asking for a reset link | 20 in an hour | address |
 | Uploads | 30 in 10 minutes | account |
 | Reports | 30 in 10 minutes | account |
 
-Redis holds the counts for all server processes; while it is away, each process counts for itself. An IPv6 visitor is the whole
+Redis holds the counts for all server processes; when it does not answer within 0.2 seconds, each process counts for itself. An IPv6 visitor is the whole
 /64 network. `RATE_LIMIT_FACTOR=2` doubles all limits, for example when a large office shares one address. Refusals show in the
 metric `petakeu_rate_limited_total`.
 
 **The visitor's address** is that of the connection, unless `TRUST_PROXY` says how many proxies stand in front. With the
-supplied Compose file that is 1 (Caddy). Too low a number makes everyone share one limit, too high a number lets visitors invent
-their address. The API port must therefore be reachable through the proxy only.
+supplied Compose file that is 1 (Caddy), and the API can be reached through Caddy only. With a load balancer or CDN in front of
+Caddy, name its addresses in `TRUSTED_PROXIES`; otherwise all visitors share one limit and one address in the audit trail. Never
+name a network that visitors connect from, because then they could invent their address.
 
 ## Files people upload
 

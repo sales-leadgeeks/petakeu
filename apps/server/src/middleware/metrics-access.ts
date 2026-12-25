@@ -1,8 +1,8 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 import type { NextFunction, Request, Response } from 'express';
 
-const digest = (value: string) => Buffer.from(value.padEnd(256, '\0').slice(0, 256));
+const digest = (value: string) => createHash('sha256').update(value).digest();
 
 /**
  * Metrics tell a lot about use and load. With `METRICS_TOKEN` they need it as a
@@ -16,6 +16,6 @@ export function metricsAccess(req: Request, res: Response, next: NextFunction): 
     return;
   }
   const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '';
-  if (timingSafeEqual(digest(given), digest(token)) && given.length === token.length) return next();
+  if (timingSafeEqual(digest(given), digest(token))) return next();
   res.status(401).setHeader('WWW-Authenticate', 'Bearer').end();
 }

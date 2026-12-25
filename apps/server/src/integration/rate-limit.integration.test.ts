@@ -3,8 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { trustedProxies } from '../config/trust-proxy';
 import * as redis from '../db/redis';
-import { byAddress, clientNetwork, rateLimit } from '../middleware/rate-limit';
-import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure } from '../test-utils/integration';
+import { apiLimit, byAddress, clientNetwork, rateLimit } from '../middleware/rate-limit';
+import { authHeader, closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts } from '../test-utils/integration';
 import { errorHandler } from '../utils/error-handler';
 
 import type { AppServer, IntegrationGate } from '../test-utils/integration';
@@ -52,6 +52,7 @@ describe('rate limits', () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     await Promise.all(servers.map(({ server }) => closeServer(server)));
+    if (gate.available) await removeTestAccounts();
     await closeIntegrationClients();
   });
 
@@ -78,10 +79,52 @@ describe('rate limits', () => {
     expect(tally(await statuses(server, 1, { 'x-forwarded-for': '10.0.0.9, 198.51.100.1' }))).toEqual([0, 1]);
   });
 
-  it('still hold while Redis is away', async () => {
-    const away = vi.spyOn(redis, 'connectedRedisClient').mockRejectedValue(new Error('redis away'));
-    expect(tally(await statuses(await start(), 5))).toEqual([3, 2]);
-    away.mockRestore();
+  it.each([
+    ['refuses', () => Promise.reject(new Error('redis away'))],
+    ['hangs', () => new Promise<never>(() => undefined)],
+  ])('still hold, without delay, when Redis %s', async (_how, answer) => {
+    vi.useFakeTimers({ now: Date.now() + 3_600_000 * Math.ceil(Math.random() * 1000), toFake: ['Date'] });
+    const away = vi.spyOn(redis, 'connectedRedisClient').mockImplementation(answer);
+    try {
+      const server = await start();
+      const begin = process.hrtime.bigint();
+      expect(tally([...(await statuses(server, 2)), ...(await statuses(server, 1)), ...(await statuses(server, 2))])).toEqual([3, 2]);
+      // The first requests wait a moment; the ones after them do not ask Redis at all.
+      expect(Number(process.hrtime.bigint() - begin) / 1e6).toBeLessThan(1_000);
+      expect(away.mock.calls.length).toBeLessThanOrEqual(2);
+    } finally {
+      away.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('count only failures where success is no reason for worry', async () => {
+    const app = express();
+    let status = 200;
+    app.get('/', rateLimit({ name, limit: 3, windowSeconds: 60, keyOf: byAddress, failuresOnly: true }), (_req, res) => void res.status(status).send('x'));
+    app.use(errorHandler);
+    const server = await listenApp(app);
+    servers.push(server);
+    for (let round = 0; round < 4; round += 1) expect(await statuses(server, 2)).toEqual([200, 200]);
+    status = 401;
+    expect((await statuses(server, 6)).filter((answer) => answer === 401)).toHaveLength(3);
+    status = 200;
+    expect(await statuses(server, 1)).toEqual([429]);
+  });
+
+  it('count signed-in people one by one, also behind one office address', async () => {
+    vi.stubEnv('RATE_LIMIT_FACTOR', '0.001');
+    const app = express();
+    app.get('/', apiLimit, (_req, res) => void res.send('ok'));
+    app.use(errorHandler);
+    const server = await listenApp(app);
+    servers.push(server);
+    const [ani, budi] = [await authHeader('viewer'), await authHeader('operator')];
+    expect(tally(await statuses(server, 5, { authorization: ani }))).toEqual([3, 2]);
+    expect(tally(await statuses(server, 3, { authorization: budi }))).toEqual([3, 0]);
+    // An invented token does not make a new person.
+    const strangers = await Promise.all([1, 2, 3, 4, 5].map((n) => statuses(server, 1, { authorization: `Bearer palsu${n}` })));
+    expect(tally(strangers.flat())[0]).toBeLessThanOrEqual(3);
   });
 
   it('can be widened or switched off', async () => {
