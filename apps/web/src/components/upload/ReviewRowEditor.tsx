@@ -26,9 +26,9 @@ export interface ReviewRowsProps {
 }
 
 export function findingClasses(severity: ValidationSeverity): string {
-  if (severity === "error") return "border-rose-200 bg-rose-50 text-rose-800";
-  if (severity === "warning") return "border-amber-200 bg-amber-50 text-amber-800";
-  return "border-sky-200 bg-sky-50 text-sky-800";
+  if (severity === "error") return "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300";
+  if (severity === "warning") return "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300";
+  return "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300";
 }
 
 export function rowHasError(row: StagedUploadRow): boolean {
@@ -59,7 +59,7 @@ export function RowInput({
         value={value ?? ""}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:text-slate-400"
+        className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:disabled:bg-slate-800"
       />
     </label>
   );
@@ -98,7 +98,7 @@ export function RowFieldInput({ row, field, editor }: { row: StagedUploadRow; fi
         value={draft ?? stored}
         disabled={row.excluded}
         onChange={(event) => editor.onPatch(row, field.field, event.target.value)}
-        className="w-full min-w-24 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:text-slate-400"
+        className="w-full min-w-24 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:disabled:bg-slate-800"
       >
         {/* What the file says when it is not one of the types, so that choosing any of them is a change. */}
         {stored === "" && <option value="">Setoran (bawaan)</option>}
@@ -118,7 +118,7 @@ export function RowRegionEditor({ row, editor }: { row: StagedUploadRow; editor:
   const corrected = row.regionId !== null && row.regionInFile !== null && row.regionRaw !== row.regionInFile;
   return (
     <>
-      <p className="font-mono text-[11px] text-slate-500">{row.regionCode ?? "—"}</p>
+      <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{row.regionCode ?? "—"}</p>
       <RowInput
         label={`Nama wilayah baris ${row.rowNumber}`}
         value={draft.regionName === undefined ? row.regionName ?? row.regionRaw : draft.regionName}
@@ -126,11 +126,11 @@ export function RowRegionEditor({ row, editor }: { row: StagedUploadRow; editor:
         onChange={(value) => editor.onPatch(row, "regionName", value)}
       />
       {editor.onSaveAlias && corrected && !editor.aliasStatus[row.rowId] && (
-        <button type="button" className="mt-1 text-left text-[10px] font-bold text-cyan-700 underline" onClick={() => editor.onSaveAlias?.(row)}>
+        <button type="button" className="mt-1 text-left text-[10px] font-bold text-cyan-700 underline dark:text-cyan-300" onClick={() => editor.onSaveAlias?.(row)}>
           Ingat “{row.regionInFile}” sebagai {row.regionName}
         </button>
       )}
-      {editor.aliasStatus[row.rowId] && <p className="mt-1 text-[10px] text-slate-500">{editor.aliasStatus[row.rowId]}</p>}
+      {editor.aliasStatus[row.rowId] && <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">{editor.aliasStatus[row.rowId]}</p>}
     </>
   );
 }
@@ -145,8 +145,8 @@ export function RowPosition({ row }: { row: StagedUploadRow }) {
 }
 
 export function RowFindings({ row }: { row: StagedUploadRow }) {
-  if (row.excluded) return <span className="font-bold text-slate-600">Diabaikan; tidak akan disimpan</span>;
-  if (row.findings.length === 0) return <span className="text-emerald-700">{row.unchanged ? "Sudah tersimpan, tidak berubah" : "Valid"}</span>;
+  if (row.excluded) return <span className="font-bold text-slate-600 dark:text-slate-300">Diabaikan; tidak akan disimpan</span>;
+  if (row.findings.length === 0) return <span className="text-emerald-700 dark:text-emerald-300">{row.unchanged ? "Sudah tersimpan, tidak berubah" : "Valid"}</span>;
   return (
     <div className="space-y-1">
       {row.findings.map((finding) => (
@@ -179,7 +179,7 @@ export function RowSaveActions({ row, editor }: { row: StagedUploadRow; editor: 
         type="button"
         size="sm"
         variant="ghost"
-        className="mt-1 gap-1 text-slate-600"
+        className="mt-1 gap-1 text-slate-600 dark:text-slate-300"
         disabled={editor.savePending}
         onClick={() => editor.onToggleExcluded(row)}
         aria-label={`${row.excluded ? "Pakai lagi" : "Abaikan"} baris ${row.rowNumber}`}
@@ -188,12 +188,12 @@ export function RowSaveActions({ row, editor }: { row: StagedUploadRow; editor: 
         {row.excluded ? "Pakai lagi" : "Abaikan"}
       </Button>
       {editor.saveErrorRowId === row.rowId && (
-        <Button type="button" size="sm" variant="ghost" className="mt-1 gap-1 text-rose-700" disabled={editor.savePending} onClick={() => editor.onRetry(row)}>
+        <Button type="button" size="sm" variant="ghost" className="mt-1 gap-1 text-rose-700 dark:text-rose-300" disabled={editor.savePending} onClick={() => editor.onRetry(row)}>
           <RefreshCw className={`h-3.5 w-3.5 ${editor.savePending ? "animate-spin" : ""}`} aria-hidden="true" />Coba lagi
         </Button>
       )}
       {editor.conflictRowId === row.rowId && (
-        <p className="mt-1 max-w-40 text-[10px] text-amber-800" role="alert">
+        <p className="mt-1 max-w-40 text-[10px] text-amber-800 dark:text-amber-300" role="alert">
           Perubahan Anda dipertahankan. Baris terbaru sudah dimuat; simpan ulang untuk menerapkan perubahan.
         </p>
       )}

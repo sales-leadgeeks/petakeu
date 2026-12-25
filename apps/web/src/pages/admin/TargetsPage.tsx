@@ -107,10 +107,10 @@ function TargetRow({
 
   return (
     <tr data-testid="target-row" data-region-id={region.id}>
-      <th scope="row" className="px-4 py-3 font-bold text-slate-900">
+      <th scope="row" className="px-4 py-3 font-bold text-slate-900 dark:text-slate-100">
         {region.name}
       </th>
-      <td className="px-4 py-3 text-right tabular-nums" data-testid="target-current">
+      <td data-label="Target saat ini" className="px-4 py-3 text-right tabular-nums" data-testid="target-current">
         <Rupiah value={currentTarget} compact={false} />
       </td>
       <td className="px-4 py-3">
@@ -132,7 +132,7 @@ function TargetRow({
           onKeyDown={(event) => {
             if (event.key === "Enter") requestSave();
           }}
-          className="w-full min-w-[160px] rounded-xl border border-slate-200 px-3 py-1.5 text-sm tabular-nums outline-none focus:border-emerald-500 disabled:bg-slate-50"
+          className="w-full min-w-[160px] rounded-xl border border-slate-200 px-3 py-1.5 text-sm tabular-nums outline-none focus:border-emerald-500 disabled:bg-slate-50 dark:border-slate-700 dark:disabled:bg-slate-800/60"
           placeholder="Rupiah"
         />
       </td>
@@ -148,7 +148,7 @@ function TargetRow({
             {registerTarget.isPending ? "Menyimpan…" : "Simpan"}
           </button>
           {inputError && (
-            <span className="text-[11px] font-bold text-rose-700" role="alert">
+            <span className="text-[11px] font-bold text-rose-700 dark:text-rose-300" role="alert">
               {inputError}
             </span>
           )}
@@ -227,36 +227,36 @@ export function TargetsPage() {
 
   return (
     <div className="mx-auto max-w-5xl pb-12">
-      <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs" aria-labelledby="targets-title">
+      <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900" aria-labelledby="targets-title">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
             <Target className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 id="targets-title" className="text-xl font-bold text-slate-900">Target pendapatan</h1>
-            <p className="text-xs text-slate-500">
+            <h1 id="targets-title" className="text-xl font-bold text-slate-900 dark:text-slate-100">Target pendapatan</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Isi target bruto per kabupaten/kota, bulan, dan jenis. Target dibandingkan dengan realisasi jenis yang sama.
             </p>
           </div>
         </div>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
             Periode
             <input
               type="month"
               value={period}
               onChange={(event) => setFilters({ tp: event.target.value })}
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700"
             />
           </label>
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
             Provinsi
             <select
               value={provinceId}
               onChange={(event) => setFilters({ prov: event.target.value })}
               disabled={!provinces.length}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500"
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900"
             >
               {!provinces.length && <option value="">Pilih provinsi</option>}
               {provinces.map((province) => (
@@ -266,12 +266,12 @@ export function TargetsPage() {
               ))}
             </select>
           </label>
-          <label className="block text-xs font-bold text-slate-700">
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
             Jenis penerimaan
             <select
               value={revenueType}
               onChange={(event) => setFilters({ tj: event.target.value })}
-              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500"
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900"
             >
               {revenueTypes.map((type) => (
                 <option key={type.code} value={type.code}>
@@ -283,7 +283,7 @@ export function TargetsPage() {
         </div>
 
         {locked && (
-          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900" role="status" data-testid="targets-locked">
+          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status" data-testid="targets-locked">
             {LOCKED_TARGET_MESSAGE} (periode {formatPeriod(period)} dikunci oleh admin).
           </p>
         )}
@@ -302,9 +302,9 @@ export function TargetsPage() {
             errorTitle="Gagal memuat data target."
             emptyTitle="Tidak ada kabupaten/kota untuk provinsi ini."
           >
-            <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel target pendapatan">
-              <table className="w-full min-w-[640px] text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-500">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel target pendapatan">
+              <table className="stack-table w-full sm:min-w-[640px] text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                   <tr>
                     <th scope="col" className="px-4 py-3">Kabupaten/Kota</th>
                     <th scope="col" className="px-4 py-3 text-right">Target saat ini</th>
@@ -312,7 +312,7 @@ export function TargetsPage() {
                     <th scope="col" className="px-4 py-3">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/60 text-slate-700">
+                <tbody className="divide-y divide-slate-200/60 text-slate-700 dark:divide-slate-700 dark:text-slate-200">
                   {regencies.map((region) => (
                     <TargetRow
                       key={`${region.id}-${period}-${revenueType}`}
@@ -328,7 +328,7 @@ export function TargetsPage() {
             </div>
           </QueryState>
         </div>
-        <p className="mt-3 text-[11px] text-slate-500">Target juga dapat diisi lewat kolom “target” pada berkas unggahan.</p>
+        <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">Target juga dapat diisi lewat kolom “target” pada berkas unggahan.</p>
       </section>
     </div>
   );

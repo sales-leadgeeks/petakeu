@@ -49,11 +49,11 @@ interface MyReportJobsProps {
 }
 
 const STATUS_CLASSES: Record<ReportJobDisplayStatus, string> = {
-  queued: "border-slate-200 bg-slate-50 text-slate-700",
-  processing: "border-amber-200 bg-amber-50 text-amber-800",
-  completed: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  failed: "border-rose-200 bg-rose-50 text-rose-800",
-  expired: "border-slate-200 bg-slate-100 text-slate-500"
+  queued: "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200",
+  processing: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+  completed: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
+  failed: "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300",
+  expired: "border-slate-200 bg-slate-100 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
 };
 
 export function MyReportJobs({
@@ -90,17 +90,17 @@ export function MyReportJobs({
   const visibleJobs = page.rows;
 
   return (
-    <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs" aria-labelledby="my-reports-title">
+    <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900" aria-labelledby="my-reports-title">
       <div className="mb-4">
-        <h3 id="my-reports-title" className="text-lg font-bold text-slate-900 font-heading">Laporan saya</h3>
-        <p className="text-xs text-slate-500">Status diperbarui otomatis selama ada laporan yang sedang diproses. Menampilkan 100 pekerjaan terbaru.</p>
+        <h3 id="my-reports-title" className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">Laporan saya</h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Status diperbarui otomatis selama ada laporan yang sedang diproses. Menampilkan 100 pekerjaan terbaru.</p>
       </div>
-      <label className="mb-3 inline-flex items-center gap-2 text-xs font-bold text-slate-700">
+      <label className="mb-3 inline-flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
         Status
         <select
           value={filters.js}
           onChange={(event) => setFilters({ js: event.target.value as StatusFilter, jp: 1 })}
-          className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium outline-none focus:border-emerald-500"
+          className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium outline-none focus:border-emerald-500 dark:border-slate-700"
         >
           {STATUS_FILTER_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
@@ -117,9 +117,9 @@ export function MyReportJobs({
         emptyTitle={jobs?.length ? "Tidak ada laporan dengan status ini." : "Belum ada laporan yang Anda minta."}
         compact
       >
-        <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel laporan saya">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel laporan saya">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-500">
+            <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
               <tr>
                 <th scope="col" className="px-4 py-3">Periode</th>
                 <th scope="col" className="px-4 py-3">Format</th>
@@ -128,7 +128,7 @@ export function MyReportJobs({
                 <th scope="col" className="px-4 py-3">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/60 font-medium text-slate-700">
+            <tbody className="divide-y divide-slate-200/60 font-medium text-slate-700 dark:divide-slate-700 dark:text-slate-200">
               {visibleJobs.map((job) => {
                 const status = reportDisplayStatus(job);
                 const periodLabel = reportPeriodLabel(job);
@@ -140,14 +140,14 @@ export function MyReportJobs({
                     data-status={status}
                     ref={highlighted ? highlightedRow : undefined}
                     aria-current={highlighted ? "true" : undefined}
-                    className={highlighted ? "bg-emerald-50/70" : "hover:bg-slate-50"}
+                    className={highlighted ? "bg-emerald-50/70 dark:bg-emerald-950/40" : "hover:bg-slate-50 dark:hover:bg-slate-800"}
                   >
-                    <th scope="row" className="px-4 py-3 font-bold text-slate-900">{periodLabel}</th>
+                    <th scope="row" className="px-4 py-3 font-bold text-slate-900 dark:text-slate-100">{periodLabel}</th>
                     <td className="px-4 py-3">
                       {job.format === "excel" ? "Excel" : "PDF"}
-                      {job.scheduleName && <span className="block max-w-48 truncate text-[11px] font-semibold text-slate-600" title={job.scheduleName}>Jadwal: {job.scheduleName}</span>}
-                      {job.templateName && <span className="block max-w-48 truncate text-[11px] font-medium text-slate-500" title={job.templateName}>Templat: {job.templateName}</span>}
-                      {job.reportType && !job.templateName && <span className="block text-[11px] text-slate-500">{REPORT_TYPE_LABELS[job.reportType] ?? "Lengkap"}</span>}
+                      {job.scheduleName && <span className="block max-w-48 truncate text-[11px] font-semibold text-slate-600 dark:text-slate-300" title={job.scheduleName}>Jadwal: {job.scheduleName}</span>}
+                      {job.templateName && <span className="block max-w-48 truncate text-[11px] font-medium text-slate-500 dark:text-slate-400" title={job.templateName}>Templat: {job.templateName}</span>}
+                      {job.reportType && !job.templateName && <span className="block text-[11px] text-slate-500 dark:text-slate-400">{REPORT_TYPE_LABELS[job.reportType] ?? "Lengkap"}</span>}
                     </td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${STATUS_CLASSES[status]}`}>
@@ -170,7 +170,7 @@ export function MyReportJobs({
                           </button>
                         )}
                         {status === "failed" && (
-                          <span className="text-rose-700">{job.errorMessage ?? "Laporan gagal dibuat."}</span>
+                          <span className="text-rose-700 dark:text-rose-300">{job.errorMessage ?? "Laporan gagal dibuat."}</span>
                         )}
                         {status !== "queued" && status !== "processing" && (
                           <button
@@ -178,7 +178,7 @@ export function MyReportJobs({
                             onClick={() => onRegenerate(job)}
                             disabled={regeneratingJobId === job.jobId}
                             aria-label={`Buat ulang laporan ${periodLabel}`}
-                            className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-3 py-1 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-3 py-1 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                           >
                             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                             Buat ulang
@@ -193,11 +193,11 @@ export function MyReportJobs({
             </tbody>
           </table>
         </div>
-        <nav className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500" aria-label="Navigasi halaman laporan">
+        <nav className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400" aria-label="Navigasi halaman laporan">
           <span aria-live="polite">Halaman {page.page} dari {page.pageCount}</span>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setFilters({ jp: page.page - 1 })} disabled={page.page <= 1} className="rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Sebelumnya</button>
-            <button type="button" onClick={() => setFilters({ jp: page.page + 1 })} disabled={page.page >= page.pageCount} className="rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Berikutnya</button>
+            <button type="button" onClick={() => setFilters({ jp: page.page - 1 })} disabled={page.page <= 1} className="rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">Sebelumnya</button>
+            <button type="button" onClick={() => setFilters({ jp: page.page + 1 })} disabled={page.page >= page.pageCount} className="rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">Berikutnya</button>
           </div>
         </nav>
       </QueryState>

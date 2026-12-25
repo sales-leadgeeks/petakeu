@@ -53,7 +53,7 @@ export function KpiRow({ status, isPublic, totals, comparison, area, periodLabel
           {comparison && (
             <span
               title={describeWindows(comparison)}
-              className={comparison.total.percentage === null ? "text-xs font-medium text-emerald-100/80" : `${PILL} gap-1 border-emerald-400/20 bg-brand-primary-hover text-emerald-200`}
+              className={comparison.total.percentage === null ? "text-xs font-medium text-emerald-100/80" : `${PILL} gap-1 border-emerald-400/20 bg-brand-primary-hover text-white`}
               data-testid="kpi-change"
             >
               {comparison.total.percentage === null ? (

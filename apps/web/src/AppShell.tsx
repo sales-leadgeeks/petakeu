@@ -46,12 +46,12 @@ function ForbiddenRoute({ route }: Pick<RouteGateProps, "route">) {
   const location = useLocation();
 
   return (
-    <section className="mx-auto flex max-w-2xl flex-col items-start justify-center gap-4 rounded-3xl border border-rose-200 bg-white p-8 shadow-sm" aria-labelledby="forbidden-route-title">
-      <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-rose-700">Akses terbatas</p>
-      <h1 id="forbidden-route-title" className="text-2xl font-bold tracking-tight text-slate-900">
+    <section className="mx-auto flex max-w-2xl flex-col items-start justify-center gap-4 rounded-3xl border border-rose-200 bg-white p-8 shadow-sm dark:border-rose-800 dark:bg-slate-900" aria-labelledby="forbidden-route-title">
+      <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-rose-700 dark:text-rose-300">Akses terbatas</p>
+      <h1 id="forbidden-route-title" className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
         Anda tidak memiliki akses ke halaman ini
       </h1>
-      <p className="text-sm leading-6 text-slate-600">
+      <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
         Halaman <span className="font-semibold">{route.label}</span> membutuhkan peran {ROLE_LABELS[route.minimumRole]} atau lebih tinggi. Minta akses dari administrator jika Anda perlu membuka halaman ini.
       </p>
       <Link to={{ pathname: "/map", search: location.search }} className="rounded-full bg-emerald-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-800">
@@ -92,16 +92,16 @@ function ServerUnreachable() {
 
 function PeriodsPendingShell({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
   return (
-    <section className="flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-sm" aria-live="polite">
+    <section className="flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-3xl border border-slate-100 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900" aria-live="polite">
       {failed ? (
         <>
-          <p className="text-sm font-bold text-rose-600">Gagal memuat daftar periode.</p>
+          <p className="text-sm font-bold text-rose-600 dark:text-rose-400">Gagal memuat daftar periode.</p>
           <button type="button" onClick={onRetry} className="rounded-full bg-rose-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-rose-500">
             Coba lagi
           </button>
         </>
       ) : (
-        <p className="text-sm font-semibold text-slate-500">Memuat daftar periode…</p>
+        <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Memuat daftar periode…</p>
       )}
     </section>
   );

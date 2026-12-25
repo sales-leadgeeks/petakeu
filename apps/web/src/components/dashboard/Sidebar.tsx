@@ -52,7 +52,7 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
                 GOVTECH
               </span>
             </div>
-            <span className="text-[10px] font-semibold text-slate-400 tracking-tight dark:text-slate-500">Pemasukan Fiskal Daerah</span>
+            <span className="text-[10px] font-semibold text-slate-600 tracking-tight dark:text-slate-400">Pemasukan Fiskal Daerah</span>
           </div>
         )}
       </div>
@@ -62,11 +62,11 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
         {/* MODUL ANALISIS Section */}
         <div className="space-y-1">
           {!collapsed && (
-            <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 font-heading dark:text-slate-500">
+            <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-600 font-heading dark:text-slate-400">
               MODUL ANALISIS
             </div>
           )}
-          <nav className="space-y-1">
+          <nav aria-label="Modul analisis" className="space-y-1">
             {analysisItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeKey === item.key;
@@ -113,11 +113,11 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
         {/* ALAT & PENGOLAHAN DATA Section */}
         <div className="space-y-1 pt-3 border-t border-slate-100 dark:border-slate-800">
           {!collapsed && (
-            <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 font-heading dark:text-slate-500">
+            <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-600 font-heading dark:text-slate-400">
               PENGOLAHAN DATA
             </div>
           )}
-          <nav className="space-y-1">
+          <nav aria-label="Pengolahan data" className="space-y-1">
             {toolItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeKey === item.key;
@@ -158,7 +158,7 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
           <SystemStatus compact onShowDetails={() => onSelect("about")} />
         ) : (
           <div className="relative overflow-hidden rounded-2xl bg-brand-primary p-4 text-white shadow-md space-y-3 mt-4 dark:ring-1 dark:ring-emerald-900">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-white backdrop-blur-md">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white backdrop-blur-md">
               <HeartPulse className="h-5 w-5 text-emerald-300" aria-hidden="true" />
             </div>
             <div>

@@ -68,8 +68,8 @@ function unsupportedReason(file: File): string | null {
 
 function stepClasses(active: boolean, complete: boolean): string {
   if (active) return "border-emerald-600 bg-emerald-700 text-white";
-  if (complete) return "border-emerald-200 bg-emerald-50 text-emerald-700";
-  return "border-slate-200 bg-white text-slate-500";
+  if (complete) return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300";
+  return "border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400";
 }
 
 function isProcessingStatus(status: UploadStatus | null): boolean {
@@ -128,7 +128,7 @@ function UploadSteps({ phase }: { phase: UploadPhase }) {
             <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${stepClasses(active && !finished, complete)}`}>
               {complete ? <Check className="h-4 w-4" aria-hidden="true" /> : index + 1}
             </span>
-            <span className={active ? "text-emerald-700" : "text-slate-600"}>{label}</span>
+            <span className={active ? "text-emerald-700 dark:text-emerald-300" : "text-slate-600 dark:text-slate-300"}>{label}</span>
           </li>
         );
       })}
@@ -149,7 +149,7 @@ function UploadProgress({ phase }: { phase: UploadPhase }) {
       aria-valuenow={value}
       aria-valuetext={label}
       data-testid="upload-progress"
-      className="h-2 overflow-hidden rounded-full bg-slate-200"
+      className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"
     >
       <div className={`h-full rounded-full transition-[width] ${tone}`} style={{ width: `${value}%` }} />
     </div>
@@ -517,7 +517,7 @@ export function UploadPage() {
               document.getElementById(`upload-tab-${next.id}`)?.focus();
             }}
             className={`min-h-11 rounded-full border px-4 text-xs font-bold transition ${
-              selected ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300"
+              selected ? "border-emerald-700 bg-emerald-700 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-700"
             }`}
           >
             {tab.label}
@@ -530,11 +530,12 @@ export function UploadPage() {
   if (activeTab === "riwayat") {
     return (
       <div className="mx-auto max-w-[1500px] space-y-5 pb-12">
+      <h1 className="text-2xl font-bold tracking-tight text-slate-900 font-heading dark:text-slate-100">Unggah data</h1>
         {tabList}
-        <Card id="upload-panel-riwayat" role="tabpanel" aria-labelledby="upload-tab-riwayat" className="border-slate-200/80 bg-white shadow-sm">
+        <Card id="upload-panel-riwayat" role="tabpanel" aria-labelledby="upload-tab-riwayat" className="border-slate-200/80 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <CardHeader className="pb-3">
-            <CardTitle className="text-lg text-slate-900">Riwayat unggahan</CardTitle>
-            <p className="mt-1 text-xs text-slate-500">Pilih unggahan untuk melanjutkan tinjauan atau melihat hasilnya.</p>
+            <CardTitle className="text-lg text-slate-900 dark:text-slate-100">Riwayat unggahan</CardTitle>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Pilih unggahan untuk melanjutkan tinjauan atau melihat hasilnya.</p>
           </CardHeader>
           <CardContent>
             <UploadHistory onOpenUpload={openUploadFromHistory} />
@@ -546,22 +547,23 @@ export function UploadPage() {
 
   return (
     <div className="mx-auto max-w-[1500px] space-y-5 pb-12">
+      <h1 className="text-2xl font-bold tracking-tight text-slate-900 font-heading dark:text-slate-100">Unggah data</h1>
       {tabList}
       <div id="upload-panel-unggah" role={canViewHistory ? "tabpanel" : undefined} aria-labelledby={canViewHistory ? "upload-tab-unggah" : undefined} className="space-y-5">
-      <Card className="border-slate-200/80 bg-white shadow-sm">
+      <Card className="border-slate-200/80 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
         <CardHeader className="gap-4 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
               <UploadCloud className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700">Otomasi validasi</p>
-              <CardTitle className="mt-1 text-xl text-slate-900">Unggah laporan keuangan</CardTitle>
-              <p className="mt-1 text-xs font-medium text-slate-500">Unggah → Validasi → Tinjau & Koreksi → Konfirmasi. Berkas asli disimpan sebagai bukti audit.</p>
+              <p className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 dark:text-emerald-300">Otomasi validasi</p>
+              <CardTitle className="mt-1 text-xl text-slate-900 dark:text-slate-100">Unggah laporan keuangan</CardTitle>
+              <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">Unggah → Validasi → Tinjau & Koreksi → Konfirmasi. Berkas asli disimpan sebagai bukti audit.</p>
             </div>
           </div>
           <Button type="button" variant="outline" onClick={() => void downloadTemplate()} className="gap-2">
-            <Download className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            <Download className="h-4 w-4 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
             Unduh Templat Excel
           </Button>
         </CardHeader>
@@ -572,7 +574,7 @@ export function UploadPage() {
           {myScope && role !== "admin" && (
             <p
               data-testid="upload-scope-notice"
-              className={`rounded-xl border p-3 text-xs font-bold ${myScope.unrestricted ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}
+              className={`rounded-xl border p-3 text-xs font-bold ${myScope.unrestricted ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"}`}
             >
               {myScope.unrestricted
                 ? "Akses Anda belum dibatasi ke wilayah tertentu."
@@ -590,45 +592,45 @@ export function UploadPage() {
               onDragLeave={() => setDragging(false)}
               onDrop={onDrop}
               className={`block cursor-pointer rounded-3xl border-2 border-dashed p-10 text-center transition ${
-                dragging ? "border-emerald-500 bg-emerald-50" : "border-slate-200 bg-slate-50/70 hover:border-emerald-300 hover:bg-emerald-50/50"
+                dragging ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40" : "border-slate-200 bg-slate-50/70 hover:border-emerald-300 hover:bg-emerald-50/50 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:border-emerald-700 dark:hover:bg-emerald-950/40"
               }`}
             >
-              <FileSpreadsheet className="mx-auto h-10 w-10 text-emerald-600" aria-hidden="true" />
-              <p className="mt-3 text-sm font-bold text-slate-800">Tarik berkas Excel / CSV ke area ini</p>
-              <p className="mt-1 text-xs text-slate-500">Excel (.xlsx) atau CSV, maksimal 10 MB. Judul, baris total, dan kolom per bulan dikenali.</p>
+              <FileSpreadsheet className="mx-auto h-10 w-10 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <p className="mt-3 text-sm font-bold text-slate-800 dark:text-slate-100">Tarik berkas Excel / CSV ke area ini</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Excel (.xlsx) atau CSV, maksimal 10 MB. Judul, baris total, dan kolom per bulan dikenali.</p>
               <span className="mt-4 inline-flex rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white">Pilih berkas</span>
               <input ref={inputRef} id="upload-file" type="file" accept=".xlsx,.csv" onChange={onInputChange} className="sr-only" />
             </label>
           )}
 
           {uploadId && (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-3 dark:border-slate-700 dark:bg-slate-800/60">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold text-slate-500">Berkas aktif</p>
-                  <p className="mt-1 flex items-center gap-2 text-sm font-extrabold text-slate-900"><FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />{file?.name ?? uploadQuery.data?.filename ?? uploadId}</p>
-                  <p className="mt-1 font-mono text-[10px] text-slate-400">ID: {uploadId} • {rowCountLabel}</p>
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Berkas aktif</p>
+                  <p className="mt-1 flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-slate-100"><FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />{file?.name ?? uploadQuery.data?.filename ?? uploadId}</p>
+                  <p className="mt-1 font-mono text-[10px] text-slate-600 dark:text-slate-300">ID: {uploadId} • {rowCountLabel}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
                   <span className="flex items-center gap-2" role="status" aria-live="polite">
-                    {parsing && <Loader2 className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />}
+                    {parsing && <Loader2 className="h-4 w-4 animate-spin text-emerald-600 dark:text-emerald-400" aria-hidden="true" />}
                     <span data-testid="upload-phase-label">{phaseLabel}</span>
                   </span>
                   {approval !== undefined && (
-                    <span data-testid="upload-approval-status" className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] text-slate-700">
+                    <span data-testid="upload-approval-status" className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                       Persetujuan: {approval && approval.status !== "draft" ? APPROVAL_STATUS_LABELS[approval.status] : "Belum diajukan"}
                     </span>
                   )}
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-3">
-                <div className={`flex items-center gap-2 text-xs font-bold ${blockingErrors.length > 0 ? "text-rose-700" : "text-emerald-700"}`} data-testid="upload-validation-summary">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-3 dark:border-slate-700">
+                <div className={`flex items-center gap-2 text-xs font-bold ${blockingErrors.length > 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"}`} data-testid="upload-validation-summary">
                   {blockingErrors.length > 0 ? <AlertCircle className="h-4 w-4" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
                   <span>{validationSummary}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button type="button" className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 underline" onClick={() => setShowFindings((value) => !value)}>
+                  <button type="button" className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 underline dark:text-slate-300" onClick={() => setShowFindings((value) => !value)}>
                     <AlertCircle className="h-4 w-4" aria-hidden="true" />{showFindings ? "Sembunyikan rincian validasi" : "Lihat Rincian Validasi"}
                   </button>
                   <Button type="button" size="sm" variant="outline" onClick={reset}>Unggah Berkas Baru</Button>
@@ -637,7 +639,7 @@ export function UploadPage() {
 
               {showFindings && !reviewReady && uploadId && <InvalidRowsTable items={invalidRows} uploadId={uploadId} />}
               {uploadQuery.isError && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-amber-700" role="alert">
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-300" role="alert">
                   <span>Detail status belum tersedia.</span>
                   <Button type="button" size="sm" variant="outline" disabled={uploadQuery.isFetching} onClick={() => void uploadQuery.refetch()}>
                     <RefreshCw className={`mr-1 h-3.5 w-3.5 ${uploadQuery.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />Muat ulang status
@@ -645,7 +647,7 @@ export function UploadPage() {
                 </div>
               )}
               {rowsQuery.isError && !parsing && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-rose-700" role="alert">
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-rose-700 dark:text-rose-300" role="alert">
                   <span>Gagal memuat baris hasil pembacaan berkas.</span>
                   <Button type="button" size="sm" variant="outline" disabled={rowsQuery.isFetching} onClick={() => void rowsQuery.refetch()}>
                     <RefreshCw className={`mr-1 h-3.5 w-3.5 ${rowsQuery.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />Muat ulang baris
@@ -653,7 +655,7 @@ export function UploadPage() {
                 </div>
               )}
               {allRowsQuery.isError && !parsing && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-rose-700" role="alert">
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-rose-700 dark:text-rose-300" role="alert">
                   <span>Validasi seluruh halaman belum tersedia; konfirmasi ditahan.</span>
                   <Button type="button" size="sm" variant="outline" disabled={allRowsQuery.isFetching} onClick={() => void allRowsQuery.refetch()}>
                     <RefreshCw className={`mr-1 h-3.5 w-3.5 ${allRowsQuery.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />Muat ulang semua baris
@@ -664,7 +666,7 @@ export function UploadPage() {
           )}
 
           {message && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
               <p ref={liveStatusRef} tabIndex={-1} className="outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" role="status" aria-live="polite">{message}</p>
               {retryUploadFile && !uploadId && (
                 <Button type="button" size="sm" variant="outline" disabled={uploadMutation.isPending} onClick={() => uploadMutation.mutate(retryUploadFile)}>
@@ -677,44 +679,44 @@ export function UploadPage() {
       </Card>
 
       {reviewReady && (
-        <Card className="border-slate-200/80 bg-white shadow-sm">
+        <Card className="border-slate-200/80 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-[10px] font-extrabold uppercase tracking-widest text-cyan-700">Tinjauan baris sementara</p>
-                <CardTitle className="mt-1 text-lg text-slate-900">Tinjau dan koreksi baris</CardTitle>
-                <p className="mt-1 text-xs text-slate-500">Perbaiki atau abaikan baris yang salah, setujui peringatan, lalu simpan semua baris sekaligus.</p>
+                <p className="text-[10px] font-extrabold uppercase tracking-widest text-cyan-700 dark:text-cyan-300">Tinjauan baris sementara</p>
+                <CardTitle className="mt-1 text-lg text-slate-900 dark:text-slate-100">Tinjau dan koreksi baris</CardTitle>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Perbaiki atau abaikan baris yang salah, setujui peringatan, lalu simpan semua baris sekaligus.</p>
               </div>
               <div className="flex gap-2 text-xs font-bold">
-                <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-rose-800">{formatNumber(blockingErrors.length)} kesalahan</span>
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-800">{formatNumber(warnings.length)} peringatan</span>
+                <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">{formatNumber(blockingErrors.length)} kesalahan</span>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{formatNumber(warnings.length)} peringatan</span>
               </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            {!hasRows && <p className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">Belum ada baris hasil pembacaan berkas.</p>}
+            {!hasRows && <p className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">Belum ada baris hasil pembacaan berkas.</p>}
             {hasRows && (
               <>
                 {reviewLayout === "table" ? <ReviewRowTable {...reviewRowsProps} /> : <ReviewRowCards {...reviewRowsProps} />}
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-slate-500">Menampilkan {rows.length} dari {rowsQuery.data?.meta.total ?? rows.length} baris.</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Menampilkan {rows.length} dari {rowsQuery.data?.meta.total ?? rows.length} baris.</p>
                   <div className="flex items-center gap-2">
                     <Button type="button" variant="outline" size="sm" aria-label="Halaman sebelumnya" disabled={page <= 1} onClick={() => setResumeLocation(uploadId, Math.max(1, page - 1))}><ChevronLeft className="h-4 w-4" aria-hidden="true" /></Button>
-                    <span className="text-xs font-bold text-slate-600">Halaman {page} / {rowsQuery.data?.meta.totalPages ?? 1}</span>
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Halaman {page} / {rowsQuery.data?.meta.totalPages ?? 1}</span>
                     <Button type="button" variant="outline" size="sm" aria-label="Halaman berikutnya" disabled={page >= (rowsQuery.data?.meta.totalPages ?? 1)} onClick={() => setResumeLocation(uploadId, page + 1)}><ChevronRight className="h-4 w-4" aria-hidden="true" /></Button>
                   </div>
                 </div>
 
                 {warnings.length > 0 && (
-                  <fieldset className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
-                    <legend className="px-1 text-xs font-extrabold text-amber-900">Setujui peringatan sebelum konfirmasi</legend>
-                    <label className="flex items-center gap-2 border-b border-amber-200 pb-2 text-xs font-bold text-amber-900">
+                  <fieldset className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-800 dark:bg-amber-950/40">
+                    <legend className="px-1 text-xs font-extrabold text-amber-900 dark:text-amber-200">Setujui peringatan sebelum konfirmasi</legend>
+                    <label className="flex items-center gap-2 border-b border-amber-200 pb-2 text-xs font-bold text-amber-900 dark:border-amber-800 dark:text-amber-200">
                       <input
                         type="checkbox"
                         checked={allWarningsAcknowledged}
                         onChange={(event) => setAcknowledged(new Set(event.target.checked ? warnings.map((warning) => warning.findingId) : []))}
-                        className="h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                        className="h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500 dark:text-amber-400"
                       />
                       Setujui semua {formatNumber(warnings.length)} peringatan
                     </label>
@@ -726,7 +728,7 @@ export function UploadPage() {
                           ? `Baris ${places.map((place) => place.slice(6)).join(", ")}`
                           : places.join("; ");
                       return (
-                        <div key={warning} className="text-xs text-amber-900">
+                        <div key={warning} className="text-xs text-amber-900 dark:text-amber-200">
                         <label className="flex items-start gap-2">
                           <input
                             type="checkbox"
@@ -742,7 +744,7 @@ export function UploadPage() {
                                 return next;
                               })
                             }
-                            className="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                            className="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500 dark:text-amber-400"
                           />
                           <span><span className="font-bold">{rowsLabel}:</span> {warning}</span>
                         </label>
@@ -761,19 +763,19 @@ export function UploadPage() {
                   </fieldset>
                 )}
 
-                <p className="text-xs text-slate-600" data-testid="upload-save-summary">
+                <p className="text-xs text-slate-600 dark:text-slate-300" data-testid="upload-save-summary">
                   Akan disimpan: <strong>{formatNumber(savedRowCount)}</strong> baris
                   {unchangedRowCount > 0 && <> · sudah tersimpan: {formatNumber(unchangedRowCount)}</>}
                   {excludedRowCount > 0 && <> · diabaikan: {formatNumber(excludedRowCount)}</>}
                 </p>
                 {unsavedRows.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900" role="alert" data-testid="upload-unsaved-notice">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="alert" data-testid="upload-unsaved-notice">
                     <span>Perubahan belum disimpan: {unsavedRows.slice(0, 5).map(rowPlace).join("; ")}{unsavedRows.length > 5 && ", …"}. Simpan barisnya sebelum konfirmasi.</span>
                     <Button type="button" size="sm" variant="outline" onClick={() => setDrafts({})}>Buang perubahan</Button>
                   </div>
                 )}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                  <button type="button" className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 underline" onClick={() => setShowFindings((value) => !value)}>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                  <button type="button" className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 underline dark:text-slate-300" onClick={() => setShowFindings((value) => !value)}>
                     <AlertCircle className="h-4 w-4" aria-hidden="true" />{showFindings ? "Sembunyikan rincian validasi" : "Lihat Rincian Validasi"}
                   </button>
                   <div className="flex flex-wrap gap-2">
@@ -781,19 +783,19 @@ export function UploadPage() {
                     <Button type="button" className="gap-2 bg-emerald-700 hover:bg-emerald-800" disabled={!canConfirm} onClick={() => confirmMutation.mutate()}><CheckCircle2 className="h-4 w-4" aria-hidden="true" />{confirmMutation.isError ? "Coba konfirmasi lagi" : "Konfirmasi & simpan"}</Button>
                   </div>
                 </div>
-                {cancelMutation.isError && <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">Pembatalan gagal. Status mungkin berubah di sesi lain; coba lagi setelah memuat status.</p>}
+                {cancelMutation.isError && <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300" role="alert">Pembatalan gagal. Status mungkin berubah di sesi lain; coba lagi setelah memuat status.</p>}
                 {outOfScopeRows.length > 0 && (
-                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900" role="alert" data-testid="upload-scope-warning">
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="alert" data-testid="upload-scope-warning">
                     {outOfScopeRows.length} baris berada di luar cakupan wilayah Anda ({outOfScopeRows.slice(0, 5).map(rowPlace).join("; ")}{outOfScopeRows.length > 5 && ", …"}). Konfirmasi akan ditolak server.
                   </p>
                 )}
                 {lockedStagedPeriods.length > 0 && (
-                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900" role="alert" data-testid="upload-locked-notice">
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="alert" data-testid="upload-locked-notice">
                     {lockedPeriodsNotice(lockedStagedPeriods)}. Konfirmasi ditahan sampai kunci dibuka.
                   </p>
                 )}
                 {confirmMutation.isError && (
-                  <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert" data-testid="upload-confirm-error">
+                  <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300" role="alert" data-testid="upload-confirm-error">
                     {confirmLockedPeriods.length > 0
                       ? `${lockedPeriodsNotice(confirmLockedPeriods)}; unggahan tidak dapat dikonfirmasi.`
                       : confirmScopeError ?? errorMessage(confirmMutation.error, "Konfirmasi gagal. Periksa status terbaru lalu gunakan tombol coba lagi.")}
@@ -807,13 +809,13 @@ export function UploadPage() {
       )}
 
       {failed && (
-        <Card className="border-rose-200 bg-rose-50/70 shadow-sm">
+        <Card className="border-rose-200 bg-rose-50/70 shadow-sm dark:border-rose-800 dark:bg-rose-950/40">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 p-6">
             <div className="flex items-center gap-3" role="alert" aria-live="assertive">
-              <AlertCircle className="h-8 w-8 text-rose-700" aria-hidden="true" />
+              <AlertCircle className="h-8 w-8 text-rose-700 dark:text-rose-300" aria-hidden="true" />
               <div>
-                <h2 className="text-lg font-extrabold text-rose-900">Pemrosesan unggahan gagal</h2>
-                <p className="mt-1 text-xs text-rose-800" data-testid="upload-failure-reason">{uploadQuery.data?.errors?.[0]?.message ?? "Berkas ini tidak dapat diproses."}</p>
+                <h2 className="text-lg font-extrabold text-rose-900 dark:text-rose-200">Pemrosesan unggahan gagal</h2>
+                <p className="mt-1 text-xs text-rose-800 dark:text-rose-300" data-testid="upload-failure-reason">{uploadQuery.data?.errors?.[0]?.message ?? "Berkas ini tidak dapat diproses."}</p>
               </div>
             </div>
             <Button type="button" variant="outline" className="gap-2" onClick={reset}><RefreshCw className="h-4 w-4" aria-hidden="true" />Unggah berkas lain</Button>
@@ -822,9 +824,9 @@ export function UploadPage() {
       )}
 
       {confirmed && (
-        <Card className="border-emerald-200 bg-emerald-50/60 shadow-sm">
+        <Card className="border-emerald-200 bg-emerald-50/60 shadow-sm dark:border-emerald-800 dark:bg-emerald-950/40">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 p-6">
-            <div className="flex items-center gap-3"><CheckCircle2 className="h-8 w-8 text-emerald-700" aria-hidden="true" /><div><h2 className="text-lg font-extrabold text-emerald-900">Data tersimpan</h2><p className="mt-1 text-xs text-emerald-800">Sudah tampil di analitik untuk pengguna internal. Ajukan persetujuan agar dapat dipublikasikan.</p>{submitApprovalMutation.isError && <p className="mt-1 text-xs text-rose-800" role="alert">{errorMessage(submitApprovalMutation.error, "Gagal mengajukan persetujuan.")}</p>}</div></div>
+            <div className="flex items-center gap-3"><CheckCircle2 className="h-8 w-8 text-emerald-700 dark:text-emerald-300" aria-hidden="true" /><div><h2 className="text-lg font-extrabold text-emerald-900 dark:text-emerald-200">Data tersimpan</h2><p className="mt-1 text-xs text-emerald-800 dark:text-emerald-300">Sudah tampil di analitik untuk pengguna internal. Ajukan persetujuan agar dapat dipublikasikan.</p>{submitApprovalMutation.isError && <p className="mt-1 text-xs text-rose-800 dark:text-rose-300" role="alert">{errorMessage(submitApprovalMutation.error, "Gagal mengajukan persetujuan.")}</p>}</div></div>
             <div className="flex flex-wrap gap-2">
               {canSubmitApproval && uploadId && (approval === null || approval?.status === "draft") && (
                 <Button
@@ -854,7 +856,7 @@ export function UploadPage() {
       )}
 
       {cancelled && (
-        <Card className="border-slate-200 bg-slate-50 shadow-sm"><CardContent className="flex items-center justify-between gap-4 p-6"><p className="flex items-center gap-2 text-sm font-bold text-slate-700"><X className="h-5 w-5" aria-hidden="true" />Unggahan dibatalkan.</p><Button type="button" variant="outline" onClick={reset}>Unggah Berkas Baru</Button></CardContent></Card>
+        <Card className="border-slate-200 bg-slate-50 shadow-sm dark:border-slate-700 dark:bg-slate-800/60"><CardContent className="flex items-center justify-between gap-4 p-6"><p className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200"><X className="h-5 w-5" aria-hidden="true" />Unggahan dibatalkan.</p><Button type="button" variant="outline" onClick={reset}>Unggah Berkas Baru</Button></CardContent></Card>
       )}
       </div>
     </div>

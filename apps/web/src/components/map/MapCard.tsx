@@ -261,7 +261,7 @@ export function MapCard({
 
       <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-1 scrollbar-none">
         <span className="text-xs font-bold text-slate-500 shrink-0 flex items-center gap-1 dark:text-slate-400">
-          <Filter className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+          <Filter className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <span>Filter Wilayah:</span>
         </span>
         <button type="button" onClick={() => onSelectRegion(null)} className={`${PILL} ${selectedRegionName === null ? PILL_ON : PILL_OFF}`}>

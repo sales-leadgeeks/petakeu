@@ -73,7 +73,7 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
 
   if (!allowed) {
     return (
-      <p data-testid="upload-history-forbidden" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold text-amber-900">
+      <p data-testid="upload-history-forbidden" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
         Riwayat unggahan hanya tersedia untuk operator dan admin.
       </p>
     );
@@ -82,12 +82,12 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <label className="block text-xs font-bold text-slate-600">
+        <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
           Status
           <select
             value={filters.status}
             onChange={(event) => setFilters({ status: event.target.value })}
-            className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-800 sm:w-56"
+            className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-800 sm:w-56 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           >
             <option value="">Semua status</option>
             {STATUS_OPTIONS.map((option) => (
@@ -95,7 +95,7 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
             ))}
           </select>
         </label>
-        <label className="block flex-1 text-xs font-bold text-slate-600">
+        <label className="block flex-1 text-xs font-bold text-slate-600 dark:text-slate-300">
           Cari berkas
           <span className="relative mt-1 block">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -104,7 +104,7 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
               value={filters.q}
               placeholder="Nama berkas, ID unggahan, atau ID pengunggah"
               onChange={(event) => setFilters({ q: event.target.value })}
-              className="block w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-2 text-xs text-slate-800"
+              className="block w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </span>
         </label>
@@ -121,14 +121,14 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
         emptyTitle={filtered ? "Tidak ada unggahan yang cocok dengan filter." : "Belum ada unggahan."}
         emptyDescription={filtered ? "Ubah status atau kata kunci pencarian." : "Unggahan yang Anda kirim akan tampil di sini."}
       >
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           Menampilkan {formatNumber(visible.length)} dari {formatNumber(uploads.length)} unggahan terbaru (maksimal 100).
         </p>
         {layout === "table" ? (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel riwayat unggahan">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel riwayat unggahan">
             <table className="w-full min-w-[900px] text-left text-xs">
               <caption className="sr-only">Riwayat unggahan</caption>
-              <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+              <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
                 <tr>
                   <th scope="col" className="px-3 py-3">Berkas</th>
                   <th scope="col" className="px-3 py-3">Status</th>
@@ -138,13 +138,13 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
                   <th scope="col" className="px-3 py-3">Dibuat</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {visible.map((upload) => (
-                  <tr key={upload.uploadId} data-testid="upload-history-row" className="cursor-pointer hover:bg-slate-50" onClick={() => onOpenUpload(upload.uploadId)}>
+                  <tr key={upload.uploadId} data-testid="upload-history-row" className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => onOpenUpload(upload.uploadId)}>
                     <td className="px-3 py-3">
                       <button
                         type="button"
-                        className="text-left font-bold text-emerald-800 underline-offset-2 hover:underline"
+                        className="text-left font-bold text-emerald-800 underline-offset-2 hover:underline dark:text-emerald-300"
                         aria-label={`Buka unggahan ${upload.filename}`}
                         onClick={(event) => {
                           event.stopPropagation();
@@ -153,7 +153,7 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
                       >
                         {upload.filename}
                       </button>
-                      <p className="font-mono text-[10px] text-slate-400">{upload.uploadId}</p>
+                      <p className="font-mono text-[10px] text-slate-600 dark:text-slate-300">{upload.uploadId}</p>
                     </td>
                     <td className="px-3 py-3" data-testid="upload-history-status">{UPLOAD_STATUS_LABELS[upload.status] ?? "—"}</td>
                     <td className="px-3 py-3" data-testid="upload-history-created-by">{upload.createdByName ?? "—"}</td>
@@ -168,25 +168,25 @@ export function UploadHistory({ onOpenUpload }: UploadHistoryProps) {
         ) : (
           <ul aria-label="Kartu riwayat unggahan" className="space-y-3">
             {visible.map((upload) => (
-              <li key={upload.uploadId} data-testid="upload-history-card" className="rounded-2xl border border-slate-200 bg-white p-4 text-xs">
+              <li key={upload.uploadId} data-testid="upload-history-card" className="rounded-2xl border border-slate-200 bg-white p-4 text-xs dark:border-slate-700 dark:bg-slate-900">
                 <button
                   type="button"
-                  className="text-left text-sm font-bold text-emerald-800 underline-offset-2 hover:underline"
+                  className="text-left text-sm font-bold text-emerald-800 underline-offset-2 hover:underline dark:text-emerald-300"
                   aria-label={`Buka unggahan ${upload.filename}`}
                   onClick={() => onOpenUpload(upload.uploadId)}
                 >
                   {upload.filename}
                 </button>
-                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-slate-700">
-                  <dt className="font-bold text-slate-500">Status</dt>
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-slate-700 dark:text-slate-200">
+                  <dt className="font-bold text-slate-500 dark:text-slate-400">Status</dt>
                   <dd>{UPLOAD_STATUS_LABELS[upload.status] ?? "—"}</dd>
-                  <dt className="font-bold text-slate-500">Pengunggah</dt>
+                  <dt className="font-bold text-slate-500 dark:text-slate-400">Pengunggah</dt>
                   <dd className="break-words">{upload.createdByName ?? "—"}</dd>
-                  <dt className="font-bold text-slate-500">Periode</dt>
+                  <dt className="font-bold text-slate-500 dark:text-slate-400">Periode</dt>
                   <dd>{uploadPeriodLabel(upload)}</dd>
-                  <dt className="font-bold text-slate-500">Persetujuan</dt>
+                  <dt className="font-bold text-slate-500 dark:text-slate-400">Persetujuan</dt>
                   <dd>{uploadApprovalLabel(upload)}</dd>
-                  <dt className="font-bold text-slate-500">Dibuat</dt>
+                  <dt className="font-bold text-slate-500 dark:text-slate-400">Dibuat</dt>
                   <dd className="tabular-nums">{uploadCreatedLabel(upload)}</dd>
                 </dl>
               </li>

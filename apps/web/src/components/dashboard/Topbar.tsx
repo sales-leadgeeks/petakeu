@@ -52,7 +52,7 @@ export function Topbar({
       <div className="flex items-center gap-1.5 flex-1 max-w-md sm:gap-4">
         <button
           type="button"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
           onClick={onToggleSidebar}
           aria-label={isMobileSidebarOpen ? "Tutup navigasi" : "Buka navigasi"}
         >
@@ -65,7 +65,7 @@ export function Topbar({
           onClick={onOpenCommandPalette}
           aria-label="Cari wilayah atau halaman"
           title="Cari wilayah atau halaman"
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-slate-900 sm:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-slate-900 sm:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
         >
           <Search className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -76,13 +76,13 @@ export function Topbar({
           <button
             type="button"
             onClick={onOpenCommandPalette}
-            className="w-full cursor-pointer rounded-full border border-slate-200/80 bg-slate-50/80 py-2.5 pl-11 pr-12 text-left text-sm text-slate-400 outline-none transition hover:border-emerald-500 hover:bg-white focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 font-medium dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-500 dark:hover:border-emerald-500 dark:hover:bg-slate-800 dark:focus:bg-slate-800"
+            className="w-full cursor-pointer rounded-full border border-slate-200/80 bg-slate-50/80 py-2.5 pl-11 pr-12 text-left text-sm text-slate-600 outline-none transition hover:border-emerald-500 hover:bg-white focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/20 font-medium dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-400 dark:hover:border-emerald-500 dark:hover:bg-slate-800 dark:focus:bg-slate-800"
           >
             Cari Wilayah / Provinsi / Kab / Kota...
           </button>
           <kbd
             title="Ctrl+K / ⌘K"
-            className="absolute right-3 inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-400 shadow-xs dark:border-slate-600 dark:bg-slate-700 dark:text-slate-400"
+            className="absolute right-3 inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 shadow-xs dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200"
           >
             ⌘K
           </kbd>

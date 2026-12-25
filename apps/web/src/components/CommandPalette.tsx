@@ -243,7 +243,7 @@ export function CommandPalette({ open, onClose, onNavigate, onAction }: CommandP
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
           />
-          <div className="flex items-center gap-1 text-xs text-slate-400 font-medium bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded">
+          <div className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300 font-medium bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded">
             <span>ESC</span>
           </div>
         </div>

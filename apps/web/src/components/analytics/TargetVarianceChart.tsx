@@ -52,7 +52,7 @@ export function TargetVarianceChart({ data }: TargetVarianceChartProps) {
       eyebrow="Target"
     >
       {targeted.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">
           Belum ada target untuk rentang ini.
         </div>
       ) : showTable ? (

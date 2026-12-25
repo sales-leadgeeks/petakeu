@@ -263,7 +263,7 @@ export function FiscalRulesPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-5 pb-12">
       <header className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
           <Percent className="h-5 w-5" aria-hidden="true" />
         </div>
         <div>
@@ -279,7 +279,7 @@ export function FiscalRulesPage() {
           <h2 id="rule-list-title" className="text-base font-extrabold text-slate-900 dark:text-slate-100">Daftar aturan</h2>
           {endedCount > 0 && (
             <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
-              <input type="checkbox" checked={showEnded} onChange={(event) => setShowEnded(event.target.checked)} className="h-4 w-4 rounded border-slate-300" />
+              <input type="checkbox" checked={showEnded} onChange={(event) => setShowEnded(event.target.checked)} className="h-4 w-4 rounded border-slate-300 dark:border-slate-600" />
               Tampilkan {formatNumber(endedCount)} yang sudah berakhir
             </label>
           )}
@@ -287,7 +287,7 @@ export function FiscalRulesPage() {
         <div className="mt-4">
           <QueryState {...queryStateProps(query, visible.length === 0)} loadingLabel="Memuat aturan…" errorTitle="Gagal memuat aturan." emptyTitle="Belum ada aturan.">
             <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel aturan bagi hasil">
-              <table className="w-full min-w-[820px] text-left text-xs text-slate-700 dark:text-slate-300">
+              <table className="stack-table w-full sm:min-w-[820px] text-left text-xs text-slate-700 dark:text-slate-300">
                 <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                   <tr>
                     {["Wilayah", "Jenis", "Bagian provinsi", "Masa berlaku", "Status", "Dasar", "Aksi"].map((heading) => (
@@ -302,10 +302,10 @@ export function FiscalRulesPage() {
                     return (
                       <tr key={rule.id} data-testid="fiscal-rule-row" className="align-top">
                         <th scope="row" className="px-4 py-3 font-bold text-slate-900 dark:text-slate-100">{rule.regionName ?? "Seluruh Indonesia"}</th>
-                        <td className="px-4 py-3">{rule.revenueTypeName ?? "Semua jenis"}</td>
-                        <td className="px-4 py-3 text-sm font-extrabold tabular-nums">{ratePercent(rule.rate)}</td>
-                        <td className="px-4 py-3">{rangeText(rule)}</td>
-                        <td className="px-4 py-3"><span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${STATE_CLASSES[state]}`}>{STATE_LABELS[state]}</span></td>
+                        <td data-label="Jenis" className="px-4 py-3">{rule.revenueTypeName ?? "Semua jenis"}</td>
+                        <td data-label="Bagian provinsi" className="px-4 py-3 text-sm font-extrabold tabular-nums">{ratePercent(rule.rate)}</td>
+                        <td data-label="Masa berlaku" className="px-4 py-3">{rangeText(rule)}</td>
+                        <td data-label="Status" className="px-4 py-3"><span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${STATE_CLASSES[state]}`}>{STATE_LABELS[state]}</span></td>
                         <td className="max-w-64 px-4 py-3">
                           {rule.reason}
                           <span className="block text-[11px] text-slate-500 dark:text-slate-400">Versi {rule.version} · {formatDate(rule.createdAt)}{rule.endReason ? ` · ${rule.endReason}` : ""}</span>

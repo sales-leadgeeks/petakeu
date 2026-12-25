@@ -47,7 +47,7 @@ export function MonthlyTrendChart({ data, amountBasis = "gross" }: MonthlyTrendC
       eyebrow="Tren"
     >
       {!hasData ? (
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">
           Data tren bulanan belum tersedia untuk periode ini.
         </div>
       ) : showTable ? (

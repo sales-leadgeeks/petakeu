@@ -108,10 +108,10 @@ function formatDetails(value: Record<string, unknown> | null): string {
 }
 
 function statusClass(statusCode: number | null): string {
-  if (statusCode === null) return "border-slate-200 bg-slate-50 text-slate-500";
-  if (statusCode >= 400) return "border-rose-200 bg-rose-50 text-rose-700";
-  if (statusCode >= 300) return "border-amber-200 bg-amber-50 text-amber-700";
-  return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (statusCode === null) return "border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400";
+  if (statusCode >= 400) return "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300";
+  if (statusCode >= 300) return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300";
+  return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300";
 }
 
 function statusLabel(statusCode: number | null): string {
@@ -125,42 +125,42 @@ function AuditLogRow({ item }: { item: AuditLogItem }) {
   const details = formatDetails(item.details);
 
   return (
-    <tr className="border-t border-slate-100 align-top text-sm text-slate-700">
-      <td className="whitespace-nowrap px-4 py-4 text-xs font-medium text-slate-600">
+    <tr className="border-t border-slate-100 align-top text-sm text-slate-700 dark:border-slate-800 dark:text-slate-200">
+      <td data-label="Waktu" className="whitespace-nowrap px-4 py-4 text-xs font-medium text-slate-600 dark:text-slate-300">
         <time dateTime={item.timestamp}>{formatDateTime(item.timestamp)}</time>
       </td>
       <td className="min-w-52 px-4 py-4">
-        <div className="font-semibold text-slate-900">{item.event}</div>
-        <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
-          <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono uppercase">{item.method}</span>
+        <div className="font-semibold text-slate-900 dark:text-slate-100">{item.event}</div>
+        <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono uppercase dark:border-slate-700 dark:bg-slate-800/60">{item.method}</span>
           <span>{item.action}</span>
         </div>
       </td>
-      <td className="min-w-36 px-4 py-4">
-        <div className="text-xs font-semibold text-slate-800" title={item.user_id ?? undefined}>{item.user_name ?? "Tanpa akun"}</div>
-        {item.ip_address && <div className="mt-1 text-xs text-slate-400">{item.ip_address}</div>}
+      <td data-label="Pengguna" className="min-w-36 px-4 py-4">
+        <div className="text-xs font-semibold text-slate-800 dark:text-slate-100" title={item.user_id ?? undefined}>{item.user_name ?? "Tanpa akun"}</div>
+        {item.ip_address && <div className="mt-1 text-xs text-slate-600 dark:text-slate-300">{item.ip_address}</div>}
       </td>
-      <td className="min-w-44 px-4 py-4">
-        <div className="font-medium text-slate-800">{item.resource ?? "—"}</div>
-        {item.resource_id && <div className="mt-1 break-all font-mono text-xs text-slate-500">{item.resource_id}</div>}
+      <td data-label="Sumber daya" className="min-w-44 px-4 py-4">
+        <div className="font-medium text-slate-800 dark:text-slate-100">{item.resource ?? "—"}</div>
+        {item.resource_id && <div className="mt-1 break-all font-mono text-xs text-slate-500 dark:text-slate-400">{item.resource_id}</div>}
       </td>
-      <td className="min-w-52 px-4 py-4">
-        <code className="break-all text-xs text-slate-600">{item.endpoint}</code>
-        {item.request_id && <div className="mt-1 break-all font-mono text-[11px] text-slate-400">ID permintaan {item.request_id}</div>}
+      <td data-label="Endpoint" className="min-w-52 px-4 py-4">
+        <code className="break-all text-xs text-slate-600 dark:text-slate-300">{item.endpoint}</code>
+        {item.request_id && <div className="mt-1 break-all font-mono text-[11px] text-slate-600 dark:text-slate-300">ID permintaan {item.request_id}</div>}
       </td>
-      <td className="whitespace-nowrap px-4 py-4">
+      <td data-label="Hasil" className="whitespace-nowrap px-4 py-4">
         <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${statusClass(item.status_code)}`}>
           {statusLabel(item.status_code)}
         </span>
       </td>
       <td className="px-4 py-4">
         <details className="max-w-64">
-          <summary className="cursor-pointer text-xs font-semibold text-emerald-800 underline decoration-emerald-300 underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2">
+          <summary className="cursor-pointer text-xs font-semibold text-emerald-800 underline decoration-emerald-300 underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:text-emerald-300">
             Lihat detail
           </summary>
-          <div className="mt-2 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+          <div className="mt-2 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono">{details}</pre>
-            {item.user_agent && <p className="break-words border-t border-slate-200 pt-2">{item.user_agent}</p>}
+            {item.user_agent && <p className="break-words border-t border-slate-200 pt-2 dark:border-slate-700">{item.user_agent}</p>}
           </div>
         </details>
       </td>
@@ -243,17 +243,17 @@ export function AuditLogInspector() {
   return (
     <section
       aria-labelledby="audit-log-title"
-      className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"
+      className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900"
       data-testid="audit-log-inspector"
     >
-      <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:px-7 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:px-7 lg:flex-row lg:items-start lg:justify-between dark:border-slate-800">
         <div>
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-emerald-700">Tata kelola sistem</p>
-          <h2 id="audit-log-title" className="mt-1 text-xl font-bold tracking-tight text-slate-900">
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-emerald-700 dark:text-emerald-300">Tata kelola sistem</p>
+          <h1 id="audit-log-title" className="mt-1 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             Penelusuran jejak audit
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            Telusuri aktivitas perubahan dan akses untuk kebutuhan kepatuhan. Filter dikirim sebagai kecocokan tepat sesuai kontrak API audit.
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
+            Telusuri aktivitas perubahan dan akses untuk kebutuhan kepatuhan. Isian filter harus sama persis.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -261,7 +261,7 @@ export function AuditLogInspector() {
           type="button"
           onClick={() => void handleExport()}
           disabled={exporting || total === 0}
-          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-emerald-700 dark:hover:text-emerald-300"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           Ekspor Excel
@@ -270,7 +270,7 @@ export function AuditLogInspector() {
           type="button"
           onClick={() => void query.refetch()}
           disabled={query.isFetching}
-          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-wait disabled:opacity-60"
+          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-emerald-700 dark:hover:text-emerald-300"
           aria-label="Muat ulang log audit"
         >
           <RefreshCw className={`h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
@@ -281,64 +281,64 @@ export function AuditLogInspector() {
 
       {(exporting || total > EXPORT_CAP) && (
         <div className="space-y-1 px-5 pt-4 text-sm sm:px-7">
-          {exporting && <p role="status" className="text-slate-600">Menyiapkan berkas…</p>}
+          {exporting && <p role="status" className="text-slate-600 dark:text-slate-300">Menyiapkan berkas…</p>}
           {total > EXPORT_CAP && (
-            <p className="text-amber-800">Hanya 50.000 log terbaru yang diekspor; persempit filter untuk hasil lengkap.</p>
+            <p className="text-amber-800 dark:text-amber-300">Hanya 50.000 log terbaru yang diekspor; persempit filter untuk hasil lengkap.</p>
           )}
         </div>
       )}
 
-      <form onSubmit={handleApply} className="border-b border-slate-100 bg-slate-50/70 px-5 py-5 sm:px-7" aria-label="Filter log audit">
+      <form onSubmit={handleApply} className="border-b border-slate-100 bg-slate-50/70 px-5 py-5 sm:px-7 dark:border-slate-800 dark:bg-slate-800/60" aria-label="Filter log audit">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-            <Filter className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+            <Filter className="h-4 w-4 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
             Filter audit
           </div>
           {activeFilterCount > 0 && (
-            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800" aria-live="polite">
+            <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300" aria-live="polite">
               {activeFilterCount} filter aktif
             </span>
           )}
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <label className="text-xs font-bold text-slate-600" htmlFor="audit-event">
+          <label className="text-xs font-bold text-slate-600 dark:text-slate-300" htmlFor="audit-event">
             Peristiwa
             <input
               id="audit-event"
               value={draftFilters.event}
               onChange={(event) => updateFilter("event", event.target.value)}
               placeholder="upload.created"
-              className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </label>
-          <label className="text-xs font-bold text-slate-600" htmlFor="audit-action">
+          <label className="text-xs font-bold text-slate-600 dark:text-slate-300" htmlFor="audit-action">
             Aksi
             <input
               id="audit-action"
               value={draftFilters.action}
               onChange={(event) => updateFilter("action", event.target.value)}
               placeholder="upload atau export"
-              className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </label>
-          <label className="text-xs font-bold text-slate-600" htmlFor="audit-resource">
+          <label className="text-xs font-bold text-slate-600 dark:text-slate-300" htmlFor="audit-resource">
             Sumber daya
             <input
               id="audit-resource"
               value={draftFilters.resource}
               onChange={(event) => updateFilter("resource", event.target.value)}
               placeholder="upload atau report"
-              className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
           </label>
-          <label className="text-xs font-bold text-slate-600" htmlFor="audit-user-id">
+          <label className="text-xs font-bold text-slate-600 dark:text-slate-300" htmlFor="audit-user-id">
             Pengguna
             <select
               id="audit-user-id"
               value={draftFilters.userId}
               onChange={(event) => updateFilter("userId", event.target.value)}
-              className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+              className="mt-1.5 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             >
               <option value="">Semua pengguna</option>
               {draftFilters.userId && !users.data?.some((user) => user.id === draftFilters.userId) && (
@@ -349,7 +349,7 @@ export function AuditLogInspector() {
               ))}
             </select>
           </label>
-          <label className="text-xs font-bold text-slate-600" htmlFor="audit-from">
+          <label className="text-xs font-bold text-slate-600 dark:text-slate-300" htmlFor="audit-from">
             Dari waktu
             <span className="relative mt-1.5 block">
               <CalendarClock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" aria-hidden="true" />
@@ -358,11 +358,11 @@ export function AuditLogInspector() {
                 type="datetime-local"
                 value={draftFilters.from}
                 onChange={(event) => updateFilter("from", event.target.value)}
-                className="min-h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-normal text-slate-800 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                className="min-h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-normal text-slate-800 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </span>
           </label>
-          <label className="text-xs font-bold text-slate-600" htmlFor="audit-to">
+          <label className="text-xs font-bold text-slate-600 dark:text-slate-300" htmlFor="audit-to">
             Sampai waktu
             <span className="relative mt-1.5 block">
               <CalendarClock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" aria-hidden="true" />
@@ -371,7 +371,7 @@ export function AuditLogInspector() {
                 type="datetime-local"
                 value={draftFilters.to}
                 onChange={(event) => updateFilter("to", event.target.value)}
-                className="min-h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-normal text-slate-800 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                className="min-h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-normal text-slate-800 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </span>
           </label>
@@ -381,7 +381,7 @@ export function AuditLogInspector() {
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100"
           >
             <X className="h-4 w-4" aria-hidden="true" />
             Bersihkan
@@ -397,7 +397,7 @@ export function AuditLogInspector() {
       </form>
 
       {query.isError && query.data && (
-        <p className="mx-5 mt-5 text-sm text-amber-800 sm:mx-7" role="status">
+        <p className="mx-5 mt-5 text-sm text-amber-800 sm:mx-7 dark:text-amber-300" role="status">
           Data terbaru gagal dimuat; menampilkan data sebelumnya.
         </p>
       )}
@@ -418,9 +418,9 @@ export function AuditLogInspector() {
         </QueryState>
       ) : (
         <div className="overflow-x-auto" tabIndex={0} aria-label="Tabel log audit" aria-busy={query.isFetching}>
-          <table className="min-w-[1100px] w-full border-collapse text-left">
+          <table className="stack-table w-full sm:min-w-[1100px] border-collapse text-left">
             <caption className="sr-only">Daftar log audit yang dapat difilter berdasarkan peristiwa, aksi, sumber daya, pengguna, dan waktu</caption>
-            <thead className="bg-white text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+            <thead className="bg-white text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 dark:bg-slate-900">
               <tr>
                 <th className="whitespace-nowrap px-4 py-4" scope="col">Waktu</th>
                 <th className="whitespace-nowrap px-4 py-4" scope="col">Peristiwa / aksi</th>
@@ -438,10 +438,10 @@ export function AuditLogInspector() {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-7">
-        <p className="text-slate-500" aria-live="polite">
+      <div className="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-7 dark:border-slate-800">
+        <p className="text-slate-500 dark:text-slate-400" aria-live="polite">
           {query.isFetching && !query.isPending ? "Memperbarui… " : ""}
-          Menampilkan <span className="font-bold text-slate-700">{firstResult}–{lastResult}</span> dari <span className="font-bold text-slate-700">{total}</span> log
+          Menampilkan <span className="font-bold text-slate-700 dark:text-slate-200">{firstResult}–{lastResult}</span> dari <span className="font-bold text-slate-700 dark:text-slate-200">{total}</span> log
         </p>
         <nav className="flex items-center gap-2" aria-label="Navigasi halaman audit">
           <button
@@ -449,17 +449,17 @@ export function AuditLogInspector() {
             onClick={() => setPage((current) => Math.max(1, current - 1))}
             disabled={page <= 1 || query.isFetching}
             aria-label="Halaman audit sebelumnya"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-700 dark:hover:text-emerald-300"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
-          <span className="min-w-24 text-center text-xs font-bold text-slate-600">Halaman {page} dari {totalPages}</span>
+          <span className="min-w-24 text-center text-xs font-bold text-slate-600 dark:text-slate-300">Halaman {page} dari {totalPages}</span>
           <button
             type="button"
             onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
             disabled={page >= totalPages || query.isFetching}
             aria-label="Halaman audit berikutnya"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-300 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-700 dark:hover:text-emerald-300"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>

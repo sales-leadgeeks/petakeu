@@ -35,18 +35,18 @@ function regionLabel(alias: RegionAlias): string {
 
 function StatusBadge({ active }: { active: boolean }) {
   return active ? (
-    <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800" data-testid="alias-status">
+    <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" data-testid="alias-status">
       Aktif
     </Badge>
   ) : (
-    <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-600" data-testid="alias-status">
+    <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300" data-testid="alias-status">
       Nonaktif
     </Badge>
   );
 }
 
 const SECONDARY_BUTTON =
-  "rounded-full border border-slate-300 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50";
+  "rounded-full border border-slate-300 px-3 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800";
 const PRIMARY_BUTTON = "rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50";
 
 export function RegionAliasesPage() {
@@ -149,32 +149,32 @@ export function RegionAliasesPage() {
 
   return (
     <div className="mx-auto max-w-5xl pb-12">
-      <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs" aria-labelledby="region-aliases-title">
+      <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900" aria-labelledby="region-aliases-title">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
             <Tags className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 id="region-aliases-title" className="text-xl font-bold text-slate-900">Alias nama wilayah</h1>
-            <p className="text-xs text-slate-500">
+            <h1 id="region-aliases-title" className="text-xl font-bold text-slate-900 dark:text-slate-100">Alias nama wilayah</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Alias mencocokkan penulisan nama wilayah pada berkas impor dengan wilayah resmi. Alias nonaktif tidak dipakai saat impor.
             </p>
           </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="block flex-1 text-xs font-bold text-slate-700">
+          <label className="block flex-1 text-xs font-bold text-slate-700 dark:text-slate-200">
             Cari alias
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               maxLength={ALIAS_MAX_LENGTH}
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700"
               placeholder="contoh: kab cilacap"
             />
           </label>
-          <label className="flex items-center gap-2 pb-2 text-xs font-bold text-slate-700">
+          <label className="flex items-center gap-2 pb-2 text-xs font-bold text-slate-700 dark:text-slate-200">
             <input type="checkbox" checked={showInactive} onChange={(event) => setFilters({ inactive: event.target.checked })} />
             Tampilkan nonaktif
           </label>
@@ -189,9 +189,9 @@ export function RegionAliasesPage() {
             emptyTitle={query ? "Tidak ada alias yang cocok." : "Belum ada alias wilayah."}
             emptyDescription={query ? undefined : "Alias dibuat dari halaman Unggah Data melalui tombol \"Simpan sebagai alias\"."}
           >
-            <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel alias wilayah">
-              <table className="w-full min-w-[720px] text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-500">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel alias wilayah">
+              <table className="stack-table w-full sm:min-w-[720px] text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                   <tr>
                     <th scope="col" className="px-4 py-3">Alias</th>
                     <th scope="col" className="px-4 py-3">Wilayah</th>
@@ -200,7 +200,7 @@ export function RegionAliasesPage() {
                     <th scope="col" className="px-4 py-3">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/60 text-slate-700">
+                <tbody className="divide-y divide-slate-200/60 text-slate-700 dark:divide-slate-700 dark:text-slate-200">
                   {aliases.map((alias) => {
                     const id = aliasKey(alias);
                     const active = alias.active !== false;
@@ -208,7 +208,7 @@ export function RegionAliasesPage() {
                     const error = rowError?.aliasId === id ? rowError.message : null;
                     return (
                       <tr key={id} data-testid="alias-row" data-alias-id={id}>
-                        <th scope="row" className="break-all px-4 py-3 font-bold text-slate-900">
+                        <th scope="row" className="break-all px-4 py-3 font-bold text-slate-900 dark:text-slate-100">
                           {editing ? (
                             <form id={`alias-edit-${id}`} onSubmit={(event) => saveEdit(event, alias)}>
                               <label className="sr-only" htmlFor={`alias-input-${id}`}>
@@ -220,21 +220,21 @@ export function RegionAliasesPage() {
                                 onChange={(event) => setDraft(event.target.value)}
                                 maxLength={ALIAS_MAX_LENGTH}
                                 autoFocus
-                                className="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs font-normal outline-none focus:border-emerald-500"
+                                className="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs font-normal outline-none focus:border-emerald-500 dark:border-slate-600"
                               />
                             </form>
                           ) : (
                             alias.alias
                           )}
                           {error && (
-                            <p className="mt-1 text-[11px] font-normal text-rose-700" role="alert">
+                            <p className="mt-1 text-[11px] font-normal text-rose-700 dark:text-rose-300" role="alert">
                               {error}
                             </p>
                           )}
                         </th>
-                        <td className="px-4 py-3">{regionLabel(alias)}</td>
-                        <td className="px-4 py-3"><StatusBadge active={active} /></td>
-                        <td className="px-4 py-3">{formatDateTime(alias.updatedAt)}</td>
+                        <td data-label="Wilayah" className="px-4 py-3">{regionLabel(alias)}</td>
+                        <td data-label="Status" className="px-4 py-3"><StatusBadge active={active} /></td>
+                        <td data-label="Diperbarui" className="px-4 py-3">{formatDateTime(alias.updatedAt)}</td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-2">
                             {/* Distinct keys: React must not reuse the clicked "Ubah" button as the submit button,
@@ -267,7 +267,7 @@ export function RegionAliasesPage() {
                                     onClick={() => setPendingDeactivate(alias)}
                                     disabled={busy}
                                     aria-label={`Nonaktifkan alias ${alias.alias}`}
-                                    className="rounded-full border border-rose-300 px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                                    className="rounded-full border border-rose-300 px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-700 dark:text-rose-300 dark:hover:bg-rose-950/40"
                                   >
                                     Nonaktifkan
                                   </button>

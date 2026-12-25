@@ -39,10 +39,10 @@ const APPROVAL_FILTER_SPEC: UrlFilterSpec<ApprovalFilters> = {
 };
 
 const STATUS_CLASSES: Record<ApprovalStatus, string> = {
-  draft: "border-slate-200 bg-slate-50 text-slate-700",
-  under_review: "border-amber-200 bg-amber-50 text-amber-800",
-  approved: "border-cyan-200 bg-cyan-50 text-cyan-800",
-  published: "border-emerald-200 bg-emerald-50 text-emerald-800"
+  draft: "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200",
+  under_review: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+  approved: "border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-300",
+  published: "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
 };
 
 function errorText(error: unknown, fallback: string): string {
@@ -77,31 +77,31 @@ function ReviewDialog({
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[9998] bg-slate-900/40" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[9999] w-[min(92vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-slate-200 bg-white p-6 shadow-xl">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[9999] w-[min(92vw,480px)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <Dialog.Title className="text-lg font-bold text-slate-900">Tinjau unggahan</Dialog.Title>
-              <Dialog.Description className="mt-1 text-xs text-slate-500">
+              <Dialog.Title className="text-lg font-bold text-slate-900 dark:text-slate-100">Tinjau unggahan</Dialog.Title>
+              <Dialog.Description className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {workflow.upload.filename ?? workflow.uploadId} · Periode {formatPeriod(workflow.period)}
               </Dialog.Description>
             </div>
-            <Dialog.Close className="rounded-full p-1 text-slate-500 hover:bg-slate-100" aria-label="Tutup dialog">
+            <Dialog.Close className="rounded-full p-1 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800" aria-label="Tutup dialog">
               <X className="h-4 w-4" aria-hidden="true" />
             </Dialog.Close>
           </div>
-          <label className="mt-4 block text-xs font-bold text-slate-700">
+          <label className="mt-4 block text-xs font-bold text-slate-700 dark:text-slate-200">
             Catatan tinjauan
             <textarea
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               maxLength={4000}
               rows={4}
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700"
               placeholder="Opsional: hasil pemeriksaan data"
             />
           </label>
           <div className="mt-5 flex justify-end gap-2">
-            <Dialog.Close className="rounded-full border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Batal</Dialog.Close>
+            <Dialog.Close className="rounded-full border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">Batal</Dialog.Close>
             <button
               type="button"
               disabled={busy}
@@ -169,12 +169,12 @@ function PeriodLocksPanel() {
   };
 
   return (
-    <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs" aria-labelledby="period-locks-title">
-      <h2 id="period-locks-title" className="flex items-center gap-2 text-lg font-bold text-slate-900">
-        <Lock className="h-4 w-4 text-amber-700" aria-hidden="true" />
+    <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900" aria-labelledby="period-locks-title">
+      <h2 id="period-locks-title" className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-slate-100">
+        <Lock className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
         Kunci periode
       </h2>
-      <p className="mt-1 text-xs text-slate-500">Periode terkunci menolak unggahan, target, dan laporan baru.</p>
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Periode terkunci menolak unggahan dan perubahan target. Laporan tetap dapat dibuat.</p>
 
       <div className="mt-4">
         <QueryState
@@ -186,18 +186,18 @@ function PeriodLocksPanel() {
         >
           <ul className="space-y-2" aria-label="Periode terkunci">
             {(locksQuery.data ?? []).map((item) => (
-              <li key={item.period} className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-3 text-xs">
+              <li key={item.period} className="flex items-start justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-3 text-xs dark:border-amber-800 dark:bg-amber-950/40">
                 <div>
-                  <p className="font-bold text-amber-900">{formatPeriod(item.period)}</p>
-                  <p className="text-amber-800">{item.reason || "Tanpa alasan"}</p>
-                  <p className="text-[10px] text-amber-700">oleh {item.lockedBy} · {formatDateTime(item.lockedAt)}</p>
+                  <p className="font-bold text-amber-900 dark:text-amber-200">{formatPeriod(item.period)}</p>
+                  <p className="text-amber-800 dark:text-amber-300">{item.reason || "Tanpa alasan"}</p>
+                  <p className="text-[10px] text-amber-700 dark:text-amber-300">oleh {item.lockedBy} · {formatDateTime(item.lockedAt)}</p>
                 </div>
                 <button
                   type="button"
                   disabled={unlock.isPending}
                   onClick={() => setConfirmUnlock(item.period)}
                   aria-label={`Buka kunci periode ${formatPeriod(item.period)}`}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-white px-3 py-1 font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-white px-3 py-1 font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-900/50"
                 >
                   <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   Buka kunci
@@ -208,25 +208,25 @@ function PeriodLocksPanel() {
         </QueryState>
       </div>
 
-      <form onSubmit={submit} className="mt-5 space-y-3 border-t border-slate-100 pt-4">
-        <label className="block text-xs font-bold text-slate-700">
+      <form onSubmit={submit} className="mt-5 space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+        <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
           Periode
           <input
             type="month"
             required
             value={period}
             onChange={(event) => setPeriod(event.target.value)}
-            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700"
           />
         </label>
-        <label className="block text-xs font-bold text-slate-700">
+        <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
           Alasan
           <textarea
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             maxLength={1000}
             rows={2}
-            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-slate-700"
             placeholder="Contoh: tutup buku semester"
           />
         </label>
@@ -243,7 +243,7 @@ function PeriodLocksPanel() {
       <ConfirmDialog
         open={confirmLock}
         title={`Kunci periode ${period ? formatPeriod(period) : ""}?`}
-        description="Periode terkunci menolak unggahan, target, dan laporan baru."
+        description="Periode terkunci menolak unggahan dan perubahan target. Laporan tetap dapat dibuat."
         confirmLabel="Kunci periode"
         destructive={false}
         pending={lock.isPending}
@@ -253,7 +253,7 @@ function PeriodLocksPanel() {
       <ConfirmDialog
         open={confirmUnlock !== null}
         title={`Buka kunci periode ${confirmUnlock ? formatPeriod(confirmUnlock) : ""}?`}
-        description="Unggahan, target, dan laporan baru untuk periode ini akan diterima kembali."
+        description="Unggahan dan perubahan target untuk periode ini akan diterima kembali."
         confirmLabel="Buka kunci"
         pending={unlock.isPending}
         onConfirm={runUnlock}
@@ -303,15 +303,15 @@ export function ApprovalsPage() {
   };
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 pb-12 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs" aria-labelledby="approvals-title">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 pb-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900" aria-labelledby="approvals-title">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
             <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>
-            <h1 id="approvals-title" className="text-xl font-bold text-slate-900">Persetujuan unggahan</h1>
-            <p className="text-xs text-slate-500">Tinjau, setujui, lalu publikasikan data unggahan sebelum dipakai resmi.</p>
+            <h1 id="approvals-title" className="text-xl font-bold text-slate-900 dark:text-slate-100">Persetujuan unggahan</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Tinjau, setujui, lalu publikasikan data unggahan sebelum dipakai resmi.</p>
           </div>
         </div>
 
@@ -324,7 +324,7 @@ export function ApprovalsPage() {
               aria-selected={statusFilter === tab.value}
               onClick={() => setFilters({ status: tab.value, page: 1 })}
               className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
-                statusFilter === tab.value ? "border-emerald-600 bg-emerald-700 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                statusFilter === tab.value ? "border-emerald-600 bg-emerald-700 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               }`}
             >
               {tab.label}
@@ -339,9 +339,9 @@ export function ApprovalsPage() {
             errorTitle="Gagal memuat antrean persetujuan."
             emptyTitle="Tidak ada unggahan pada filter ini."
           >
-            <div className="overflow-x-auto rounded-2xl border border-slate-200" tabIndex={0} aria-label="Tabel antrean persetujuan">
-              <table className="w-full min-w-[680px] text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-500">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel antrean persetujuan">
+              <table className="stack-table w-full sm:min-w-[680px] text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                   <tr>
                     <th scope="col" className="px-4 py-3">Unggahan</th>
                     <th scope="col" className="px-4 py-3">Periode</th>
@@ -350,25 +350,25 @@ export function ApprovalsPage() {
                     <th scope="col" className="px-4 py-3">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/60 text-slate-700">
+                <tbody className="divide-y divide-slate-200/60 text-slate-700 dark:divide-slate-700 dark:text-slate-200">
                   {(items ?? []).map((item) => (
                     <tr key={item.id} data-testid="approval-row" data-status={item.status}>
-                      <th scope="row" className="px-4 py-3 font-bold text-slate-900">
+                      <th scope="row" className="px-4 py-3 font-bold text-slate-900 dark:text-slate-100">
                         {item.upload.filename ?? item.uploadId}
-                        <span className="block text-[10px] font-medium text-slate-500">
+                        <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
                           {item.upload.rowCount === null ? "—" : `${item.upload.rowCount} baris`}
                           {item.upload.createdBy && ` · diunggah oleh ${item.upload.createdBy}`}
                         </span>
                       </th>
-                      <td className="px-4 py-3">{item.period ? formatPeriod(item.period) : "—"}</td>
-                      <td className="px-4 py-3">
+                      <td data-label="Periode" className="px-4 py-3">{item.period ? formatPeriod(item.period) : "—"}</td>
+                      <td data-label="Status" className="px-4 py-3">
                         <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${STATUS_CLASSES[item.status]}`}>
                           {APPROVAL_STATUS_LABELS[item.status]}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Diajukan" className="px-4 py-3">
                         {item.submittedByName ?? "—"}
-                        <span className="block text-[10px] text-slate-500">{formatDateTime(item.submittedAt)}</span>
+                        <span className="block text-[10px] text-slate-500 dark:text-slate-400">{formatDateTime(item.submittedAt)}</span>
                       </td>
                       <td className="px-4 py-3">
                         {item.status === "draft" && (
@@ -376,7 +376,7 @@ export function ApprovalsPage() {
                             type="button"
                             disabled={submit.isPending}
                             onClick={() => runSubmit(item.uploadId)}
-                            className="rounded-full border border-slate-300 bg-white px-3 py-1 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                            className="rounded-full border border-slate-300 bg-white px-3 py-1 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                           >
                             Ajukan
                           </button>
@@ -385,7 +385,7 @@ export function ApprovalsPage() {
                           <button
                             type="button"
                             onClick={() => setReviewing(item)}
-                            className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 font-bold text-amber-900 hover:bg-amber-100"
+                            className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/50"
                           >
                             Tinjau
                           </button>
@@ -412,11 +412,11 @@ export function ApprovalsPage() {
 
         {total > PAGE_SIZE && (
           <div className="mt-3 flex items-center justify-end gap-2 text-xs">
-            <button type="button" disabled={page <= 1} onClick={() => setFilters({ page: page - 1 })} className="rounded-full border border-slate-200 px-3 py-1 font-bold disabled:opacity-50">
+            <button type="button" disabled={page <= 1} onClick={() => setFilters({ page: page - 1 })} className="rounded-full border border-slate-200 px-3 py-1 font-bold disabled:opacity-50 dark:border-slate-700">
               Sebelumnya
             </button>
-            <span className="font-bold text-slate-600">Halaman {page} / {totalPages}</span>
-            <button type="button" disabled={page >= totalPages} onClick={() => setFilters({ page: page + 1 })} className="rounded-full border border-slate-200 px-3 py-1 font-bold disabled:opacity-50">
+            <span className="font-bold text-slate-600 dark:text-slate-300">Halaman {page} / {totalPages}</span>
+            <button type="button" disabled={page >= totalPages} onClick={() => setFilters({ page: page + 1 })} className="rounded-full border border-slate-200 px-3 py-1 font-bold disabled:opacity-50 dark:border-slate-700">
               Berikutnya
             </button>
           </div>

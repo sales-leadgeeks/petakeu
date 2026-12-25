@@ -115,10 +115,10 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
       eyebrow="Kepatuhan"
     >
       {data.regions.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500">Matriks pelaporan belum tersedia.</p>
+        <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">Matriks pelaporan belum tersedia.</p>
       ) : (
         <div className="space-y-3">
-          <label className="relative block max-w-sm text-xs font-bold text-slate-700">
+          <label className="relative block max-w-sm text-xs font-bold text-slate-700 dark:text-slate-200">
             <span className="sr-only">Cari wilayah</span>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input
@@ -154,7 +154,7 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {current.rows.length === 0 ? (
                   <tr>
-                    <td colSpan={data.periods.length + 4} className="px-4 py-6 text-center text-sm text-slate-500">
+                    <td colSpan={data.periods.length + 4} className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
                       Tidak ada wilayah yang cocok.
                     </td>
                   </tr>

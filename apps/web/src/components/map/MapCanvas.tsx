@@ -105,7 +105,7 @@ function tooltipHtml(region: RegionStat, isPublic: boolean): string {
   return `<div class="p-1.5">
     <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-heading">${escapeHtml(region.name)}</div>
     <div class="text-sm font-extrabold text-slate-900 font-mono mt-0.5">${escapeHtml(value)}${change === null ? "" : ` <span class="text-xs font-bold">(${escapeHtml(formatPercent(change, true))})</span>`}</div>
-    ${region.anomaly ? `<div class="mt-1 max-w-56 whitespace-normal text-[11px] font-semibold text-amber-800">${escapeHtml(describeAnomaly(region.anomaly))}</div>` : ""}
+    ${region.anomaly ? `<div class="mt-1 max-w-56 whitespace-normal text-[11px] font-semibold text-amber-800 dark:text-amber-300">${escapeHtml(describeAnomaly(region.anomaly))}</div>` : ""}
     <div class="text-[10px] text-slate-500 mt-1 border-t border-slate-200 pt-1">${escapeHtml(note)}</div>
   </div>`;
 }

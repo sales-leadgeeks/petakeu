@@ -294,3 +294,38 @@ body {
 html {
   transition: background-color 0.3s ease, color 0.3s ease;
 }
+
+/* On a phone each row becomes a block, so that no figure or button waits off-screen. */
+@media (width < 40rem) {
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table :is(th, td) {
+    display: block;
+  }
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .stack-table tr {
+    padding: 0.75rem 1rem;
+  }
+  .stack-table tbody :is(th, td) {
+    max-width: none;
+    padding: 0.25rem 0;
+    text-align: left;
+  }
+  .stack-table td[data-label] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+  }
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    opacity: 0.8;
+  }
+}

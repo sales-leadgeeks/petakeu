@@ -45,7 +45,7 @@ export function TemplateLibrary({ query, activeId, onLoad, onDelete, deletePendi
       className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="mb-4 flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-        <FolderOpen className="h-5 w-5 text-slate-500" aria-hidden="true" />
+        <FolderOpen className="h-5 w-5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
         <h2 id="template-library-title" className="font-semibold text-slate-800 dark:text-slate-200">
           Pustaka templat
         </h2>

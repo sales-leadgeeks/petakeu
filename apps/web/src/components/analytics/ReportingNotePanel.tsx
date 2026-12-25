@@ -14,7 +14,7 @@ function errorMessage(error: unknown): string {
 
 function NoteMeta({ note }: { note: ReportingMatrixNote }) {
   return (
-    <p className="mt-2 text-[11px] text-slate-500" data-testid="reporting-note-meta">
+    <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400" data-testid="reporting-note-meta">
       Diperbarui oleh {note.updatedBy ?? "—"} · {note.updatedAt ? formatUpdatedAt(note.updatedAt) : "—"}
     </p>
   );
@@ -45,15 +45,15 @@ export function ReportingNotePanel({
 
   if (!canEdit) {
     return (
-      <section className="rounded-xl border border-slate-200 p-4" aria-label="Catatan pelaporan">
-        <h3 className="text-xs font-extrabold text-slate-900">Catatan</h3>
+      <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700" aria-label="Catatan pelaporan">
+        <h3 className="text-xs font-extrabold text-slate-900 dark:text-slate-100">Catatan</h3>
         {note ? (
           <>
-            <p className="mt-2 whitespace-pre-wrap text-xs text-slate-700" data-testid="reporting-note-text">{note.note}</p>
+            <p className="mt-2 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-200" data-testid="reporting-note-text">{note.note}</p>
             <NoteMeta note={note} />
           </>
         ) : (
-          <p className="mt-2 text-xs text-slate-500">Belum ada catatan.</p>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Belum ada catatan.</p>
         )}
       </section>
     );
@@ -61,14 +61,14 @@ export function ReportingNotePanel({
 
   return (
     <form
-      className="rounded-xl border border-slate-200 p-4"
+      className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"
       aria-label="Catatan pelaporan"
       onSubmit={(event) => {
         event.preventDefault();
         if (trimmed) save.mutate(trimmed);
       }}
     >
-      <label htmlFor="reporting-note" className="text-xs font-extrabold text-slate-900">Catatan</label>
+      <label htmlFor="reporting-note" className="text-xs font-extrabold text-slate-900 dark:text-slate-100">Catatan</label>
       <textarea
         id="reporting-note"
         value={draft}
@@ -76,12 +76,12 @@ export function ReportingNotePanel({
         rows={4}
         onChange={(event) => setDraft(event.target.value)}
         placeholder="Mis. data tertunda karena keterlambatan rekonsiliasi"
-        className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+        className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-emerald-500 dark:border-slate-700"
       />
-      <p className="mt-1 text-right text-[10px] text-slate-400">{draft.length}/{REPORTING_NOTE_MAX_LENGTH}</p>
+      <p className="mt-1 text-right text-[10px] text-slate-600 dark:text-slate-300">{draft.length}/{REPORTING_NOTE_MAX_LENGTH}</p>
       {note && <NoteMeta note={note} />}
-      {error && <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{errorMessage(error)}</p>}
-      {save.isSuccess && !pending && !error && <p className="mt-2 text-xs text-emerald-700" role="status">Catatan tersimpan.</p>}
+      {error && <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300" role="alert">{errorMessage(error)}</p>}
+      {save.isSuccess && !pending && !error && <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-300" role="status">Catatan tersimpan.</p>}
       <div className="mt-3 flex gap-2">
         <Button type="submit" size="sm" disabled={pending || !trimmed || trimmed === note?.note}>
           {save.isPending ? "Menyimpan…" : "Simpan"}
