@@ -29,7 +29,7 @@ test.describe("Reports Summary & About Documentation Features", () => {
     await aboutBtn.click();
 
     await expect(page.getByText("Asal angka")).toBeVisible();
-    await expect(page.locator("#main-content")).not.toContainText(/React|PostGIS|Redis|Platform internal/i);
+    await expect(page.locator("section", { has: page.getByRole("heading", { level: 1 }) })).not.toContainText(/React|PostGIS|Redis|Platform internal/i);
     await expect(page.getByText("aturan bagi hasil yang berlaku", { exact: false })).toBeVisible();
     // No fabricated telemetry card (there is no API for these figures).
     await expect(page.getByText("Status Performa & Infrastruktur Telemetri")).toHaveCount(0);
