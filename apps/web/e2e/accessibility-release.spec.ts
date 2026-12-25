@@ -201,7 +201,7 @@ test.describe("UX rollout: mobile layout (390x844)", () => {
     await page.goto("/map", { waitUntil: "domcontentloaded" });
     const mapCard = page.getByTestId("leaflet-map").or(page.locator(".leaflet-container")).first();
     await expect(mapCard).toBeVisible();
-    const kpi = page.getByTestId("kpi-yoy").first();
+    const kpi = page.getByTestId("kpi-grid");
     await expect(kpi).toBeVisible();
     const mapBox = await mapCard.boundingBox();
     const kpiBox = await kpi.boundingBox();
