@@ -5,7 +5,7 @@ import { expect, signInAs, test } from "./fixtures";
 /** What holds for each page of the app, in both themes and on a small phone. A new page belongs in this list. */
 const PAGES = [
   "/map", "/map?view=tabel", "/analytics", "/alerts", "/reports", "/reports?tab=jadwal", "/uploads", "/bantuan?panduan=admin", "/about", "/profile",
-  "/admin/audit", "/admin/report-builder", "/admin/approvals", "/admin/targets", "/admin/fiscal-rules", "/admin/users", "/admin/region-aliases", "/admin/failed-work"
+  "/admin/audit", "/admin/report-builder", "/admin/approvals", "/admin/targets", "/admin/fiscal-rules", "/admin/users", "/admin/region-aliases", "/admin/integrations", "/admin/failed-work"
 ];
 const SIGNED_OUT = ["/login", "/login/forgot"];
 

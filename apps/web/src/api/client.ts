@@ -18,6 +18,7 @@ import type { ChoroplethResponse } from "../types/geo";
 import type { DataFreshness, SystemHealth, SystemHealthCheck } from "../types/meta";
 import type { ComparisonMode } from "../types/comparison";
 import type { Forecast } from "../types/forecast";
+import type { ApiKey, ApiKeyInput, Webhook } from "../types/integration";
 import type { FailedWork, FailedWorkList } from "../types/failed-work";
 import type { PrintableReport } from "../types/printable-report";
 import type { SavedView, SavedViewChange, SavedViewInput, SavedViewPage } from "../types/saved-view";
@@ -542,6 +543,29 @@ export const apiClient = {
       headers,
       body: JSON.stringify(payload)
     }).then((res) => res.data);
+  },
+  async listApiKeys() {
+    return (await fetchJson<{ data: ApiKey[] }>(buildUrl("/api-keys"))).data;
+  },
+  /** `key` is in this answer only. */
+  createApiKey(input: ApiKeyInput) {
+    return accountJson<{ apiKey: ApiKey; key: string }>("POST", "/api-keys", input, true);
+  },
+  async revokeApiKey(id: string) {
+    await sendAccountRequest("DELETE", `/api-keys/${encodeURIComponent(id)}`, undefined, true);
+  },
+  async listWebhooks() {
+    return (await fetchJson<{ data: Webhook[] }>(buildUrl("/webhooks"))).data;
+  },
+  /** `secret` is in this answer only. */
+  createWebhook(input: Pick<Webhook, "name" | "url">) {
+    return accountJson<{ webhook: Webhook; secret: string }>("POST", "/webhooks", input, true);
+  },
+  async deleteWebhook(id: string) {
+    await sendAccountRequest("DELETE", `/webhooks/${encodeURIComponent(id)}`, undefined, true);
+  },
+  async pingWebhook(id: string) {
+    await sendAccountRequest("POST", `/webhooks/${encodeURIComponent(id)}/ping`, undefined, true);
   },
   listFailedWork() {
     return fetchJson<FailedWorkList>(buildUrl("/failed-work"));

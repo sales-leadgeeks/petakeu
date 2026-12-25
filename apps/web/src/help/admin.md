@@ -25,12 +25,18 @@ Aturan yang paling khusus menang: kabupaten/kota sebelum provinsi, provinsi sebe
 
 Di [Penyusun Laporan](/admin/report-builder) Anda menentukan bagian, urutan, kop surat, logo, dan tanda tangan. Pratinjaunya memakai angka bulan terakhir. Operator dan admin memilih templat saat membuat laporan atau jadwal.
 
+## Sistem lain
+
+Di [Integrasi](/admin/integrations) Anda membuat **kunci API** untuk sistem yang membaca angka Petakeu, misalnya dasbor instansi lain. Kunci hanya membuka angka yang sudah dipublikasikan, untuk wilayah yang Anda pilih, sampai masa berlakunya habis. Kunci hanya tampil sekali. Dua minggu sebelum berakhir, admin mendapat pemberitahuan.
+
+**Webhook** memanggil alamat sistem lain begitu angka baru dipublikasikan. Tekan `Uji` untuk memastikan alamatnya menjawab. Panggilan yang gagal diulang selama sekitar satu hari, lalu muncul di [Pekerjaan Gagal](/admin/failed-work).
+
 ## Nama wilayah
 
 [Alias Wilayah](/admin/region-aliases) memuat penulisan nama yang diingat saat impor, misalnya "Kodya Bandung". Alias yang salah dapat diubah atau dinonaktifkan.
 
 ## Bila ada yang tidak beres
 
-- [Pekerjaan Gagal](/admin/failed-work) mendaftar unggahan, laporan, dan surel yang gagal karena sistem, beserta sebabnya. Perbaiki sebabnya, lalu pilih `Coba lagi`.
+- [Pekerjaan Gagal](/admin/failed-work) mendaftar unggahan, laporan, surel, dan webhook yang gagal karena sistem, beserta sebabnya. Perbaiki sebabnya, lalu pilih `Coba lagi`.
 - [Jejak Audit](/admin/audit) menjawab siapa melakukan apa dan kapan. Isinya tidak dapat diubah atau dihapus.
 - **Kesehatan sistem** di bilah samping menunjukkan apakah basis data, antrean, dan penyimpanan tersambung.

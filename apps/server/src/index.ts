@@ -12,6 +12,7 @@ import { startAlertEvaluationWorker } from './jobs/alert-evaluation-queue';
 import { closeQueues } from './jobs/queues';
 import { startRecurringTasks } from './jobs/recurring';
 import { startMailSender } from './services/mail-outbox';
+import { resealWebhookSecrets, startWebhookSender } from './services/webhook-service';
 import { mailUndelivered } from './services/report-delivery-service';
 import { assertAuthConfig, assertProductionConfig, loadEnv } from './config/env';
 import { startTracing, shutdownTracing } from './utils/tracing';
@@ -34,8 +35,10 @@ async function main() {
     await runMigrations();
     logger.info('[petakeu] Migrations completed');
     await loadRegionReference();
-    const resealed = await resealTwoFactorSecrets();
-    if (resealed > 0) logger.info({ resealed }, 'Two-factor secrets moved to the new AUTH_SECRET');
+    if (env.authSecretPrevious) {
+      const resealed = { twoFactor: await resealTwoFactorSecrets(), webhooks: await resealWebhookSecrets() };
+      if (resealed.twoFactor + resealed.webhooks > 0) logger.info(resealed, 'Stored secrets moved to the new AUTH_SECRET');
+    }
     // The previous version may have cached answers in another shape.
     await invalidateCaches();
   } catch (err) {
@@ -56,6 +59,7 @@ async function main() {
   const reportWorker = startReportWorker();
   const alertEvaluationWorker = startAlertEvaluationWorker();
   const mailSender = startMailSender(mailUndelivered);
+  const webhookSender = startWebhookSender();
   const recurringTasks = startRecurringTasks();
 
   // 4. Start HTTP server
@@ -76,7 +80,7 @@ async function main() {
     // Nothing new starts; what is running may finish. Requests are still answered
     // meanwhile, because the browser that draws a report asks for its figures here.
     await recurringTasks.close();
-    await Promise.all([uploadWorker, reportWorker, alertEvaluationWorker, mailSender].map((worker) => worker.close()));
+    await Promise.all([uploadWorker, reportWorker, alertEvaluationWorker, mailSender, webhookSender].map((worker) => worker.close()));
     server.close(async () => {
       await closeQueues();
       await shutdownPg();

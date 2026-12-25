@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Copy, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { apiClient } from "../../api/client";
 import { RegionAccessField, type RegionAccess } from "../../components/admin/RegionAccessField";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { CopyPanel } from "../../components/ui/CopyPanel";
 import { QueryState, queryStateProps } from "../../components/ui/QueryState";
 import { SidePanel } from "../../components/ui/SidePanel";
 import { Notice, TextField, inputClass, primaryButtonClass, secondaryButtonClass } from "../../components/ui/form";
@@ -138,7 +139,16 @@ export function UsersPage() {
 
       {inviting && <InvitePanel onClose={() => setInviting(false)} onLink={deliver} />}
       {editing && <UserPanel key={editing.id} user={editing} onClose={() => setEditingId(null)} onLink={deliver} />}
-      {link?.link && <LinkPanel link={link} onClose={() => setLink(null)} />}
+      {link?.link && (
+        <CopyPanel
+          title={`${link.purpose} siap dibagikan`}
+          description={link.email}
+          note="Email belum dapat dikirim dari sistem ini. Sampaikan tautan berikut langsung kepada penggunanya melalui saluran yang aman. Tautan hanya dapat dipakai sekali dan tidak akan ditampilkan lagi."
+          label="Tautan"
+          value={link.link}
+          onClose={() => setLink(null)}
+        />
+      )}
     </div>
   );
 }
@@ -359,27 +369,5 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
         onCancel={() => setConfirming(null)}
       />
     </>
-  );
-}
-
-function LinkPanel({ link, onClose }: { link: PendingLink; onClose: () => void }) {
-  const { addToast } = useToast();
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link.link ?? "");
-      addToast("success", "Tautan disalin");
-    } catch {
-      addToast("error", "Tautan tidak dapat disalin otomatis. Pilih teksnya lalu salin");
-    }
-  };
-  return (
-    <SidePanel title={`${link.purpose} siap dibagikan`} description={link.email} onClose={onClose}>
-      <Notice tone="info">Email belum dapat dikirim dari sistem ini. Sampaikan tautan berikut langsung kepada penggunanya melalui saluran yang aman. Tautan hanya dapat dipakai sekali dan tidak akan ditampilkan lagi.</Notice>
-      <TextField label="Tautan" readOnly value={link.link ?? ""} onFocus={(event) => event.target.select()} />
-      <button type="button" onClick={() => void copy()} className={primaryButtonClass}>
-        <Copy className="h-4 w-4" aria-hidden="true" />
-        Salin tautan
-      </button>
-    </SidePanel>
   );
 }

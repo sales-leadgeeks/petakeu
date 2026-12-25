@@ -14,7 +14,8 @@ import type { NextFunction, Request, Response } from 'express';
 export interface RateLimit {
   /** Part of the counter's name and of the metric. */
   name: string;
-  limit: number;
+  /** From the request when it differs between callers. */
+  limit: number | ((req: Request) => number);
   windowSeconds: number;
   /** Who is counted. Null: not counted. */
   keyOf: (req: Request) => string | null;
@@ -96,7 +97,7 @@ export function rateLimit({ name, limit, windowSeconds, keyOf, failuresOnly }: R
     const factor = rateLimitFactor();
     const who = keyOf(req);
     if (factor === 0 || who === null) return next();
-    const allowed = Math.max(1, Math.ceil(limit * factor));
+    const allowed = Math.max(1, Math.ceil((typeof limit === 'number' ? limit : limit(req)) * factor));
     const key = `petakeu:rate:${name}:${who}`;
     const { count: total, secondsLeft } = await count(key, windowSeconds);
     if (total <= allowed) {

@@ -1,4 +1,4 @@
-export type FailedWorkKind = "upload" | "report" | "mail";
+export type FailedWorkKind = "upload" | "report" | "mail" | "webhook";
 
 /** Work that failed because of the system, waiting for an administrator (`GET /failed-work`). */
 export interface FailedWork {

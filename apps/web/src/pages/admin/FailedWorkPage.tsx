@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, Mail, RotateCw, type LucideIcon } from "lucide-react";
+import { FileSpreadsheet, FileText, Mail, RotateCw, Webhook, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
@@ -13,7 +13,8 @@ import type { FailedWork, FailedWorkKind } from "../../types/failed-work";
 const KINDS: Record<FailedWorkKind, { label: string; icon: LucideIcon; waiting: string }> = {
   upload: { label: "Unggahan", icon: FileSpreadsheet, waiting: "unggahan" },
   report: { label: "Laporan", icon: FileText, waiting: "laporan" },
-  mail: { label: "Surel", icon: Mail, waiting: "surel" }
+  mail: { label: "Surel", icon: Mail, waiting: "surel" },
+  webhook: { label: "Webhook", icon: Webhook, waiting: "webhook" }
 };
 const actionClass =
   "inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700";
@@ -40,7 +41,7 @@ export function FailedWorkPage() {
         <div>
           <h1 ref={heading} tabIndex={-1} className="font-heading text-2xl font-bold tracking-tight text-slate-900 outline-none dark:text-slate-100">Pekerjaan gagal</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-400">
-            Unggahan, laporan, dan surel yang tetap gagal setelah beberapa kali dicoba, misalnya karena penyimpanan atau server surel terputus. Perbaiki penyebabnya, lalu coba lagi.
+            Unggahan, laporan, surel, dan webhook yang tetap gagal setelah beberapa kali dicoba, misalnya karena penyimpanan atau server surel terputus. Perbaiki penyebabnya, lalu coba lagi.
           </p>
         </div>
         {items.some((item) => !item.mayHaveArrived) && (

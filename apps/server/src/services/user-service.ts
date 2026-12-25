@@ -22,7 +22,7 @@ import type { NewInvite } from './account-service';
 type Queryable = Pick<PoolClient, 'query'>;
 
 /** `[{regionId, name, level}]` for the regions whose ids the subquery returns. */
-const regionsJson = (ids: string) => `COALESCE((
+export const regionsJson = (ids: string) => `COALESCE((
   SELECT json_agg(json_build_object('regionId', r.id, 'name', r.name, 'level', r.level) ORDER BY r.level, r.name)
     FROM regions r WHERE r.id IN (${ids})), '[]')`;
 
@@ -58,7 +58,7 @@ export async function listOpenInvites(): Promise<OpenInvite[]> {
   return rows;
 }
 
-async function assertRegionsExist(client: Queryable, regionIds: readonly string[]): Promise<void> {
+export async function assertRegionsExist(client: Queryable, regionIds: readonly string[]): Promise<void> {
   const { rows } = await client.query<{ id: string }>('SELECT id::text AS id FROM regions WHERE id = ANY($1::uuid[])', [regionIds]);
   const known = new Set(rows.map((row) => row.id));
   const missing = regionIds.filter((id) => !known.has(id));

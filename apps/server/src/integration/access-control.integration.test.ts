@@ -168,6 +168,13 @@ const ROUTES: readonly RouteCase[] = [
   { route: 'POST /fiscal-rules/', least: 'admin', body: {} },
   { route: 'POST /fiscal-rules/:id/end', least: 'admin', body: {} },
   { route: 'GET /revenue-types/', least: 'public' },
+  { route: 'GET /api-keys/', least: 'admin' },
+  { route: 'POST /api-keys/', least: 'admin', body: {} },
+  { route: 'DELETE /api-keys/:id', least: 'admin' },
+  { route: 'GET /webhooks/', least: 'admin' },
+  { route: 'POST /webhooks/', least: 'admin', body: {} },
+  { route: 'DELETE /webhooks/:id', least: 'admin' },
+  { route: 'POST /webhooks/:id/ping', least: 'admin' },
 ];
 
 const RANK: Record<Role, number> = { public: 0, viewer: 1, operator: 2, admin: 3 };

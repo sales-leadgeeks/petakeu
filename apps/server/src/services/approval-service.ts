@@ -11,6 +11,7 @@ import { notify } from './notification-service';
 import { refreshRevenue } from './revenue-read-model';
 import { lockSavedFigures } from './save-lock';
 import { assertUploadRegionsInScope } from './scope-service';
+import { announcePublication, releaseDeliveries } from './webhook-service';
 
 import type { PoolClient } from 'pg';
 import type {
@@ -490,7 +491,7 @@ export async function publishWorkflow(
 ): Promise<ApprovalWorkflow> {
   requireActor(actor, 'admin');
 
-  const result = await inTransaction(async (client) => {
+  const { deliveries, published } = await inTransaction(async (client) => {
     await lockSavedFigures(client);
     const workflow = await loadWorkflow(client, identifier, true);
     if (workflow.status !== 'approved') {
@@ -513,11 +514,11 @@ export async function publishWorkflow(
     await appendTransition(client, String(workflow.id), 'publish', 'approved', 'published', actor);
     const published = rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
     await tellAbout(client, 'published', published, actor);
-    return published;
+    return { published, deliveries: await announcePublication(client, published.uploadId, published.period ?? null) };
   });
   // Publishing changes what visitors see, so the figures are rebuilt at once.
-  await refreshRevenue();
-  return result;
+  if (await refreshRevenue()) await releaseDeliveries(deliveries);
+  return published;
 }
 
 export async function getWorkflow(identifier: string): Promise<ApprovalWorkflow> {

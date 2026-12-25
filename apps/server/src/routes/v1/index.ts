@@ -25,6 +25,8 @@ import { notificationRouter } from './notifications';
 import { reportScheduleRouter } from './report-schedules';
 import { failedWorkRouter } from './failed-work';
 import { printRouter } from './print';
+import { apiKeyRouter, webhookRouter } from './api-keys';
+import { integrationRouter } from './integration';
 
 export const apiRouter = Router();
 
@@ -56,6 +58,11 @@ export const API_ROUTERS: ReadonlyArray<readonly [string, Router]> = [
   ['/failed-work', failedWorkRouter],
   ['/print', printRouter],
   ['/revenue-types', revenueTypeRouter],
+  ['/api-keys', apiKeyRouter],
+  ['/webhooks', webhookRouter],
 ];
 
 for (const [path, router] of API_ROUTERS) apiRouter.use(path, router);
+
+// Other systems have keys, not roles.
+apiRouter.use('/integration/v1', integrationRouter);

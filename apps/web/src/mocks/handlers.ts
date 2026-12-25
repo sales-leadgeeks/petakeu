@@ -5,6 +5,7 @@ import { allRegions, getScenarioDataset } from "./data/scenarios";
 import { authHandlers } from "./auth-handlers";
 import { failedWorkHandlers } from "./failed-work-handlers";
 import { fiscalRuleHandlers } from "./fiscal-rule-handlers";
+import { integrationHandlers } from "./integration-handlers";
 import { inboxHandlers } from "./inbox-handlers";
 import { reportScheduleHandlers } from "./report-schedule-handlers";
 import { savedViewHandlers } from "./saved-view-handlers";
@@ -1265,6 +1266,7 @@ export const handlers = [
   ...reportScheduleHandlers(addScheduledReport),
   ...savedViewHandlers,
   ...failedWorkHandlers,
+  ...integrationHandlers,
   // Regions
   rest.get("/api/regions", handleGetRegions),
   rest.get("/api/v1/regions", handleGetRegions),

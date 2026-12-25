@@ -400,6 +400,10 @@ A schedule reads with the rights its owner has at that moment, and stops when th
 
 **Tables**: `notifications`, `notification_preferences`, `outgoing_mails` (migration 030). See [Notifications](notifications.md).
 
+### 17. API Key and Webhook
+
+**Tables**: `api_keys`, `webhooks`, `webhook_deliveries` (migration 035). See [Integration API](integration-api.md).
+
 ---
 
 ## API Data Contracts

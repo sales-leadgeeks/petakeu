@@ -1,0 +1,1372 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API Integrasi Petakeu",
+    "version": "1.0.0",
+    "description": "Membaca angka penerimaan yang sudah dipublikasikan. Angka yang masih menunggu persetujuan tidak pernah muncul di sini.\n\nKirim kunci API pada setiap permintaan: `Authorization: Bearer petakeu_…`. Admin Petakeu membuat dan mencabut kunci di halaman Integrasi.\n\n`null` berarti belum dilaporkan, `\"0.00\"` berarti dilaporkan nihil. Uang dikirim sebagai teks agar tidak ada pembulatan.\n\nJawaban memuat `ETag`. Kirim kembali sebagai `If-None-Match` untuk mendapat 304 bila tidak ada yang berubah.\n\nKolom baru dapat ditambahkan pada versi ini. Kolom yang berubah arti atau hilang hanya datang bersama versi baru."
+  },
+  "servers": [
+    {
+      "url": "/api/integration/v1"
+    }
+  ],
+  "security": [
+    {
+      "apiKey": []
+    }
+  ],
+  "paths": {
+    "/regions": {
+      "get": {
+        "operationId": "listRegions",
+        "summary": "Provinsi, kabupaten, dan kota",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "description": "Kode BPS",
+                            "example": "7371"
+                          },
+                          "kemendagriCode": {
+                            "description": "Kode Kemendagri, null bila tidak diketahui",
+                            "example": "73.71",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "example": "Kota Makassar"
+                          },
+                          "level": {
+                            "type": "string",
+                            "enum": [
+                              "province",
+                              "regency"
+                            ],
+                            "description": "province: provinsi. regency: kabupaten atau kota"
+                          },
+                          "provinceCode": {
+                            "description": "Kode BPS provinsinya, null untuk provinsi",
+                            "example": "73",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "kemendagriCode",
+                          "name",
+                          "level",
+                          "provinceCode"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kunci tidak ada, tidak dikenali, sudah dicabut, atau sudah berakhir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Batas permintaan per menit terlampaui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Tunggu sekian detik",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/revenue-types": {
+      "get": {
+        "operationId": "listRevenueTypes",
+        "summary": "Jenis penerimaan",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "description": "Kode jenis penerimaan",
+                            "example": "pkb"
+                          },
+                          "name": {
+                            "type": "string",
+                            "example": "Pajak Kendaraan Bermotor (PKB)"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kunci tidak ada, tidak dikenali, sudah dicabut, atau sudah berakhir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Batas permintaan per menit terlampaui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Tunggu sekian detik",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/periods": {
+      "get": {
+        "operationId": "listPeriods",
+        "summary": "Bulan yang memiliki angka",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "period": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                            "description": "Bulan, YYYY-MM",
+                            "example": "2026-09"
+                          },
+                          "reportedRegions": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Kabupaten/kota yang angkanya sudah dipublikasikan untuk bulan ini"
+                          },
+                          "publishedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Publikasi terakhir untuk bulan ini, null bila tidak tercatat"
+                          }
+                        },
+                        "required": [
+                          "period",
+                          "reportedRegions",
+                          "publishedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kunci tidak ada, tidak dikenali, sudah dicabut, atau sudah berakhir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Batas permintaan per menit terlampaui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Tunggu sekian detik",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/revenue": {
+      "get": {
+        "operationId": "readRevenue",
+        "summary": "Penerimaan satu bulan menurut kabupaten/kota",
+        "description": "Memuat setiap kabupaten/kota dalam cakupan kunci, juga yang belum melapor.\n\nMembutuhkan izin `revenue:read`.",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": true,
+            "description": "Bulan, YYYY-MM",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "province",
+            "in": "query",
+            "required": false,
+            "description": "Hanya kabupaten/kota di provinsi ini: kode BPS dua angka",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{2}$"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Hanya jenis penerimaan ini",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "period": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                          "description": "Bulan, YYYY-MM",
+                          "example": "2026-09"
+                        },
+                        "regions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "description": "Kode BPS",
+                                "example": "7371"
+                              },
+                              "name": {
+                                "type": "string",
+                                "example": "Kota Makassar"
+                              },
+                              "provinceCode": {
+                                "description": "Kode BPS provinsinya, null untuk provinsi",
+                                "example": "73",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "reported": {
+                                "type": "boolean",
+                                "description": "false: belum ada laporan yang dipublikasikan"
+                              },
+                              "gross": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^-?\\d+(\\.\\d+)?$",
+                                    "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                                    "example": "1250000000.00"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Setoran bruto. null: belum dilaporkan. \"0.00\": dilaporkan nihil"
+                              },
+                              "provinceShare": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^-?\\d+(\\.\\d+)?$",
+                                    "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                                    "example": "1250000000.00"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Bagian provinsi menurut aturan yang berlaku pada bulan itu"
+                              },
+                              "net": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^-?\\d+(\\.\\d+)?$",
+                                    "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                                    "example": "1250000000.00"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Bruto dikurangi bagian provinsi"
+                              },
+                              "byType": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "description": "Kode jenis penerimaan",
+                                      "example": "pkb"
+                                    },
+                                    "gross": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^-?\\d+(\\.\\d+)?$",
+                                          "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                                          "example": "1250000000.00"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Setoran bruto. null: belum dilaporkan. \"0.00\": dilaporkan nihil"
+                                    },
+                                    "provinceShare": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^-?\\d+(\\.\\d+)?$",
+                                          "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                                          "example": "1250000000.00"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Bagian provinsi menurut aturan yang berlaku pada bulan itu"
+                                    },
+                                    "net": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^-?\\d+(\\.\\d+)?$",
+                                          "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                                          "example": "1250000000.00"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Bruto dikurangi bagian provinsi"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "gross",
+                                    "provinceShare",
+                                    "net"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "name",
+                              "provinceCode",
+                              "reported",
+                              "gross",
+                              "provinceShare",
+                              "net",
+                              "byType"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "period",
+                        "regions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parameter salah",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kunci tidak ada, tidak dikenali, sudah dicabut, atau sudah berakhir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Kunci tidak memiliki izin, atau wilayahnya di luar cakupan kunci",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Batas permintaan per menit terlampaui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Tunggu sekian detik",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/targets": {
+      "get": {
+        "operationId": "readTargets",
+        "summary": "Target satu bulan menurut kabupaten/kota",
+        "description": "Membutuhkan izin `targets:read`.",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": true,
+            "description": "Bulan, YYYY-MM",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "province",
+            "in": "query",
+            "required": false,
+            "description": "Hanya kabupaten/kota di provinsi ini: kode BPS dua angka",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{2}$"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Hanya jenis penerimaan ini",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "period": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                          "description": "Bulan, YYYY-MM",
+                          "example": "2026-09"
+                        },
+                        "regions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "description": "Kode BPS",
+                                "example": "7371"
+                              },
+                              "name": {
+                                "type": "string",
+                                "example": "Kota Makassar"
+                              },
+                              "provinceCode": {
+                                "description": "Kode BPS provinsinya, null untuk provinsi",
+                                "example": "73",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "target": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^-?\\d+(\\.\\d+)?$",
+                                    "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                                    "example": "1250000000.00"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "null: tidak ada target"
+                              },
+                              "byType": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "description": "Kode jenis penerimaan",
+                                      "example": "pkb"
+                                    },
+                                    "target": {
+                                      "type": "string",
+                                      "pattern": "^-?\\d+(\\.\\d+)?$",
+                                      "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                                      "example": "1250000000.00"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "target"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "name",
+                              "provinceCode",
+                              "target",
+                              "byType"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "period",
+                        "regions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parameter salah",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kunci tidak ada, tidak dikenali, sudah dicabut, atau sudah berakhir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Kunci tidak memiliki izin, atau wilayahnya di luar cakupan kunci",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Batas permintaan per menit terlampaui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Penjelasan untuk manusia"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Tunggu sekian detik",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "period.published": {
+      "post": {
+        "operationId": "periodPublished",
+        "summary": "Angka baru dipublikasikan",
+        "description": "Dikirim ke alamat webhook setelah admin mempublikasikan unggahan. Isinya menyebut bulan dan wilayah yang berubah, bukan angkanya. Ambil angkanya lewat `/revenue`. Jawab dengan 2xx dalam 10 detik; selain itu panggilan diulang sampai sekitar satu hari.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "webhook-id",
+            "in": "header",
+            "required": true,
+            "description": "Tetap sama bila panggilan diulang. Abaikan yang sudah pernah diterima.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Detik sejak 1970. Tolak yang lebih tua dari lima menit.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhook-signature",
+            "in": "header",
+            "required": true,
+            "description": "`v1,` diikuti HMAC-SHA256 dalam base64 atas `{webhook-id}.{webhook-timestamp}.{isi}`, dengan kunci yaitu bagian rahasia setelah `whsec_` yang didekode dari base64.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "type",
+                  "timestamp",
+                  "data"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "period.published"
+                  },
+                  "timestamp": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "required": [
+                      "periods",
+                      "regionCodes"
+                    ],
+                    "properties": {
+                      "periods": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                        },
+                        "examples": [
+                          [
+                            "2026-09"
+                          ]
+                        ]
+                      },
+                      "regionCodes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Kode BPS kabupaten/kota yang ada dalam unggahan itu",
+                        "examples": [
+                          [
+                            "7371",
+                            "7372"
+                          ]
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Diterima"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Kunci API dari halaman Integrasi"
+      }
+    },
+    "schemas": {
+      "Region": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Kode BPS",
+            "example": "7371"
+          },
+          "kemendagriCode": {
+            "description": "Kode Kemendagri, null bila tidak diketahui",
+            "example": "73.71",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "example": "Kota Makassar"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "province",
+              "regency"
+            ],
+            "description": "province: provinsi. regency: kabupaten atau kota"
+          },
+          "provinceCode": {
+            "description": "Kode BPS provinsinya, null untuk provinsi",
+            "example": "73",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "kemendagriCode",
+          "name",
+          "level",
+          "provinceCode"
+        ],
+        "additionalProperties": false
+      },
+      "RevenueType": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Kode jenis penerimaan",
+            "example": "pkb"
+          },
+          "name": {
+            "type": "string",
+            "example": "Pajak Kendaraan Bermotor (PKB)"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Period": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Bulan, YYYY-MM",
+            "example": "2026-09"
+          },
+          "reportedRegions": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Kabupaten/kota yang angkanya sudah dipublikasikan untuk bulan ini"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Publikasi terakhir untuk bulan ini, null bila tidak tercatat"
+          }
+        },
+        "required": [
+          "period",
+          "reportedRegions",
+          "publishedAt"
+        ],
+        "additionalProperties": false
+      },
+      "Revenue": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Bulan, YYYY-MM",
+            "example": "2026-09"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "Kode BPS",
+                  "example": "7371"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Kota Makassar"
+                },
+                "provinceCode": {
+                  "description": "Kode BPS provinsinya, null untuk provinsi",
+                  "example": "73",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reported": {
+                  "type": "boolean",
+                  "description": "false: belum ada laporan yang dipublikasikan"
+                },
+                "gross": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?\\d+(\\.\\d+)?$",
+                      "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                      "example": "1250000000.00"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Setoran bruto. null: belum dilaporkan. \"0.00\": dilaporkan nihil"
+                },
+                "provinceShare": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?\\d+(\\.\\d+)?$",
+                      "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                      "example": "1250000000.00"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Bagian provinsi menurut aturan yang berlaku pada bulan itu"
+                },
+                "net": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?\\d+(\\.\\d+)?$",
+                      "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                      "example": "1250000000.00"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Bruto dikurangi bagian provinsi"
+                },
+                "byType": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "Kode jenis penerimaan",
+                        "example": "pkb"
+                      },
+                      "gross": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?\\d+(\\.\\d+)?$",
+                            "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                            "example": "1250000000.00"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Setoran bruto. null: belum dilaporkan. \"0.00\": dilaporkan nihil"
+                      },
+                      "provinceShare": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?\\d+(\\.\\d+)?$",
+                            "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                            "example": "1250000000.00"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Bagian provinsi menurut aturan yang berlaku pada bulan itu"
+                      },
+                      "net": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?\\d+(\\.\\d+)?$",
+                            "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                            "example": "1250000000.00"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Bruto dikurangi bagian provinsi"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "gross",
+                      "provinceShare",
+                      "net"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "name",
+                "provinceCode",
+                "reported",
+                "gross",
+                "provinceShare",
+                "net",
+                "byType"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "period",
+          "regions"
+        ],
+        "additionalProperties": false
+      },
+      "Targets": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "description": "Bulan, YYYY-MM",
+            "example": "2026-09"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "Kode BPS",
+                  "example": "7371"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Kota Makassar"
+                },
+                "provinceCode": {
+                  "description": "Kode BPS provinsinya, null untuk provinsi",
+                  "example": "73",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "target": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?\\d+(\\.\\d+)?$",
+                      "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                      "example": "1250000000.00"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null: tidak ada target"
+                },
+                "byType": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "Kode jenis penerimaan",
+                        "example": "pkb"
+                      },
+                      "target": {
+                        "type": "string",
+                        "pattern": "^-?\\d+(\\.\\d+)?$",
+                        "description": "Rupiah, sebagai teks agar tidak ada pembulatan",
+                        "example": "1250000000.00"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "target"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "name",
+                "provinceCode",
+                "target",
+                "byType"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "period",
+          "regions"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Penjelasan untuk manusia"
+          },
+          "details": {}
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

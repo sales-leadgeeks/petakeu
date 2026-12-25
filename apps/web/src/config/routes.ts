@@ -14,13 +14,14 @@ import {
   Target,
   UploadCloud,
   UsersRound,
+  Webhook,
   type LucideIcon
 } from "lucide-react";
 
 import type { UserRole } from "../lib/auth";
 
 /** Stable page identifiers used by the sidebar, route guards, and page titles. */
-export type AppRouteKey = "map" | "analytics" | "alerts" | "reports" | "upload" | "help" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "users" | "region-aliases" | "failed-work";
+export type AppRouteKey = "map" | "analytics" | "alerts" | "reports" | "upload" | "help" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "users" | "region-aliases" | "integrations" | "failed-work";
 
 export interface AppRouteDefinition {
   key: AppRouteKey;
@@ -161,6 +162,15 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     label: "Alias Wilayah",
     title: "Alias Nama Wilayah untuk Impor",
     icon: Tags,
+    section: "tools",
+    minimumRole: "admin"
+  },
+  {
+    key: "integrations",
+    path: "/admin/integrations",
+    label: "Integrasi",
+    title: "Integrasi: Kunci API & Webhook",
+    icon: Webhook,
     section: "tools",
     minimumRole: "admin"
   },

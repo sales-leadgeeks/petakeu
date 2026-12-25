@@ -86,6 +86,13 @@ async function provincesOf(regionIds: readonly string[], client?: Queryable): Pr
   return rows.map((row) => row.id);
 }
 
+/** These regions with everything below them; no regions means no limit. */
+export async function scopeOfRegions(chosen: readonly string[], client?: Queryable): Promise<UserScope> {
+  if (chosen.length === 0) return UNRESTRICTED;
+  const regionIds = (await expandScope(chosen, client)).sort();
+  return { unrestricted: false, regionIds, provinceIds: await provincesOf(regionIds, client) };
+}
+
 /**
  * Effective scope of the caller: unrestricted for admins and users without rows,
  * otherwise their rows with everything below them. Cached in-process for 30 s.
@@ -96,14 +103,7 @@ export async function getUserScope(actor: ScopeActor, client?: Queryable): Promi
   const cached = scopeCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.scope;
 
-  const rows = await loadScopeRows(actor.id, client);
-  let scope: UserScope;
-  if (rows.length === 0) {
-    scope = UNRESTRICTED;
-  } else {
-    const regionIds = (await expandScope(rows, client)).sort();
-    scope = { unrestricted: false, regionIds, provinceIds: await provincesOf(regionIds, client) };
-  }
+  const scope = await scopeOfRegions(await loadScopeRows(actor.id, client), client);
   scopeCache.set(key, { expiresAt: Date.now() + SCOPE_CACHE_TTL_MS, scope });
   return scope;
 }

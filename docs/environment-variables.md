@@ -44,6 +44,7 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `ANOMALY_THRESHOLD` | No | `3.5` | Distance from the median, in units of the usual spread, from which an amount is flagged as unusual; at least `1` |
 | `ANOMALY_MIN_MONTHS` | No | `6` | Months of history, of the twelve before, that a region needs to be judged; `3` to `12` |
 | `REPORT_SCHEDULE_RECIPIENT_DOMAINS` | No | — | Domains that scheduled reports may be sent to, such as `jatengprov.go.id, *.go.id`. Unset: only to the owner of the schedule |
+| `WEBHOOK_PRIVATE_HOSTS` | No | — | Hosts inside the agency's network that webhooks may call, also over HTTP, such as `sipd.internal, 10.1.2.3`. Unset: only public addresses with HTTPS. See [Integration API](integration-api.md) |
 | `APP_PUBLIC_URL` | **Yes** (prod) | `http://localhost:5173` | Address of the web app, used in e-mailed links. With `https://` the session cookie is `Secure` |
 | `ALERTS_ENABLED` | No | `true` | `false` stops the search for new fiscal alerts and the daily summary |
 | `ALERTS_MIN_COVERAGE` | No | `0.8` | Minimum share (0-1) of regencies that must have reported for a period before alerts are evaluated. Below it the run is skipped and logged at warn. Lower it if provinces are uploaded one at a time. |

@@ -570,6 +570,7 @@ ORDER BY month;
 | 032 | `fiscal_alert_events.status`, `status_note`, `status_changed_by`, `status_changed_at`, `assigned_to`, `digested_at`; `alert_reads` | Pending release |
 | 033 | `saved_views.visibility` (`private` or `team`) | Pending release |
 | 034 | `system_failure` and `requeues` on `uploads` and `report_jobs`; mails can be `dismissed` | Pending release |
+| 035 | `api_keys`, `webhooks`, `webhook_deliveries` | Pending release |
 
 ---
 

@@ -10,6 +10,7 @@ import { rateLimitFactor } from './rate-limit-factor';
 import { allowedOrigins } from './origins';
 import { recipientDomains } from './recipient-domains';
 import { trustedProxies } from './trust-proxy';
+import { webhookPrivateHosts } from './webhooks';
 
 export interface EnvConfig {
   port: number;
@@ -83,6 +84,7 @@ export function assertProductionConfig(env: EnvConfig): void {
   recipientDomains();
   pdfBrowser();
   anomalyConfig();
+  webhookPrivateHosts();
   if (env.nodeEnv !== 'production') return;
   if (!env.storageAccessKey || !env.storageSecretKey) throw new Error('STORAGE_ACCESS_KEY and STORAGE_SECRET_KEY must be set in production');
   if (KNOWN_PASSWORDS.has(env.storageSecretKey)) throw new Error('STORAGE_SECRET_KEY is a well-known password. Choose another one');

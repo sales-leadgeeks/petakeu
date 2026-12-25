@@ -22,6 +22,7 @@
 - **Executive dashboard**: analytics now covers January to the chosen month, with scorecards, a running total against target, coverage per province, and totals and status in the reporting matrix.
 - **Bantuan** (`/bantuan`): guides in Indonesian for viewers, operators and administrators, a list of terms, explanations beside the figures, and three first steps for each role. The guides are in [`apps/web/src/help`](../apps/web/src/help).
 - **Installable app** that opens without a connection and shows the last figures seen, with their date. They are removed on signing out. See [ADR-016](adr/016-reading-without-a-connection.md).
+- **Integrasi** (`/admin/integrations`): keys with which other systems read published figures, and signed calls to them when new figures are published. See [Integration API](integration-api.md).
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Security

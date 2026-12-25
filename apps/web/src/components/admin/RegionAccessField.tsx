@@ -14,7 +14,7 @@ const chipClass =
 const optionClass = "flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800";
 
 /** Chooses between all regions and a list of them. An empty list is not a choice, so callers must refuse it. */
-export function RegionAccessField({ value, onChange }: { value: RegionAccess; onChange: (value: RegionAccess) => void }) {
+export function RegionAccessField({ value, onChange, legend = "Wilayah kerja" }: { value: RegionAccess; onChange: (value: RegionAccess) => void; legend?: string }) {
   const [search, setSearch] = useState("");
   const regions = useRegions({ pageSize: 1000 }, { enabled: value !== null });
   const selected = new Set(value?.map((region) => region.regionId));
@@ -38,7 +38,7 @@ export function RegionAccessField({ value, onChange }: { value: RegionAccess; on
 
   return (
     <fieldset className="space-y-3">
-      <legend className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-300">Wilayah kerja</legend>
+      <legend className="mb-1.5 text-sm font-semibold text-slate-700 dark:text-slate-300">{legend}</legend>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-700 dark:text-slate-300">
         <label className="flex items-center gap-2">
           <input type="radio" name="region-access" checked={value === null} onChange={() => onChange(null)} />

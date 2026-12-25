@@ -52,6 +52,12 @@ export const NOTIFICATION_KINDS = {
     roles: ['admin'],
     defaults: { inApp: true, email: false },
   },
+  integration: {
+    label: 'Kunci API akan berakhir',
+    description: 'Dua minggu sebelum kunci API yang dipakai sistem lain berakhir.',
+    roles: ['admin'],
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationKindDefinition>;
 
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;

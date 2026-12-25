@@ -23,7 +23,7 @@ export const failedWorkHandlers = ["/api", "/api/v1"].flatMap((prefix) => {
     return found ? new HttpResponse(null, { status: 204 }) : fail(409, "Pekerjaan ini sudah dicoba lagi atau diabaikan");
   };
   return [
-    http.get(`${prefix}/failed-work`, ({ request }) => refuse(request) ?? HttpResponse.json({ data: items, meta: { waiting: { upload: restarted, report: 0, mail: 0 } } })),
+    http.get(`${prefix}/failed-work`, ({ request }) => refuse(request) ?? HttpResponse.json({ data: items, meta: { waiting: { upload: restarted, report: 0, mail: 0, webhook: 0 } } })),
     http.post(`${prefix}/failed-work/retry`, ({ request }) => {
       const started = items.filter((item) => !item.mayHaveArrived).length;
       items = items.filter((item) => item.mayHaveArrived);

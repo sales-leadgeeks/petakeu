@@ -23,7 +23,7 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 - Database queries use raw SQL via `pg` pool (`getPgPool()`), not an ORM
 - Migrations are sequential `.sql` files in `apps/server/migrations/`
 - Background jobs use BullMQ workers in `apps/server/src/jobs/`
-- New endpoints must be behind `requireAuth` (and `requireRole`); use `allowVisitors` only for data the public may see
+- New endpoints must be behind `requireAuth` (and `requireRole`); use `allowVisitors` only for data the public may see. The integration API (`/api/integration/v1`) uses `requireApiKey` instead and gives published figures only
 
 ### Frontend Patterns
 - Page routes in `apps/web/src/pages/` and UI components in `apps/web/src/components/`
@@ -34,7 +34,7 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 
 ### Database
 - PostgreSQL 16 + PostGIS 3.4
-- Tables: `regions`, `payments`, `uploads`, `report_jobs`, `_migrations`, `fiscal_alert_events`, `reporting_matrix_notes`, `saved_views`, `user_region_scopes`, `users`, `user_sessions`, `refresh_tokens`, `password_reset_tokens`, `user_recovery_codes`, `user_invites`, `user_identities`, `login_attempts`, `revenue_types`, `fiscal_rules`
+- Tables: `regions`, `payments`, `uploads`, `report_jobs`, `_migrations`, `fiscal_alert_events`, `reporting_matrix_notes`, `saved_views`, `user_region_scopes`, `users`, `user_sessions`, `refresh_tokens`, `password_reset_tokens`, `user_recovery_codes`, `user_invites`, `user_identities`, `login_attempts`, `revenue_types`, `fiscal_rules`, `api_keys`, `webhooks`, `webhook_deliveries`
 - Materialized view: `mv_payments_with_cut` over the view `payment_facts` (refreshed on confirm, on publish and every 15 minutes)
 - Read revenue only through `services/revenue-read-model.ts`; `null` means not reported, `0` means a reported zero
 - Always create a new migration file for schema changes (never edit existing ones)
@@ -54,6 +54,7 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 - [Roadmap](docs/ROADMAP.md) — Remaining work
 - [Data Model](docs/data-model.md) — Entity definitions and relationships
 - [Database Schema](docs/database-schema.md) — DDL reference
+- [Integration API](docs/integration-api.md) — Keys, webhooks and the public contract
 
 ## graphify
 

@@ -36,12 +36,16 @@ export async function listFailedWork(): Promise<FailedWorkList> {
          UNION ALL
          SELECT 'mail', w.id::text, w.subject, w.recipient, COALESCE(w.last_error, ''), COALESCE(w.claimed_at, w.created_at), w.status = 'unknown', NULL, NULL
            FROM outgoing_mails w WHERE w.status IN ('failed', 'unknown')
+         UNION ALL
+         SELECT 'webhook', w.id::text, 'Webhook ' || h.name, h.url, COALESCE(w.last_result, ''), COALESCE(w.claimed_at, w.created_at), FALSE, NULL, NULL
+           FROM webhook_deliveries w JOIN webhooks h ON h.id = w.webhook_id WHERE w.status = 'failed' AND w.type <> 'ping'
        ) work ORDER BY failed_at DESC, id LIMIT ${LIST_LIMIT}`,
     ),
     pool.query<Record<FailedWorkKind, number>>(
       `SELECT (SELECT COUNT(*) FROM uploads WHERE status IN ('queued', 'processing', 'parsing'))::int AS upload,
               (SELECT COUNT(*) FROM report_jobs WHERE status IN ('queued', 'processing'))::int AS report,
-              (SELECT COUNT(*) FROM outgoing_mails WHERE status IN ('waiting', 'sending'))::int AS mail`,
+              (SELECT COUNT(*) FROM outgoing_mails WHERE status IN ('waiting', 'sending'))::int AS mail,
+              (SELECT COUNT(*) FROM webhook_deliveries WHERE status IN ('waiting', 'sending'))::int AS webhook`,
     ),
   ]);
   return {
@@ -59,11 +63,13 @@ const RESTART: Record<FailedWorkKind, string> = {
   upload: "UPDATE uploads SET status = 'queued', errors = '[]', error_count = 0, system_failure = NULL, requeues = 0, updated_at = NOW() WHERE id = $1 AND status = 'failed' AND system_failure IS NOT NULL",
   report: "UPDATE report_jobs SET status = 'queued', error = NULL, system_failure = NULL, requeues = 0, updated_at = NOW() WHERE id = $1 AND status = 'failed' AND system_failure IS NOT NULL",
   mail: "UPDATE outgoing_mails SET status = 'waiting', attempts = 0, last_error = NULL, next_attempt_at = NOW() WHERE id = $1 AND status IN ('failed', 'unknown')",
+  webhook: "UPDATE webhook_deliveries SET status = 'waiting', attempts = 0, last_result = NULL, next_attempt_at = NOW() WHERE id = $1 AND status = 'failed'",
 };
 const DISMISS: Record<FailedWorkKind, string> = {
   upload: "UPDATE uploads SET system_failure = NULL WHERE id = $1 AND status = 'failed' AND system_failure IS NOT NULL",
   report: "UPDATE report_jobs SET system_failure = NULL WHERE id = $1 AND status = 'failed' AND system_failure IS NOT NULL",
   mail: "UPDATE outgoing_mails SET status = 'dismissed' WHERE id = $1 AND status IN ('failed', 'unknown')",
+  webhook: "UPDATE webhook_deliveries SET status = 'dismissed' WHERE id = $1 AND status = 'failed'",
 };
 
 /** Someone else was faster, or it is not there. */

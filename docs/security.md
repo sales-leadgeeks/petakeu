@@ -60,6 +60,12 @@ supplied Compose file that is 1 (Caddy), and the API can be reached through Cadd
 Caddy, name its addresses in `TRUSTED_PROXIES`; otherwise all visitors share one limit and one address in the audit trail. Never
 name a network that visitors connect from, because then they could invent their address.
 
+## Other systems
+
+- [API keys](integration-api.md) read published figures and nothing else. Only their SHA-256 hash is stored. They end within a year and stop at once when revoked. Making and revoking them is on the audit trail.
+- Webhooks carry no figures. Each call is signed with a secret that is stored encrypted with `AUTH_SECRET`.
+- A webhook cannot be aimed at the database, at a cloud's metadata service or at anything else inside the network: the address is checked again each time it is called, and redirects are not followed. `WEBHOOK_PRIVATE_HOSTS` names the exceptions.
+
 ## Files people upload
 
 - The content decides the type, not the name. Only `.xlsx` and CSV are read; the original name is never part of a storage path.

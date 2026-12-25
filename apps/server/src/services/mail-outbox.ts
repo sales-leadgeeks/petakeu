@@ -2,6 +2,7 @@ import { loadEnv } from '../config/env';
 import { getPgPool } from '../db/postgres';
 import { logger } from '../utils/logger';
 import { outgoingMailsTotal } from '../utils/metrics';
+import { startPolling } from '../utils/polling';
 
 import { HandedOverError, deliverMail, isMailConfigured } from './mailer';
 import { readReportFile } from './report-file-service';
@@ -151,20 +152,4 @@ export async function sendDueMails(onUndelivered: UndeliveredHandler, stopped: (
   return sent;
 }
 
-/** Looks for due messages every few seconds. `close` waits for the ones on their way. */
-export function startMailSender(onUndelivered: UndeliveredHandler): { close(): Promise<void> } {
-  let current: Promise<unknown> | null = null;
-  let closing = false;
-  const timer = setInterval(() => {
-    current ??= sendDueMails(onUndelivered, () => closing)
-      .catch((err: unknown) => logger.error({ err }, '[mail] Outbox could not be processed'))
-      .finally(() => { current = null; });
-  }, POLL_MS);
-  return {
-    close: async () => {
-      closing = true;
-      clearInterval(timer);
-      await current;
-    },
-  };
-}
+export const startMailSender = (onUndelivered: UndeliveredHandler) => startPolling('mails', POLL_MS, (stopped) => sendDueMails(onUndelivered, stopped));
