@@ -49,6 +49,8 @@ test.describe("Peringatan fiskal", () => {
     await page.getByRole("dialog").getByLabel(/Catatan/).fill("Bapenda sudah dihubungi");
     await page.getByRole("dialog").getByRole("button", { name: "Simpan" }).click();
     await expect(page.getByTestId("alert-row")).toHaveCount(1);
+    // The button that opened the panel is gone; the focus is not.
+    await expect(page.getByRole("heading", { name: "Peringatan fiskal", level: 1 })).toBeFocused();
     await page.getByRole("button", { name: "Ditindaklanjuti (1)" }).click();
     await expect(page).toHaveURL(/status=acknowledged/);
     await expect(bandung).toContainText("Ditindaklanjuti oleh Akun Contoh");
@@ -71,6 +73,13 @@ test.describe("Peringatan fiskal", () => {
     await row.getByRole("button", { name: "Tandai Kota Surabaya dibaca" }).click();
     await expect(row.getByText("Baru")).toHaveCount(0);
   });
+});
+
+test("a page that no longer exists leads back to the last one", async ({ page }) => {
+  await signInAs(page, "operator");
+  await page.goto("/alerts?hal=4");
+  await expect(page.getByTestId("alert-row")).toHaveCount(2);
+  await expect(page).not.toHaveURL(/hal=/);
 });
 
 test.describe("Pemberitahuan", () => {

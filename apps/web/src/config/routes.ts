@@ -7,6 +7,7 @@ import {
   Info,
   Map as MapIcon,
   Percent,
+  RotateCw,
   ShieldCheck,
   Tags,
   Target,
@@ -18,7 +19,7 @@ import {
 import type { UserRole } from "../lib/auth";
 
 /** Stable page identifiers used by the sidebar, route guards, and page titles. */
-export type AppRouteKey = "map" | "analytics" | "alerts" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "users" | "region-aliases";
+export type AppRouteKey = "map" | "analytics" | "alerts" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "users" | "region-aliases" | "failed-work";
 
 export interface AppRouteDefinition {
   key: AppRouteKey;
@@ -150,6 +151,15 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     label: "Alias Wilayah",
     title: "Alias Nama Wilayah untuk Impor",
     icon: Tags,
+    section: "tools",
+    minimumRole: "admin"
+  },
+  {
+    key: "failed-work",
+    path: "/admin/failed-work",
+    label: "Pekerjaan Gagal",
+    title: "Pekerjaan Gagal karena Gangguan Sistem",
+    icon: RotateCw,
     section: "tools",
     minimumRole: "admin"
   }

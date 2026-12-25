@@ -17,7 +17,8 @@ describe("application route registry", () => {
       "/admin/targets",
       "/admin/fiscal-rules",
       "/admin/users",
-      "/admin/region-aliases"
+      "/admin/region-aliases",
+      "/admin/failed-work"
     ]);
   });
 

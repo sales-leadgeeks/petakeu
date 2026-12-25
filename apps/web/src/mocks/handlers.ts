@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 
 import { allRegions, getScenarioDataset } from "./data/scenarios";
 import { authHandlers } from "./auth-handlers";
+import { failedWorkHandlers } from "./failed-work-handlers";
 import { fiscalRuleHandlers } from "./fiscal-rule-handlers";
 import { inboxHandlers } from "./inbox-handlers";
 import { reportScheduleHandlers } from "./report-schedule-handlers";
@@ -28,6 +29,7 @@ import {
 
 import type { RegionLevel } from "../types/region";
 import type { ReportType } from "../types/report";
+import type { ReportSchedule } from "../types/report-schedule";
 import type { DefaultBodyType, HttpResponseResolver as MswHttpResponseResolver, JsonBodyType, PathParams } from "msw";
 
 /**
@@ -173,7 +175,10 @@ interface StagedMockRow {
 
 interface ReportJobItem {
   id: string;
-  regionId: string;
+  /** Empty: everything the requester may see. */
+  regionIds: string[];
+  scheduleId?: string;
+  scheduleName?: string;
   periodFrom: string;
   periodTo: string;
   type: "pdf" | "excel";
@@ -914,7 +919,9 @@ function toReportJob(job: ReportJobItem) {
     period: job.periodTo,
     periodFrom: job.periodFrom,
     periodTo: job.periodTo,
-    regionIds: [job.regionId],
+    regionIds: job.regionIds,
+    scheduleId: job.scheduleId,
+    scheduleName: job.scheduleName,
     format: job.type,
     reportType: job.reportType,
     revenueTypes: job.revenueTypes,
@@ -936,6 +943,21 @@ function toReportJob(job: ReportJobItem) {
   };
 }
 
+function addReport(report: Omit<ReportJobItem, "id" | "status" | "requestedAt" | "updatedAt">): ReportJobItem {
+  const job: ReportJobItem = { ...report, id: crypto.randomUUID(), status: "queued", requestedAt: nowIso(), updatedAt: nowIso(), expiresAt: undefined, expired: false, errorMessage: undefined };
+  reportsStore.unshift(job);
+  return job;
+}
+
+/** What the scheduler of the server does when a schedule runs. */
+function addScheduledReport(_request: Request, schedule: ReportSchedule): string {
+  const period = getScenarioDataset("normal").defaultPeriod;
+  return addReport({
+    regionIds: schedule.regionIds, periodFrom: period, periodTo: period, type: schedule.format, reportType: schedule.reportType, revenueTypes: schedule.revenueTypes,
+    requestedBy: schedule.owner.id, scheduleId: schedule.id, scheduleName: schedule.name
+  }).id;
+}
+
 const handlePostReportExport: ResponseResolver<RestRequest, RestContext> = async (req, res, ctx) => {
   const body = (await req.json().catch(() => ({}))) as {
     period?: string;
@@ -949,22 +971,11 @@ const handlePostReportExport: ResponseResolver<RestRequest, RestContext> = async
   if (!body.regionIds?.length || (body.format !== "pdf" && body.format !== "excel")) {
     return res(ctx.status(400), ctx.json({ error: "Data permintaan laporan tidak valid" }));
   }
-  const jobId = crypto.randomUUID();
   const period = body.period ?? body.to ?? body.from ?? "2025-08";
-  const job: ReportJobItem = {
-    id: jobId,
-    regionId: body.regionIds[0],
-    periodFrom: body.from ?? period,
-    periodTo: body.to ?? period,
-    type: body.format,
-    reportType: body.reportType ?? "full",
-    revenueTypes: body.revenueTypes ?? [],
-    status: "queued",
-    requestedAt: nowIso(),
-    updatedAt: nowIso(),
+  const job = addReport({
+    regionIds: body.regionIds, periodFrom: body.from ?? period, periodTo: body.to ?? period, type: body.format, reportType: body.reportType ?? "full", revenueTypes: body.revenueTypes ?? [],
     requestedBy: mockActor(req).sub
-  };
-  reportsStore.unshift(job);
+  });
   return res(ctx.status(201), ctx.json({ data: toReportJob(job) }));
 };
 
@@ -985,6 +996,13 @@ const handleGetReportById: ResponseResolver<RestRequest, RestContext> = (req, re
   const job = reportsStore.find((item) => item.id === req.params.id);
   if (!job || !canSeeReportJob(mockActor(req), job)) return res(ctx.status(404), ctx.json({ error: "Laporan tidak ditemukan" }));
   return res(ctx.status(200), ctx.json({ data: toReportJob(job) }));
+};
+
+const handleRepeatReport: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  const job = reportsStore.find((item) => item.id === req.params.id);
+  if (!job || !canSeeReportJob(mockActor(req), job)) return res(ctx.status(404), ctx.json({ error: "Laporan tidak ditemukan" }));
+  const again = addReport({ ...job, requestedBy: mockActor(req).sub, scheduleId: undefined, scheduleName: undefined });
+  return res(ctx.status(201), ctx.json({ data: toReportJob(again) }));
 };
 
 const handleGetReportFile: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
@@ -1229,8 +1247,9 @@ export const handlers = [
   ...userHandlers,
   ...fiscalRuleHandlers,
   ...inboxHandlers,
-  ...reportScheduleHandlers,
+  ...reportScheduleHandlers(addScheduledReport),
   ...savedViewHandlers,
+  ...failedWorkHandlers,
   // Regions
   rest.get("/api/regions", handleGetRegions),
   rest.get("/api/v1/regions", handleGetRegions),
@@ -1299,6 +1318,8 @@ export const handlers = [
   rest.post("/api/v1/reports/export", handlePostReportExport),
   rest.get("/api/reports", handleGetReports),
   rest.get("/api/v1/reports", handleGetReports),
+  rest.post("/api/reports/:id/repeat", handleRepeatReport),
+  rest.post("/api/v1/reports/:id/repeat", handleRepeatReport),
   rest.get("/api/reports/:id/file", handleGetReportFile),
   rest.get("/api/v1/reports/:id/file", handleGetReportFile),
   rest.get("/api/reports/:id", handleGetReportById),

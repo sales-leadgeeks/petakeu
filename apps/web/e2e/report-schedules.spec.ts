@@ -32,6 +32,17 @@ test.describe("Laporan terjadwal", () => {
     await expect(row.getByText("Sedang diproses")).toBeVisible();
     await expect(row.getByText("Aktif")).toBeVisible({ timeout: 15_000 });
 
+    // The report itself is on the other tab, where a half-filled form waits as it was left.
+    await page.getByRole("tab", { name: "Laporan" }).click();
+    const report = page.getByTestId("report-job-row").filter({ hasText: "Jadwal: Rekap pimpinan" });
+    await expect(report).toHaveCount(1, { timeout: 15_000 });
+    await expect(report).toHaveAttribute("data-status", "completed", { timeout: 15_000 });
+    await page.getByLabel("Format").selectOption("excel");
+    await page.getByRole("tab", { name: "Jadwal" }).click();
+    await page.getByRole("tab", { name: "Laporan" }).click();
+    await expect(page.getByLabel("Format")).toHaveValue("excel");
+    await page.getByRole("tab", { name: "Jadwal" }).click();
+
     await row.getByRole("button", { name: "Ubah Rekap pimpinan" }).click();
     const edit = page.getByRole("dialog", { name: "Ubah jadwal" });
     await edit.getByLabel("Frekuensi").selectOption({ label: "Mingguan" });

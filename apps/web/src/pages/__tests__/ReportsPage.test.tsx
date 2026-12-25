@@ -10,7 +10,8 @@ import type { ReportJob } from "../../types/report";
 vi.mock("../../api/client", () => ({
   apiClient: {
     listReportJobs: vi.fn(),
-    createReport: vi.fn()
+    createReport: vi.fn(),
+    repeatReport: vi.fn()
   }
 }));
 
@@ -98,6 +99,15 @@ describe("ReportsPage", () => {
     expect(createReport).toHaveBeenCalledWith(expect.objectContaining({ regionIds: ["11"], provinceIds: ["11"], revenueTypes: ["pkb"] }));
     resolveCreate(makeJob(3, "queued"));
     await waitFor(() => expect(screen.queryByText("Laporan sedang dibuat…")).not.toBeInTheDocument());
+  });
+
+  it("makes a report again on the server, which knows all of its choices", async () => {
+    const repeatReport = vi.mocked(apiClient.repeatReport).mockResolvedValue(makeJob(9, "queued"));
+    listReportJobs.mockResolvedValue([{ ...makeJob(1, "completed"), fileAvailable: false, regionIds: [] }]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Buat ulang/ }));
+    await waitFor(() => expect(repeatReport).toHaveBeenCalledWith("job-1"));
+    expect(createReport).not.toHaveBeenCalled();
   });
 
   it("fetches the job list once and filters it without refetching", async () => {

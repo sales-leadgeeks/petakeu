@@ -67,7 +67,7 @@ function MessageList({ unread, onNavigate }: { unread: number; onNavigate: () =>
         {unread > 0 && (
           <button
             type="button"
-            onClick={() => markRead.mutate(undefined)}
+            onClick={(event) => { event.currentTarget.closest<HTMLElement>('[role="dialog"]')?.focus(); markRead.mutate(undefined); }}
             disabled={markRead.isPending}
             className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60 dark:text-emerald-400 dark:hover:bg-slate-800"
           >

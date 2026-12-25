@@ -84,7 +84,7 @@ export function ScheduleForm({ schedule, domains, onDone }: ScheduleFormProps) {
         <TextField label="Jam" type="time" required value={input.time} onChange={(event) => change({ time: event.target.value })} />
         <Select label="Zona waktu" value={input.timezone} onChange={(value) => change({ timezone: value as ScheduleTimezone })} options={TIMEZONE_LABELS} />
       </div>
-      <Field label="Penerima" hint={domains.length === 0 ? "Untuk saat ini hanya alamat Anda sendiri. Pengelola server dapat mengizinkan domain lain." : `Satu alamat per baris, paling banyak 20. Selain alamat Anda, hanya domain ${domains.join(", ")}.`}>
+      <Field label="Penerima" hint={domains.length === 0 ? "Untuk saat ini hanya alamat surel pemilik jadwal. Pengelola server dapat mengizinkan domain lain." : `Satu alamat per baris, paling banyak 20. Selain alamat pemilik jadwal, hanya domain ${domains.join(", ")}.`}>
         {(id, hintId) => (
           <textarea
             id={id} aria-describedby={hintId} rows={3} value={recipients} spellCheck={false} autoCapitalize="none" className={`${inputClass} h-auto py-2.5`}

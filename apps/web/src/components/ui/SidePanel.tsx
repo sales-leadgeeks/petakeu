@@ -9,17 +9,25 @@ interface SidePanelProps {
   /** False while a ConfirmDialog is shown: a modal panel makes everything outside it unusable. */
   open?: boolean;
   onClose: () => void;
+  /** Where the focus goes when the panel closes. Null: back to the button that opened it. */
+  returnFocusTo?: () => HTMLElement | null;
   children: ReactNode;
 }
 
 /** A form or detail view that slides over the page from the right. */
-export function SidePanel({ title, description, open = true, onClose, children }: SidePanelProps) {
+export function SidePanel({ title, description, open = true, onClose, returnFocusTo, children }: SidePanelProps) {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[60] bg-slate-950/50" />
         <Dialog.Content
           {...(description ? {} : { "aria-describedby": undefined })}
+          onCloseAutoFocus={(event) => {
+            const target = returnFocusTo?.();
+            if (!target) return;
+            event.preventDefault();
+            target.focus();
+          }}
           className="fixed inset-y-0 right-0 z-[61] flex w-[min(100vw,520px)] flex-col gap-5 overflow-y-auto border-l border-slate-200 bg-white p-5 shadow-xl sm:p-6 dark:border-slate-700 dark:bg-slate-900"
         >
           <div className="flex items-start justify-between gap-3">

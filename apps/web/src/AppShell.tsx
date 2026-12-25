@@ -34,6 +34,7 @@ const TargetsPage = lazy(() => import("./pages/admin/TargetsPage").then((m) => (
 const FiscalRulesPage = lazy(() => import("./pages/admin/FiscalRulesPage").then((m) => ({ default: m.FiscalRulesPage })));
 const UsersPage = lazy(() => import("./pages/admin/UsersPage").then((m) => ({ default: m.UsersPage })));
 const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const FailedWorkPage = lazy(() => import("./pages/admin/FailedWorkPage").then((m) => ({ default: m.FailedWorkPage })));
 const RegionAliasesPage = lazy(() => import("./pages/admin/RegionAliasesPage").then((m) => ({ default: m.RegionAliasesPage })));
 
 interface RouteGateProps {
@@ -331,6 +332,14 @@ export function AppShell() {
                 element={
                   <RouteGate route={getRouteByKey("alerts")}>
                     <AlertsPage />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/admin/failed-work"
+                element={
+                  <RouteGate route={getRouteByKey("failed-work")}>
+                    <FailedWorkPage />
                   </RouteGate>
                 }
               />

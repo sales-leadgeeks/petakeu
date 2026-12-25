@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCheck, CheckCircle2, RotateCcw, UserPlus } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { formatPeriod } from "../components/analytics/analytics-utils";
@@ -54,18 +54,26 @@ export function AlertsPage() {
   const canAct = hasMinimumRouteRole(role, "operator");
   const { data = [], meta } = alerts.data ?? {};
   const pageCount = meta ? Math.max(1, Math.ceil(meta.total / meta.pageSize)) : 1;
+  // Answering the last alert of the last page leaves that page empty.
+  const pastTheEnd = meta !== undefined && !alerts.isPlaceholderData && filters.hal > pageCount;
+  useEffect(() => {
+    if (pastTheEnd) setFilters({ hal: pageCount });
+  }, [pastTheEnd, pageCount, setFilters]);
+  // An answered alert leaves the list and takes its buttons along.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const answered = useRef(false);
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-12">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Peringatan fiskal</h1>
+          <h1 ref={heading} tabIndex={-1} className="font-heading text-2xl outline-none font-bold tracking-tight text-slate-900 dark:text-slate-100">Peringatan fiskal</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-400">
             Kabupaten/kota yang setorannya nol atau jauh di bawah rata-rata enam bulan sebelumnya. Peringatan tertutup sendiri bila unggahan perbaikan menghilangkan penyebabnya.
           </p>
         </div>
         {unread > 0 && (
-          <button type="button" onClick={() => markRead.mutate(undefined)} disabled={markRead.isPending} className={`${secondaryButtonClass} shrink-0`}>
+          <button type="button" onClick={() => { markRead.mutate(undefined); heading.current?.focus(); }} disabled={markRead.isPending} className={`${secondaryButtonClass} shrink-0`}>
             <CheckCheck className="h-4 w-4" aria-hidden="true" />
             Tandai semua dibaca ({formatNumber(unread)})
           </button>
@@ -111,7 +119,7 @@ export function AlertsPage() {
         </div>
         <QueryState {...queryStateProps(alerts, data.length === 0)} loadingLabel="Memuat peringatan…" errorTitle="Gagal memuat peringatan." emptyTitle={filters.status === "open" ? "Tidak ada peringatan terbuka." : "Tidak ada peringatan di sini."}>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {data.map((alert) => <AlertRow key={alert.id} alert={alert} canAct={canAct} onTask={(kind) => setTask({ kind, alert })} onRead={() => markRead.mutate([alert.id])} />)}
+            {data.map((alert) => <AlertRow key={alert.id} alert={alert} canAct={canAct} onTask={(kind) => { answered.current = false; setTask({ kind, alert }); }} onRead={() => markRead.mutate([alert.id])} />)}
           </ul>
           {meta && pageCount > 1 && (
             <div className="border-t border-slate-100 p-4 dark:border-slate-800">
@@ -124,7 +132,7 @@ export function AlertsPage() {
           )}
         </QueryState>
       </section>
-      {task && <TaskPanel key={`${task.kind}-${task.alert.id}`} task={task} onClose={() => setTask(null)} />}
+      {task && <TaskPanel key={`${task.kind}-${task.alert.id}`} task={task} onClose={() => setTask(null)} onAnswered={() => { answered.current = task.kind !== "assign"; setTask(null); }} returnFocusTo={() => (answered.current ? heading.current : null)} />}
     </div>
   );
 }
@@ -159,7 +167,7 @@ function AlertRow({ alert, canAct, onTask, onRead }: { alert: Alert; canAct: boo
         )}
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5">
           <Link to={map} className={linkClass} aria-label={`Lihat ${alert.regionName} di peta`}>Lihat di peta</Link>
-          {isNew && <button type="button" onClick={onRead} className={linkClass} aria-label={`Tandai ${alert.regionName} dibaca`}>Tandai dibaca</button>}
+          {isNew && <button type="button" onClick={(event) => { (event.currentTarget.previousElementSibling as HTMLElement | null)?.focus(); onRead(); }} className={linkClass} aria-label={`Tandai ${alert.regionName} dibaca`}>Tandai dibaca</button>}
         </div>
       </div>
       {canAct && (
@@ -193,10 +201,17 @@ const TASK_TEXTS = {
   reopen: { title: "Buka lagi", submit: "Buka lagi", done: "Peringatan dibuka lagi", hint: "Misalnya mengapa peringatan ini belum selesai." }
 } as const;
 
-function TaskPanel({ task: { kind, alert }, onClose }: { task: Task; onClose: () => void }) {
+interface TaskPanelProps {
+  task: Task;
+  onClose: () => void;
+  onAnswered: () => void;
+  returnFocusTo: () => HTMLElement | null;
+}
+
+function TaskPanel({ task: { kind, alert }, onClose, onAnswered, returnFocusTo }: TaskPanelProps) {
   return (
-    <SidePanel title={kind === "assign" ? "Tugaskan peringatan" : TASK_TEXTS[kind].title} description={`${alert.regionName}, ${formatPeriod(alert.period)}`} onClose={onClose}>
-      {kind === "assign" ? <AssignForm alert={alert} onDone={onClose} /> : <NoteForm kind={kind} alert={alert} onDone={onClose} />}
+    <SidePanel title={kind === "assign" ? "Tugaskan peringatan" : TASK_TEXTS[kind].title} description={`${alert.regionName}, ${formatPeriod(alert.period)}`} onClose={onClose} returnFocusTo={returnFocusTo}>
+      {kind === "assign" ? <AssignForm alert={alert} onDone={onAnswered} /> : <NoteForm kind={kind} alert={alert} onDone={onAnswered} />}
     </SidePanel>
   );
 }

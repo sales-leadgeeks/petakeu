@@ -15,6 +15,8 @@ export function NotificationPreferencesCard({ className, headingClass }: { class
   // The box stays as it was clicked while the server is asked, and goes back if it refuses.
   const [clicked, setClicked] = useState<{ kind: string; channel: Channel; on: boolean } | null>(null);
   const change = (preference: NotificationPreference, channel: Channel, on: boolean) => {
+    // One at a time, without taking the focus away from the box.
+    if (save.isPending) return;
     setClicked({ kind: preference.kind, channel, on });
     save.mutate({ kind: preference.kind, inApp: preference.inApp ?? false, email: preference.email ?? false, [channel]: on }, { onSettled: () => setClicked(null) });
   };
@@ -31,7 +33,7 @@ export function NotificationPreferencesCard({ className, headingClass }: { class
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {(preferences.data ?? []).map((preference) => (
             <li key={preference.kind} className="py-3">
-              <fieldset className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between" disabled={save.isPending}>
+              <fieldset className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between" aria-busy={save.isPending}>
                 <legend className="sr-only">{preference.label}</legend>
                 <div className="min-w-0" aria-hidden="true">
                   <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{preference.label}</p>

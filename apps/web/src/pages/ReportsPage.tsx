@@ -20,7 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { hasMinimumRouteRole } from "../config/routes";
 import { useAuth } from "../lib/auth";
 import { useUrlFilters, type UrlFilterSpec } from "../lib/url-filters";
-import { REPORT_TYPE_LABELS, reportPeriodLabel, reportRequestFromJob } from "../components/reports/report-job-utils";
+import { REPORT_TYPE_LABELS, reportPeriodLabel } from "../components/reports/report-job-utils";
 import { AMOUNT_BASIS_LABELS, RANKING_CRITERION_LABELS } from "../lib/labels";
 import { formatNumber } from "../lib/format";
 
@@ -53,7 +53,7 @@ function errorText(error: unknown, fallback: string): string {
 type ReportsTab = "laporan" | "jadwal";
 const TAB_SPEC: UrlFilterSpec<{ tab: ReportsTab; laporan: string }> = {
   tab: { default: "laporan", parse: (raw) => (raw === "jadwal" ? "jadwal" : null) },
-  // A message about a finished report links to it.
+  // The report to point out: one that was just asked for, or that a message links to.
   laporan: { default: "", parse: (raw) => (/^[\w-]{1,64}$/.test(raw) ? raw : null) }
 };
 
@@ -61,20 +61,28 @@ const TAB_SPEC: UrlFilterSpec<{ tab: ReportsTab; laporan: string }> = {
 export function ReportsPage(props: ReportsPageProps) {
   const { role } = useAuth();
   const [{ tab, laporan }, setView] = useUrlFilters(TAB_SPEC);
-  if (props.isPublic || !hasMinimumRouteRole(role, "operator")) return <ReportsOnRequest {...props} linkedJobId={laporan} />;
+  if (props.isPublic || !hasMinimumRouteRole(role, "operator")) return <ReportsOnRequest {...props} highlightedJobId={laporan} onHighlight={(jobId) => setView({ laporan: jobId })} />;
   return (
     <Tabs value={tab} onValueChange={(value) => setView({ tab: value as ReportsTab })} className="mx-auto max-w-6xl">
       <TabsList aria-label="Bagian laporan">
         <TabsTrigger value="laporan">Laporan</TabsTrigger>
         <TabsTrigger value="jadwal">Jadwal</TabsTrigger>
       </TabsList>
-      <TabsContent value="laporan"><ReportsOnRequest {...props} linkedJobId={laporan} /></TabsContent>
+      {/* Stays mounted, so that a half-filled form survives a look at the schedules. */}
+      <TabsContent value="laporan" forceMount className="data-[state=inactive]:hidden">
+        <ReportsOnRequest {...props} highlightedJobId={laporan} onHighlight={(jobId) => setView({ laporan: jobId })} />
+      </TabsContent>
       <TabsContent value="jadwal"><ReportSchedules /></TabsContent>
     </Tabs>
   );
 }
 
-function ReportsOnRequest({ period, isPublic, onToast, linkedJobId }: ReportsPageProps & { linkedJobId: string }) {
+interface ReportsOnRequestProps extends ReportsPageProps {
+  highlightedJobId: string;
+  onHighlight: (jobId: string) => void;
+}
+
+function ReportsOnRequest({ period, isPublic, onToast, highlightedJobId, onHighlight }: ReportsOnRequestProps) {
   const queryClient = useQueryClient();
   const provincesQuery = useRegions({ level: "province" });
   const [revenueTypes, setRevenueTypes] = useRevenueTypeFilter();
@@ -96,9 +104,8 @@ function ReportsOnRequest({ period, isPublic, onToast, linkedJobId }: ReportsPag
   }, [period]);
 
   const reportJobsQuery = useReportJobs({ enabled: !isPublic });
-  const [highlightedJobId, setHighlightedJobId] = useState<string | null>(linkedJobId || null);
   const onReportQueued = (job: ReportJob) => {
-    setHighlightedJobId(job.jobId);
+    onHighlight(job.jobId);
     onToast?.("success", "Laporan dimasukkan ke antrean");
     void queryClient.invalidateQueries({ queryKey: ["report-jobs"] });
   };
@@ -107,7 +114,7 @@ function ReportsOnRequest({ period, isPublic, onToast, linkedJobId }: ReportsPag
     onSuccess: onReportQueued
   });
   const regenerateMutation = useMutation({
-    mutationFn: (job: ReportJob) => apiClient.createReport(reportRequestFromJob(job)),
+    mutationFn: (job: ReportJob) => apiClient.repeatReport(job.jobId),
     onSuccess: onReportQueued,
     onError: (error) => onToast?.("error", errorText(error, "Gagal membuat ulang laporan."))
   });

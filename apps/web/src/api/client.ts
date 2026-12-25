@@ -15,6 +15,7 @@ import type { ReportSchedule, ReportScheduleInput, ReportScheduleList } from "..
 import type { FiscalRule, FiscalRuleInput, FiscalRulePreview } from "../types/fiscal-rule";
 import type { ChoroplethResponse } from "../types/geo";
 import type { DataFreshness, SystemHealth, SystemHealthCheck } from "../types/meta";
+import type { FailedWork, FailedWorkList } from "../types/failed-work";
 import type { SavedView, SavedViewChange, SavedViewInput, SavedViewPage } from "../types/saved-view";
 import type { MeResponse } from "../types/scope";
 import type { Region } from "../types/region";
@@ -496,6 +497,22 @@ export const apiClient = {
       headers,
       body: JSON.stringify(payload)
     }).then((res) => res.data);
+  },
+  listFailedWork() {
+    return fetchJson<FailedWorkList>(buildUrl("/failed-work"));
+  },
+  async retryFailedWork({ kind, id }: Pick<FailedWork, "kind" | "id">) {
+    await sendAccountRequest("POST", `/failed-work/${kind}/${encodeURIComponent(id)}/retry`, undefined, true);
+  },
+  retryAllFailedWork() {
+    return accountJson<{ started: number }>("POST", "/failed-work/retry", undefined, true);
+  },
+  async dismissFailedWork({ kind, id }: Pick<FailedWork, "kind" | "id">) {
+    await sendAccountRequest("DELETE", `/failed-work/${kind}/${encodeURIComponent(id)}`, undefined, true);
+  },
+  /** The same report again, with today's figures. */
+  repeatReport(jobId: string) {
+    return accountJson<ReportJob>("POST", `/reports/${encodeURIComponent(jobId)}/repeat`, undefined, true);
   },
   listUploads(options?: RequestOptions) {
     const url = buildUrl("/uploads");

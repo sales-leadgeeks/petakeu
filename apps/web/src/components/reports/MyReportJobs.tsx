@@ -1,6 +1,6 @@
 import { Download, RefreshCw } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { apiClient } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
@@ -76,6 +76,16 @@ export function MyReportJobs({
     () => (filters.js === "all" ? (jobs ?? []) : (jobs ?? []).filter((job) => job.status === filters.js)),
     [jobs, filters.js]
   );
+  // Bring the report that is pointed out into view, once per report: whatever the filter or page, and however far down.
+  const shown = useRef<string | null>(null);
+  const highlightedRow = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    const index = jobs?.findIndex((job) => job.jobId === highlightedJobId) ?? -1;
+    if (index < 0 || shown.current === highlightedJobId) return;
+    shown.current = highlightedJobId ?? null;
+    setFilters({ js: "all", jp: Math.floor(index / PAGE_SIZE) + 1 });
+    requestAnimationFrame(() => highlightedRow.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }));
+  }, [jobs, highlightedJobId, setFilters]);
   const page = paginate(filtered, filters.jp, PAGE_SIZE);
   const visibleJobs = page.rows;
 
@@ -128,6 +138,7 @@ export function MyReportJobs({
                     key={job.jobId}
                     data-testid="report-job-row"
                     data-status={status}
+                    ref={highlighted ? highlightedRow : undefined}
                     aria-current={highlighted ? "true" : undefined}
                     className={highlighted ? "bg-emerald-50/70" : "hover:bg-slate-50"}
                   >

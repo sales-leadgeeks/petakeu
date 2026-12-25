@@ -6,11 +6,12 @@ import type { ReportSchedule, ReportScheduleInput } from "../types/report-schedu
 
 /** Mock of `/report-schedules`: operators see their own, administrators everyone's. */
 
-let schedules: ReportSchedule[] = [];
+type StoredSchedule = ReportSchedule & { ownerEmail: string };
+let schedules: StoredSchedule[] = [];
 let sequence = 0;
 
 /** Test helper. */
-export function resetReportSchedules(seed: ReportSchedule[] = []): void {
+export function resetReportSchedules(seed: StoredSchedule[] = []): void {
   schedules = seed;
 }
 
@@ -31,7 +32,8 @@ function refusal(input: ReportScheduleInput, own: string): string | null {
   return wrong.length > 0 ? `Alamat ${wrong.join(", ")} tidak termasuk domain yang diizinkan (${DOMAINS.join(", ")})` : null;
 }
 
-export const reportScheduleHandlers = ["/api", "/api/v1"].flatMap((prefix) => {
+/** `makeReport` puts the report of a run on the list, and answers its id. */
+export const reportScheduleHandlers = (makeReport: (request: Request, schedule: ReportSchedule) => string) => ["/api", "/api/v1"].flatMap((prefix) => {
   const find = (request: Request, id: unknown) => {
     const actor = actorOf(request.headers);
     return schedules.find((schedule) => schedule.id === id && (actor.role === "admin" || schedule.owner.id === actor.sub));
@@ -50,8 +52,8 @@ export const reportScheduleHandlers = ["/api", "/api/v1"].flatMap((prefix) => {
       const problem = refusal(input, actor.email);
       if (problem) return fail(400, problem);
       sequence += 1;
-      const schedule: ReportSchedule = {
-        ...input, id: `c3e00000-0000-4000-8000-${String(sequence).padStart(12, "0")}`, owner: { id: actor.sub, name: actor.name }, nextRunAt: nextRunAt(input), lastRunAt: null, lastStatus: null, lastError: null
+      const schedule: StoredSchedule = {
+        ...input, ownerEmail: actor.email, id: `c3e00000-0000-4000-8000-${String(sequence).padStart(12, "0")}`, owner: { id: actor.sub, name: actor.name }, nextRunAt: nextRunAt(input), lastRunAt: null, lastStatus: null, lastError: null
       };
       schedules = [...schedules, schedule];
       return HttpResponse.json({ data: schedule }, { status: 201 });
@@ -60,7 +62,7 @@ export const reportScheduleHandlers = ["/api", "/api/v1"].flatMap((prefix) => {
       const existing = find(request, params.id);
       if (!existing) return fail(404, "Jadwal laporan tidak ditemukan");
       const input = (await request.clone().json()) as ReportScheduleInput;
-      const problem = refusal(input, actorOf(request.headers).email);
+      const problem = refusal(input, existing.ownerEmail);
       if (problem) return fail(400, problem);
       const updated = { ...existing, ...input, nextRunAt: nextRunAt(input) };
       schedules = schedules.map((schedule) => (schedule.id === existing.id ? updated : schedule));
@@ -75,7 +77,7 @@ export const reportScheduleHandlers = ["/api", "/api/v1"].flatMap((prefix) => {
       const existing = find(request, params.id);
       if (!existing) return fail(404, "Jadwal laporan tidak ditemukan");
       schedules = schedules.map((schedule) => (schedule.id === existing.id ? { ...schedule, lastRunAt: new Date().toISOString(), lastStatus: "running" } : schedule));
-      return HttpResponse.json({ data: { reportId: crypto.randomUUID() } }, { status: 202 });
+      return HttpResponse.json({ data: { reportId: makeReport(request, existing) } }, { status: 202 });
     })
   ];
 });
