@@ -48,7 +48,7 @@ export function FiscalRankingPanel({ status, onRetry, analytics, periodLabel }: 
     <div className={`${PANEL_CARD} space-y-4`}>
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 font-['Outfit'] dark:text-slate-100">Peringkat Realisasi Penerimaan (FiscalView)</h2>
+          <h2 className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">Peringkat Realisasi Penerimaan (FiscalView)</h2>
           <p className="text-xs text-slate-500 font-medium dark:text-slate-400">Realisasi bruto dan target per kabupaten/kota, {periodLabel}.</p>
         </div>
         <span className="shrink-0 text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">

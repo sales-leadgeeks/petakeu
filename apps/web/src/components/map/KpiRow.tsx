@@ -7,7 +7,7 @@ import type { ChoroplethResponse } from "../../types/geo";
 
 const CARD = "rounded-[24px] p-3 sm:p-5 flex flex-col justify-between space-y-3 sm:space-y-4";
 const LIGHT_CARD = `${CARD} bg-white border border-slate-100 shadow-xs hover:shadow-md transition dark:border-slate-800 dark:bg-slate-900`;
-const VALUE = "text-xl sm:text-3xl font-extrabold tracking-tight font-['Outfit'] tabular-nums";
+const VALUE = "text-xl sm:text-3xl font-extrabold tracking-tight font-heading tabular-nums";
 const PILL = "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold";
 
 interface KpiRowProps {

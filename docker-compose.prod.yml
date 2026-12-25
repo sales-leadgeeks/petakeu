@@ -102,6 +102,10 @@ services:
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-petakeu-api}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       CORS_ORIGIN: ${CORS_ORIGIN:-}
+      # Caddy in the web container is the one proxy in front.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      RATE_LIMIT_FACTOR: ${RATE_LIMIT_FACTOR:-1}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -109,8 +113,9 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-    ports:
-      - "4000:4000"
+    # Reached through the web container only; anyone else could invent visitor addresses.
+    expose:
+      - "4000"
     restart: unless-stopped
     deploy:
       resources:
@@ -124,8 +129,16 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-https://api.petakeu.go.id/api}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
         VITE_PUBLIC_MODE: ${VITE_PUBLIC_MODE:-false}
+    environment:
+      # A host name such as petakeu.example.go.id turns on HTTPS with a certificate of its own.
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      API_UPSTREAM: api:4000
+      CSP_IMG_SOURCES: ${CSP_IMG_SOURCES:-}
+      CSP_CONNECT_SOURCES: ${CSP_CONNECT_SOURCES:-}
+    volumes:
+      - caddy-data:/data
     ports:
       - "80:80"
       - "443:443"
@@ -143,6 +156,7 @@ volumes:
   postgres-data:
   redis-data:
   minio-data:
+  caddy-data:
 
 networks:
   default:

@@ -14,7 +14,7 @@ interface DataStatusPanelProps {
 }
 
 const ROW = "flex justify-between items-center gap-2 text-xs border-b border-emerald-700/60 pb-1.5 last:border-b-0 last:pb-0";
-const VALUE = "font-bold text-white font-['JetBrains_Mono'] text-right";
+const VALUE = "font-bold text-white font-mono text-right";
 
 export function DataStatusPanel({ periodLabel, totals, dataUpdatedAt, onReload }: DataStatusPanelProps) {
   return (

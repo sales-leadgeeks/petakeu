@@ -24,7 +24,7 @@ export function LeaguePanel({ status, onRetry, league }: { status: MapStatus; on
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Trophy className="h-5 w-5 text-amber-500" aria-hidden="true" />
-          <h2 className="text-lg font-bold text-slate-900 font-['Outfit'] dark:text-slate-100">RankFin Liga</h2>
+          <h2 className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">RankFin Liga</h2>
         </div>
         {status === "success" && league.data && (
           <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-extrabold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
@@ -37,7 +37,7 @@ export function LeaguePanel({ status, onRetry, league }: { status: MapStatus; on
           {items.length === 0 && <PanelMessage>Belum ada peringkat untuk periode ini.</PanelMessage>}
           {items.slice(0, ROW_LIMIT).map((item) => (
             <div key={item.regionId} className={`p-3 rounded-2xl border space-y-1 ${TIER_STYLES[item.tier].card}`}>
-              <span className={`text-[10px] font-extrabold uppercase font-['Outfit'] ${TIER_STYLES[item.tier].label}`}>
+              <span className={`text-[10px] font-extrabold uppercase font-heading ${TIER_STYLES[item.tier].label}`}>
                 #{item.rank} · {LEAGUE_TIER_LABELS[item.tier]}
               </span>
               <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">{item.regionName}</h3>

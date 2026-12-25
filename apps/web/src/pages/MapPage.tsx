@@ -21,6 +21,7 @@ import { useLeague, useWatchlist } from "../hooks/useMapPanels";
 import { useRegions } from "../hooks/useRegions";
 import { useAuth } from "../lib/auth";
 import { refreshRevenueQueries } from "../lib/revenue-queries";
+import { ScopeNotice } from "../components/ui/ScopeNotice";
 
 import type { LegendItem } from "../components/dashboard/LegendCard";
 import type { ClassificationMethod } from "../lib/classify";
@@ -122,9 +123,10 @@ export function MapPage({
 
   return (
     <div className="space-y-6">
+      <ScopeNotice />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight font-['Outfit'] dark:text-slate-100">Dasbor Intelijen Fiskal Daerah</h1>
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight font-heading dark:text-slate-100">Dasbor Intelijen Fiskal Daerah</h1>
           <p className="text-sm text-slate-500 font-medium mt-1 dark:text-slate-400">
             Realisasi penerimaan kabupaten/kota, bagian provinsi, dan setoran bersih {isPublic ? "dari data yang sudah dipublikasikan" : "dari unggahan yang sudah dikonfirmasi"}.
           </p>

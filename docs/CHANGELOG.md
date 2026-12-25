@@ -10,15 +10,26 @@
 - **Revenue types**: Setoran, PBB-P2, BPHTB, PKB and BBNKB in imports, targets, filters, analytics and exports.
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
+### Security
+- Requests are limited per visitor and account, uploaded workbooks are checked for what they unpack to, `/metrics` needs a token, and the public health answers no longer describe the server. See [Security](security.md).
+- The web container is now Caddy. It serves the app and passes `/api` on, obtains certificates itself, and sends a content policy without inline scripts. Fonts come from the app itself.
+- **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Set `TRUST_PROXY` (1 in the supplied Compose file), and point the site at the web container only: the API port is no longer published.
+
 ### Changed
 - **Breaking:** tokens from other issuers are no longer accepted, the server does not start without `AUTH_SECRET`, and `AUTH_DISABLED=true` is refused in production. See [ADR-013](adr/013-own-accounts-and-sessions.md).
 - Visitors without an account can open `/map` and `/about`; everything else asks them to sign in.
+- Accounts limited to some regions now see only those everywhere: map, analytics, alerts, targets and reports, with totals and ranks computed over them.
 - Approvals, uploads, notes and the audit trail show names instead of ids. "Cakupan Wilayah" is now part of "Pengguna".
 - Every page, report and export reads the same figures. Regions without a report show "Belum lapor" instead of Rp 0 and are not ranked.
 - Visitors see only published data. Signed-in users see all confirmed data, marked "Belum dipublikasikan".
-- Imports read two-line headings, year columns, stacked tables and more unit spellings, and say which columns and sheets were left out. A warning is approved by itself, never together with ones nobody saw. A saved file can be uploaded again.
+- Imports read headings of up to three lines, year columns, stacked tables, sections per type and more unit spellings. Every figure in the file is imported or named in a warning, and the file's own totals are checked. A warning is approved by itself, never together with ones nobody saw. A saved file can be uploaded again.
 - The upload template is an Excel file. Old `.xls` files are rejected with instructions.
 - API: `cut15Amount` is now `shareAmount`; `normalizedValue` and `sparkline` are gone from the choropleth; metrics that cannot be computed are `null`. See [ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md).
+
+### Fixed
+- A fiscal rule entered by mistake no longer returns when its correction ends.
+- Publishing an upload keeps its figures public even while a correction is being saved, and respects locks on every month in the file.
+- Operators limited to some regions can leave out the other rows of a file and submit the rest.
 
 ## 2026-08-12
 ### Added

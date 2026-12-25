@@ -44,7 +44,7 @@ export function LegendCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
         <div className="flex items-center gap-2">
           <Layers className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-          <p className="text-xs font-black uppercase tracking-wider text-slate-800 font-['Outfit'] dark:text-slate-100">{classification === "jenks" ? "Skala Jenks Pendapatan" : "Skala Kuantil Pendapatan"}</p>
+          <p className="text-xs font-black uppercase tracking-wider text-slate-800 font-heading dark:text-slate-100">{classification === "jenks" ? "Skala Jenks Pendapatan" : "Skala Kuantil Pendapatan"}</p>
         </div>
         <div className="flex items-center gap-2">
           {onClassificationChange && (
@@ -96,7 +96,7 @@ export function LegendCard({
                       }}
                       aria-hidden
                     />
-                    <span className="tracking-tight truncate font-['JetBrains_Mono'] text-[11px]">{item.label}</span>
+                    <span className="tracking-tight truncate font-mono text-[11px]">{item.label}</span>
                   </div>
                   {item.classIndex !== null && (
                     <span className="text-[10px] font-extrabold font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">

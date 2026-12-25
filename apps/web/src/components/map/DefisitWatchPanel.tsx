@@ -29,7 +29,7 @@ export function DefisitWatchPanel({ status, onRetry, watchlist, onOpenDetails }:
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <AlertTriangle className="h-5 w-5 text-amber-500" aria-hidden="true" />
-          <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-['Outfit'] dark:text-slate-100">DefisitWatch</h2>
+          <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-heading dark:text-slate-100">DefisitWatch</h2>
         </div>
         {status === "success" && watchlist.data && (
           <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">

@@ -15,7 +15,7 @@ export function AuthLayout({ title, intro, children }: { title: string; intro?: 
           <MapIcon className="h-5 w-5" aria-hidden="true" />
         </span>
         <span className="flex flex-col">
-          <span className="text-xl font-bold tracking-tight font-['Outfit']">PETAKEU</span>
+          <span className="text-xl font-bold tracking-tight font-heading">PETAKEU</span>
           <span className="text-xs text-slate-500 dark:text-slate-400">Pendapatan daerah dalam satu peta</span>
         </span>
       </Link>

@@ -17,8 +17,8 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `STORAGE_REPORTS_BUCKET` | No | `reports` | MinIO/S3 bucket name for generated reports (PDF/Excel) |
 | `STORAGE_ENDPOINT` | **Yes** (prod) | `http://localhost:9000` | MinIO/S3 endpoint URL |
 | `STORAGE_PUBLIC_ENDPOINT` | No | `STORAGE_ENDPOINT` | Browser-reachable storage URL used to sign download links, when it differs from the internal `STORAGE_ENDPOINT` |
-| `STORAGE_ACCESS_KEY` | **Yes** (prod) | `admin` | MinIO/S3 access key |
-| `STORAGE_SECRET_KEY` | **Yes** (prod) | `password123` | MinIO/S3 secret key |
+| `STORAGE_ACCESS_KEY` | **Yes** (prod) | `admin` in development | MinIO/S3 access key |
+| `STORAGE_SECRET_KEY` | **Yes** (prod) | `password123` in development | MinIO/S3 secret key. Production refuses well-known passwords, for the database too |
 | `STORAGE_REGION` | No | `us-east-1` | S3 region (required for AWS S3) |
 | `AUTH_SECRET` | **Yes** | — | Signs access tokens, at least 32 characters. The server does not start without it, unless `AUTH_DISABLED=true`. To replace it, move the old value to `AUTH_SECRET_PREVIOUS` and restart. Generate: `openssl rand -base64 48` |
 | `AUTH_SECRET_PREVIOUS` | No | — | The former `AUTH_SECRET`, accepted while you replace it. At start the server moves authenticator secrets to the new one; remove this variable after a day. Without this step, people with an authenticator app need a recovery code or a reset. If the old secret leaked, remove it right after the first start |
@@ -31,6 +31,9 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `MAP_TILE_KEY` | No | — | Mapbox/Carto API key for custom map tiles |
 | `LOG_LEVEL` | No | `debug` | Log level (`debug`, `info`, `warn`, `error`) |
 | `CORS_ORIGIN` | No | — | More addresses whose pages may use the API, separated by commas. The address in `APP_PUBLIC_URL` is always allowed. Serving the API and the web app from one address needs neither |
+| `TRUST_PROXY` | With a proxy in front | — | How many proxies stand in front of the API (`1` for the supplied Compose file), or their addresses, separated by commas. Only then does `X-Forwarded-For` count. See [Security](security.md#requests) |
+| `RATE_LIMIT_FACTOR` | No | `1` | Multiplies all [request limits](security.md#requests). `0` switches them off, but not in production |
+| `METRICS_TOKEN` | For `/metrics` in production | — | Bearer token that Prometheus sends. Without it production does not serve `/metrics` |
 | `REPORT_SCHEDULE_ENABLED` | No | Enabled only with complete config | Set to `false` to disable automated report schedules. Missing schedule, SMTP, recipient, or region configuration also disables them safely. |
 | `REPORT_SCHEDULE_WEEKLY_CRON` | No | — | Optional 5-field cron expression for weekly executive PDF reports |
 | `REPORT_SCHEDULE_MONTHLY_CRON` | No | — | Optional 5-field cron expression for monthly executive PDF reports |
@@ -59,15 +62,24 @@ Complete reference for all environment variables in the Petakeu monorepo.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `VITE_API_BASE_URL` | No | `/api` | Base URL for API calls. Use full URL in production (e.g., `https://api.petakeu.go.id/api`), relative path with MSW |
+| `VITE_API_BASE_URL` | No | `/api` | Base URL for API calls. Keep it relative: the web container passes `/api` on to the server, and sign-in needs one origin |
 | `VITE_PUBLIC_MODE` | No | `false` | Enable public mode (hides detailed numbers, shows only quantile classes). Can also use `?public=1` |
 | `VITE_SCENARIO` | No | `normal` | MSW mock data scenario. Options: `normal`, `spike`, `partial` (missing, zero, unpublished and per-type data), `missing-geometry`, `empty`. Can also use `?scenario=` |
-| `VITE_MAP_TILE_URL` | No | CartoDB Dark | Custom map tile URL template |
-| `VITE_MAP_TILE_ATTRIBUTION` | No | CartoDB/OSM | Map tile attribution HTML |
+| `VITE_MAP_TILE_URL` | No | OpenStreetMap | Custom map tile URL template. Name its server in `CSP_IMG_SOURCES` as well |
+| `VITE_MAP_TILE_ATTRIBUTION` | No | OpenStreetMap | Map tile attribution HTML |
 | `VITE_MAP_TILE_URL_DARK` | No | CartoDB Dark Matter | Map tile URL template used when dark mode is active |
 | `VITE_MAP_TILE_ATTRIBUTION_DARK` | No | CartoDB/OSM | Map tile attribution HTML used when dark mode is active |
 | `VITE_ENABLE_ADMIN_DASHBOARD` | No | `true` | Show admin navigation items |
 | `VITE_ENABLE_REPORTS` | No | `true` | Enable reports feature |
+
+The web container (Caddy) reads these when it starts:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SITE_ADDRESS` | `:80` | Host name of the site, e.g. `petakeu.contoh.go.id`. With one, Caddy serves HTTPS and obtains the certificate itself |
+| `API_UPSTREAM` | `api:4000` | Where `/api` goes |
+| `CSP_IMG_SOURCES` | OpenStreetMap and CARTO | Servers that images and map tiles may come from, separated by spaces |
+| `CSP_CONNECT_SOURCES` | — | More servers that the app may call |
 
 ---
 
@@ -109,12 +121,13 @@ Before deploying to production, ensure all **required** variables are set:
 - [ ] `AUTH_SECRET` - Strong JWT secret (generate with `openssl rand -base64 32`)
 - [ ] `NODE_ENV=production`
 - [ ] `LOG_LEVEL=info` or `warn`
+- [ ] `APP_PUBLIC_URL` - Address of the web app, with `https://`
+- [ ] `TRUST_PROXY` - `1` with the supplied Compose file
 - [ ] `CORS_ORIGIN` - Only when more than one address serves the web app
 
 ### Web (Required for Production)
-- [ ] `VITE_API_BASE_URL` - Full production API URL
-- [ ] `VITE_PUBLIC_MODE` - Set based on deployment type
-- [ ] `VITE_MAP_TILE_KEY` - If using paid map tiles
+- [ ] `SITE_ADDRESS` - Host name, for HTTPS
+- [ ] `VITE_MAP_TILE_URL` and `CSP_IMG_SOURCES` - If using other map tiles
 
 ---
 

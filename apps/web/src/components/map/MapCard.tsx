@@ -99,7 +99,7 @@ export function MapCard({
     <div className={`${PANEL_CARD} space-y-4 order-first lg:order-none`} data-testid="map-card">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 font-['Outfit'] dark:text-slate-100">Peta Panas Realisasi Spasial</h2>
+          <h2 className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">Peta Panas Realisasi Spasial</h2>
           <p className="text-xs text-slate-500 font-medium dark:text-slate-400">
             Kelas {classificationLabel.toLowerCase()} realisasi per kabupaten/kota, {periodLabel}.
           </p>

@@ -47,7 +47,7 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
         {!collapsed && (
           <div className="flex flex-col">
             <div className="flex items-center gap-1.5">
-              <span className="text-xl font-bold tracking-tight text-slate-900 font-['Outfit'] dark:text-slate-100">PETAKEU</span>
+              <span className="text-xl font-bold tracking-tight text-slate-900 font-heading dark:text-slate-100">PETAKEU</span>
               <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-extrabold text-emerald-800 border border-emerald-200 dark:border-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
                 GOVTECH
               </span>
@@ -62,7 +62,7 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
         {/* MODUL ANALISIS Section */}
         <div className="space-y-1">
           {!collapsed && (
-            <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 font-['Outfit'] dark:text-slate-500">
+            <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 font-heading dark:text-slate-500">
               MODUL ANALISIS
             </div>
           )}
@@ -113,7 +113,7 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
         {/* ALAT & PENGOLAHAN DATA Section */}
         <div className="space-y-1 pt-3 border-t border-slate-100 dark:border-slate-800">
           {!collapsed && (
-            <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 font-['Outfit'] dark:text-slate-500">
+            <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400 font-heading dark:text-slate-500">
               PENGOLAHAN DATA
             </div>
           )}
@@ -162,7 +162,7 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
               <HeartPulse className="h-5 w-5 text-emerald-300" aria-hidden="true" />
             </div>
             <div>
-              <h4 className="text-xs font-bold leading-tight font-['Outfit']">Kesehatan Sistem</h4>
+              <h4 className="text-xs font-bold leading-tight font-heading">Kesehatan Sistem</h4>
               <p className="text-[11px] text-emerald-100/80 mt-0.5">Basis data, Redis, penyimpanan &amp; antrean pekerjaan.</p>
             </div>
             <SystemStatus onShowDetails={() => onSelect("about")} />

@@ -17,8 +17,8 @@ export function AboutPage() {
             <Sparkles className="h-6 w-6" />
           </div>
           <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 font-['Outfit']">Platform Internal</span>
-            <h2 className="text-2xl font-bold text-slate-900 font-['Outfit']">Petakeu — Intelijen Pendapatan Daerah</h2>
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 font-heading">Platform Internal</span>
+            <h2 className="text-2xl font-bold text-slate-900 font-heading">Petakeu — Intelijen Pendapatan Daerah</h2>
           </div>
         </div>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
@@ -40,7 +40,7 @@ export function AboutPage() {
                   <Icon className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-800 font-['Outfit']">{tech.title}</h3>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-800 font-heading">{tech.title}</h3>
                   <p className="mt-1 text-sm font-bold text-slate-900">{tech.detail}</p>
                 </div>
               </div>
@@ -54,7 +54,7 @@ export function AboutPage() {
         <div className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs transition hover:shadow-md">
           <div className="flex items-center gap-2.5 mb-3">
             <ShieldCheck className="h-5 w-5 text-emerald-600" />
-            <h3 className="text-base font-bold text-slate-900 font-['Outfit']">Transparansi Basis Data Spasial</h3>
+            <h3 className="text-base font-bold text-slate-900 font-heading">Transparansi Basis Data Spasial</h3>
           </div>
           <p className="text-xs text-slate-500 leading-relaxed">
             Data spasial PostGIS terintegrasi dengan materialized view untuk agregasi anggaran yang konsisten
@@ -65,7 +65,7 @@ export function AboutPage() {
         <div className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs transition hover:shadow-md">
           <div className="flex items-center gap-2.5 mb-3">
             <CheckCircle2 className="h-5 w-5 text-cyan-600" />
-            <h3 className="text-base font-bold text-slate-900 font-['Outfit']">Otomasi Validasi & Bagi Hasil</h3>
+            <h3 className="text-base font-bold text-slate-900 font-heading">Otomasi Validasi & Bagi Hasil</h3>
           </div>
           <p className="text-xs text-slate-500 leading-relaxed">
             Setiap berkas Excel diperiksa baris demi baris sebelum disimpan. Bagian provinsi dan setoran bersih dihitung menurut
@@ -75,7 +75,7 @@ export function AboutPage() {
       </div>
 
       <section className="rounded-[24px] border border-slate-100 bg-white p-6 text-sm leading-relaxed text-slate-600 shadow-xs" aria-labelledby="sumber-data-title">
-        <h2 id="sumber-data-title" className="text-base font-bold text-slate-900 font-['Outfit']">Sumber batas wilayah</h2>
+        <h2 id="sumber-data-title" className="text-base font-bold text-slate-900 font-heading">Sumber batas wilayah</h2>
         <p className="mt-2">
           Batas 514 kabupaten/kota berasal dari{" "}
           <a className="font-semibold text-emerald-700 underline" href="https://data.humdata.org/dataset/cod-ab-idn">

@@ -88,8 +88,8 @@ function tooltipHtml(region: RegionStat, isPublic: boolean): string {
   const value = !region.reported ? missingLabel(isPublic) : !isPublic && region.value !== null ? formatCurrency(region.value) : region.classLabel;
   const note = region.unpublished ? UNPUBLISHED_LABEL : region.reported ? "Klik untuk memilih wilayah" : "Tidak ada laporan pada periode ini";
   return `<div class="p-1.5">
-    <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-['Outfit']">${escapeHtml(region.name)}</div>
-    <div class="text-sm font-extrabold text-slate-900 font-['JetBrains_Mono'] mt-0.5">${escapeHtml(value)}</div>
+    <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-heading">${escapeHtml(region.name)}</div>
+    <div class="text-sm font-extrabold text-slate-900 font-mono mt-0.5">${escapeHtml(value)}</div>
     <div class="text-[10px] text-slate-500 mt-1 border-t border-slate-200 pt-1">${escapeHtml(note)}</div>
   </div>`;
 }

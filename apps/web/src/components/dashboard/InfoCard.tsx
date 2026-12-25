@@ -34,8 +34,8 @@ export function InfoCard({ region, restricted = false }: InfoCardProps) {
             <Building2 className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 font-['Outfit'] dark:text-emerald-400">Wilayah Dipilih</p>
-            <h2 className="text-base font-black tracking-tight text-slate-900 font-['Outfit'] truncate dark:text-slate-100" title={region?.name}>{region?.name ?? "—"}</h2>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 font-heading dark:text-emerald-400">Wilayah Dipilih</p>
+            <h2 className="text-base font-black tracking-tight text-slate-900 font-heading truncate dark:text-slate-100" title={region?.name}>{region?.name ?? "—"}</h2>
           </div>
         </div>
         <button
@@ -54,17 +54,17 @@ export function InfoCard({ region, restricted = false }: InfoCardProps) {
           <dl className="mt-4 space-y-2.5" data-testid="region-info">
             <div className="rounded-2xl border border-slate-100 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-800/60">
               <dt className="text-[10px] font-bold text-slate-500 uppercase tracking-wider dark:text-slate-400">Realisasi bruto</dt>
-              <dd className="mt-1 text-lg font-black text-slate-900 tracking-tight font-['JetBrains_Mono'] tabular-nums dark:text-slate-100">{amountText(region?.value ?? null)}</dd>
+              <dd className="mt-1 text-lg font-black text-slate-900 tracking-tight font-mono tabular-nums dark:text-slate-100">{amountText(region?.value ?? null)}</dd>
             </div>
             {region?.reported && !restricted && (
               <>
                 <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 px-3 py-2 dark:border-amber-800 dark:bg-amber-950/30">
                   <dt className="text-[10px] font-bold text-amber-800 dark:text-amber-300">Bagian provinsi{portionText(region.shareAmount)}</dt>
-                  <dd className="text-xs font-bold text-amber-900 font-['JetBrains_Mono'] dark:text-amber-200">{amountText(region.shareAmount)}</dd>
+                  <dd className="text-xs font-bold text-amber-900 font-mono dark:text-amber-200">{amountText(region.shareAmount)}</dd>
                 </div>
                 <div className="rounded-2xl border border-cyan-200/80 bg-cyan-50/60 px-3 py-2 dark:border-cyan-800 dark:bg-cyan-950/30">
                   <dt className="text-[10px] font-bold text-cyan-800 dark:text-cyan-300">Setoran bersih{portionText(region.netAmount)}</dt>
-                  <dd className="text-xs font-bold text-cyan-900 font-['JetBrains_Mono'] dark:text-cyan-200">{amountText(region.netAmount)}</dd>
+                  <dd className="text-xs font-bold text-cyan-900 font-mono dark:text-cyan-200">{amountText(region.netAmount)}</dd>
                 </div>
               </>
             )}

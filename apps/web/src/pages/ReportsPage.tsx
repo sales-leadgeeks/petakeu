@@ -5,6 +5,7 @@ import { Download, MapPin, BarChart3 } from "lucide-react";
 import { sortRows, useSortState } from "../lib/table";
 import { SortableHeader } from "../components/ui/SortableHeader";
 import { Rupiah } from "../components/ui/Rupiah";
+import { ScopeNotice } from "../components/ui/ScopeNotice";
 import { ProvinceMultiSelect } from "../components/reports/ProvinceMultiSelect";
 import { apiClient } from "../api/client";
 import { RevenueTypeSelect } from "../components/ui/RevenueTypeSelect";
@@ -150,6 +151,7 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-12">
+      <ScopeNotice />
       <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs" aria-labelledby="report-builder-title">
         <div className="flex items-start justify-between gap-4">
           <div><p className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700">Generator laporan</p><h2 id="report-builder-title" className="mt-1 text-xl font-bold text-slate-900">Buat laporan terarah</h2><p className="mt-1 text-xs text-slate-500">Pilih rentang, provinsi, metrik peringkat, dan basis nominal untuk PDF atau Excel.</p></div>
@@ -187,8 +189,8 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
               <BarChart3 className="h-6 w-6" />
             </div>
             <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 font-['Outfit']">Analitik Eksekutif</span>
-              <h2 className="text-xl font-bold text-slate-900 font-['Outfit']">Ringkasan Pendapatan</h2>
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 font-heading">Analitik Eksekutif</span>
+              <h2 className="text-xl font-bold text-slate-900 font-heading">Ringkasan Pendapatan</h2>
               <p className="mt-0.5 text-xs font-medium text-slate-500">
                 Angka bulan terpilih dari unggahan yang sudah dikonfirmasi{kpis && kpis.unpublishedRegencies > 0 ? `; ${formatNumber(kpis.unpublishedRegencies)} wilayah belum dipublikasikan` : ""}.
               </p>
@@ -216,9 +218,9 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
             className="group rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs transition-all duration-300 hover:shadow-md"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 font-['Outfit']">{metric.title}</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 font-heading">{metric.title}</span>
             </div>
-            <div className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900 font-['Outfit']">
+            <div className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900 font-heading">
               {metric.value}
             </div>
 
@@ -235,7 +237,7 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
                 <MapPin className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <h3 id="province-breakdown-title" className="text-lg font-bold text-slate-900 font-['Outfit']">Rincian Realisasi Pendapatan Per Provinsi</h3>
+                <h3 id="province-breakdown-title" className="text-lg font-bold text-slate-900 font-heading">Rincian Realisasi Pendapatan Per Provinsi</h3>
                 <p className="text-xs text-slate-500">Total bruto, bagian provinsi, dan setoran bersih dari kabupaten/kota yang melapor</p>
               </div>
             </div>

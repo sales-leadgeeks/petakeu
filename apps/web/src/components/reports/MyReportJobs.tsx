@@ -72,7 +72,7 @@ export function MyReportJobs({
   return (
     <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs" aria-labelledby="my-reports-title">
       <div className="mb-4">
-        <h3 id="my-reports-title" className="text-lg font-bold text-slate-900 font-['Outfit']">Laporan saya</h3>
+        <h3 id="my-reports-title" className="text-lg font-bold text-slate-900 font-heading">Laporan saya</h3>
         <p className="text-xs text-slate-500">Status diperbarui otomatis selama ada laporan yang sedang diproses. Menampilkan 100 pekerjaan terbaru.</p>
       </div>
       <label className="mb-3 inline-flex items-center gap-2 text-xs font-bold text-slate-700">

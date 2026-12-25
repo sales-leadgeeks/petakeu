@@ -2,6 +2,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-heading: "Outfit Variable", "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --color-brand-primary: #044e3a;
   --color-brand-primary-hover: #066149;
   --color-brand-primary-active: #033b2c;
@@ -57,7 +60,7 @@
 body {
   background-color: var(--color-bg);
   color: #1f2937;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: var(--font-sans);
   overflow-x: hidden;
 }
 
@@ -143,7 +146,7 @@ body {
 /* Leaflet Overrides for Donezo Light Map Theme */
 .leaflet-container {
   background: #f8fafc !important;
-  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  font-family: var(--font-sans) !important;
 }
 
 .leaflet-popup-content-wrapper {

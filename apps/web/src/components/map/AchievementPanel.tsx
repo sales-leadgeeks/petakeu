@@ -18,7 +18,7 @@ export function AchievementPanel({ status, onRetry, analytics, periodLabel }: Ac
   return (
     <div className={`${PANEL_CARD} flex flex-col items-center text-center justify-between space-y-4`}>
       <div className="w-full text-left">
-        <h2 className="text-lg font-bold text-slate-900 font-['Outfit'] dark:text-slate-100">Capaian Realisasi Bulan Ini</h2>
+        <h2 className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">Capaian Realisasi Bulan Ini</h2>
         <p className="text-xs text-slate-500 font-medium dark:text-slate-400">Realisasi dibanding target, {periodLabel}</p>
       </div>
       <PanelBody status={status} onRetry={onRetry} query={analytics}>
@@ -29,7 +29,7 @@ export function AchievementPanel({ status, onRetry, analytics, periodLabel }: Ac
               <path d={gaugeArcPath(achievement)} fill="none" stroke="var(--color-brand-primary)" strokeWidth="12" strokeLinecap="round" />
             )}
           </svg>
-          <span className="-mt-7 text-3xl font-extrabold text-slate-900 tracking-tight font-['Outfit'] tabular-nums dark:text-slate-100" data-testid="gauge-value">
+          <span className="-mt-7 text-3xl font-extrabold text-slate-900 tracking-tight font-heading tabular-nums dark:text-slate-100" data-testid="gauge-value">
             {formatPercent(achievement)}
           </span>
           <p className="text-[11px] text-slate-500 font-semibold dark:text-slate-400">
