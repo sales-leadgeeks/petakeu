@@ -110,8 +110,9 @@ test.describe("R5 routed shell and responsive release gates", () => {
         page.evaluate(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       )
       .toBe(true);
-    const motionDurations = await page.locator("body *").evaluateAll((elements) =>
-      elements.map((element) => {
+    // In one go: an element that is replaced in between has no style any more.
+    const motionDurations = await page.evaluate(() =>
+      [...document.querySelectorAll("body *")].map((element) => {
         const style = getComputedStyle(element);
         const toMilliseconds = (value: string) => {
           const first = value.split(",")[0]?.trim() ?? "0s";

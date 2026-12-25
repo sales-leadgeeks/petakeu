@@ -95,6 +95,42 @@ function WatchZoom({ onClose }: { onClose: () => void }) {
   return null;
 }
 
+const HINT_MS = 1_500;
+
+/**
+ * The map is in the middle of a page that scrolls. A wheel or a finger that
+ * passes over it moves the page; with Ctrl, or two fingers, it moves the map.
+ */
+function CooperativeGestures() {
+  const map = useMap();
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    // Before Leaflet's own listener, which sits on the container. Not passive, or the browser would not let that one keep the page still.
+    const outside = map.getContainer().parentElement;
+    if (!outside) return;
+    let timer = 0;
+    const onWheel = (event: WheelEvent) => {
+      // A pinch on a touchpad arrives as a wheel with Ctrl.
+      const meant = event.ctrlKey || event.metaKey;
+      if (meant) map.scrollWheelZoom.enable();
+      else map.scrollWheelZoom.disable();
+      setHint(!meant);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setHint(false), HINT_MS);
+    };
+    outside.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => {
+      window.clearTimeout(timer);
+      outside.removeEventListener("wheel", onWheel, { capture: true });
+    };
+  }, [map]);
+  return hint ? (
+    <div className="pointer-events-none absolute inset-x-0 bottom-8 z-[1000] flex justify-center" aria-hidden="true">
+      <span className="rounded-full bg-slate-900/85 px-4 py-2 text-xs font-semibold text-white">Tahan Ctrl sambil menggulir untuk memperbesar peta</span>
+    </div>
+  ) : null;
+}
+
 function tooltipHtml(region: RegionStat, isPublic: boolean, comparison: ComparisonMode | undefined): string {
   const value = !region.reported ? missingLabel(isPublic) : !isPublic && region.value !== null ? formatCurrency(region.value) : region.classLabel;
   const note = region.unpublished
@@ -212,7 +248,8 @@ export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHigh
         </pattern>
       </defs>
     </svg>
-    <MapContainer center={DEFAULT_CENTER} zoom={DEFAULT_ZOOM} zoomSnap={0.25} zoomDelta={1} className="h-full w-full" zoomControl={false}>
+    <MapContainer center={DEFAULT_CENTER} zoom={DEFAULT_ZOOM} zoomSnap={0.25} zoomDelta={1} className="h-full w-full" zoomControl={false} scrollWheelZoom={false} dragging={!L.Browser.mobile}>
+      <CooperativeGestures />
       <ZoomControl position="topleft" zoomInTitle="Perbesar peta" zoomOutTitle="Perkecil peta" />
       <TileLayer key={tiles.url} attribution={tiles.attribution} url={tiles.url} />
       <GeoJSON

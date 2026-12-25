@@ -70,6 +70,28 @@ test.describe("Dasbor peta", () => {
     await expect(page.getByTestId("region-row").first()).toContainText("Bali");
   });
 
+  test("leaves the wheel to the page, and zooms with Ctrl", async ({ page }) => {
+    await signInAs(page, "viewer");
+    await page.goto("/map?period=2025-08");
+    await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
+    const map = page.getByTestId("map-canvas");
+    await map.scrollIntoViewIfNeeded();
+    const box = (await map.boundingBox())!;
+    const [top, zoom] = [() => page.locator("#main-content").evaluate((main) => main.scrollTop), () => page.locator(".leaflet-proxy").evaluate((element) => element.style.transform)];
+    await page.mouse.move(box.x + box.width / 2, Math.min(box.y + box.height / 2, 600));
+    const [before, scale] = [await top(), await zoom()];
+    await page.mouse.wheel(0, 200);
+    await expect.poll(top).toBeGreaterThan(before);
+    await expect(page.getByText("Tahan Ctrl sambil menggulir")).toBeVisible();
+    expect(await zoom()).toBe(scale);
+    const after = await top();
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -300);
+    await page.keyboard.up("Control");
+    await expect.poll(zoom).not.toBe(scale);
+    expect(await top()).toBe(after);
+  });
+
   test("names each change after what it is compared with, also after switching back and forth", async ({ page }) => {
     await signInAs(page, "viewer");
     await page.goto("/map?period=2025-08&view=tabel");

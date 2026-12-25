@@ -102,8 +102,10 @@ test.describe("Pemberitahuan", () => {
     await expect(card.getByRole("group")).toHaveCount(2);
     const digest = card.getByRole("group", { name: "Ringkasan peringatan harian" });
     await expect(digest.getByRole("checkbox")).toHaveCount(1);
+    // A reload would cut off a choice that is still on its way.
+    const saved = page.waitForResponse((response) => response.request().method() === "PUT" && response.url().includes("/notifications/preferences/"));
     await digest.getByLabel("Surel").check();
-    await expect(digest.getByLabel("Surel")).toBeEnabled();
+    await saved;
     await page.reload();
     await expect(digest.getByLabel("Surel")).toBeChecked();
   });

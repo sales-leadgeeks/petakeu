@@ -2,12 +2,36 @@ import AxeBuilder from "@axe-core/playwright";
 
 import { expect, signInAs, test } from "./fixtures";
 
+import type { Page } from "@playwright/test";
+
 /** What holds for each page of the app, in both themes and on a small phone. A new page belongs in this list. */
 const PAGES = [
   "/map", "/map?view=tabel", "/analytics", "/alerts", "/reports", "/reports?tab=jadwal", "/uploads", "/bantuan?panduan=admin", "/about", "/profile",
   "/admin/audit", "/admin/report-builder", "/admin/approvals", "/admin/targets", "/admin/fiscal-rules", "/admin/users", "/admin/region-aliases", "/admin/integrations", "/admin/failed-work"
 ];
 const SIGNED_OUT = ["/login", "/login/forgot"];
+
+/**
+ * With the wheel, as people do. Playwright brings whatever it clicks into view by
+ * itself, also in a box that nobody else can scroll, so no other test notices.
+ */
+async function scrollsToItsEnd(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.mouse.move(width * 0.7, height * 0.6);
+  await expect(async () => {
+    await page.mouse.wheel(0, 100_000);
+    const hidden = await page.evaluate(() => {
+      const main = document.querySelector("#main-content") ?? document.scrollingElement!;
+      const cut = [...main.querySelectorAll("*")].filter((element) => {
+        const style = getComputedStyle(element);
+        return style.overflowY === "hidden" && element.scrollHeight - element.clientHeight > 40 && element.clientHeight > 100 && !element.closest(".leaflet-container, [data-testid=template-preview]") && !element.querySelector("[data-testid=template-preview]");
+      });
+      return { below: Math.round(main.scrollHeight - main.clientHeight - main.scrollTop), cut: cut.map((element) => element.className) };
+    });
+    expect(hidden, `${width} px`).toEqual({ below: expect.any(Number) as number, cut: [] });
+    expect(hidden.below, `pixels below that cannot be reached at ${width} px`).toBeLessThanOrEqual(1);
+  }).toPass({ timeout: 10_000 });
+}
 
 test.describe("every page", () => {
   for (const path of [...PAGES, ...SIGNED_OUT]) {
@@ -37,7 +61,8 @@ test.describe("every page", () => {
           expect(light).toEqual([]);
         }
       }
-      await page.setViewportSize({ width: 360, height: 760 });
+      await scrollsToItsEnd(page, 1280, 720);
+      await scrollsToItsEnd(page, 360, 760);
       const wide = await page.evaluate(() => {
         const main = document.querySelector("main") ?? document.body;
         return main.scrollWidth - main.clientWidth;

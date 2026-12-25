@@ -4,6 +4,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParam
 import { ConnectionBanner } from "./components/dashboard/ConnectionBanner";
 import { CommandPalette } from "./components/CommandPalette";
 import { useFocusTrap } from "./hooks/useFocusTrap";
+import { usePageScroll } from "./hooks/usePageScroll";
 import { useTheme } from "./hooks/useTheme";
 import { useToast } from "./hooks/useToast";
 import { AppLayout } from "./layouts/AppLayout";
@@ -193,6 +194,8 @@ export function AppShell() {
     onEscape: () => setMobileSidebarOpen(false)
   });
 
+  usePageScroll();
+
   // Global ⌘K / Ctrl+K shortcut for Command Palette
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -259,7 +262,8 @@ export function AppShell() {
           />
         }
       >
-        <div className="relative h-full w-full overflow-hidden">
+        {/* As tall as the page: `main` around it scrolls, and nothing may be cut off here. */}
+        <div className="relative min-h-full w-full">
           {mobileSidebarOpen && (
             <button
               type="button"

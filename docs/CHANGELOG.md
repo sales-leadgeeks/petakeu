@@ -34,6 +34,9 @@
 - **Before upgrading:** `docker-compose.prod.yml` reads passwords from `secrets/` instead of variables. Run `scripts/setup-production.sh`, then put the present ones into the new files. The services `minio` and `api` with everything in it are now `storage`, `api`, `worker` and `migrate`.
 - **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Point the site at the web container only: the API port is no longer published. With a load balancer in front, name it in `TRUSTED_PROXIES`.
 
+### Fixed
+- Pages scroll with the mouse wheel and by touch. The frame around them used to cut them off. The map leaves the wheel and one finger to the page; with Ctrl or two fingers it zooms.
+
 ### Changed
 - Dark mode covers every page. Admin tables fit a phone, and every page is checked for accessibility in both themes.
 - The map takes the full width, with legend and region details beside it instead of on top of it, zoom buttons, hatching for regions without a report and colours of its own in dark mode. A reported Rp 0 has its own entry in the legend. Boundaries are loaded once instead of with every month.

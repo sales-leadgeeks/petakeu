@@ -1,6 +1,21 @@
-import { test, expect, SCREENSHOT_DIR } from "./fixtures";
+import { test, expect, SCREENSHOT_DIR, signInAs } from "./fixtures";
 import path from "path";
 
+
+test("a new page starts at its top, and going back returns to where it was left", async ({ page }) => {
+  await signInAs(page, "admin");
+  await page.goto("/bantuan");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const top = () => page.locator("#main-content").evaluate((main) => Math.round(main.scrollTop));
+  await page.mouse.move(900, 500);
+  await page.mouse.wheel(0, 700);
+  await expect.poll(top).toBe(700);
+  await page.getByRole("button", { name: "Analitik Eksekutif" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kinerja penerimaan daerah");
+  expect(await top()).toBe(0);
+  await page.goBack();
+  await expect.poll(top).toBe(700);
+});
 
 test.describe("Navigation and Page Layout Visual Tests", () => {
   test("should load Map Page by default and capture screenshot", async ({ page }, testInfo) => {

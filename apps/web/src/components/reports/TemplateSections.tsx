@@ -1,8 +1,8 @@
-import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type Announcements, type DragEndEvent, type UniqueIdentifier } from "@dnd-kit/core";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type Announcements, type DragEndEvent, type DragOverEvent, type DragStartEvent, type UniqueIdentifier } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { inputClass } from "../ui/form";
 
@@ -30,6 +30,10 @@ interface TemplateSectionsProps {
   onChange: (sections: ReportSection[]) => void;
 }
 
+/** Announced here instead, in the right moment. */
+const nothing = () => undefined;
+const SILENT: Announcements = { onDragStart: nothing, onDragOver: nothing, onDragEnd: nothing, onDragCancel: nothing };
+
 /** The parts of a report in their order: dragged with mouse, finger or keyboard, or moved with buttons. */
 export function TemplateSections({ sections, onChange }: TemplateSectionsProps) {
   const sensors = useSensors(
@@ -40,24 +44,31 @@ export function TemplateSections({ sections, onChange }: TemplateSectionsProps) 
   const place = useRef<UniqueIdentifier | null>(null);
   const titleOf = (id: unknown) => sections.find((section) => section.id === id)?.title ?? "Bagian";
   const placeOf = (id: unknown) => `posisi ${sections.findIndex((section) => section.id === id) + 1} dari ${sections.length}`;
-  const announcements: Announcements = {
-    // Not yet: the arrow keys work once the list has been measured, which the first `onDragOver` tells.
-    onDragStart: () => {
-      place.current = null;
-      return undefined;
-    },
-    // Told only when it changes, so that it does not talk over the line before.
-    onDragOver: ({ active, over }) => {
-      if (!over || over.id === place.current) return undefined;
-      const lifted = place.current === null && over.id === active.id;
-      place.current = over.id;
-      return lifted ? `${titleOf(active.id)} diangkat dari ${placeOf(active.id)}.` : `${titleOf(active.id)} sekarang di ${placeOf(over.id)}.`;
-    },
-    onDragEnd: ({ active, over }) => `${titleOf(active.id)} diletakkan${over ? ` di ${placeOf(over.id)}` : ""}.`,
-    onDragCancel: ({ active }) => `Batal memindahkan ${titleOf(active.id)}.`
+  const [message, setMessage] = useState("");
+  const timer = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  /** The library listens for the arrow keys only a moment after a section is lifted, by a timer of its own. So this waits for one more. */
+  const sayOnceKeysWork = (text: string) => {
+    timer.current = window.setTimeout(() => {
+      timer.current = window.setTimeout(() => setMessage(text));
+    });
+  };
+  const say = (text: string) => {
+    window.clearTimeout(timer.current);
+    setMessage(text);
   };
   const move = (from: number, to: number) => onChange(arrayMove(sections, from, to));
+  const onDragStart = ({ active }: DragStartEvent) => {
+    place.current = active.id;
+    sayOnceKeysWork(`${titleOf(active.id)} diangkat dari ${placeOf(active.id)}.`);
+  };
+  const onDragOver = ({ active, over }: DragOverEvent) => {
+    if (!over || over.id === place.current) return;
+    place.current = over.id;
+    say(`${titleOf(active.id)} sekarang di ${placeOf(over.id)}.`);
+  };
   const onDragEnd = ({ active, over }: DragEndEvent) => {
+    say(`${titleOf(active.id)} diletakkan${over ? ` di ${placeOf(over.id)}` : ""}.`);
     const [from, to] = [active.id, over?.id].map((id) => sections.findIndex((section) => section.id === id));
     if (to >= 0 && from !== to) move(from, to);
   };
@@ -68,9 +79,13 @@ export function TemplateSections({ sections, onChange }: TemplateSectionsProps) 
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
       onDragEnd={onDragEnd}
-      accessibility={{ announcements, screenReaderInstructions: { draggable: "Tekan spasi untuk mengangkat, panah atas atau bawah untuk memindahkan, spasi lagi untuk meletakkan, Escape untuk batal." } }}
+      onDragCancel={({ active }) => say(`Batal memindahkan ${titleOf(active.id)}.`)}
+      accessibility={{ announcements: SILENT, screenReaderInstructions: { draggable: "Tekan spasi untuk mengangkat, panah atas atau bawah untuk memindahkan, spasi lagi untuk meletakkan, Escape untuk batal." } }}
     >
+      <p role="status" aria-live="assertive" className="sr-only">{message}</p>
       <SortableContext items={sections} strategy={verticalListSortingStrategy}>
         <ol className="space-y-2">
           {sections.map((section, index) => (
