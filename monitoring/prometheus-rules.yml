@@ -76,6 +76,16 @@ groups:
           description: The log of the container backup tells why.
           runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/restore.md
 
+      # Without a first one there is nothing whose age could be told.
+      - alert: PetakeuNeverBackedUp
+        expr: absent(petakeu_backup_last_success_timestamp_seconds) and on() max(up{job="petakeu-api"}) == 1
+        for: 26h
+        labels: { severity: critical }
+        annotations:
+          summary: There is no backup yet
+          description: Petakeu has been running for a day without a good backup. The log of the container backup tells why.
+          runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/restore.md
+
       - alert: PetakeuPagesBreak
         expr: sum(increase(petakeu_client_errors_total[30m])) > 20
         for: 5m

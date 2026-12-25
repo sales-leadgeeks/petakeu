@@ -8,6 +8,8 @@
 #   petakeu-backup check             read the repository and look for damage
 #   petakeu-backup restore [ID]      replace database and files (see scripts/restore.sh)
 #   petakeu-backup auth-secret [ID]  print the AUTH_SECRET that the backup was made with
+#   petakeu-backup new-password      take /run/secrets/backup_password_new instead of the present one
+#   petakeu-backup unlock            after one was cut off
 set -eu
 
 export RESTIC_REPOSITORY="${BACKUP_REPOSITORY:-/backups}"
@@ -58,12 +60,18 @@ SQL
   cp /run/secrets/auth_secret "$WORK/data/auth_secret"
 }
 
+NOTHING_YET=77
+
 backup() {
-  restic cat config > /dev/null 2>&1 || restic init
+  # 10: there is none yet. A wrong password or a disk that is away must not look like that.
+  opened=0
+  restic cat config > /dev/null || opened=$?
+  case $opened in 0) ;; 10) restic init ;; *) return $opened ;; esac
   # A new server that is about to get its data back must not leave an empty backup as the latest one.
-  if [ "$(psql -qAt -c 'SELECT EXISTS (SELECT 1 FROM users)')" != t ]; then
+  in_use=$(psql -qAt -c 'SELECT EXISTS (SELECT 1 FROM users)')
+  if [ "$in_use" != t ]; then
     log "Nobody has an account yet, so there is nothing to back up"
-    return 0
+    exit $NOTHING_YET
   fi
   # The database first: files are written before the database mentions them, so none that it mentions is missing.
   dump
@@ -78,16 +86,26 @@ backup() {
 
 run() {
   log "Backup started"
-  # In a shell of its own, so that every failing step ends it.
-  if (flock -n 9 || { log "Another backup is running"; exit 1; }; backup) 9> "$WORK/lock"; then
-    touch "$WORK/last-success"
-    record true ""
-    log "Backup finished: $(restic snapshots --latest 1 --compact --json | sed 's/.*"short_id":"\([0-9a-f]*\)".*/\1/')"
-  else
-    record false "See the log of the container"
-    log "Backup FAILED"
-    return 1
-  fi
+  # A process of its own, not a function or a subshell: in the condition of an "if" those go on after a
+  # step that failed, whatever "set -e" says, and the backup would count as a good one.
+  result=0
+  "$0" steps 9> "$WORK/lock" || result=$?
+  case $result in
+    0)
+      touch "$WORK/last-success"
+      record true ""
+      log "Backup finished: $(restic snapshots --latest 1 --compact --json | sed 's/.*"short_id":"\([0-9a-f]*\)".*/\1/')"
+      ;;
+    "$NOTHING_YET")
+      # The container is well, but this was no backup.
+      touch "$WORK/last-success"
+      ;;
+    *)
+      record false "See the log of the container"
+      log "Backup FAILED"
+      return 1
+      ;;
+  esac
 }
 
 schedule() {
@@ -144,13 +162,25 @@ SQL
 case "${1:-schedule}" in
   schedule) schedule ;;
   run) run ;;
+  steps)
+    flock -n 9 || { log "Another backup is running"; exit 1; }
+    backup
+    ;;
   list) restic snapshots ;;
   show) show "${2:-latest}" ;;
   check) restic check --read-data ;;
   restore) restore "${2:-latest}" ;;
   auth-secret) restic dump "${2:-latest}" "$WORK/data/auth_secret" ;;
+  new-password)
+    new=/run/secrets/backup_password_new
+    [ -s "$new" ] || { echo "$new is missing or empty" >&2; exit 1; }
+    restic key passwd --new-password-file "$new"
+    RESTIC_PASSWORD_FILE=$new restic cat config > /dev/null
+    log "The backups open with the new password, and no longer with the one before"
+    ;;
+  unlock) restic unlock ;;
   *)
-    sed -n '2,11p' "$0" >&2
+    sed -n '2,13p' "$0" >&2
     exit 2
     ;;
 esac

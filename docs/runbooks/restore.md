@@ -14,7 +14,7 @@ A restore replaces **all** figures, accounts and files. The database from before
    scripts/restore.sh 1a2b3c4d
    ```
 
-   Without an ID it takes the latest. It shows what is in the backup, asks, backs up the present state, restores, compares rows and sums with the backup, and starts everything.
+   Without an ID it takes the latest. It shows what is in the backup, asks you to type `restore`, backs up the present state, restores, compares rows and sums with the backup, and starts everything.
 
 3. Sign in and look at the figures of the last month. Tell people that work since that backup must be done again.
 
@@ -44,14 +44,14 @@ You need the backups and `backup_password`. Nothing else.
 
 ## When backups fail
 
-**Alert**: `PetakeuBackupTooOld`.
+**Alerts**: `PetakeuBackupTooOld`, `PetakeuNeverBackedUp`.
 
 ```bash
 pk logs --tail 50 backup
 ```
 
 - `wrong password or no key found`: `secrets/backup_password` is not the one the repository was made with.
-- `repository is already locked`: a backup was cut off. `pk exec backup env RESTIC_REPOSITORY=/backups RESTIC_PASSWORD_FILE=/run/secrets/backup_password restic unlock`
+- `repository is already locked`: a backup was cut off. `pk exec backup petakeu-backup unlock`
 - `no space left`: [Disk full](storage-full.md).
 
 Then make one now: `pk exec backup petakeu-backup run`. Once in a while read all of it back: `pk exec backup petakeu-backup check`.

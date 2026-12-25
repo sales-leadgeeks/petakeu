@@ -10,7 +10,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile, readdir, rm } from "node:fs/promises";
+import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createEvidence } from "./lib/isolated-stack.mjs";
@@ -177,6 +177,35 @@ try {
     assert.equal(await stack.sql("SELECT bool_and(ok), COUNT(*) > 0 FROM backup_runs"), "t|t");
     const { stdout: readable } = await evidence.run("sh", ["-c", `grep -rl -e "Kota Makassar" -e "operator@contoh.go.id" "${env.BACKUP_DIR}" | wc -l`], { capture: true });
     assert.equal(readable.trim(), "0");
+  });
+
+  const wrong = path.join(evidence.dir, "wrong-password");
+  await writeFile(wrong, "not-the-password", { mode: 0o444 });
+  const inBackup = (...rest) => compose(["run", "--rm", "--no-deps", "-T", ...rest], { capture: true });
+  await check("a backup that fails, at the start or halfway, is never taken for a good one", async () => {
+    const good = await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE ok");
+    const { stdout: snapshots } = await inBackup("backup", "list");
+    for (const [what, target] of [["password", "/run/secrets/backup_password"], ["tool for the dump", "/usr/lib/postgresql/16/bin/pg_dump"]]) {
+      await assert.rejects(inBackup("--volume", `${wrong}:${target}:ro`, "backup", "run"), /Backup FAILED/, `with a wrong ${what}`);
+    }
+    assert.equal(await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE ok"), good);
+    assert.equal(await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE NOT ok"), "2");
+    assert.equal((await inBackup("backup", "list")).stdout, snapshots);
+  });
+
+  await check("the password of the backups can be replaced", async () => {
+    const present = path.join(env.SECRETS_DIR, "backup_password");
+    const next = path.join(evidence.dir, "next-password");
+    await writeFile(next, "the-next-password-of-the-backups", { mode: 0o444 });
+    const change = () => inBackup("--volume", `${next}:/run/secrets/backup_password_new:ro`, "backup", "new-password");
+    assert.match((await change()).stdout, /open with the new password/);
+    // The file still holds the one before, which opens nothing any more.
+    await assert.rejects(inBackup("backup", "list"));
+    await assert.rejects(change());
+    await rename(next, present);
+    await compose(["up", "--detach", "--force-recreate", "--no-deps", "--wait", "backup"], { logFile: "up-backup.log" });
+    const { stdout } = await compose(["exec", "-T", "backup", "petakeu-backup", "run"], { capture: true });
+    assert.match(stdout, /Backup finished: [0-9a-f]{8}/);
   });
 
   await check("an empty server with other secrets gets everything back from it", async () => {

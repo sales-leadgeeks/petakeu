@@ -78,7 +78,7 @@ They go by e-mail to `ALERT_EMAIL_TO`, through the mail server of Petakeu. Each 
 | `PetakeuSlow` | One request in twenty takes longer than 2 seconds |
 | `PetakeuQueueStuck` | A job has been waiting for 15 minutes |
 | `PetakeuFailedWork` | Something is on `/admin/failed-work` for half an hour |
-| `PetakeuBackupTooOld` | The last good backup is older than 26 hours |
+| `PetakeuBackupTooOld`, `PetakeuNeverBackedUp` | The last good backup is older than 26 hours, or there has been none in that time |
 | `PetakeuPagesBreak` | More than 20 reports from browsers in half an hour |
 | `ServerDiskAlmostFull`, `ServerMemoryLow` | Less than 15% or 10% free |
 

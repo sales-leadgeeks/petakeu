@@ -25,6 +25,7 @@
 - **Integrasi** (`/admin/integrations`): keys with which other systems read published figures, and signed calls to them when new figures are published. See [Integration API](integration-api.md).
 - **Production stack** in `docker-compose.prod.yml` with HTTPS, separate processes for requests and work, private networks, secrets in files, and nightly encrypted backups. `scripts/deploy.sh` brings a server to a version and back. See the [deployment guide](deployment-guide.md).
 - **Monitoring** as an option of the production stack: dashboard, alerts by e-mail with [runbooks](runbooks/README.md), searchable logs and traces. Pages that break in a browser say so, keep the rest of the app, and are reported without personal data. See [Errors, logs and monitoring](error-handling-observability.md).
+- **Backups**: a backup in which a step fails counts as failed. Before, only the last step decided. New: an alert when there has never been one, and `petakeu-backup new-password` and `unlock`.
 - **Outages**: the server and the workers no longer end when the database drops their connections, and a Redis that is silent costs a request half a second at most, once in five seconds.
 - **Top bar**: nothing is squeezed or cut off any more on laptops and tablets.
 - **Demo data**: `pnpm --filter @petakeu/server demo-data` fills an empty database with invented figures for all regions and 24 months, in half a minute. Every page and report then says that they are invented. It refuses production and databases with real figures.

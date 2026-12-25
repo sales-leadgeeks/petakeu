@@ -25,7 +25,8 @@ compose() { docker compose --file docker-compose.prod.yml ${ENV_FILE:+--env-file
 
 compose up --detach --wait postgres
 echo "This backup:"
-compose run --rm --no-deps -T restore show "$snapshot"
+# Without input of its own, or it takes the answer to the question below.
+compose run --rm --no-deps -T restore show "$snapshot" < /dev/null
 if [ $ask = 1 ]; then
   printf 'All figures, accounts and files are replaced with the backup "%s". Type the word "restore" to go on: ' "$snapshot"
   read -r answer

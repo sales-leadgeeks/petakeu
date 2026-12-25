@@ -35,7 +35,7 @@ async function prepare(env: EnvConfig): Promise<void> {
   await loadRegionReference();
   if (env.authSecretPrevious) {
     const resealed = { twoFactor: await resealTwoFactorSecrets(), webhooks: await resealWebhookSecrets() };
-    if (resealed.twoFactor + resealed.webhooks > 0) logger.info(resealed, 'Stored secrets moved to the new AUTH_SECRET');
+    logger.info(resealed, 'Stored secrets moved to the new AUTH_SECRET');
   }
   // The previous version may have cached answers in another shape.
   await invalidateCaches();
