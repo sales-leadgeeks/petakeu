@@ -79,7 +79,7 @@ async function getScopedFreshness(regionIds: readonly string[]): Promise<DataFre
   return { dataAsOf: toDate(rows[0]?.latest)?.toISOString() ?? null, mvRefreshedAt: await readMvRefreshedAt(), lastUploadId: null };
 }
 
-/** One upload is enough: demo data never stands next to real figures. */
+/** One upload is enough: figures that are added to invented ones are of no use as real ones either. */
 export async function hasDemoData(): Promise<boolean> {
   return ((await getPgPool().query('SELECT 1 FROM uploads WHERE created_by = $1 LIMIT 1', [DEMO_ACTOR])).rowCount ?? 0) > 0;
 }

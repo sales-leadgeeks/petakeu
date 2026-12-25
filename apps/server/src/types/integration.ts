@@ -52,8 +52,10 @@ const amounts = {
   net: amount.nullable().describe('Bruto dikurangi bagian provinsi'),
 };
 const place = { code: integrationRegion.shape.code, name: integrationRegion.shape.name, provinceCode: integrationRegion.shape.provinceCode };
+const demo = z.literal(true).optional().describe('Hanya ada bila angka di server ini dibuat-buat untuk mencoba Petakeu. Jangan disalin sebagai penerimaan');
 export const integrationRevenue = z.strictObject({
   period,
+  demo,
   regions: z.array(
     z.strictObject({
       ...place,
@@ -65,6 +67,7 @@ export const integrationRevenue = z.strictObject({
 });
 export const integrationTargets = z.strictObject({
   period,
+  demo,
   regions: z.array(z.strictObject({ ...place, target: amount.nullable().describe('null: tidak ada target'), byType: z.array(z.strictObject({ type: code('Kode jenis penerimaan', 'pkb'), target: amount })) })),
 });
 

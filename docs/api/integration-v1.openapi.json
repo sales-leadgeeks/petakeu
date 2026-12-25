@@ -689,6 +689,11 @@
             "description": "Bulan, YYYY-MM",
             "example": "2026-09"
           },
+          "demo": {
+            "description": "Hanya ada bila angka di server ini dibuat-buat untuk mencoba Petakeu. Jangan disalin sebagai penerimaan",
+            "type": "boolean",
+            "const": true
+          },
           "regions": {
             "type": "array",
             "items": {
@@ -845,6 +850,11 @@
             "pattern": "^(?:19|2\\d)\\d{2}-(?:0[1-9]|1[0-2])$",
             "description": "Bulan, YYYY-MM",
             "example": "2026-09"
+          },
+          "demo": {
+            "description": "Hanya ada bila angka di server ini dibuat-buat untuk mencoba Petakeu. Jangan disalin sebagai penerimaan",
+            "type": "boolean",
+            "const": true
           },
           "regions": {
             "type": "array",

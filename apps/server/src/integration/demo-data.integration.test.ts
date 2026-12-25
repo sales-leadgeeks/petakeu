@@ -5,9 +5,11 @@ import { getPgPool } from '../db/postgres';
 import { invalidateCaches } from '../db/redis';
 import { DEMO_ACTOR } from '../services/demo-data';
 import { getFreshness } from '../services/freshness-service';
+import { readRevenue, readTargets } from '../services/integration-service';
 import { loadReportContent } from '../services/report-content-service';
 import { closeIntegrationClients, probeIntegrationInfrastructure } from '../test-utils/integration';
 import { admin, importRows, resetRevenue } from '../test-utils/revenue-fixtures';
+import { integrationRevenue, integrationTargets } from '../types/integration';
 
 import type { IntegrationGate } from '../test-utils/integration';
 
@@ -42,6 +44,10 @@ describe('demo data', { timeout: 120_000 }, () => {
     expect(await count('revenue_targets')).toBeGreaterThan(3_000);
     // Visitors learn it too.
     for (const options of [{}, { publishedOnly: true }]) expect(await getFreshness(options)).toMatchObject({ demo: true });
+    // So do other systems, with the figures themselves.
+    const everywhere = { unrestricted: true, regionIds: [], provinceIds: [] };
+    expect(integrationRevenue.parse(await readRevenue(everywhere, { period: '2026-04' }))).toMatchObject({ demo: true });
+    expect(integrationTargets.parse(await readTargets(everywhere, { period: '2026-04' }))).toMatchObject({ demo: true });
     const { layout } = await loadReportContent({
       requested_by: DEMO_ACTOR, from: '2026-04', to: '2026-04', region_ids: [], province_ids: [], revenue_types: [], amount_basis: 'gross', ranking_criterion: 'total', report_type: 'full', template_id: null, branding: {},
     } as unknown as Parameters<typeof loadReportContent>[0]);
@@ -55,6 +61,7 @@ describe('demo data', { timeout: 120_000 }, () => {
     vi.unstubAllEnvs();
     await importRows([['Kode BPS', 'Wilayah', 'Periode', 'Nominal'], ['3319', 'Kabupaten Kudus', '2026-05', 100]], admin);
     expect(await getFreshness()).not.toHaveProperty('demo');
+    expect(await readRevenue({ unrestricted: true, regionIds: [], provinceIds: [] }, { period: '2026-05' })).not.toHaveProperty('demo');
     await expect(makeDemoData('2026-05', 1)).rejects.toThrow(/holds figures of somebody/);
     expect(await count(`uploads WHERE created_by = '${DEMO_ACTOR}'`)).toBe(0);
   });

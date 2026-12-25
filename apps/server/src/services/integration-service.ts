@@ -1,6 +1,7 @@
 import { getPgPool } from '../db/postgres';
 import { AppError } from '../utils/app-error';
 
+import { hasDemoData } from './freshness-service';
 import { SqlParams, monthlyTargetSql, regionConditionSql, typedRevenueSql, type RevenueFilter } from './revenue-read-model';
 import { assertRequestedRegions, regionScopePredicate } from './scope-service';
 
@@ -41,6 +42,9 @@ export async function listIntegrationPeriods(scope: UserScope): Promise<Integrat
   return rows.map((row) => ({ ...row, publishedAt: row.publishedAt?.toISOString() ?? null }));
 }
 
+/** Other systems copy what they read, so each answer with figures says when those are invented. */
+const demoMark = async (): Promise<{ demo?: true }> => ((await hasDemoData()) ? { demo: true } : {});
+
 /** Refuses a province outside the key's regions, in the same words as one that does not exist. */
 async function filterOf(scope: UserScope, query: FiguresQuery): Promise<RevenueFilter> {
   const filter: RevenueFilter = { publishedOnly: true, ...(scope.unrestricted ? {} : { scope: scope.regionIds }) };
@@ -73,7 +77,7 @@ export async function readRevenue(scope: UserScope, query: FiguresQuery): Promis
       GROUP BY r.id, p.code_bps ORDER BY r.code_bps`,
     params.values,
   );
-  return { period: query.period, regions: rows };
+  return { period: query.period, ...(await demoMark()), regions: rows };
 }
 
 export async function readTargets(scope: UserScope, query: FiguresQuery): Promise<IntegrationTargets> {
@@ -91,5 +95,5 @@ export async function readTargets(scope: UserScope, query: FiguresQuery): Promis
       ORDER BY r.code_bps`,
     params.values,
   );
-  return { period: query.period, regions: rows };
+  return { period: query.period, ...(await demoMark()), regions: rows };
 }
