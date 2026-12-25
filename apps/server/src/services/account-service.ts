@@ -6,14 +6,16 @@ import { AppError } from '../utils/app-error';
 import { assertStrongPassword, hashPassword, needsRehash, verifyPassword } from '../utils/password';
 import { hashSecret, newSecret } from '../utils/secure-token';
 
-import { logAudit } from './audit-service';
+import { auditAuth } from './auth-audit';
+import { NO_DEVICE, isKnownDevice } from './known-devices';
 import { clearAttempts, countAttempt } from './login-attempts';
 import { isMailConfigured, sendMail } from './mailer';
-import { endAllSessions, readPurposeToken, signPurposeToken, startSession } from './session-service';
-import { completeSignIn, continueSignIn, startSetup } from './two-factor-service';
+import { endAllSessions, lockSession, startSession } from './session-service';
+import { completeSignIn, continueSignIn, secondFactorKeys, startSetup } from './two-factor-service';
 
 import type { PoolClient } from 'pg';
 import type { AccountRole, AccountUser, AuthOptions, ClientInfo, InvitePreview, IssuedSession, SignInResult } from '../types/auth';
+import type { DeviceReader } from './known-devices';
 
 type Queryable = Pick<PoolClient, 'query'>;
 
@@ -24,6 +26,13 @@ const INVITE_LINK_DAYS = 7;
 
 export const WRONG_CREDENTIALS = 'Email atau kata sandi salah';
 const LINK_INVALID = 'Tautan ini tidak berlaku lagi. Minta tautan baru';
+
+/** Whoever makes a request about their own account. */
+export interface SignedInAccount {
+  id: string;
+  email: string;
+  sessionId?: string;
+}
 
 interface AccountRow {
   id: string;
@@ -45,46 +54,25 @@ function toUser(row: AccountRow): AccountUser {
   return { id: row.id, email: row.email, name: row.name, role: row.role };
 }
 
-function audit(event: string, userId: string | undefined, info: ClientInfo, details?: Record<string, unknown>): Promise<void> {
-  return logAudit({
-    event: `auth.${event}`,
-    action: event,
-    endpoint: '/api/auth',
-    method: 'POST',
-    user_id: userId,
-    resource: 'users',
-    resource_id: userId,
-    ip_address: info.ipAddress,
-    user_agent: info.userAgent,
-    details,
-  });
-}
-
-const DEVICE_AUDIENCE = 'device';
-const DEVICE_DAYS = 180;
-
-/**
- * Proof that someone signed in to this address from this browser before. Its
- * attempts are counted apart, so that a stranger's guesses cannot lock out the owner.
- */
-export function deviceToken(email: string): string {
-  return signPurposeToken(DEVICE_AUDIENCE, hashSecret(email), DEVICE_DAYS * 86_400);
-}
-
-function attemptKey(email: string, device: string | null): string {
-  const known = device ? readPurposeToken(DEVICE_AUDIENCE, device) : null;
-  return known && known.subject === hashSecret(email) ? hashSecret(`device:${known.id}`) : hashSecret(email);
-}
+const addressKey = (email: string) => hashSecret(email);
+const knownDeviceKey = (email: string) => hashSecret(`known:${email}`);
+/** For someone who is signed in and types the password again: strangers cannot lock that. */
+const sessionKey = (sessionId: string | undefined) => hashSecret(`session:${sessionId}`);
 
 /** Checks an address and password. Every failure looks and takes the same. */
-async function checkPassword(email: string, password: string, info: ClientInfo, device: string | null): Promise<AccountRow> {
-  const key = attemptKey(email, device);
-  await countAttempt(key);
+async function checkPassword(
+  email: string,
+  password: string,
+  info: ClientInfo,
+  attemptKey: (account: AccountRow | undefined) => string,
+): Promise<AccountRow> {
   const pool = getPgPool();
   const { rows } = await pool.query<AccountRow>(`SELECT ${ACCOUNT_COLUMNS} FROM users u WHERE u.email = $1`, [email]);
   const account = rows[0];
+  const key = attemptKey(account);
+  await countAttempt(key);
   if (!(await verifyPassword(password, account?.password_hash)) || !account) {
-    await audit('login_failed', account?.id, info);
+    await auditAuth('login_failed', account?.id, info);
     throw new AppError(WRONG_CREDENTIALS, 401, { code: 'WRONG_CREDENTIALS' });
   }
   await clearAttempts(pool, key);
@@ -102,10 +90,13 @@ async function lockVerified(client: Queryable, account: AccountRow): Promise<voi
   }
 }
 
-export async function login(emailInput: string, password: string, info: ClientInfo, device: string | null = null): Promise<SignInResult> {
-  const account = await checkPassword(normaliseEmail(emailInput), password, info, device);
+export async function login(emailInput: string, password: string, info: ClientInfo, devices: DeviceReader = NO_DEVICE): Promise<SignInResult> {
+  const email = normaliseEmail(emailInput);
+  const account = await checkPassword(email, password, info, (found) =>
+    found && isKnownDevice(found, devices) ? knownDeviceKey(email) : addressKey(email),
+  );
   if (account.disabled) {
-    await audit('login_refused', account.id, info, { reason: 'disabled' });
+    await auditAuth('login_refused', account.id, info, { reason: 'disabled' });
     throw new AppError('Akun Anda dinonaktifkan. Hubungi admin', 403, { code: 'ACCOUNT_DISABLED' });
   }
   const stronger = account.password_hash && needsRehash(account.password_hash) ? await hashPassword(password) : null;
@@ -114,14 +105,14 @@ export async function login(emailInput: string, password: string, info: ClientIn
     if (stronger) await client.query('UPDATE users SET password_hash = $2 WHERE id = $1', [account.id, stronger]);
     return continueSignIn(client, account.id, info);
   });
-  if ('accessToken' in result) await audit('login', account.id, info);
+  await auditAuth('accessToken' in result ? 'login' : 'login_code_asked', account.id, info);
   return result;
 }
 
 /** The second step of a sign-in that asked for a code. */
-export async function verifySecondFactor(challenge: string, code: string, info: ClientInfo) {
-  const { session, recoveryCodes, usedRecoveryCode } = await completeSignIn(challenge, code, info);
-  await audit('login', session.user.id, info, { secondFactor: usedRecoveryCode ? 'recovery_code' : 'app' });
+export async function verifySecondFactor(challenge: string, code: string, info: ClientInfo, devices: DeviceReader) {
+  const { session, recoveryCodes, usedRecoveryCode } = await completeSignIn(challenge, code, info, devices);
+  await auditAuth('login', session.user.id, info, { secondFactor: usedRecoveryCode ? 'recovery_code' : 'app' });
   if (usedRecoveryCode) {
     void sendMail({
       to: session.user.email,
@@ -138,15 +129,15 @@ export async function verifySecondFactor(challenge: string, code: string, info: 
 
 /** Not 401: the session is fine, only the password typed again is wrong. */
 function asWrongCurrent(error: unknown): never {
-  if (error instanceof AppError && error.statusCode === 401) {
+  if (error instanceof AppError && (error.details as { code?: string } | undefined)?.code === 'WRONG_CREDENTIALS') {
     throw new AppError('Kata sandi saat ini salah', 422, { code: 'WRONG_CREDENTIALS' });
   }
   throw error;
 }
 
 /** Setting up a second factor needs the password again, so that an open screen is not enough. */
-export async function startTwoFactorSetup(user: { id: string; email: string }, password: string, info: ClientInfo, device: string | null) {
-  await checkPassword(user.email, password, info, device).catch(asWrongCurrent);
+export async function startTwoFactorSetup(user: SignedInAccount, password: string, info: ClientInfo) {
+  await checkPassword(user.email, password, info, () => sessionKey(user.sessionId)).catch(asWrongCurrent);
   return startSetup(user.id);
 }
 
@@ -205,8 +196,12 @@ export async function requestPasswordReset(emailInput: string, info: ClientInfo)
   });
   // The mail sent a moment ago still works.
   if (!link) return;
-  await sendResetLink(account, link);
-  await audit('reset_requested', account.id, info);
+  if (!(await sendResetLink(account, link))) {
+    // Nobody received it, so the next request must not wait for it.
+    await getPgPool().query('DELETE FROM password_reset_tokens WHERE token_hash = $1', [hashSecret(link.slice(link.indexOf('=') + 1))]);
+    return;
+  }
+  await auditAuth('reset_requested', account.id, info);
 }
 
 async function setPassword(client: Queryable, account: AccountRow, password: string): Promise<void> {
@@ -215,7 +210,7 @@ async function setPassword(client: Queryable, account: AccountRow, password: str
     [account.id, await hashPassword(password)],
   );
   await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [account.id]);
-  await clearAttempts(client, hashSecret(account.email));
+  await clearAttempts(client, addressKey(account.email), knownDeviceKey(account.email), ...secondFactorKeys(account.id));
   await endAllSessions(client, account.id);
 }
 
@@ -253,18 +248,17 @@ export async function resetPassword(secret: string, password: string, info: Clie
     await setPassword(client, found, password);
     return found;
   });
-  await audit('password_reset', account.id, info);
+  await auditAuth('password_reset', account.id, info);
   notifyPasswordChanged(account);
 }
 
 export async function changePassword(
-  user: { id: string; email: string; sessionId?: string },
+  user: SignedInAccount,
   currentPassword: string,
   newPassword: string,
   info: ClientInfo,
-  device: string | null = null,
 ): Promise<IssuedSession> {
-  const account = await checkPassword(user.email, currentPassword, info, device).catch(asWrongCurrent);
+  const account = await checkPassword(user.email, currentPassword, info, () => sessionKey(user.sessionId)).catch(asWrongCurrent);
   if (currentPassword === newPassword) {
     throw new AppError('Kata sandi baru harus berbeda dari yang lama', 422, { code: 'WEAK_PASSWORD' });
   }
@@ -272,11 +266,12 @@ export async function changePassword(
   // This browser goes on with a new session as well, in case someone holds a copy of the old one.
   const session = await inTransaction(async (client) => {
     await lockVerified(client, account);
-    const { rows } = await client.query<{ second_factor: boolean }>('SELECT second_factor FROM user_sessions WHERE id = $1', [user.sessionId]);
+    const current = await lockSession(client, user.sessionId);
+    if (!current) throw new AppError('Sesi Anda sudah berakhir. Masuk kembali', 401, { code: 'SESSION_ENDED' });
     await setPassword(client, account, newPassword);
-    return startSession(client, toUser(account), info, { secondFactor: rows[0]?.second_factor });
+    return startSession(client, toUser(account), info, { secondFactor: current.secondFactor });
   }).catch(asWrongCurrent);
-  await audit('password_changed', account.id, info);
+  await auditAuth('password_changed', account.id, info);
   notifyPasswordChanged(account);
   return session;
 }
@@ -384,10 +379,10 @@ export async function acceptInvite(secret: string, name: string, password: strin
       );
     }
     await client.query('UPDATE user_invites SET accepted_at = NOW() WHERE id = $1', [invite.id]);
-    await clearAttempts(client, hashSecret(invite.email));
+    await clearAttempts(client, addressKey(invite.email));
     return { userId, result: await continueSignIn(client, userId, info) };
   });
-  await audit('invite_accepted', userId, info);
+  await auditAuth('invite_accepted', userId, info);
   return result;
 }
 

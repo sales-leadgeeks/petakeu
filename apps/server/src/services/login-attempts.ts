@@ -4,21 +4,22 @@ import { AppError } from '../utils/app-error';
 import type { PoolClient } from 'pg';
 
 /** Wrong attempts before the next one has to wait. The wait doubles with each further one. */
-const FREE_ATTEMPTS = 5;
+export const FREE_ATTEMPTS = 5;
 const FIRST_LOCK_SECONDS = 60;
 const LONGEST_LOCK_SECONDS = 15 * 60;
 
 /**
  * Counts an attempt before the password or code is checked, so that a burst of parallel
- * guesses cannot slip under the limit. Success clears the count.
+ * guesses cannot slip under the limit. Success clears the count. Returns the count so far.
  */
-export async function countAttempt(key: string): Promise<void> {
-  await inTransaction(async (client) => {
-    await client.query('INSERT INTO login_attempts (email_hash) VALUES ($1) ON CONFLICT DO NOTHING', [key]);
+export async function countAttempt(key: string): Promise<number> {
+  return inTransaction(async (client) => {
+    // Creates or locks the row in one step: a success elsewhere may delete it at any moment.
     const { rows } = await client.query<{ failures: number; wait: number; stale: boolean }>(
-      `SELECT failures, COALESCE(CEIL(EXTRACT(EPOCH FROM locked_until - clock_timestamp())), 0)::int AS wait,
-              last_failed_at < NOW() - INTERVAL '1 day' AS stale
-         FROM login_attempts WHERE email_hash = $1 FOR UPDATE`,
+      `INSERT INTO login_attempts AS a (email_hash) VALUES ($1)
+       ON CONFLICT (email_hash) DO UPDATE SET email_hash = EXCLUDED.email_hash
+       RETURNING a.failures, COALESCE(CEIL(EXTRACT(EPOCH FROM a.locked_until - clock_timestamp())), 0)::int AS wait,
+                 a.last_failed_at < NOW() - INTERVAL '1 day' AS stale`,
       [key],
     );
     const { failures: earlier, wait, stale } = rows[0];
@@ -38,9 +39,10 @@ export async function countAttempt(key: string): Promise<void> {
         WHERE email_hash = $1`,
       [key, failures, lock],
     );
+    return failures;
   });
 }
 
-export async function clearAttempts(client: Pick<PoolClient, 'query'>, key: string): Promise<void> {
-  await client.query('DELETE FROM login_attempts WHERE email_hash = $1', [key]);
+export async function clearAttempts(client: Pick<PoolClient, 'query'>, ...keys: string[]): Promise<void> {
+  await client.query('DELETE FROM login_attempts WHERE email_hash = ANY($1::text[])', [keys]);
 }

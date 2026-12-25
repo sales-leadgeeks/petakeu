@@ -98,7 +98,7 @@ describe('two-factor sign-in', { timeout: 30_000 }, () => {
   it('is off until a code from the app confirms it, and then asks for a code', async () => {
     const { browser, email } = await member();
     expect((await browser.send('GET', '/auth/two-factor')).body.data).toEqual({
-      enabled: false, available: true, required: false, recoveryCodesLeft: 0,
+      enabled: false, available: true, required: false, recoveryCodesLeft: 0, recoveryCodesKept: false,
     });
     expect((await browser.send('POST', '/auth/two-factor/setup', { password: 'bukan ini ya' })).status).toBe(422);
     const setup = (await browser.send('POST', '/auth/two-factor/setup', { password: PASSWORD })).body.data as unknown as
@@ -160,7 +160,63 @@ describe('two-factor sign-in', { timeout: 30_000 }, () => {
     // Signing in with the password again does not give new guesses.
     const again = await firstStep(new Browser(app.baseUrl), email);
     expect((await secondStep(new Browser(app.baseUrl), again.challenge, now(secret))).status).toBe(429);
+    // Someone at an open screen has a limit of their own.
+    for (let i = 0; i < 5; i += 1) {
+      expect((await browser.send('POST', '/auth/two-factor/disable', { code: now(secret, 50 + i) })).status).toBe(422);
+    }
     expect((await browser.send('POST', '/auth/two-factor/disable', { code: now(secret) })).status).toBe(429);
+  });
+
+  it('lets the owner in from their usual browser while someone with the password keeps guessing', async () => {
+    const { email, id, secret, browser, recoveryCodes } = await protectedMember();
+    const thief = new Browser(app.baseUrl);
+    const { challenge } = await firstStep(thief, email);
+    for (let i = 0; i < 6; i += 1) await secondStep(thief, challenge, now(secret, 50 + i));
+    const own = await firstStep(browser, email);
+    expect((await secondStep(browser, own.challenge, await nextCode(id, secret))).status).toBe(200);
+    // The owner learns about it, and the trail names the account.
+    await vi.waitFor(() => expect(mails.filter((mail) => String(mail.subject).includes('Percobaan masuk'))).toHaveLength(1));
+    const { rows } = await getPgPool().query("SELECT event FROM audit_logs WHERE user_id = $1 AND event LIKE 'auth.%code%' OR user_id = $1 AND event = 'auth.second_factor_failed'", [id]);
+    expect(rows.filter((row) => row.event === 'auth.second_factor_failed')).toHaveLength(5);
+    expect(rows.filter((row) => row.event === 'auth.login_code_asked')).toHaveLength(2);
+
+    // Elsewhere, a new password opens the way again.
+    const { link } = await adminLink(email, 'Siti');
+    const elsewhere = new Browser(app.baseUrl);
+    await elsewhere.send('POST', '/auth/reset-password', { token: tokenIn(link), password: 'trombon senja lumut' });
+    const step = (await elsewhere.login(email, 'trombon senja lumut')).body.data?.twoFactor as Step;
+    expect((await secondStep(elsewhere, step.challenge, recoveryCodes[0])).status).toBe(200);
+  });
+
+  it('ends the sessions of everyone who only showed the password', async () => {
+    const { email, browser } = await member();
+    const thief = new Browser(app.baseUrl);
+    await thief.login(email);
+    const { secret, token } = (await browser.send('POST', '/auth/two-factor/setup', { password: PASSWORD })).body.data as unknown as { secret: string; token: string };
+    await browser.send('POST', '/auth/two-factor/enable', { token, code: now(secret) });
+    expect((await thief.send('POST', '/auth/change-password', { currentPassword: PASSWORD, newPassword: 'trombon senja lumut' })).status).toBe(401);
+    expect((await thief.refresh()).body.data).toBeNull();
+    expect((await browser.send('GET', '/me')).status).toBe(200);
+  });
+
+  it('answers every one of many simultaneous attempts, and lets one recovery code in once', async () => {
+    const { email, recoveryCodes } = await protectedMember();
+    for (const code of recoveryCodes.slice(0, 4)) {
+      const { challenge } = await firstStep(new Browser(app.baseUrl), email);
+      const answers = await Promise.all(Array.from({ length: 4 }, () => secondStep(new Browser(app.baseUrl), challenge, code)));
+      expect(answers.map((answer) => answer.status).sort()).toEqual([200, 401, 401, 401]);
+      await getPgPool().query('DELETE FROM login_attempts');
+    }
+  });
+
+  it('remembers whether the recovery codes were written down', async () => {
+    const { browser, id, secret } = await protectedMember();
+    const kept = async () => (await browser.send('GET', '/auth/two-factor')).body.data?.recoveryCodesKept;
+    expect(await kept()).toBe(false);
+    expect((await browser.send('POST', '/auth/two-factor/recovery-codes/kept')).status).toBe(204);
+    expect(await kept()).toBe(true);
+    await browser.send('POST', '/auth/two-factor/recovery-codes', { code: await nextCode(id, secret) });
+    expect(await kept()).toBe(false);
   });
 
   it('ends a challenge when the password changes', async () => {
@@ -276,7 +332,13 @@ describe('two-factor sign-in', { timeout: 30_000 }, () => {
     const admin = await member('admin');
     const { id, email, browser } = await protectedMember();
     expect((await browser.send('POST', `/users/${id}/reset-two-factor`)).status).toBe(403);
-    expect((await admin.browser.send('POST', `/users/${admin.id}/reset-two-factor`)).status).toBe(409);
+    // An open screen is not enough to weaken one's own account, however the id is written.
+    for (const own of [admin.id, admin.id.toUpperCase()]) {
+      expect((await admin.browser.send('POST', `/users/${own}/reset-two-factor`)).status).toBe(409);
+      expect((await admin.browser.send('POST', `/users/${own}/reset-password`)).status).toBe(409);
+      expect((await admin.browser.send('PATCH', `/users/${own}`, { email: `lain@${DOMAIN}` })).status).toBe(409);
+      expect((await admin.browser.send('PATCH', `/users/${own}`, { role: 'viewer' })).status).toBe(409);
+    }
     expect((await admin.browser.send('POST', `/users/${id}/reset-two-factor`)).status).toBe(204);
     expect((await browser.send('GET', '/me')).status).toBe(401);
     expect((await new Browser(app.baseUrl).login(email)).body.data?.accessToken).toBeTruthy();

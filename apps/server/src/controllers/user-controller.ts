@@ -22,6 +22,12 @@ import type { Request, Response } from 'express';
 import type { LinkDelivery, ManagedUser } from '../types/user';
 
 const userId = (req: Request) => uuidParam(requestParam(req, 'id'), 'ID pengguna tidak valid');
+/** Own access goes through the profile page, which asks for the password or a code: an open screen is not enough. */
+function otherUserId(req: Request): string {
+  const id = userId(req);
+  if (id === req.user?.sub) throw new AppError('Gunakan halaman Profil & keamanan untuk akun Anda sendiri', 409, { code: 'OWN_ACCOUNT' });
+  return id;
+}
 const inviteId = (req: Request) => uuidParam(requestParam(req, 'id'), 'ID undangan tidak valid');
 
 function audit(req: Request, action: string, resourceId: string | undefined, details?: Record<string, unknown>): Promise<void> {
@@ -60,7 +66,7 @@ const cancelInvite = asyncHandler(async (req: Request, res: Response) => {
   res.status(204).end();
 });
 
-const summary = ({ name, role, disabled }: ManagedUser) => ({ name, role, disabled });
+const summary = ({ email, name, role, disabled }: ManagedUser) => ({ email, name, role, disabled });
 
 const update = asyncHandler(async (req: Request, res: Response) => {
   const { before, after } = await updateUser(userId(req), parseBody(updateUserSchema, req.body), req.user!.sub);
@@ -77,7 +83,7 @@ const setRegions = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const resetPassword = asyncHandler(async (req: Request, res: Response) => {
-  const id = userId(req);
+  const id = otherUserId(req);
   const result = await resetUserPassword(id, req.user!.sub);
   await audit(req, 'password_reset_link', id, { sent: result.sent });
   respondWithLink(res, result);
@@ -91,9 +97,7 @@ const endSessions = asyncHandler(async (req: Request, res: Response) => {
 });
 
 const clearTwoFactor = asyncHandler(async (req: Request, res: Response) => {
-  const id = userId(req);
-  // Otherwise a session left open could drop the second factor without a code.
-  if (id === req.user?.sub) throw new AppError('Gunakan halaman Profil & keamanan untuk akun Anda sendiri', 409);
+  const id = otherUserId(req);
   await resetTwoFactor(id);
   await audit(req, 'reset_two_factor', id);
   res.status(204).end();

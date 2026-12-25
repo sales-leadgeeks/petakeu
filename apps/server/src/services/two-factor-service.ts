@@ -8,11 +8,14 @@ import { hashSecret } from '../utils/secure-token';
 import { reseal, seal, unseal } from '../utils/secret-box';
 import { matchTotp, newTotpSecret, toBase32, totpUri } from '../utils/totp';
 
-import { clearAttempts, countAttempt } from './login-attempts';
+import { auditAuth } from './auth-audit';
+import { isKnownDevice, passwordMark } from './known-devices';
+import { FREE_ATTEMPTS, clearAttempts, countAttempt } from './login-attempts';
 import { sendMail } from './mailer';
 import { endAllSessions, readPurposeToken, signPurposeToken, startSession } from './session-service';
 
 import type { PoolClient } from 'pg';
+import type { DeviceReader } from './known-devices';
 import type { AccountUser, ClientInfo, IssuedSession, SignInResult, TwoFactorSetup, TwoFactorStatus } from '../types/auth';
 
 type Queryable = Pick<PoolClient, 'query'>;
@@ -55,8 +58,10 @@ async function lockAccount(client: Queryable, userId: string): Promise<FactorRow
 const toUser = ({ id, email, name, role }: FactorRow): AccountUser => ({ id, email, name, role });
 const isRequired = (role: string) => role === 'admin' && loadEnv().requireAdminTwoFactor;
 const attemptKey = (userId: string) => hashSecret(`second-factor:${userId}`);
-/** A challenge ends when the password it was given for changes. */
-const passwordMark = (row: FactorRow) => hashSecret(row.password_hash ?? '');
+/** Someone who only has the password cannot lock the owner's own browser out of the second step. */
+const knownDeviceKey = (userId: string) => hashSecret(`second-factor-known:${userId}`);
+const sessionKey = (sessionId: string | undefined) => hashSecret(`second-factor-session:${sessionId}`);
+export const secondFactorKeys = (userId: string) => [attemptKey(userId), knownDeviceKey(userId)];
 
 /** A new secret for an app. It is stored once the app has shown a correct code, so nobody else can have seen it. */
 function newSetup(row: FactorRow): { setup: Omit<TwoFactorSetup, 'token'>; sealed: string } {
@@ -106,6 +111,7 @@ async function useFactor(client: Queryable, row: FactorRow, code: string): Promi
 async function replaceRecoveryCodes(client: Queryable, userId: string): Promise<string[]> {
   const codes = Array.from({ length: RECOVERY_CODES }, () => toBase32(randomBytes(10)).toLowerCase());
   await client.query('DELETE FROM user_recovery_codes WHERE user_id = $1', [userId]);
+  await client.query('UPDATE users SET recovery_codes_kept_at = NULL WHERE id = $1', [userId]);
   await client.query('INSERT INTO user_recovery_codes (user_id, code_hash) SELECT $1, unnest($2::text[])', [userId, codes.map(hashSecret)]);
   return codes.map((code) => (code.match(/.{4}/g) ?? []).join('-'));
 }
@@ -132,28 +138,44 @@ export async function completeSignIn(
   challenge: string,
   code: string,
   info: ClientInfo,
+  devices: DeviceReader,
 ): Promise<CompletedSignIn> {
   const read = readPurposeToken(CHALLENGE_PURPOSE, challenge);
   if (!read) throw new AppError(ENDED, 401, { code: 'CHALLENGE_ENDED' });
-  await countAttempt(attemptKey(read.subject));
+  const { rows } = await getPgPool().query<Pick<FactorRow, 'email' | 'name' | 'password_hash' | 'enabled'>>(
+    'SELECT email, name, password_hash, totp_enabled_at IS NOT NULL AS enabled FROM users WHERE id = $1', [read.subject]);
+  const owner = rows[0];
+  if (!owner) throw new AppError(ENDED, 401, { code: 'CHALLENGE_ENDED' });
+  const key = isKnownDevice(owner, devices) ? knownDeviceKey(read.subject) : attemptKey(read.subject);
+  const failures = await countAttempt(key);
+  const wrongCode = async () => {
+    await auditAuth('second_factor_failed', read.subject, info);
+    if (failures === FREE_ATTEMPTS && owner.enabled) {
+      notify(owner, 'Percobaan masuk ke akun Anda', 'Seseorang yang mengetahui kata sandi Anda berulang kali memasukkan kode autentikasi yang salah. Segera ubah kata sandi Anda.');
+    }
+  };
   return inTransaction(async (client) => {
     const row = await lockAccount(client, read.subject);
     if (row.disabled || read.claims.mark !== passwordMark(row)) throw new AppError(ENDED, 401, { code: 'CHALLENGE_ENDED' });
     const recoveryCodes = row.enabled ? undefined : await enable(client, row, read.claims.sealed, code);
     const used = row.enabled ? await useFactor(client, row, code) : recoveryCodes && 'app';
     if (!used) throw new AppError(WRONG_CODE, 401, { code: 'WRONG_CODE' });
-    await clearAttempts(client, attemptKey(row.id));
+    await clearAttempts(client, key);
     const session = await startSession(client, toUser(row), info, {
       secondFactor: true,
       hours: typeof read.claims.hours === 'number' ? read.claims.hours : undefined,
     });
     return { session, usedRecoveryCode: used === 'recovery', ...(recoveryCodes ? { recoveryCodes } : {}) };
+  }).catch(async (error: unknown) => {
+    if (error instanceof AppError && error.message === WRONG_CODE) await wrongCode();
+    throw error;
   });
 }
 
 export async function twoFactorStatus(userId: string): Promise<TwoFactorStatus> {
   const { rows } = await getPgPool().query<TwoFactorStatus & { role: string }>(
     `SELECT u.role, u.totp_enabled_at IS NOT NULL AS enabled, u.password_hash IS NOT NULL AS available,
+            u.recovery_codes_kept_at IS NOT NULL AS "recoveryCodesKept",
             (SELECT COUNT(*)::int FROM user_recovery_codes c WHERE c.user_id = u.id AND c.used_at IS NULL) AS "recoveryCodesLeft"
        FROM users u WHERE u.id = $1`,
     [userId],
@@ -171,7 +193,7 @@ export async function startSetup(userId: string): Promise<TwoFactorSetup> {
   return { ...setup, token: signPurposeToken(SETUP_PURPOSE, row.id, TOKEN_SECONDS, { sealed }) };
 }
 
-function notify(row: FactorRow, subject: string, what: string): void {
+function notify(row: Pick<FactorRow, 'email' | 'name'>, subject: string, what: string): void {
   void sendMail({
     to: row.email,
     subject,
@@ -179,20 +201,25 @@ function notify(row: FactorRow, subject: string, what: string): void {
   });
 }
 
+interface SessionOwner {
+  id: string;
+  sessionId?: string;
+}
+
 /** Runs `work` for someone who is signed in and has just shown a valid code. */
-async function withCode<T>(userId: string, code: string, work: (client: Queryable, row: FactorRow) => Promise<T>): Promise<T> {
-  await countAttempt(attemptKey(userId));
+async function withCode<T>({ id: userId, sessionId }: SessionOwner, code: string, work: (client: Queryable, row: FactorRow) => Promise<T>): Promise<T> {
+  await countAttempt(sessionKey(sessionId));
   return inTransaction(async (client) => {
     const row = await lockAccount(client, userId);
     if (!row.enabled) throw new AppError('Autentikasi dua langkah belum aktif', 409);
     // Not 401: the session is fine, only the typed code is wrong.
     if (!(await useFactor(client, row, code))) throw new AppError(WRONG_CODE, 422, { code: 'WRONG_CODE' });
-    await clearAttempts(client, attemptKey(userId));
+    await clearAttempts(client, sessionKey(sessionId));
     return work(client, row);
   });
 }
 
-export async function finishSetup(userId: string, sessionId: string | undefined, token: string, code: string): Promise<string[]> {
+export async function finishSetup({ id: userId, sessionId }: SessionOwner, token: string, code: string): Promise<string[]> {
   const read = readPurposeToken(SETUP_PURPOSE, token);
   if (read?.subject !== userId) throw new AppError('Waktu untuk memindai kode habis. Mulai lagi', 409, { code: 'SETUP_ENDED' });
   const { row, codes } = await inTransaction(async (client) => {
@@ -201,14 +228,21 @@ export async function finishSetup(userId: string, sessionId: string | undefined,
     const recovery = await enable(client, account, read.claims.sealed, code);
     if (!recovery) throw new AppError(WRONG_CODE, 422, { code: 'WRONG_CODE' });
     await client.query('UPDATE user_sessions SET second_factor = TRUE WHERE id = $1', [sessionId]);
+    // Whoever is signed in elsewhere has only shown the password.
+    await endAllSessions(client, userId, sessionId ?? null);
     return { row: account, codes: recovery };
   });
   notify(row, 'Autentikasi dua langkah diaktifkan', 'Mulai sekarang, masuk ke Petakeu memerlukan kode dari aplikasi autentikator Anda.');
   return codes;
 }
 
-export function renewRecoveryCodes(userId: string, code: string): Promise<string[]> {
-  return withCode(userId, code, (client) => replaceRecoveryCodes(client, userId));
+export function renewRecoveryCodes(owner: SessionOwner, code: string): Promise<string[]> {
+  return withCode(owner, code, (client) => replaceRecoveryCodes(client, owner.id));
+}
+
+/** The owner says that the codes shown last are written down. */
+export async function keepRecoveryCodes(userId: string): Promise<void> {
+  await getPgPool().query('UPDATE users SET recovery_codes_kept_at = NOW() WHERE id = $1 AND totp_enabled_at IS NOT NULL', [userId]);
 }
 
 async function clearFactor(client: Queryable, userId: string): Promise<void> {
@@ -217,10 +251,10 @@ async function clearFactor(client: Queryable, userId: string): Promise<void> {
   await client.query('UPDATE user_sessions SET second_factor = FALSE WHERE user_id = $1', [userId]);
 }
 
-export async function disable(userId: string, code: string): Promise<void> {
-  const row = await withCode(userId, code, async (client, account) => {
+export async function disable(owner: SessionOwner, code: string): Promise<void> {
+  const row = await withCode(owner, code, async (client, account) => {
     if (isRequired(account.role)) throw new AppError('Admin wajib memakai autentikasi dua langkah', 409, { code: 'TWO_FACTOR_REQUIRED' });
-    await clearFactor(client, userId);
+    await clearFactor(client, owner.id);
     return account;
   });
   notify(row, 'Autentikasi dua langkah dimatikan', 'Masuk ke Petakeu tidak lagi memerlukan kode dari aplikasi autentikator.');
@@ -231,7 +265,7 @@ export async function resetTwoFactor(userId: string): Promise<void> {
   const row = await inTransaction(async (client) => {
     const account = await lockAccount(client, userId);
     await clearFactor(client, userId);
-    await clearAttempts(client, attemptKey(userId));
+    await clearAttempts(client, ...secondFactorKeys(userId));
     await endAllSessions(client, userId);
     return account;
   });

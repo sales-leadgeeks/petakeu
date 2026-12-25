@@ -3,7 +3,9 @@ import {
   ScheduledReportConfig,
 } from '../types/scheduled-report';
 
+import { envFlag } from './env-flag';
 import { loadOidcConfig } from './oidc';
+import { allowedOrigins } from './origins';
 
 export interface EnvConfig {
   port: number;
@@ -39,8 +41,8 @@ export function loadEnv(): EnvConfig {
     redisUrl: process.env.REDIS_URL,
     authSecret: process.env.AUTH_SECRET,
     authSecretPrevious: process.env.AUTH_SECRET_PREVIOUS || undefined,
-    authDisabled: process.env.AUTH_DISABLED === 'true',
-    requireAdminTwoFactor: process.env.REQUIRE_ADMIN_TWO_FACTOR === 'true',
+    authDisabled: envFlag('AUTH_DISABLED'),
+    requireAdminTwoFactor: envFlag('REQUIRE_ADMIN_TWO_FACTOR'),
     authIssuer: process.env.AUTH_ISSUER || 'petakeu',
     authAudience: process.env.AUTH_AUDIENCE || 'petakeu-api',
     appPublicUrl: (process.env.APP_PUBLIC_URL || 'http://localhost:5173').replace(/\/+$/, ''),
@@ -79,6 +81,7 @@ export function assertAuthConfig(env: EnvConfig): void {
     );
   }
   loadOidcConfig();
+  allowedOrigins();
   if (env.authSecretPrevious && env.authSecretPrevious.length < MIN_SECRET_LENGTH) {
     throw new Error(`AUTH_SECRET_PREVIOUS must be the former AUTH_SECRET, or be left out`);
   }

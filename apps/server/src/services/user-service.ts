@@ -9,6 +9,7 @@ import {
   sendInvite,
   sendResetLink,
 } from './account-service';
+import { sendMail } from './mailer';
 import { invalidateUserScope } from './scope-service';
 import { endAllSessions } from './session-service';
 
@@ -105,6 +106,7 @@ async function revokeInvitesBy(client: Queryable, userId: string): Promise<void>
 }
 
 export interface UserChanges {
+  email?: string;
   name?: string;
   role?: AccountRole;
   disabled?: boolean;
@@ -137,6 +139,14 @@ export async function changeAccess(
   return true;
 }
 
+async function changeEmail(client: Queryable, user: ManagedUser, email: string): Promise<void> {
+  const taken = await client.query('SELECT 1 FROM users WHERE email = $1', [email]);
+  if (taken.rowCount) throw new AppError('Email ini sudah memiliki akun', 409, { code: 'EMAIL_TAKEN' });
+  await client.query('UPDATE users SET email = $2, updated_at = NOW() WHERE id = $1', [user.id, email]);
+  // Links on their way to the former mailbox must not open the account.
+  await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [user.id]);
+}
+
 /** An administrator changes an account, but cannot lower or disable their own. */
 export async function updateUser(
   userId: string,
@@ -153,10 +163,19 @@ export async function updateUser(
     if (!(await changeAccess(client, before, { role, disabled }))) {
       throw new AppError('Harus ada minimal satu admin aktif', 409, { code: 'LAST_ADMIN' });
     }
+    if (changes.email && normaliseEmail(changes.email) !== before.email) {
+      if (before.id === actorId) throw new AppError('Alamat email akun sendiri hanya dapat diubah admin lain', 409, { code: 'OWN_ACCOUNT' });
+      await changeEmail(client, before, normaliseEmail(changes.email));
+    }
     if (changes.name) await client.query('UPDATE users SET name = $2 WHERE id = $1', [before.id, changes.name.trim()]);
     return { before, after: await getUser(before.id, client) };
   });
   invalidateUserScope(result.after.id);
+  const { before, after } = result;
+  if (before.email !== after.email) {
+    const paragraphs = [`Halo ${after.name},`, `Admin mengubah alamat email akun Petakeu Anda dari ${before.email} menjadi ${after.email}.`];
+    for (const to of [before.email, after.email]) void sendMail({ to, subject: 'Alamat email akun Anda diubah', paragraphs });
+  }
   return result;
 }
 
@@ -196,5 +215,5 @@ export async function resetUserPassword(userId: string, actorId: string): Promis
 
 export async function endUserSessions(userId: string): Promise<{ ended: number }> {
   const user = await getUser(userId);
-  return { ended: await endAllSessions(getPgPool(), user.id) };
+  return { ended: await inTransaction((client) => endAllSessions(client, user.id)) };
 }

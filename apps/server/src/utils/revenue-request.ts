@@ -31,7 +31,8 @@ export function optionalPeriodParam(req: Request, name: string): string | undefi
 export function uuidParam(value: unknown, message: string): string {
   const id = text(value);
   if (!id || !UUID.test(id)) throw new AppError(message, 400);
-  return id;
+  // PostgreSQL ignores case here, so comparisons in code must not depend on it.
+  return id.toLowerCase();
 }
 
 /** `PUBLIC_REQUIRES_PUBLISHED` (default true): visitors see only published data. */

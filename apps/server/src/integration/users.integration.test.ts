@@ -139,6 +139,18 @@ describe('user administration', { timeout: 30_000 }, () => {
     expect((await new Browser(app.baseUrl).login(email('admin2'), PASSWORD)).status).toBe(200);
   });
 
+  it('moves an account to a new address, and tells both', async () => {
+    const { id, browser } = await invited('pindah', 'viewer');
+    const reset = await admin.send('POST', `/users/${id}/reset-password`);
+    expect((await admin.send('PATCH', `/users/${id}`, { email: email('admin') })).body.details?.code).toBe('EMAIL_TAKEN');
+    expect((await admin.send('PATCH', `/users/${id}`, { email: ` ${email('baru').toUpperCase()} ` })).body.data).toMatchObject({ email: email('baru') });
+    expect((await browser.send('GET', '/me')).status).toBe(200);
+    expect((await new Browser(app.baseUrl).login(email('pindah'))).status).toBe(401);
+    expect((await new Browser(app.baseUrl).login(email('baru'))).status).toBe(200);
+    const token = tokenIn(String(reset.body.data?.link));
+    expect((await new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token, password: NEW_PASSWORD })).status).toBe(410);
+  });
+
   it('takes back the links of someone who is no longer an administrator', async () => {
     const eve = await invited('eve', 'admin');
     const link = async (path: string, body?: unknown) => tokenIn(String((await eve.browser.send('POST', path, body)).body.data?.link));

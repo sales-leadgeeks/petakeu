@@ -1,4 +1,4 @@
-import { loadEnv } from '../config/env';
+import { allowedOrigins } from '../config/origins';
 import { AppError } from '../utils/app-error';
 
 import type { NextFunction, Request, Response } from 'express';
@@ -6,7 +6,7 @@ import type { NextFunction, Request, Response } from 'express';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function isOwnOrigin(req: Request, origin: string): boolean {
-  if (origin === new URL(loadEnv().appPublicUrl).origin) return true;
+  if (allowedOrigins().includes(origin)) return true;
   try {
     return new URL(origin).host === req.headers.host;
   } catch {

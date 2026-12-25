@@ -31,3 +31,4 @@ authRouter.post('/two-factor/setup', requireAuth, authController.setUpTwoFactor)
 authRouter.post('/two-factor/enable', requireAuth, authController.enableTwoFactor);
 authRouter.post('/two-factor/disable', requireAuth, authController.disableTwoFactor);
 authRouter.post('/two-factor/recovery-codes', requireAuth, authController.newRecoveryCodes);
+authRouter.post('/two-factor/recovery-codes/kept', requireAuth, authController.recoveryCodesKept);

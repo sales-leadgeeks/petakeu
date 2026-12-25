@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { adminLink } from '../cli/create-admin';
+import { allowedOrigins } from '../config/origins';
 import { getPgPool } from '../db/postgres';
 import { setMailTransportForTests } from '../services/mailer';
 import { clearScopeCache } from '../services/scope-service';
@@ -29,6 +30,8 @@ async function member() {
   const { browser, id } = await acceptLink(app.baseUrl, (await adminLink(email, 'Nama Undangan')).link, 'Siti Rahma');
   return { email, browser, id };
 }
+
+const accountRow = async (id: string) => (await getPgPool().query<{ email: string }>('SELECT email FROM users WHERE id = $1', [id])).rows[0];
 
 async function cleanUp() {
   const pool = getPgPool();
@@ -151,15 +154,64 @@ describe('accounts and sessions', { timeout: 30_000 }, () => {
     it('lets the owner in from a browser they used before, whatever strangers try', async () => {
       const { email, browser } = await member();
       await browser.send('POST', '/auth/logout');
+      // Also on a computer that a colleague used in between.
+      await browser.login((await member()).email);
       for (let i = 0; i < 6; i += 1) await new Browser(app.baseUrl).login(email, 'salah sekali ini');
       expect((await new Browser(app.baseUrl).login(email)).status).toBe(429);
       expect((await browser.login(email)).status).toBe(200);
       // The proof is for that address only, and has a limit of its own.
       const other = await member();
-      const borrowed = Object.assign(new Browser(app.baseUrl), { device: other.browser.device });
+      const borrowed = Object.assign(new Browser(app.baseUrl), { devices: other.browser.devices });
       expect((await borrowed.login(email)).status).toBe(429);
       for (let i = 0; i < 5; i += 1) await browser.login(email, 'salah sekali ini');
       expect((await browser.login(email)).status).toBe(429);
+    });
+
+    it('gives known browsers one limit together, which ends with the password', async () => {
+      const { email, browser } = await member();
+      const collected = [];
+      for (let i = 0; i < 3; i += 1) {
+        const other = new Browser(app.baseUrl);
+        await other.login(email);
+        collected.push(other);
+      }
+      for (let i = 0; i < 5; i += 1) await collected[i % 3].login(email, 'salah sekali ini');
+      expect((await collected[2].login(email)).status).toBe(429);
+      // Someone who is signed in is not held up by that.
+      expect((await browser.send('POST', '/auth/change-password', { currentPassword: PASSWORD, newPassword: NEW_PASSWORD })).status).toBe(200);
+      expect((await browser.login(email, NEW_PASSWORD)).status).toBe(200);
+      // The proofs from before the change count as strangers', with one limit for all of those.
+      for (let i = 0; i < 5; i += 1) await collected[i % 3].login(email, 'salah sekali ini');
+      expect((await new Browser(app.baseUrl).login(email, NEW_PASSWORD)).status).toBe(429);
+      expect((await browser.login(email, NEW_PASSWORD)).status).toBe(200);
+    });
+
+    it('uses cookies that no neighbouring website can plant, with https', async () => {
+      const { email } = await member();
+      const usual = process.env.APP_PUBLIC_URL;
+      vi.stubEnv('APP_PUBLIC_URL', 'https://petakeu.contoh.go.id');
+      try {
+        const answer = await new Browser(app.baseUrl).login(email);
+        const cookies = answer.headers.getSetCookie();
+        expect(cookies).toHaveLength(2);
+        for (const cookie of cookies) expect(cookie).toMatch(/^__Host-petakeu_\w+=\S+; .*Path=\/; .*HttpOnly; Secure; SameSite=Strict$/);
+        const refresh = (name: string) => fetch(`${app.baseUrl}/api/auth/refresh`, {
+          method: 'POST', headers: { cookie: `${name}=${/petakeu_refresh=([^;]+)/.exec(cookies.join())?.[1]}` },
+        }).then((response) => response.json() as Promise<{ data: { accessToken: string } | null }>);
+        expect((await refresh('petakeu_refresh')).data).toBeNull();
+        expect((await refresh('__Host-petakeu_refresh')).data?.accessToken).toBeTruthy();
+      } finally {
+        vi.stubEnv('APP_PUBLIC_URL', usual);
+      }
+    });
+
+    it('answers pages of the web app and of nobody else with credentials', async () => {
+      const allowed = async (origin: string) =>
+        (await fetch(`${app.baseUrl}/api/auth/options`, { headers: { origin } })).headers.get('access-control-allow-origin');
+      const [web] = allowedOrigins();
+      expect(await allowed(web)).toBe(web);
+      expect(await allowed('https://jahat.example')).toBeNull();
+      expect(await allowed('null')).toBeNull();
     });
 
     it('cannot be started or ended by another website', async () => {
@@ -232,6 +284,42 @@ describe('accounts and sessions', { timeout: 30_000 }, () => {
       expect((await browser.refresh()).body.data).toBeTruthy();
       expect((await thief.refresh()).body.data).toBeNull();
       expect((await browser.send('GET', '/me')).status).toBe(401);
+    });
+
+    it('end as well when both holders renew at the same moment', async () => {
+      const { id, browser } = await member();
+      const thief = Object.assign(new Browser(app.baseUrl), { cookie: browser.cookie });
+      await browser.refresh();
+      await thief.refresh();
+      // Holds both back until each has started, so that neither can see the other's.
+      const gatekeeper = await getPgPool().connect();
+      await gatekeeper.query('BEGIN');
+      await gatekeeper.query('SELECT 1 FROM user_sessions WHERE user_id = $1 FOR UPDATE', [id]);
+      const both = Promise.all([browser.refresh(), thief.refresh()]);
+      try {
+        await vi.waitFor(async () => {
+          const waiting = await getPgPool().query("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()");
+          expect(waiting.rowCount).toBeGreaterThanOrEqual(2);
+        }, 5000);
+      } finally {
+        await gatekeeper.query('COMMIT');
+        gatekeeper.release();
+      }
+      expect((await both).filter((answer) => answer.body.data)).toHaveLength(1);
+      expect((await browser.refresh()).body.data).toBeNull();
+      expect((await thief.refresh()).body.data).toBeNull();
+    });
+
+    it('cannot come back through a password change that was under way', async () => {
+      const { id, browser } = await member();
+      const owner = new Browser(app.baseUrl);
+      await owner.login((await accountRow(id)).email);
+      const change = browser.send('POST', '/auth/change-password', { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      await owner.send('POST', '/auth/logout-all');
+      expect([200, 401]).toContain((await change).status);
+      const { rows } = await getPgPool().query('SELECT 1 FROM user_sessions WHERE user_id = $1 AND revoked_at IS NULL', [id]);
+      expect(rows).toHaveLength(0);
     });
 
     it('do not pile up when someone signs in again in the same browser', async () => {
@@ -340,6 +428,37 @@ describe('accounts and sessions', { timeout: 30_000 }, () => {
         expect((await new Browser(app.baseUrl).login(email, 'milik pencuri saja')).status).toBe(401);
         expect((await new Browser(app.baseUrl).login(email, NEW_PASSWORD)).status).toBe(200);
       } else expect(reset.status).toBe(410);
+    });
+
+    it('do not wait for a mail that was never sent', async () => {
+      const { email } = await member();
+      const forgot = () => new Browser(app.baseUrl).send('POST', '/auth/forgot-password', { email });
+      setMailTransportForTests({ sendMail: async () => { throw new Error('SMTP down'); } });
+      await forgot();
+      const links = () => getPgPool().query('SELECT 1 FROM password_reset_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = $1', [email]);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await vi.waitFor(async () => expect((await links()).rowCount).toBe(0));
+      setMailTransportForTests({ sendMail: async (mail) => void mails.push(mail) });
+      await forgot();
+      await vi.waitFor(() => expect(mails).toHaveLength(1));
+    });
+
+    it('end the session of whoever was signed in where the link is used', async () => {
+      const other = await member();
+      const { email, browser: own } = await member();
+      const { link } = await adminLink(email, 'Siti');
+      expect((await other.browser.send('POST', '/auth/reset-password', { token: tokenIn(link), password: NEW_PASSWORD })).status).toBe(204);
+      expect((await other.browser.send('GET', '/me')).status).toBe(401);
+      expect((await own.send('GET', '/me')).status).toBe(401);
+    });
+
+    it('open the usual browser again after a reset, however often the old one was mistyped', async () => {
+      const { email, browser } = await member();
+      for (let i = 0; i < 6; i += 1) await browser.login(email, 'salah sekali ini');
+      expect((await browser.login(email)).status).toBe(429);
+      const { link } = await adminLink(email, 'Siti');
+      await browser.send('POST', '/auth/reset-password', { token: tokenIn(link), password: NEW_PASSWORD });
+      expect((await browser.login(email, NEW_PASSWORD)).status).toBe(200);
     });
 
     it('send one mail however often a link is asked for, and keep its link valid', async () => {

@@ -39,12 +39,12 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const USER_COLUMNS = 'u.id::text AS id, u.email, u.name, u.role';
 
 /**
- * Sessions `s` of users `u` that still count. Where administrators need a second
- * factor, theirs count only with one, also when the role or the rule is new.
+ * Sessions `s` of users `u` that still count. Whoever has a second factor, or must
+ * have one, needs a session that proved it, also when the role or the rule is new.
  */
 const usable = (adminNeedsSecondFactor: string) =>
   `s.revoked_at IS NULL AND s.expires_at > NOW() AND u.disabled_at IS NULL
-   AND NOT (${adminNeedsSecondFactor} AND u.role = 'admin' AND NOT s.second_factor)`;
+   AND (s.second_factor OR NOT (u.totp_enabled_at IS NOT NULL OR (${adminNeedsSecondFactor} AND u.role = 'admin')))`;
 
 function toUser(row: UserRow): AccountUser {
   return { id: row.id, email: row.email, name: row.name, role: row.role };
@@ -167,6 +167,11 @@ export async function refreshSession(refreshToken: string, info: ClientInfo): Pr
   const client = await getPgPool().connect();
   try {
     await client.query('BEGIN');
+    // First the lock, then the question: only then are tokens used by a parallel renewal visible.
+    await client.query(
+      'SELECT 1 FROM user_sessions WHERE id = (SELECT session_id FROM refresh_tokens WHERE token_hash = $1) FOR UPDATE',
+      [hashSecret(refreshToken)],
+    );
     const { rows } = await client.query<UserRow & { session_id: string; reused: boolean }>(
       `SELECT ${USER_COLUMNS}, s.id::text AS session_id,
               COALESCE(t.used_at < clock_timestamp() - make_interval(secs => $2), FALSE)
@@ -175,8 +180,7 @@ export async function refreshSession(refreshToken: string, info: ClientInfo): Pr
          FROM refresh_tokens t
          JOIN user_sessions s ON s.id = t.session_id
          JOIN users u ON u.id = s.user_id
-        WHERE t.token_hash = $1 AND ${usable('$3')}
-          FOR UPDATE OF s, t`,
+        WHERE t.token_hash = $1 AND ${usable('$3')}`,
       [hashSecret(refreshToken), REUSE_GRACE_SECONDS, loadEnv().requireAdminTwoFactor],
     );
     const row = rows[0];
@@ -244,11 +248,26 @@ export async function endSession(userId: string, sessionId: string): Promise<voi
   if (!rowCount) throw new AppError('Sesi tidak ditemukan', 404);
 }
 
-/** Ends every session of a user. Returns how many ended. */
-export async function endAllSessions(client: Queryable, userId: string): Promise<number> {
+/** The session a sensitive change is made from, locked; null when it has ended meanwhile. */
+export async function lockSession(client: Queryable, sessionId: string | undefined): Promise<{ secondFactor: boolean } | null> {
+  if (!sessionId) return null;
+  const { rows } = await client.query<{ secondFactor: boolean }>(
+    `SELECT s.second_factor AS "secondFactor" FROM user_sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.id = $1 AND ${usable('$2')} FOR UPDATE OF s`,
+    [sessionId, loadEnv().requireAdminTwoFactor],
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Ends every session of a user, `except` one if given. Returns how many ended. Call
+ * inside a transaction: new sessions start under the same lock, so none slips through.
+ */
+export async function endAllSessions(client: Queryable, userId: string, except: string | null = null): Promise<number> {
+  await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
   const { rowCount } = await client.query(
-    'UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL',
-    [userId],
+    'UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL AND id IS DISTINCT FROM $2::uuid',
+    [userId, except],
   );
   return rowCount ?? 0;
 }

@@ -52,6 +52,8 @@ export interface TwoFactorStatus {
   /** This installation demands it from administrators. */
   required: boolean;
   recoveryCodesLeft: number;
+  /** False until the owner has said that the codes are written down. */
+  recoveryCodesKept: boolean;
 }
 
 export interface SessionListItem {

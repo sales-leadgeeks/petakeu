@@ -101,7 +101,7 @@ services:
       AUTH_ISSUER: ${AUTH_ISSUER:-petakeu}
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-petakeu-api}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      CORS_ORIGIN: ${CORS_ORIGIN}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
     depends_on:
       postgres:
         condition: service_healthy

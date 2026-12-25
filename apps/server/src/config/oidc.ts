@@ -1,3 +1,5 @@
+import { envFlag } from './env-flag';
+
 import type { AccountRole } from '../types/auth';
 
 /** Sign-in through one OpenID Connect provider, from `OIDC_*` variables. */
@@ -74,8 +76,8 @@ export function loadOidcConfig(env: NodeJS.ProcessEnv = process.env): OidcConfig
     label: value('OIDC_LABEL') ?? 'akun instansi',
     scopes: value('OIDC_SCOPES') ?? 'openid email profile',
     allowedDomains: domains.includes('*') ? null : domains,
-    trustEmail: value('OIDC_TRUST_EMAIL') === 'true',
-    trustSecondFactor: value('OIDC_TRUST_SECOND_FACTOR') === 'true',
+    trustEmail: envFlag('OIDC_TRUST_EMAIL', env),
+    trustSecondFactor: envFlag('OIDC_TRUST_SECOND_FACTOR', env),
     defaultRole: defaultRole === 'none' ? null : defaultRole,
     roleClaim,
     roleMap,

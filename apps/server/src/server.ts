@@ -14,6 +14,7 @@ import { requestContextMiddleware, getRequestId, getRequestLogContext } from "./
 import { register, httpRequestsTotal, httpRequestDuration, geoJsonBytes } from "./utils/metrics";
 import { performHealthChecks, performReadinessChecks, performLivenessCheck } from "./utils/health";
 import { loadEnv } from "./config/env";
+import { allowedOrigins } from "./config/origins";
 
 const env = loadEnv();
 
@@ -98,7 +99,7 @@ export async function createApp(): Promise<Express> {
       }
     })
   );
-  app.use(cors());
+  app.use(cors({ origin: allowedOrigins(), credentials: true, exposedHeaders: ["Content-Disposition", "Retry-After", "X-Request-Id"] }));
   app.use(express.json({ limit: "5mb" }));
 
   app.use(morgan("dev"));
