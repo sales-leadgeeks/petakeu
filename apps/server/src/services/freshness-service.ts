@@ -2,6 +2,8 @@ import { getPgPool } from '../db/postgres';
 import { getRedisClient } from '../db/redis';
 import { logger } from '../utils/logger';
 
+import { DEMO_ACTOR } from './demo-data';
+
 /** Redis key stamped only after `refresh_mv_payments_with_cut()` resolved without throwing. */
 export const MV_REFRESHED_AT_KEY = 'petakeu:meta:mv_refreshed_at';
 
@@ -16,6 +18,8 @@ export interface DataFreshness {
   mvRefreshedAt: string | null;
   /** Upload id of the last confirm, only when that confirm is the newest data change. */
   lastUploadId: string | null;
+  /** The figures are invented, by `cli/demo-data.ts`. */
+  demo?: true;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -75,7 +79,17 @@ async function getScopedFreshness(regionIds: readonly string[]): Promise<DataFre
   return { dataAsOf: toDate(rows[0]?.latest)?.toISOString() ?? null, mvRefreshedAt: await readMvRefreshedAt(), lastUploadId: null };
 }
 
+/** One upload is enough: demo data never stands next to real figures. */
+export async function hasDemoData(): Promise<boolean> {
+  return ((await getPgPool().query('SELECT 1 FROM uploads WHERE created_by = $1 LIMIT 1', [DEMO_ACTOR])).rowCount ?? 0) > 0;
+}
+
 export async function getFreshness(options: { publishedOnly?: boolean; scope?: readonly string[] } = {}): Promise<DataFreshness> {
+  const [freshness, demo] = await Promise.all([readFreshness(options), hasDemoData()]);
+  return demo ? { ...freshness, demo } : freshness;
+}
+
+async function readFreshness(options: { publishedOnly?: boolean; scope?: readonly string[] }): Promise<DataFreshness> {
   if (options.publishedOnly) return getPublicFreshness();
   if (options.scope) return getScopedFreshness(options.scope);
   const pool = getPgPool();

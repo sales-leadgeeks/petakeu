@@ -6,6 +6,7 @@ import { groupMissing } from '../reports/report-sections';
 import { AppError } from '../utils/app-error';
 import { parseReportBranding } from '../validators/report';
 
+import { hasDemoData } from './freshness-service';
 import { getReportTemplate } from './report-template-service';
 import { assertRequestedRegions, getScopeOfRequester } from './scope-service';
 import { readPurposeToken, signPurposeToken } from './session-service';
@@ -44,11 +45,13 @@ export async function loadReportContent(row: ReportRow): Promise<{ data: ReportD
     amountBasis: row.amount_basis, rankingCriterion: row.ranking_criterion,
   };
   assertRequestedRegions(scope, [...(query.regionIds ?? []), ...(query.provinceIds ?? [])]);
-  const [data, layout] = await Promise.all([
+  const [data, layout, demo] = await Promise.all([
     loadReportData({ ...query, ...(scope.unrestricted ? {} : { scope: scope.regionIds }) }),
     row.template_id ? getReportTemplate(row.template_id).then((template) => layoutOfTemplate(template)) : layoutOfType(row.report_type, parseReportBranding(row.branding)),
+    hasDemoData(),
   ]);
-  return { data, layout };
+  // A report leaves the app, and with it the notice that the figures are invented.
+  return { data, layout: demo ? { ...layout, title: `Data contoh: ${layout.title}` } : layout };
 }
 
 async function printable({ query, missing, ...data }: ReportData, layout: ReportLayout): Promise<PrintableReport> {

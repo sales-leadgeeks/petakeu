@@ -3,6 +3,8 @@ export interface DataFreshness {
   dataAsOf: string | null;
   mvRefreshedAt: string | null;
   lastUploadId: string | null;
+  /** The figures are invented. */
+  demo?: true;
 }
 
 export type SystemHealthStatus = "healthy" | "degraded" | "unhealthy" | "unknown";

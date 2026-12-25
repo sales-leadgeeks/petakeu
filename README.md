@@ -45,7 +45,11 @@ docker-compose -f docker-compose.dev.yml exec server pnpm seed:regions
    ```bash
    pnpm seed:regions
    ```
-5. **Jalankan Development Server**:
+5. **Isi angka contoh** (opsional, setengah menit; hanya di basis data kosong):
+   ```bash
+   pnpm --filter @petakeu/server demo-data
+   ```
+6. **Jalankan Development Server**:
    ```bash
    pnpm dev
    ```

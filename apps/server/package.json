@@ -12,6 +12,7 @@
     "test": "vitest run",
     "migrate": "ts-node --transpile-only src/db/migrate-cli.ts",
     "create-admin": "ts-node --transpile-only src/cli/create-admin.ts",
+    "demo-data": "ts-node --transpile-only src/cli/demo-data.ts",
     "pdf-browser": "ts-node --transpile-only src/pdf-browser.ts",
     "seed:regions": "ts-node --transpile-only src/db/seed-regions-cli.ts"
   },

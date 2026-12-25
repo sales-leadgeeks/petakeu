@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ConnectionBanner } from "./components/dashboard/ConnectionBanner";
+import { DemoNotice } from "./components/dashboard/DemoNotice";
 import { CommandPalette } from "./components/CommandPalette";
 import { useFocusTrap } from "./hooks/useFocusTrap";
 import { usePageScroll } from "./hooks/usePageScroll";
@@ -295,6 +296,7 @@ export function AppShell() {
               Keyed by pathname so each route gets a fresh boundary: router navigations run in a
               transition, which would otherwise keep the previous page on screen instead of the skeleton. */}
           <ConnectionBanner />
+          <DemoNotice />
           <ErrorBoundary key={location.pathname}>
           <Suspense fallback={<PageSkeleton />}>
             <Routes>
