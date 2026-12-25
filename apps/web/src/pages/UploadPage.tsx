@@ -598,7 +598,7 @@ export function UploadPage() {
             >
               <FileSpreadsheet className="mx-auto h-10 w-10 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <p className="mt-3 text-sm font-bold text-slate-800 dark:text-slate-100">Tarik berkas Excel / CSV ke area ini</p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Excel (.xlsx) atau CSV, maksimal 10 MB. Judul, baris total, dan kolom per bulan dikenali.</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Excel (.xlsx) atau CSV, maksimal 10 MB dan 35.000 angka. Judul, baris total, dan kolom per bulan dikenali.</p>
               <span className="mt-4 inline-flex rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white">Pilih berkas</span>
               <input ref={inputRef} id="upload-file" type="file" accept=".xlsx,.csv" onChange={onInputChange} className="sr-only" />
             </label>

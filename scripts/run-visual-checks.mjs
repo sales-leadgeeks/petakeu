@@ -28,7 +28,7 @@ try {
   await evidence.run("docker", [
     "run", "--rm", "--network", "host", "--ipc", "host", "--user", `${process.getuid()}:${process.getgid()}`, "--volume", `${rootDir}:${rootDir}`, "--workdir", web,
     "--env", "HOME=/tmp", "--env", `PLAYWRIGHT_BASE_URL=http://127.0.0.1:${port}`, ...(process.env.CI ? ["--env", "CI=true"] : []), image,
-    "node", "node_modules/@playwright/test/cli.js", "test", "--config", "playwright.visual.config.ts", ...(process.argv.includes("--update") ? ["--update-snapshots=all"] : [])
+    "node", "node_modules/@playwright/test/cli.js", "test", "--config", "playwright.visual.config.ts", ...(process.argv.includes("--update") ? ["--update-snapshots=changed"] : [])
   ]);
 } catch (error) {
   exitCode = 1;

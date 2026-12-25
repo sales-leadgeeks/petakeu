@@ -104,7 +104,7 @@ export async function processUpload(job: Job<UploadJobData>): Promise<void> {
 }
 
 export function startUploadWorker(): Worker<UploadJobData> {
-  const worker = new Worker<UploadJobData>(QUEUES.uploads, processUpload, workerOptions(2));
+  const worker = new Worker<UploadJobData>(QUEUES.uploads, processUpload, workerOptions(1));
   worker.on('error', (err) => logger.error({ err }, '[upload-worker] Worker error'));
   logger.info('[upload-worker] Started');
   return worker;

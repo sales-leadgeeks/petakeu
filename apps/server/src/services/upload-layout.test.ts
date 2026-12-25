@@ -354,3 +354,16 @@ describe("file content", () => {
     ]);
   });
 });
+
+describe("the size of a file", () => {
+  const table = (regions: number, months: number): CellValue[][] => [
+    ["Kabupaten/Kota", ...Array.from({ length: months }, (_, index) => `${2000 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`)],
+    ...Array.from({ length: regions }, (_, index) => [`Kab. ${index}`, ...Array.from({ length: months }, (_, month) => 5000 - month)])
+  ];
+
+  it("counts figures, not lines", () => {
+    expect(parse(table(514, 60))).toHaveLength(30_840);
+    expect(() => parse(table(200, 180))).toThrow(/lebih dari 35\.000 angka. Pisahkan berkasnya/);
+    expect(() => parseUploadSheets(["A", "B", "C"].map((name) => ({ name, rows: table(100, 120) })))).toThrow(/lebih dari 35\.000 angka/);
+  });
+});

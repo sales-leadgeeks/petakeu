@@ -40,7 +40,7 @@ export function detectUploadKind(buffer: Buffer): UploadKind {
 }
 
 const MAX_COLUMNS = 400;
-const MAX_ROWS = 100_000;
+const MAX_ROWS = 40_000;
 
 export const LEGACY_XLS_MESSAGE =
   'Format .xls lama tidak didukung. Buka berkas di Excel, pilih Simpan Sebagai "Excel Workbook (.xlsx)", lalu unggah lagi.';

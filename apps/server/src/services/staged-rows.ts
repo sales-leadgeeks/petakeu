@@ -41,10 +41,25 @@ const DATA: ReadonlyArray<readonly [column: string, expression: string]> = [
   ['error_count', countFindings('error')],
   ['warning_count', countFindings('warning')],
 ];
+/** Those that another look at the rows can change. */
+const CHECKED = DATA.filter(([column]) => column !== 'raw_values');
 const INSERT_FINDINGS = `
   INSERT INTO upload_validation_findings(upload_id, staged_row_id, revision, severity, code, column_name, message, details, created_by)
   SELECT $1, saved.id, saved.revision, f->>'severity', f->>'code', f->>'column', f->>'message', COALESCE(f->'details', '{}'::jsonb), $3
     FROM incoming JOIN saved USING (row_number), jsonb_array_elements(incoming.findings) AS f`;
+
+/**
+ * How many rows go to the database at once. PostgreSQL needs many times the size
+ * of such a list to take it apart: a whole file of 59,000 rows in one took all
+ * the memory it may use, and the database with it.
+ */
+const ROWS_AT_ONCE = 1000;
+
+async function inParts(client: PoolClient, sql: string, uploadId: string, records: ReadonlyArray<Record<string, unknown>>, actorId: string | null): Promise<void> {
+  for (let start = 0; start < records.length; start += ROWS_AT_ONCE) {
+    await client.query(sql, [uploadId, JSON.stringify(records.slice(start, start + ROWS_AT_ONCE)), actorId]);
+  }
+}
 
 interface StagedRecord {
   id: string | null;
@@ -122,14 +137,15 @@ export async function stageRows(client: PoolClient, uploadId: string, inputs: re
   // Left out, rows no longer count against the others.
   const kept = leftOut.length === 0 ? own : validateUploadRows(context, without(leftOut).map((input) => ({ ...input, notices: [...(input.notices ?? []), ...notices] })));
   const rows = [...kept.map((row) => ({ row, excluded: false })), ...leftOut.map((row) => ({ row, excluded: true }))];
-  await client.query(
+  await inParts(
+    client,
     `WITH incoming AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(${RECORD_COLUMNS})),
           saved AS (
             INSERT INTO staged_upload_rows(upload_id, row_number, ${DATA.map(([column]) => column).join(', ')})
             SELECT $1, row_number, ${DATA.map(([, expression]) => expression).join(', ')} FROM incoming
             RETURNING id, row_number, revision)
      ${INSERT_FINDINGS}`,
-    [uploadId, JSON.stringify(rows.map(({ row, excluded }) => toRecord({ id: null, row, excluded }))), null],
+    uploadId, rows.map(({ row, excluded }) => toRecord({ id: null, row, excluded })), null,
   );
   await updateUploadTotals(client, uploadId);
 }
@@ -144,7 +160,6 @@ export interface RowChange {
 interface StoredRow extends Record<string, unknown> {
   id: string;
   row_number: number;
-  raw_values: Record<string, unknown>;
   input: Omit<ParsedUploadRow, 'rawValues'> | null;
   excluded: boolean;
   unchanged: boolean;
@@ -154,7 +169,8 @@ interface StoredRow extends Record<string, unknown> {
 function storedInput(row: StoredRow): ParsedUploadRow {
   // Migration 021 closed the uploads that were waiting without it.
   if (!row.input) throw new AppError('Berkas ini diperiksa dengan versi lama. Batalkan, lalu unggah lagi.', 409);
-  return { ...row.input, rawValues: row.raw_values };
+  // What the file says never changes and is not looked at again; a large file has a lot of it.
+  return { ...row.input, rawValues: {} };
 }
 
 function signature(record: Record<string, unknown>, findings: ReadonlyArray<{ severity: string; code: string; message: string }>): string {
@@ -173,7 +189,7 @@ function signature(record: Record<string, unknown>, findings: ReadonlyArray<{ se
  */
 export async function revalidateRows(client: PoolClient, uploadId: string, actorId: string, change?: RowChange): Promise<string[]> {
   const { rows: stored } = await client.query<StoredRow>(
-    `SELECT s.id::text, s.row_number, s.raw_values, s.input, s.excluded, s.unchanged,
+    `SELECT s.id::text, s.row_number, s.input, s.excluded, s.unchanged,
             s.province_raw, s.region_raw, s.code_bps_raw, s.source_raw, s.region_id::text,
             to_char(s.period, 'YYYY-MM') AS period, s.revenue_type, s.fiscal_rule_id::text,
             s.gross_amount, s.share_amount, s.net_amount, s.target_amount,
@@ -205,17 +221,18 @@ export async function revalidateRows(client: PoolClient, uploadId: string, actor
   });
   if (changedRecords.length === 0) return [];
 
-  await client.query(
+  await inParts(
+    client,
     `WITH incoming AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(${RECORD_COLUMNS})),
-          computed AS (SELECT id AS row_id, ${DATA.map(([column, expression]) => `${expression} AS ${column}`).join(', ')} FROM incoming),
+          computed AS (SELECT id AS row_id, ${CHECKED.map(([column, expression]) => `${expression} AS ${column}`).join(', ')} FROM incoming),
           saved AS (
             UPDATE staged_upload_rows s
-               SET ${DATA.map(([column]) => `${column} = computed.${column}`).join(', ')},
+               SET ${CHECKED.map(([column]) => `${column} = computed.${column}`).join(', ')},
                    revision = s.revision + 1, updated_at = NOW()
               FROM computed WHERE s.id = computed.row_id AND s.upload_id = $1
             RETURNING s.id, s.row_number, s.revision)
      ${INSERT_FINDINGS}`,
-    [uploadId, JSON.stringify(changedRecords), actorId],
+    uploadId, changedRecords, actorId,
   );
   await updateUploadTotals(client, uploadId);
   return changedRecords.map((record) => String(record.id));

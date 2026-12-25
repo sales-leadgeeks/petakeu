@@ -13,8 +13,8 @@ const inflate = promisify(inflateRaw);
 
 const MAX_ENTRIES = 2_000;
 const MAX_UNPACKED_BYTES = 150 * 1024 * 1024;
-/** 514 regions, 12 months and 5 types with 20 columns are 0.6 million. */
-const MAX_CELLS = 1_000_000;
+/** 514 regions, 12 months and 5 types with 20 columns are 0.62 million. The memory of `worker` in docker-compose.prod.yml is made for this. */
+const MAX_CELLS = 650_000;
 
 const END_OF_DIRECTORY = 0x06054b50;
 const DIRECTORY_ENTRY = 0x02014b50;

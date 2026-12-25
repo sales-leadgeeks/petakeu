@@ -7,7 +7,7 @@ kolom, dan daftar kode 514 kabupaten/kota. Contoh isi dalam bentuk CSV ada di [`
 
 - **Excel `.xlsx`** dan **CSV** (pemisah koma, titik koma, atau tab), maksimal 10 MB. Jenis berkas ditentukan dari isinya.
 - **`.xls` lama ditolak** dengan petunjuk untuk menyimpannya ulang sebagai `.xlsx`. Berkas berkata sandi juga ditolak.
-- Batas isi: 100.000 baris dan 400 kolom per lembar, 1 juta sel per berkas, dan 150 MB setelah dibuka dari kompresinya.
+- Batas isi: 35.000 angka per berkas (setahun untuk 514 kabupaten/kota dengan lima jenis adalah 30.840), 40.000 baris dan 400 kolom per lembar, 650.000 sel per berkas, dan 150 MB setelah dibuka dari kompresinya. Pisahkan berkas yang lebih besar, misalnya per tahun.
 - Tabel boleh didahului judul dan logo. Baris total, subtotal, nomor kolom, judul yang berulang, catatan kaki, dan kolom tanda
   tangan dilewati.
 - Baris "Provinsi …" berlaku sebagai provinsi untuk baris-baris di bawahnya, dan baris berisi nama jenis ("A. PKB") sebagai

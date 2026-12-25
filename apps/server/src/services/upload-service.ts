@@ -441,11 +441,10 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
     // the same region saved from another file, a new fiscal rule.
     const outdated = await revalidateRows(client, uploadId, actorId);
 
-    const rowsResult = await client.query(
-      `SELECT ${STAGED_ROW_COLUMNS} FROM staged_upload_rows WHERE upload_id = $1 AND NOT excluded ORDER BY row_number`,
+    const { rows } = await client.query<{ regionId: string | null; period: string | null }>(
+      `SELECT DISTINCT region_id::text AS "regionId", to_char(period, 'YYYY-MM') AS period FROM staged_upload_rows WHERE upload_id = $1 AND NOT excluded`,
       [uploadId],
     );
-    const rows = rowsResult.rows.map((row) => rowToStaged(row));
     // Every staged region must be in the actor's scope (no-op when unrestricted;
     // zero resolvable staged rows for a scoped operator -> 403).
     const scope = await getUserScope(actor, client);

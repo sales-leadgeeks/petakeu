@@ -391,6 +391,16 @@ function contradictionOf(sheetName: string, { titles, year, month: titleMonth }:
   return null;
 }
 
+/**
+ * A year of all 514 kabupaten/kota with five types is 30,840. With months across,
+ * a small sheet holds far more, and each figure becomes a row that is checked,
+ * reviewed and saved. The memory of `api` and `worker` is made for this many.
+ */
+const MAX_FIGURES = 35_000;
+function assertFigures(count: number): void {
+  if (count > MAX_FIGURES) throw new UploadParseError(`Berkas berisi lebih dari ${MAX_FIGURES.toLocaleString('id-ID')} angka. Pisahkan berkasnya, misalnya satu berkas per tahun.`);
+}
+
 /** Where the previous page of the same table stopped. */
 interface Section {
   province: string;
@@ -497,6 +507,7 @@ function parseTable(sheet: UploadSheet, table: Table, isRegion: RegionTest, sect
     return [...distinct(next)];
   };
   for (let index = header.firstDataRow; index < end; index += 1) {
+    assertFigures(rows.length);
     const row = sheet.rows[index];
     const at = (column: keyof Header['columns']): string => (columns[column] === undefined ? '' : text(row[columns[column]!]));
     const filled = row.map(text).filter(Boolean);
@@ -657,6 +668,7 @@ export function parseUploadSheets(sheets: readonly UploadSheet[], isRegion: Regi
     );
   }
   for (const entry of read) {
+    assertFigures(read.reduce((sum, { rows }) => sum + rows.length, 0));
     try {
       const section = newSection();
       const mismatches: UploadNotice[] = [];
@@ -675,6 +687,7 @@ export function parseUploadSheets(sheets: readonly UploadSheet[], isRegion: Regi
       entry.skipped = error;
     }
   }
+  assertFigures(read.reduce((sum, { rows }) => sum + rows.length, 0));
   const parsed = read.filter(({ rows }) => rows.length > 0);
   const undated = read.filter(({ skipped }) => skipped);
   if (parsed.length === 0) throw undated[0]?.skipped ?? new UploadParseError('Berkas tidak berisi baris data.');

@@ -93,8 +93,8 @@ describe('workbooks of ordinary people', () => {
   });
 
   it('may not hold data that far away', async () => {
-    await expect(read((data) => { data.getCell('A100001').value = 1; })).rejects.toThrow(/di bawah baris 100\.000/);
+    await expect(read((data) => { data.getCell('A100001').value = 1; })).rejects.toThrow(/di bawah baris 40\.000/);
     await expect(read((data) => { data.getCell(1, 401).value = 1; })).rejects.toThrow(/lebih dari 400 kolom/);
-    await expect(readUploadFile(Buffer.from('a,b\n'.repeat(100_001)))).rejects.toThrow(/lebih dari 100\.000 baris/);
+    await expect(readUploadFile(Buffer.from('a,b\n'.repeat(40_001)))).rejects.toThrow(/lebih dari 40\.000 baris/);
   });
 });
