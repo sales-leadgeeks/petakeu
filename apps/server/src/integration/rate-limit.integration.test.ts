@@ -2,8 +2,10 @@ import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { trustedProxies } from '../config/trust-proxy';
+import { getPgPool } from '../db/postgres';
 import * as redis from '../db/redis';
 import { apiLimit, byAddress, clientNetwork, rateLimit } from '../middleware/rate-limit';
+import { createApp } from '../server';
 import { authHeader, closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts } from '../test-utils/integration';
 import { errorHandler } from '../utils/error-handler';
 
@@ -127,6 +129,25 @@ describe('rate limits', () => {
     // An invented token does not make a new person.
     const strangers = await Promise.all([1, 2, 3, 4, 5].map((n) => statuses(server, 1, { authorization: `Bearer palsu${n}` })));
     expect(tally(strangers.flat())[0]).toBeLessThanOrEqual(3);
+  });
+
+  it('leave no address out because somebody sends something like a key, and visitors nothing in the audit trail', async () => {
+    vi.stubEnv('RATE_LIMIT_FACTOR', '0.001');
+    vi.stubEnv('TRUST_PROXY', '1');
+    const server = await listenApp(await createApp());
+    servers.push(server);
+    const entries = async () => (await getPgPool().query<{ count: number }>('SELECT COUNT(*)::int AS count FROM audit_logs')).rows[0].count;
+    const before = await entries();
+    const network = Math.floor(Math.random() * 250);
+    let visitor = 0;
+    for (const [method, address] of [['POST', '/api/integration/x'], ['POST', '/api/integration/v1/x'], ['GET', '/api/integration/v1/openapi.json'], ['PUT', '/api/integration/v1/regions'], ['POST', '/api/nowhere'], ['POST', '/api/uploads']]) {
+      visitor += 1;
+      const headers = { authorization: 'Bearer petakeu_bukan-kunci', 'x-forwarded-for': `10.77.${network}.${visitor}` };
+      const answers = await Promise.all(Array.from({ length: 6 }, (_, index) => fetch(`${server.baseUrl}${address}?${'a'.repeat(5000)}=${index}`, { method, headers }).then((response) => response.status)));
+      expect(answers.filter((status) => status === 429).length, `${method} ${address}`).toBeGreaterThanOrEqual(3);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(await entries()).toBe(before);
   });
 
   it('can be widened or switched off', async () => {

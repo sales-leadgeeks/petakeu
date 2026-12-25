@@ -7,8 +7,10 @@ import { requireApiKey, requirePermission } from '../../middleware/api-key';
 export const integrationRouter = Router();
 
 integrationRouter.get('/openapi.json', integrationController.openApi);
-integrationRouter.get('/regions', requireApiKey, integrationController.regions);
-integrationRouter.get('/revenue-types', requireApiKey, integrationController.revenueTypes);
-integrationRouter.get('/periods', requireApiKey, integrationController.periods);
-integrationRouter.get('/revenue', requireApiKey, requirePermission('revenue:read'), integrationController.revenue);
-integrationRouter.get('/targets', requireApiKey, requirePermission('targets:read'), integrationController.targets);
+// Also for addresses that do not exist: the limits of a key replace the general one here.
+integrationRouter.use(requireApiKey);
+integrationRouter.get('/regions', integrationController.regions);
+integrationRouter.get('/revenue-types', integrationController.revenueTypes);
+integrationRouter.get('/periods', integrationController.periods);
+integrationRouter.get('/revenue', requirePermission('revenue:read'), integrationController.revenue);
+integrationRouter.get('/targets', requirePermission('targets:read'), integrationController.targets);

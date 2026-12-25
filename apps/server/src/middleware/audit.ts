@@ -18,7 +18,9 @@ export function auditMiddleware(
   }
 
   res.on('finish', () => {
-    const userAgent = req.headers['user-agent'] || '';
+    // What visitors may do with an account that is not theirs yet, such as signing in, has entries of its own.
+    // Anything else they send changes nothing, and must not fill a table from which nobody can delete.
+    if (!req.user || req.user.role === 'public') return;
     const endpoint = req.originalUrl || req.url;
 
     logAudit({
@@ -26,10 +28,10 @@ export function auditMiddleware(
       action: req.method.toLowerCase(),
       endpoint,
       method: req.method,
-      user_id: req.user?.role === 'public' ? undefined : req.user?.sub,
+      user_id: req.user.sub,
       status_code: res.statusCode,
       ip_address: req.ip,
-      user_agent: userAgent,
+      user_agent: req.headers['user-agent'],
       details: {
         query: Object.keys(req.query).length > 0 ? req.query : undefined,
       },

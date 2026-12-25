@@ -45,6 +45,25 @@ export interface AuditLogQueryParams {
   offset?: number;
 }
 
+/** Rows cannot be removed for a year, so nobody gets to make them as long as they like. */
+const LONGEST_TEXT = 500;
+const LONGEST_DETAILS = 32_000;
+
+/** PostgreSQL refuses NUL and halves of surrogate pairs, and with them the whole entry: a way to leave no trace. */
+const storable = (text: string): string => text.toWellFormed().replaceAll('\0', '\uFFFD');
+const short = (text: string | undefined): string | null => (text === undefined ? null : storable(text).slice(0, LONGEST_TEXT).toWellFormed());
+
+function detailsOf(details: Record<string, unknown> | undefined): string | null {
+  if (!details) return null;
+  const clean = JSON.stringify(details, (_key, value: unknown) => {
+    if (typeof value === 'string') return storable(value);
+    // Names of parameters come from outside as well.
+    if (value && typeof value === 'object' && !Array.isArray(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [storable(key), item]));
+    return value;
+  });
+  return clean.length <= LONGEST_DETAILS ? clean : JSON.stringify({ shortened: clean.slice(0, LONGEST_DETAILS / 2).toWellFormed() });
+}
+
 export async function logAudit(entry: AuditEntryInput): Promise<void> {
   try {
     const pool = getPgPool();
@@ -55,18 +74,18 @@ export async function logAudit(entry: AuditEntryInput): Promise<void> {
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
     `;
     await pool.query(sql, [
-      entry.event,
+      short(entry.event),
       entry.action,
-      entry.endpoint,
+      short(entry.endpoint),
       entry.method,
       entry.user_id ?? null,
       entry.request_id ?? null,
       entry.resource ?? null,
-      entry.resource_id ?? null,
+      short(entry.resource_id),
       entry.status_code ?? null,
       entry.ip_address ?? null,
-      entry.user_agent ?? null,
-      entry.details ? JSON.stringify(entry.details) : null,
+      short(entry.user_agent),
+      detailsOf(entry.details),
     ]);
   } catch (err) {
     logger.error({ err, entry }, '[audit] Failed to write audit log');

@@ -673,16 +673,19 @@ export async function deleteReportingNote(
   });
 }
 
-export async function registerTarget(input: RevenueTargetInput, actor: ScopeActor): Promise<RevenueTarget> {
+/** `former`: the target it replaces, or null. Typed targets are public at once, so the audit trail tells both. */
+export async function registerTarget(input: RevenueTargetInput, actor: ScopeActor): Promise<{ target: RevenueTarget; former: number | null }> {
   const userId = actor.id;
   // Region scope (Step 5.3): scoped operators only for their regions; admin/unscoped unrestricted.
   await assertRegionsInScope(actor, [input.regionId]);
   // 409 with the Indonesian lock message before the revenue_targets trigger fires.
   await assertFiscalPeriodUnlocked(input.period);
   const pool = getPgPool();
-  const result = await pool.query<TargetRow>(
+  const result = await pool.query<TargetRow & { former: string | null }>(
     `
-      WITH upserted AS (
+      WITH former AS (
+        SELECT target FROM revenue_targets WHERE region_id = $1::uuid AND period = $2::date AND revenue_type = $5::text FOR UPDATE
+      ), upserted AS (
         INSERT INTO revenue_targets (region_id, period, target, created_by, updated_by, revenue_type)
         SELECT $1::uuid, $2::date, $3::numeric, $4::text, $4::text, $5::text
         FROM regions
@@ -706,6 +709,7 @@ export async function registerTarget(input: RevenueTargetInput, actor: ScopeActo
         to_char(t.period, 'YYYY-MM') AS period,
         t.revenue_type,
         t.target,
+        (SELECT target FROM former) AS former,
         user_display_name(t.created_by) AS created_by,
         user_display_name(t.updated_by) AS updated_by,
         t.created_at,
@@ -727,7 +731,7 @@ export async function registerTarget(input: RevenueTargetInput, actor: ScopeActo
     { regionId: target.regionId, period: target.period, userId, target: target.target },
     'Revenue target registered',
   );
-  return target;
+  return { target, former: result.rows[0].former === null ? null : asNumber(result.rows[0].former) };
 }
 
 export async function listTargets(params: TargetListParams): Promise<RevenueTarget[]> {

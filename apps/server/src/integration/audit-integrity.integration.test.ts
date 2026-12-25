@@ -48,6 +48,18 @@ describe('audit trail in the database', () => {
     expect(await ages()).toEqual([0, 1, 380, 450, 800]);
   });
 
+  it('takes whatever somebody sends to leave no trace, and cuts what would fill it', async () => {
+    const marked = `${EVENT}.odd`;
+    await logAudit({ event: marked, action: 'x', endpoint: `/x?${'a'.repeat(20_000)}`, method: 'x', user_agent: 'b'.repeat(9_000), details: { ['\0key']: 'nul \0', half: '\ud800', deep: [{ a: '\udc00' }], when: new Date(0) } });
+    await logAudit({ event: marked, action: 'x', endpoint: '/x', method: 'x', details: { query: 'c'.repeat(100_000) } });
+    const { rows } = await run('SELECT endpoint, user_agent, details, length(details::text) AS size FROM audit_logs WHERE event = $1 ORDER BY id', [marked]);
+    expect(rows).toHaveLength(2);
+    expect([rows[0].endpoint.length, rows[0].user_agent.length]).toEqual([500, 500]);
+    expect(rows[0].details).toEqual({ '\ufffdkey': 'nul \ufffd', half: '\ufffd', deep: [{ a: '\ufffd' }], when: '1970-01-01T00:00:00.000Z' });
+    expect(rows[1].size).toBeLessThan(17_000);
+    await withoutAuditGuard('DELETE FROM audit_logs WHERE event = $1', [marked]);
+  });
+
   it('keeps entries of the last year even from the retention job', async () => {
     const client = await getPgPool().connect();
     try {

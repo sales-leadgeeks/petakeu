@@ -9,6 +9,7 @@ import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
 import { periodParam, revenueFilter, scopeFilter, uuidParam } from '../utils/revenue-request';
 import { requestParam } from '../utils/request-param';
+import { auditRequest } from '../utils/audit-request';
 import {
   normalizeAnalyticsOverviewQuery,
   normalizeAnalyticsRankingQuery,
@@ -147,7 +148,11 @@ const registerTarget = asyncHandler(async (req: Request, res: Response) => {
     throw validationError(parsed.error);
   }
   await scopeFilter(req, [parsed.data.regionId]);
-  const data = await analyticsService.registerTarget(parsed.data, scopeActorFromUser(req.user));
+  const { target: data, former } = await analyticsService.registerTarget(parsed.data, scopeActorFromUser(req.user));
+  await auditRequest(req, {
+    event: "target.set", action: "upsert", resource: "revenue_target", resource_id: data.id, status_code: 201,
+    details: { region: data.regionName, period: data.period, revenueType: data.revenueType, before: former, after: data.target },
+  });
   res.status(201).json({ data });
 });
 
