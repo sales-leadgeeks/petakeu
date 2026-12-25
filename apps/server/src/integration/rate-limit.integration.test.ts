@@ -84,7 +84,9 @@ describe('rate limits', () => {
     ['hangs', () => new Promise<never>(() => undefined)],
   ])('still hold, without delay, when Redis %s', async (_how, answer) => {
     vi.useFakeTimers({ now: Date.now() + 3_600_000 * Math.ceil(Math.random() * 1000), toFake: ['Date'] });
-    const away = vi.spyOn(redis, 'connectedRedisClient').mockImplementation(answer);
+    // The rest that an earlier test caused is over by this clock.
+    const chain = { incr: () => chain, expire: () => chain, ttl: () => chain, exec: answer };
+    const away = vi.spyOn(redis.getRedisClient(), 'multi').mockReturnValue(chain as never);
     try {
       const server = await start();
       const begin = process.hrtime.bigint();

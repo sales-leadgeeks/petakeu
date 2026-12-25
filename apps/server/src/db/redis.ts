@@ -17,22 +17,6 @@ function cacheKeyType(key: string): string {
   return CACHE_KEY_TYPES.has(type) ? type : 'other';
 }
 
-async function timedRedisOperation<T>(
-  operation: 'get' | 'set_ex' | 'incr',
-  keyType: string,
-  action: () => Promise<T>
-): Promise<T> {
-  const startedAt = process.hrtime.bigint();
-  try {
-    return await action();
-  } finally {
-    redisOperationDuration?.observe(
-      { operation, key_type: keyType },
-      Number(process.hrtime.bigint() - startedAt) / 1e9
-    );
-  }
-}
-
 export function getRedisClient(): RedisClientType {
   if (!redisClient) {
     redisClient = createClient({
@@ -60,6 +44,39 @@ export async function connectedRedisClient(): Promise<RedisClientType> {
   return client;
 }
 
+/** A request waits this long for Redis at most; then this process does without it for a while. */
+const PATIENCE_MS = 500;
+const REST_MS = 5_000;
+let restUntil = 0;
+
+/**
+ * Null when Redis does not answer in time: it may be gone, or silent, which is
+ * worse. Only for what can be done without: cached figures and counters.
+ */
+export async function askRedis<T>(ask: (client: RedisClientType) => Promise<T>): Promise<T | null> {
+  if (Date.now() < restUntil) return null;
+  let timer: NodeJS.Timeout | undefined;
+  const answer = connectedRedisClient().then(ask);
+  // It may still fail after nobody waits for it any more.
+  answer.catch(() => undefined);
+  try {
+    return await Promise.race([answer, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('Redis did not answer in time')), PATIENCE_MS); })]);
+  } catch (err) {
+    restUntil = Date.now() + REST_MS;
+    logger.warn({ err }, '[redis] Not available; going on without it');
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function timed<T>(operation: 'get' | 'set_ex' | 'incr', keyType: string, ask: (client: RedisClientType) => Promise<T>): Promise<T | null> {
+  const startedAt = process.hrtime.bigint();
+  const answer = await askRedis(ask);
+  redisOperationDuration?.observe({ operation, key_type: keyType }, Number(process.hrtime.bigint() - startedAt) / 1e9);
+  return answer;
+}
+
 export async function shutdownRedis(): Promise<void> {
   if (redisClient) {
     await redisClient.quit();
@@ -76,42 +93,34 @@ const DEFAULT_TTL_SECONDS = 300;
  * is stored under the old generation, where nobody looks for it any more.
  */
 export async function getCached<T>(key: string, fetchFn: () => Promise<T>, options: { ttl?: number } = {}): Promise<T> {
-  const client = getRedisClient();
   const keyType = cacheKeyType(key);
-  let fullKey: string | null = null;
-
-  try {
-    const generation = (await timedRedisOperation('get', keyType, () => client.get(GENERATION_KEY))) ?? '0';
-    fullKey = `petakeu:${generation}:${key}`;
-    const cached = await timedRedisOperation('get', keyType, () => client.get(fullKey!));
-    if (cached !== null) {
-      const data = JSON.parse(cached) as T;
+  // One question for both: the name of the entry depends on the generation.
+  const found = await timed('get', keyType, async (client) => {
+    const fullKey = `petakeu:${(await client.get(GENERATION_KEY)) ?? '0'}:${key}`;
+    return { fullKey, cached: await client.get(fullKey) };
+  });
+  if (found?.cached) {
+    try {
+      const data = JSON.parse(found.cached) as T;
       cacheHits.inc({ cache_type: 'redis' });
       return data;
+    } catch (error) {
+      logger.warn({ err: error, key_type: keyType }, '[cache] Entry cannot be read');
     }
-  } catch (error) {
-    logger.warn({ err: error, key_type: keyType }, '[cache] Get failed');
   }
 
   cacheMisses.inc({ cache_type: 'redis' });
   const data = await fetchFn();
-
-  if (fullKey) {
-    try {
-      await timedRedisOperation('set_ex', keyType, () => client.setEx(fullKey!, options.ttl ?? DEFAULT_TTL_SECONDS, JSON.stringify(data)));
-    } catch (error) {
-      logger.warn({ err: error, key_type: keyType }, '[cache] Set failed');
-    }
-  }
+  if (found) await timed('set_ex', keyType, (client) => client.setEx(found.fullKey, options.ttl ?? DEFAULT_TTL_SECONDS, JSON.stringify(data)));
   return data;
 }
 
-/** Call after any change to revenue, targets, notes, publication or regions. Old entries expire by themselves. */
+/**
+ * Call after any change to revenue, targets, notes, publication or regions. Old
+ * entries expire by themselves, within minutes if Redis cannot be told.
+ */
 export async function invalidateCaches(): Promise<void> {
-  try {
-    const client = await connectedRedisClient();
-    await timedRedisOperation('incr', 'other', () => client.incr(GENERATION_KEY));
-  } catch (error) {
-    logger.warn({ err: error }, '[cache] Invalidate failed; entries expire within their TTL');
-  }
+  // Told even while this process does without Redis: others may be reading old figures from it.
+  restUntil = 0;
+  await timed('incr', 'other', (client) => client.incr(GENERATION_KEY));
 }

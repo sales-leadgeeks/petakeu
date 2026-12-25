@@ -1,5 +1,6 @@
 import { Pool, PoolConfig } from "pg";
 
+import { logger } from "../utils/logger";
 import { dbQueryDuration, normalizeDbQuery } from "../utils/metrics";
 
 let pool: Pool | undefined;
@@ -57,6 +58,10 @@ export function getPgPool(): Pool {
     };
 
     pool = new Pool(config);
+    // A connection that breaks while nobody uses it, or between two queries of a transaction, tells
+    // so by an event. Unheard, it ends the process. The next query gets a new connection, or an error.
+    pool.on('error', (err) => logger.warn({ err }, '[database] Lost an idle connection'));
+    pool.on('connect', (client) => client.on('error', (err) => logger.warn({ err }, '[database] Lost a connection in use')));
     instrumentQuery(pool);
   }
 

@@ -1,8 +1,7 @@
 import { rateLimitFactor } from '../config/rate-limit-factor';
-import { connectedRedisClient } from '../db/redis';
+import { askRedis } from '../db/redis';
 import { accountOfToken } from '../services/session-service';
 import { AppError } from '../utils/app-error';
-import { logger } from '../utils/logger';
 import { rateLimitedTotal } from '../utils/metrics';
 
 import type { NextFunction, Request, Response } from 'express';
@@ -57,29 +56,6 @@ function countLocally(key: string, windowSeconds: number): { count: number; seco
   entry.count += 1;
   localCounts.set(key, entry);
   return { count: entry.count, secondsLeft: Math.ceil((entry.endsAt - now) / 1000) };
-}
-
-/** A request waits this long for Redis at most; then this process counts alone for a while. */
-const REDIS_WAIT_MS = 200;
-const REDIS_REST_MS = 5_000;
-let restUntil = 0;
-
-/** Null when Redis does not answer in time. */
-async function askRedis<T>(ask: (client: Awaited<ReturnType<typeof connectedRedisClient>>) => Promise<T>): Promise<T | null> {
-  if (Date.now() < restUntil) return null;
-  let timer: NodeJS.Timeout | undefined;
-  const answer = connectedRedisClient().then(ask);
-  // It may still fail after nobody waits for it any more.
-  answer.catch(() => undefined);
-  try {
-    return await Promise.race([answer, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('Redis did not answer in time')), REDIS_WAIT_MS); })]);
-  } catch (err) {
-    restUntil = Date.now() + REDIS_REST_MS;
-    logger.warn({ err }, '[rate-limit] Redis unavailable; counting in this process');
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 async function count(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }> {

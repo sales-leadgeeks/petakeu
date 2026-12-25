@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { cacheHits, cacheMisses } from '../utils/metrics';
 
-import { getCached, invalidateCaches } from './redis';
+import { askRedis, getCached, invalidateCaches } from './redis';
 
 const { store, client } = vi.hoisted(() => {
   const values = new Map<string, string>();
@@ -30,7 +30,11 @@ vi.mock('../utils/metrics', () => ({
 }));
 
 describe('getCached', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    store.clear();
+    // Forgets that Redis was away in an earlier test.
+    await invalidateCaches();
     vi.clearAllMocks();
     store.clear();
   });
@@ -64,5 +68,22 @@ describe('getCached', () => {
     client.get.mockRejectedValueOnce(new Error('offline'));
     expect(await getCached('geo:x', async () => 7)).toBe(7);
     expect(client.setEx).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for a Redis that is silent, and leaves it alone for a while', async () => {
+    vi.useFakeTimers();
+    try {
+      client.get.mockImplementationOnce(() => new Promise(() => undefined));
+      const answer = getCached('geo:x', async () => 8);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(await answer).toBe(8);
+      expect(await getCached('geo:x', async () => 9)).toBe(9);
+      expect(client.get).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await askRedis((redis) => redis.get('x'))).toBeNull();
+      expect(client.get).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

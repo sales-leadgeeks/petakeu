@@ -87,9 +87,9 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 | 5.2 | Process split (F11) | done | `7cd47db` | `pnpm test:processes`: three migrations at once, refusal of an old database, workers killed mid-upload and mid-report, orderly and timed-out stops |
 | 5.3 | Release pipeline | done | `7fe6f62` | `pnpm test:deploy` against a local stack: deploy, a version that ends at once, one that cannot be reached, missing images, rollback by hand; `release-images.sh` against a local registry, with clean images and with one that has holes. Not run on GitHub: that needs a tag and the deploy secrets |
 | 5.4 | Backups | done | `7fe6f62` | `pnpm test:production`: backup is encrypted and recorded; an empty server with new secrets gets the same rows, sums and file hashes back |
-| 5.5 | Observability | todo | | |
+| 5.5 | Observability | done | `b1e8431` | `pnpm test:production` with the profile on: targets up, every panel answers, log lines without secrets, a trace of a request; `promtool test rules`; `monitoring.test.ts`; `ErrorBoundary.test.tsx`; `scrub.test.ts` |
 | 5.6 | Runbooks | todo | | |
-| 5.7 | Demo data | todo | | |
+| 5.7 | Demo data | done | `808544d` | `demo-data.test.ts`, `demo-data.integration.test.ts` (real pipeline, labelled for visitors and in reports, refuses production and real data); run for the whole country in 35 s and looked at in the app |
 
 ## Phase 6: proof
 

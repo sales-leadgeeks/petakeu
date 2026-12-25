@@ -83,7 +83,7 @@ try {
     assert.equal((await one("SELECT COUNT(*)::int AS n FROM regions")).n, 552);
   });
 
-  await start("api", "api");
+  const apiProcess = await start("api", "api");
   let worker = await start("worker-1", "worker");
   assert.equal((await api("GET", "/meta/health")).data.checks.queue.status, "healthy");
 
@@ -162,6 +162,65 @@ try {
     assert.equal(Buffer.from(await file.arrayBuffer()).subarray(0, 2).toString(), "PK");
     for (const child of both) child.kill("SIGTERM");
     for (const child of both) assert.deepEqual(await exitOf(child), { code: 0, signal: null });
+  });
+
+  worker = await start("worker-7", "worker");
+  const container = async (service) => (await stack.compose(["ps", "--quiet", service], { capture: true })).stdout.trim();
+  const docker = (...args) => evidence.run("docker", args, { capture: true });
+  const healthIs = (expected) => async () => (await fetch(`http://127.0.0.1:${apiPort}/healthz`).then((response) => response.json(), () => ({}))).status === expected;
+  /** Restarted containers get new ports, which the processes do not know. So these are frozen or cut off instead. */
+  const cutOff = async (service, during) => {
+    const id = await container(service);
+    await docker("pause", id);
+    try {
+      await during(id);
+    } finally {
+      await docker("unpause", id).catch(() => undefined);
+    }
+  };
+  const alive = () => assert.ok(apiProcess.exitCode === null && worker.exitCode === null, "a process has ended");
+
+  await check("api and worker live on when the database drops every connection", async () => {
+    await db.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = current_database()");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    alive();
+    assert.ok(Array.isArray((await api("GET", "/geo/periods")).data));
+  });
+
+  await check("a database that does not answer shows in the health, and is used again afterwards", async () => {
+    await cutOff("postgres", async () => {
+      await until("health says so", healthIs("unhealthy"), 30_000);
+      alive();
+    });
+    await until("health is back", healthIs("healthy"), 60_000);
+    alive();
+  });
+
+  await check("uploads are taken while Redis is away, and read when it is back empty", async () => {
+    let id;
+    await cutOff("redis", async () => {
+      id = await upload(4_000_000);
+      assert.ok(Array.isArray((await api("GET", "/geo/periods")).data));
+    });
+    // As if it had lost everything.
+    await docker("exec", await container("redis"), "redis-cli", "FLUSHALL");
+    await db.query("UPDATE uploads SET updated_at = NOW() - INTERVAL '10 minutes' WHERE id = $1 AND status IN ('queued', 'processing')", [id]);
+    await until("the upload is read", uploadIs(id, "awaiting_confirmation"), 330_000);
+    alive();
+  });
+
+  await check("without the file storage figures stay, and work that failed can be done again", async () => {
+    let reportId;
+    const { rows: provinces } = await db.query("SELECT id::text FROM regions WHERE level = 1 LIMIT 1");
+    await cutOff("minio", async () => {
+      assert.ok(Array.isArray((await api("GET", "/geo/periods")).data));
+      const { data } = await api("POST", "/reports/export", { format: "excel", from: "2026-01", to: "2026-01", regionIds: provinces.map((province) => province.id) });
+      reportId = data.id ?? data.jobId;
+      await until("health says so", healthIs("degraded"), 30_000);
+    });
+    await until("the report is made after all", async () => (await one("SELECT status FROM report_jobs WHERE id = $1", [reportId])).status === "completed", 120_000);
+    await until("health is back", healthIs("healthy"), 30_000);
+    alive();
   });
 
   await evidence.writeJson("process-checks.json", { checks });
