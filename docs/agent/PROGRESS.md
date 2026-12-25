@@ -73,11 +73,11 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 | 4.4 | Anomaly flags | done | `cac3fc5`, `8140fc2` | `comparison-service.test.ts` checks the formula, its fallback and the limits; `analysis.integration.test.ts`; explained on map, table and analytics page |
 | 4.5 | Forecast | done | `cac3fc5`, `8140fc2` | `forecast-service.test.ts` (season, backtest, each reason for no projection), `analysis.integration.test.ts` against stored targets |
 | 4.6 | Map quality | done | `e38616b`, `cac3fc5`, `8140fc2` | With 514 regions and 117,000 payments: choropleth 274 ms uncached and 78 ms cached; boundaries once instead of 760 of 800 kB with every month. Vector tiles were not needed, see ADR-015. Load with 50 users follows in 5.4 |
-| 4.7 | Executive dashboard | todo | | |
-| 4.8 | Dark mode, responsive and accessible | todo | | |
-| 4.9 | Help | todo | | |
-| 4.10 | PWA | todo | | |
-| 4.11 | Integration API | todo | | |
+| 4.7 | Executive dashboard | done | `79ef143` | `analysis.integration.test.ts` (range sums, running totals, coverage), `AnalyticsPage.test.tsx`, `ReportingMatrixTable.test.tsx`; looked at with 514 regions at 360 and 1440 px, light and dark |
+| 4.8 | Dark mode, responsive and accessible | done | `64c7da2` | `e2e/every-page.spec.ts`: each page in light and dark without serious or critical axe findings, no light surface in the dark, one main heading, nothing wider than 360 px; tried against a page with its dark class removed, where it fails |
+| 4.9 | Help | done | `48ea374` | `HelpPage.test.tsx` (guides per role, and every button and page they name exists), `e2e/help.spec.ts`; the Excel template with instructions and region codes comes from `GET /api/uploads/template` |
+| 4.10 | PWA | done | `ee0c2f0` | `kept-data.test.ts` and `auth.test.ts` (whose figures, how long, gone after signing out and when someone else signs in), and the full-stack journey, which goes offline, reads on, signs out and finds nothing left |
+| 4.11 | Integration API | done | `5caba24` | `integration-api.integration.test.ts` (keys, scopes, limits, exact figures, a real receiver that checks the signature and reads the figures at once, retries, AUTH_SECRET rotation, internal addresses), `integration-openapi.test.ts` (valid OpenAPI 3.1, same routes, same as the committed copy), `outgoing-request.test.ts`, `integrations.spec.ts` |
 
 ## Phase 5: operations
 
@@ -146,6 +146,9 @@ Choices made where the mission left room. Newest last.
 | 2026-12-25 | A percentage is shown only when both sides cover the same regions and months | Otherwise it tells who reported, not what was collected |
 | 2026-12-25 | Boundaries are a request of their own instead of vector tiles | They were 95% of each map response and never change with the month; the budget is met without another renderer |
 | 2026-12-25 | A reported zero has its own class on maps, except for visitors, who see it in the lowest group | The legend of the lowest group starts above zero; to visitors "zero" would be a figure |
+| 2026-12-25 | The last figures stay on the device for the person who saw them, until they sign out or a week passes | Reading in a meeting without a connection is what the item is for; ADR-016 names what it means on shared computers |
+| 2026-12-25 | The integration API gives published figures only, whatever the key | Outside systems copy what they read; figures that wait for approval must not leave Petakeu |
+| 2026-12-25 | Webhooks follow the Standard Webhooks specification and carry no amounts | Ready-made libraries check the signature, and a wrongly entered address learns no figures |
 
 ## Differences from the mission text
 
