@@ -68,7 +68,7 @@ export function KpiRow({ status, isPublic, totals, comparison, area, periodLabel
               )}
             </span>
           )}
-          <span className="text-xs text-emerald-100/80 font-medium">Total periode {periodLabel}</span>
+          {status !== "empty" && <span className="text-xs text-emerald-100/80 font-medium">Total periode {periodLabel}</span>}
         </div>
       </div>
 

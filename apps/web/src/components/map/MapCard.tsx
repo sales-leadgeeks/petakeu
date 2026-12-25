@@ -130,7 +130,7 @@ export function MapCard({
         <div>
           <h2 className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">Peta Panas Realisasi Spasial</h2>
           <p className="text-xs text-slate-500 font-medium dark:text-slate-400">
-            Kelas {classificationLabel.toLowerCase()} realisasi per {level === 1 ? "provinsi" : "kabupaten/kota"}, {periodLabel}.
+            Kelas {classificationLabel.toLowerCase()} realisasi per {level === 1 ? "provinsi" : "kabupaten/kota"}{period ? `, ${periodLabel}` : ""}.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

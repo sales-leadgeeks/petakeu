@@ -68,7 +68,8 @@ function productionHeaders(env: Record<string, string | undefined>): Record<stri
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ""), ...process.env };
   const useMsw = env.VITE_USE_MSW === "true";
-  const proxy = { "/api": env.PETAKEU_API_ORIGIN ?? "http://localhost:4000" };
+  // The host stays as the browser sent it: that is how the server knows its own pages, also at 127.0.0.1.
+  const proxy = { "/api": { target: env.PETAKEU_API_ORIGIN ?? "http://localhost:4000", changeOrigin: false } };
 
   return {
     server: { port: 5173, proxy: useMsw ? undefined : proxy },
