@@ -8,7 +8,7 @@ import { scrub } from '../utils/scrub';
 
 const clientErrorSchema = z.object({
   message: z.string().max(5_000),
-  stack: z.string().max(50_000).optional(),
+  stack: z.string().max(20_000).optional(),
   /** Without query: filters and links can name people. */
   path: z.string().max(2_000).regex(/^\/[^?#]*$/),
   release: z.string().max(100).regex(/^[\w.-]*$/),

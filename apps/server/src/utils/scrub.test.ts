@@ -15,3 +15,10 @@ it('keeps what helps to find a mistake, and nothing about people', () => {
   ]) expect(scrub(text, 500)).toBe(expected);
   expect(scrub('a '.repeat(500), 100)).toHaveLength(100);
 });
+
+it('takes no longer for a text that was made to be slow', () => {
+  const nasty = ['a', 'a-', '1', '1 ', 'a.', 'a@', 'https://', 'a'.repeat(19) + '.', '0a-', '\n', '. '].map((part) => part.repeat(1_000_000 / part.length));
+  const start = performance.now();
+  for (const text of nasty) expect(scrub(text, 4_000).length).toBeLessThanOrEqual(4_000);
+  expect(performance.now() - start).toBeLessThan(500);
+});

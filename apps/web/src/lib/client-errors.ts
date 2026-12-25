@@ -21,7 +21,7 @@ export function reportError(error: unknown): void {
     method: "POST",
     keepalive: true,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: message.slice(0, 5_000), stack: stack?.slice(0, 50_000), path: window.location.pathname, release: __RELEASE__ })
+    body: JSON.stringify({ message: message.slice(0, 5_000), stack: stack?.slice(0, 20_000), path: window.location.pathname, release: __RELEASE__ })
   }).catch(() => undefined);
 }
 
