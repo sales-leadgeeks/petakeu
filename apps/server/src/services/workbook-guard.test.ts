@@ -59,6 +59,24 @@ describe('workbooks that are larger than they look', { timeout: 30_000 }, () => 
     await expect(assertReasonableWorkbook(zip(many))).rejects.toThrow(/terlalu besar/);
   });
 
+  const sheet = (inner: string) => zip([{ name: 'xl/worksheets/sheet1.xml', content: Buffer.from(`<worksheet><sheetData>${inner}`) }]);
+  it('are refused by areas and cells in any spelling', async () => {
+    for (const cell of ['<c ', '<c\t', '<c/>', '<x:c r="A1">']) await expect(assertReasonableWorkbook(sheet(cell.repeat(650_001)))).rejects.toThrow(/terlalu besar/);
+    await expect(assertReasonableWorkbook(sheet('</sheetData><mergeCells><mergeCell ref="A1:Z1048576"/></mergeCells>'))).rejects.toThrow(/terlalu besar/);
+    await expect(assertReasonableWorkbook(sheet('<dimension ref="A1:XFD1048576"/><cols/><col/></sheetData><mergeCells><mergeCell ref="A1:XFD1"/></mergeCells><autoFilter ref="A1:XFD1048576"/>'))).resolves.toBeUndefined();
+  });
+
+  it('are refused when another program could find other parts in them', async () => {
+    const [shown, hidden] = [sheet('<c r="A1"/>'), sheet('<c r="A1"><v>4242</v></c>')];
+    const end = shown.length - 22;
+    // Something between the list of parts and the end: ExcelJS moves every address by its length.
+    await expect(assertReasonableWorkbook(Buffer.concat([shown.subarray(0, end), hidden.subarray(0, hidden.length - 22), shown.subarray(end)]))).rejects.toThrow(/rusak/);
+    // A list with more entries than it admits.
+    const two = zip([{ name: 'a.xml', content: Buffer.from('a') }, { name: 'xl/worksheets/sheet1.xml', content: Buffer.from('b') }]);
+    two.writeUInt16LE(1, two.length - 12);
+    await expect(assertReasonableWorkbook(two)).rejects.toThrow(/rusak/);
+  });
+
   it('are refused when the archive does not hold together', async () => {
     const good = zip([{ name: 'a.xml', content: Buffer.from('halo') }]);
     for (const broken of [good.subarray(0, good.length - 5), good.subarray(4), Buffer.alloc(40)]) {

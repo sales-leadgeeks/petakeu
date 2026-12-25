@@ -4,8 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getPgPool } from "../db/postgres";
 import { processUpload } from "../jobs/upload-worker";
-import { initStorage, storeUploadObject } from "../services/storage-service";
-import { confirmUpload } from "../services/upload-service";
+import { initStorage, readUploadObject, storeUploadObject } from "../services/storage-service";
+import { confirmUpload, purgeAbandonedFiles } from "../services/upload-service";
 import {
   closeIntegrationClients,
   createExcelBuffer,
@@ -69,6 +69,31 @@ describe("staging an upload", () => {
     observed.delete("awaiting_confirmation:2400");
     for (const state of observed) expect(state).toMatch(/:0$/);
     expect(observed).toContain("parsing:0");
+  });
+
+  it("keeps the files of saved uploads, and drops abandoned ones after a month", async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    await initStorage();
+    const ids: string[] = [];
+    const file = async (status: string, days: number) => {
+      const id = randomUUID();
+      ids.push(id);
+      await storeUploadObject(`${id}.uji`, Buffer.from("isi"), "x");
+      await getPgPool().query(
+        `INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status, created_by, storage_path, updated_at)
+         VALUES ($1, 'x.xlsx', 'x', 3, $2, $3, 'it', $4, NOW() - make_interval(days => $5))`,
+        [id, `it-${id}`, status, `${id}.uji`, days]
+      );
+    };
+    for (const [status, days] of [["cancelled", 31], ["failed", 40], ["cancelled", 29], ["persisted", 400], ["awaiting_confirmation", 90]] as const) await file(status, days);
+    try {
+      await purgeAbandonedFiles();
+      const { rows } = await getPgPool().query<{ id: string; kept: boolean }>("SELECT id::text, storage_path IS NOT NULL AS kept FROM uploads WHERE id = ANY($1::uuid[])", [ids]);
+      expect(ids.map((id) => rows.find((row) => row.id === id)?.kept)).toEqual([false, false, true, true, true]);
+      expect(await Promise.all(ids.map(async (id) => (await readUploadObject(`${id}.uji`)) !== null))).toEqual([false, false, true, true, true]);
+    } finally {
+      await getPgPool().query("DELETE FROM uploads WHERE id = ANY($1::uuid[])", [ids]);
+    }
   });
 
   it("changes a large file as a whole, and keeps what the file said", async ({ skip }) => {

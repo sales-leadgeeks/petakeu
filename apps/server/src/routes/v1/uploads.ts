@@ -2,7 +2,7 @@ import { Router } from "express";
 
 import { requireAnyRole, requireAuth } from "../../middleware/auth";
 import { uploadController } from "../../controllers/upload-controller";
-import { uploadLimit } from "../../middleware/rate-limit";
+import { dailyUploadLimit, uploadLimit } from "../../middleware/rate-limit";
 import { memoryUpload } from "../../middleware/upload";
 import { assertFiscalPeriodUnlocked } from "../../services/approval-service";
 import { asyncHandler } from "../../utils/async-handler";
@@ -160,6 +160,7 @@ uploadRouter.post(
   requireAuth,
   canManageUploads,
   uploadLimit,
+  dailyUploadLimit,
   memoryUpload.single("file"),
   rejectLockedUploadPeriod,
   uploadController.handleUpload

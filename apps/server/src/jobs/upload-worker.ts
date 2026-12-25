@@ -6,8 +6,7 @@ import { RegionDirectory } from '../services/region-directory';
 import { stageRows } from '../services/staged-rows';
 import { readUploadObject } from '../services/storage-service';
 import { UPLOAD_SYSTEM_FAILURE, failUpload } from '../services/upload-failure';
-import { UploadParseError, readUploadFile } from '../services/upload-file';
-import { parseUploadSheets, type ParsedUploadRow } from '../services/upload-layout';
+import { UploadParseError } from '../services/upload-file';
 import { describeFailure } from '../utils/describe-failure';
 import { logger } from '../utils/logger';
 import {
@@ -18,8 +17,10 @@ import {
 } from '../utils/metrics';
 
 import { QUEUES, workerOptions } from './queues';
+import { readUpload } from './upload-reader';
 
 import type { Pool } from 'pg';
+import type { ParsedUploadRow } from '../services/upload-layout';
 
 export interface UploadJobData {
   uploadId: string;
@@ -77,9 +78,7 @@ export async function processUpload(job: Job<UploadJobData>): Promise<void> {
     const { storage_path: key } = claimed.rows[0];
     const content = key ? await readUploadObject(key) : null;
     if (!content) throw new UploadParseError('Berkas aslinya tidak ditemukan lagi. Unggah ulang berkasnya.');
-    const sheets = await readUploadFile(content);
-    const directory = await RegionDirectory.load(pool);
-    const rows = parseUploadSheets(sheets, (name) => directory.findByName(name).some((region) => region.level === 2));
+    const rows = await readUpload({ content, ...(await RegionDirectory.list(pool)) });
     if (!(await stageUpload(pool, uploadId, rows))) {
       outcome = 'skipped';
       return;

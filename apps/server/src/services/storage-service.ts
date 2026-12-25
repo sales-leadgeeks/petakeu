@@ -39,6 +39,10 @@ export const storeReportObject = (key: string, stream: Readable, contentType: st
 /** Null when it is not there. */
 export const openReportObject = (key: string) => openObject(REPORTS_BUCKET, key);
 
+export async function deleteUploadObject(key: string): Promise<void> {
+  await getS3Client().send(new DeleteObjectCommand({ Bucket: UPLOADS_BUCKET, Key: key }));
+}
+
 export async function deleteReportObject(key: string): Promise<void> {
   await getS3Client().send(new DeleteObjectCommand({ Bucket: REPORTS_BUCKET, Key: key }));
 }

@@ -6,7 +6,8 @@ import { UploadParseError } from './upload-file';
 /**
  * An .xlsx file is a zip archive, and a few kilobytes of zip can unpack to
  * gigabytes. This unpacks it once with hard limits before anything reads it. The
- * sizes that the archive itself states are not believed.
+ * sizes that the archive itself states are not believed. Whatever gets past it
+ * meets the limits of the thread in `jobs/upload-reader.ts`.
  */
 
 const inflate = promisify(inflateRaw);
@@ -34,9 +35,17 @@ function findEnd(buffer: Buffer): number {
   throw damaged();
 }
 
+const columnNumber = (letters: string) => [...letters.toUpperCase()].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0);
+
+/** Cells, and those that merged areas cover: ExcelJS makes one for each of them, also where the file has none. */
 function countCells(xml: Buffer): number {
+  // Every character as one byte: the names and references that are looked for have no others.
+  const text = xml.toString('latin1');
   let count = 0;
-  for (let index = xml.indexOf('<c '); index !== -1; index = xml.indexOf('<c ', index + 3)) count += 1;
+  for (const cell = /<(?:\w{1,20}:)?c[\s/>]/g; cell.exec(text); ) count += 1;
+  for (const [, from, top, to, bottom] of text.matchAll(/<(?:\w{1,20}:)?mergeCell\s[^>]{0,200}?ref\s*=\s*["']\$?([A-Za-z]{1,3})\$?(\d{1,7}):\$?([A-Za-z]{1,3})\$?(\d{1,7})["']/g)) {
+    count += (Math.abs(columnNumber(to) - columnNumber(from)) + 1) * (Math.abs(Number(bottom) - Number(top)) + 1);
+  }
   return count;
 }
 
@@ -47,7 +56,8 @@ export async function assertReasonableWorkbook(buffer: Buffer): Promise<void> {
     const end = findEnd(buffer);
     const entries = buffer.readUInt16LE(end + 10);
     if (entries > MAX_ENTRIES) throw tooLarge();
-    let position = buffer.readUInt32LE(end + 16);
+    const start = buffer.readUInt32LE(end + 16);
+    let position = start;
     for (let entry = 0; entry < entries; entry += 1) {
       if (buffer.readUInt32LE(position) !== DIRECTORY_ENTRY) throw damaged();
       const method = buffer.readUInt16LE(position + 10);
@@ -58,8 +68,8 @@ export async function assertReasonableWorkbook(buffer: Buffer): Promise<void> {
       position += 46 + nameLength + buffer.readUInt16LE(position + 30) + buffer.readUInt16LE(position + 32);
 
       if (buffer.readUInt32LE(local) !== LOCAL_ENTRY) throw damaged();
-      const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
-      const packed = buffer.subarray(start, start + packedSize);
+      const from = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+      const packed = buffer.subarray(from, from + packedSize);
       if (packed.length !== packedSize || (method !== STORED && method !== DEFLATED)) throw damaged();
       // zlib refuses a limit of 0; an empty rest is caught by the check below.
       const content = method === STORED ? packed : await inflate(packed, { maxOutputLength: Math.max(1, MAX_UNPACKED_BYTES - unpacked) });
@@ -68,6 +78,9 @@ export async function assertReasonableWorkbook(buffer: Buffer): Promise<void> {
       if (/worksheets\/[^/]+\.xml$/i.test(name)) cells += countCells(content);
       if (cells > MAX_CELLS) throw tooLarge();
     }
+    // Where something stands between the list of parts and the end, or the list says that it is longer,
+    // another program may find another list. ExcelJS does, and would read parts that were not looked at.
+    if (position !== end || buffer.readUInt32LE(end + 12) !== end - start) throw damaged();
   } catch (error) {
     if (error instanceof UploadParseError) throw error;
     if ((error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE') throw tooLarge();

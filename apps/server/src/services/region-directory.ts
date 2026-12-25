@@ -18,6 +18,11 @@ export interface DirectoryAlias {
   parentId: string | null;
 }
 
+export interface RegionList {
+  regions: DirectoryRegion[];
+  aliases: DirectoryAlias[];
+}
+
 interface Queryable {
   query(text: string, values?: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }>;
 }
@@ -51,6 +56,12 @@ export class RegionDirectory {
   }
 
   static async load(db: Queryable): Promise<RegionDirectory> {
+    const { regions, aliases } = await RegionDirectory.list(db);
+    return new RegionDirectory(regions, aliases);
+  }
+
+  /** What a directory is made from, for a thread that has no database. */
+  static async list(db: Queryable): Promise<RegionList> {
     const regions = await db.query(
       `SELECT id::text, code_bps AS code, code_kemendagri AS "kemendagriCode", name, level, parent_id::text AS "parentId" FROM regions`,
     );
@@ -58,10 +69,7 @@ export class RegionDirectory {
       `SELECT normalized_alias AS "normalizedAlias", region_id::text AS "regionId", level, parent_id::text AS "parentId"
          FROM region_aliases WHERE active`,
     );
-    return new RegionDirectory(
-      regions.rows as unknown as DirectoryRegion[],
-      aliases.rows as unknown as DirectoryAlias[],
-    );
+    return { regions: regions.rows as unknown as DirectoryRegion[], aliases: aliases.rows as unknown as DirectoryAlias[] };
   }
 
   get(id: string | null): DirectoryRegion | null {

@@ -41,6 +41,9 @@ export function detectUploadKind(buffer: Buffer): UploadKind {
 
 const MAX_COLUMNS = 400;
 const MAX_ROWS = 40_000;
+/** Longer texts are remarks. Many patterns look at each cell, and some take much longer for a longer text. */
+const MAX_TEXT = 1000;
+const shortened = (value: CellValue): CellValue => (typeof value === 'string' && value.length > MAX_TEXT ? value.slice(0, MAX_TEXT) : value);
 
 export const LEGACY_XLS_MESSAGE =
   'Format .xls lama tidak didukung. Buka berkas di Excel, pilih Simpan Sebagai "Excel Workbook (.xlsx)", lalu unggah lagi.';
@@ -86,7 +89,8 @@ async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
   await assertReasonableWorkbook(buffer);
   const workbook = new ExcelJS.Workbook();
   try {
-    await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+    // Lists to choose from can cover whole columns, and ExcelJS makes a cell for each.
+    await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0], { ignoreNodes: ['dataValidations'] } as Parameters<typeof workbook.xlsx.load>[1]);
   } catch {
     throw new UploadParseError('Berkas Excel rusak, sehingga tidak dapat dibaca.');
   }
@@ -103,7 +107,7 @@ async function readXlsx(buffer: Buffer): Promise<UploadSheet[]> {
         if (column > MAX_COLUMNS && cell.isMerged && cell.master !== cell) return;
         if (column > MAX_COLUMNS) throw new UploadParseError(`Lembar "${sheet.name}" memiliki lebih dari ${MAX_COLUMNS} kolom. Hapus kolom yang bukan bagian dari tabel.`);
         if (cell.isMerged) merged.set(`${rowNumber - 1}:${column - 1}`, cell.master.address);
-        const value = readCell(cell, calculated);
+        const value = shortened(readCell(cell, calculated));
         if (value === null) return;
         while (cells.length < column - 1) cells.push(null);
         cells[column - 1] = value;
@@ -129,7 +133,7 @@ const REGION_HEADING = /^"*(?:nama[\s_]+)?(?:kode[\s_]*\w*|(?:pemerintah[\s_]+)?
  */
 function findDelimiter(content: string): string {
   const lines = content.split(/\r?\n/, 50).map((line) => line.replace(/"[^"]*"/g, '""'));
-  const headings = lines.flatMap((line) => [';', '\t', ','].map((candidate) => ({ candidate, cells: line.split(candidate).map((cell) => cell.trim()) })))
+  const headings = lines.flatMap((line) => [';', '\t', ','].map((candidate) => ({ candidate, cells: line.split(candidate).map((cell) => cell.slice(0, MAX_TEXT).trim()) })))
     .filter(({ cells }) => cells.length >= 2 && cells.some((cell) => REGION_HEADING.test(cell)) && !cells.some((cell) => /^[\s\d.,]*\d[\s\d.,]*$/.test(cell) && !/^(?:19|20)\d{2}$/.test(cell)))
     .sort((a, b) => b.cells.length - a.cells.length);
   if (headings.length > 0) return headings[0].candidate;
@@ -181,12 +185,14 @@ function limited(csv: ReturnType<typeof parseCsv>): ReturnType<typeof parseCsv> 
   return csv;
 }
 
+const csvSheet = ({ rows, delimiter }: ReturnType<typeof parseCsv>): UploadSheet => ({ name: 'CSV', delimiter, rows: rows.map((row) => row.map(shortened)) });
+
 export async function readUploadFile(buffer: Buffer): Promise<UploadSheet[]> {
   switch (detectUploadKind(buffer)) {
     case 'xlsx':
       return readXlsx(buffer);
     case 'csv':
-      return [{ name: 'CSV', ...limited(parseCsv(buffer.toString('utf8'))) }];
+      return [csvSheet(limited(parseCsv(buffer.toString('utf8'))))];
     case 'xls':
       // Excel wraps a workbook with a password in the old container format.
       throw new UploadParseError(buffer.includes(Buffer.from('EncryptedPackage', 'utf16le')) ? ENCRYPTED_MESSAGE : LEGACY_XLS_MESSAGE);

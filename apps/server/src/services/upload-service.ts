@@ -13,7 +13,7 @@ import { addMonths, currentPeriod, listMonths } from '../utils/period';
 
 import { HISTORY_MONTHS } from './defisitwatch-service';
 import { revalidateRows } from './staged-rows';
-import { readUploadObject, storeUploadObject } from './storage-service';
+import { deleteUploadObject, readUploadObject, storeUploadObject } from './storage-service';
 import { UPLOAD_SYSTEM_FAILURE, failUpload } from './upload-failure';
 import { LEGACY_XLS_MESSAGE, UNKNOWN_FILE_MESSAGE, detectUploadKind } from './upload-file';
 import { normalizeAlias, type ParsedUploadRow } from './upload-validation';
@@ -173,6 +173,19 @@ export async function requeueLostUploads(): Promise<number> {
   }
   if (lost > 0) logger.warn({ lost }, '[uploads] Lost uploads queued again');
   return lost;
+}
+
+/** Files that were cancelled or could not be read: nothing was saved from them, and after a month nobody comes back to them. */
+export async function purgeAbandonedFiles(): Promise<number> {
+  const { rows } = await getPgPool().query<{ id: string; key: string }>(
+    `SELECT id::text, storage_path AS key FROM uploads
+      WHERE status IN ('cancelled', 'failed') AND storage_path IS NOT NULL AND updated_at < NOW() - INTERVAL '30 days' ORDER BY updated_at LIMIT 1000`,
+  );
+  for (const { id, key } of rows) {
+    await deleteUploadObject(key);
+    await getPgPool().query('UPDATE uploads SET storage_path = NULL WHERE id = $1', [id]);
+  }
+  return rows.length;
 }
 
 export async function enqueueUpload(request: UploadRequest): Promise<UploadResult> {
