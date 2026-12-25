@@ -76,17 +76,17 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 | 4.7 | Executive dashboard | done | `79ef143` | `analysis.integration.test.ts` (range sums, running totals, coverage), `AnalyticsPage.test.tsx`, `ReportingMatrixTable.test.tsx`; looked at with 514 regions at 360 and 1440 px, light and dark |
 | 4.8 | Dark mode, responsive and accessible | done | `64c7da2` | `e2e/every-page.spec.ts`: each page in light and dark without serious or critical axe findings, no light surface in the dark, one main heading, nothing wider than 360 px; tried against a page with its dark class removed, where it fails |
 | 4.9 | Help | done | `48ea374` | `HelpPage.test.tsx` (guides per role, and every button and page they name exists), `e2e/help.spec.ts`; the Excel template with instructions and region codes comes from `GET /api/uploads/template` |
-| 4.10 | PWA | done | `ee0c2f0` | `kept-data.test.ts` and `auth.test.ts` (whose figures, how long, gone after signing out and when someone else signs in), and the full-stack journey, which goes offline, reads on, signs out and finds nothing left |
+| 4.10 | PWA | done | `ee0c2f0` | Reviewed; fixes in `544f53c`. `kept-data.test.ts` and `auth.test.ts` (whose figures, late answers, leaving without a connection), and the full-stack journey, which goes offline, reads on, signs out offline and finds nothing left |
 | 4.11 | Integration API | done | `5caba24` | `integration-api.integration.test.ts` (keys, scopes, limits, exact figures, a real receiver that checks the signature and reads the figures at once, retries, AUTH_SECRET rotation, internal addresses), `integration-openapi.test.ts` (valid OpenAPI 3.1, same routes, same as the committed copy), `outgoing-request.test.ts`, `integrations.spec.ts` |
 
 ## Phase 5: operations
 
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
-| 5.1 | Production stack (F10) | todo | | |
-| 5.2 | Process split (F11) | todo | | |
-| 5.3 | Release pipeline | todo | | |
-| 5.4 | Backups | todo | | |
+| 5.1 | Production stack (F10) | done | `ab2af6d` | `pnpm test:production`: starts from nothing over HTTPS, only `web` published, no root, read-only, no secret in `docker inspect`, networks closed, everyone's journey, data after a full stop |
+| 5.2 | Process split (F11) | done | `7cd47db` | `pnpm test:processes`: three migrations at once, refusal of an old database, workers killed mid-upload and mid-report, orderly and timed-out stops |
+| 5.3 | Release pipeline | done | `7fe6f62` | `pnpm test:deploy` against a local stack: deploy, a version that ends at once, one that cannot be reached, missing images, rollback by hand; `release-images.sh` against a local registry, with clean images and with one that has holes. Not run on GitHub: that needs a tag and the deploy secrets |
+| 5.4 | Backups | done | `7fe6f62` | `pnpm test:production`: backup is encrypted and recorded; an empty server with new secrets gets the same rows, sums and file hashes back |
 | 5.5 | Observability | todo | | |
 | 5.6 | Runbooks | todo | | |
 | 5.7 | Demo data | todo | | |
@@ -149,6 +149,9 @@ Choices made where the mission left room. Newest last.
 | 2026-12-25 | The last figures stay on the device for the person who saw them, until they sign out or a week passes | Reading in a meeting without a connection is what the item is for; ADR-016 names what it means on shared computers |
 | 2026-12-25 | The integration API gives published figures only, whatever the key | Outside systems copy what they read; figures that wait for approval must not leave Petakeu |
 | 2026-12-25 | Webhooks follow the Standard Webhooks specification and carry no amounts | Ready-made libraries check the signature, and a wrongly entered address learns no figures |
+| 2026-12-25 | Region limits of an account are read with each request instead of cached for 30 s | With several processes a removed region would stay readable in the others; the query takes about a millisecond |
+| 2026-12-25 | PostgreSQL, Caddy and restic come from images of our own | The PostGIS image stays on PostgreSQL 16.4 and Caddy and restic were built with an older Go; each had known holes with fixes. Ubuntu packages and a pinned Go module bring them in with every build |
+| 2026-12-25 | A comparison also needs the same revenue types on both sides | Found in review: a type that is not reported yet looked like a fall of 89% |
 
 ## Differences from the mission text
 
