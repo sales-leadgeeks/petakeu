@@ -2,8 +2,6 @@ import { getPgPool } from '../db/postgres';
 import { isRole } from '../middleware/auth';
 import { AppError } from '../utils/app-error';
 
-import { isSafeEmailAddress } from './approval-notification-service';
-
 import type { Request } from 'express';
 import type { PoolClient } from 'pg';
 import type { AuthPayload } from '../middleware/auth';
@@ -50,12 +48,10 @@ export function scopeActorFromUser(user: AuthPayload | undefined): ScopeActor {
   if (!user?.sub || !isRole(user.role)) {
     throw new AppError('Tidak terautentikasi', 401);
   }
-  const actor: ScopeActor = { id: user.sub, role: user.role };
-  if (isSafeEmailAddress(user.email)) {
-    actor.email = user.email;
-  }
-  return actor;
+  return { id: user.sub, role: user.role };
 }
+
+export const scopeActor = (req: Request): ScopeActor => scopeActorFromUser(req.user);
 
 async function loadScopeRows(userSub: string, client?: Queryable): Promise<string[]> {
   const result = await db(client).query<{ region_id: string }>(

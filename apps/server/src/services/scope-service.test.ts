@@ -190,8 +190,8 @@ describe("assertUploadRegionsInScope (approval submit/review)", () => {
 });
 
 describe("scopeActorFromUser", () => {
-  it("copies sub, role and a usable e-mail; rejects a missing identity", () => {
-    expect(scopeActorFromUser({ sub: "op", role: "operator", email: "op@contoh.go.id" })).toEqual({ id: "op", role: "operator", email: "op@contoh.go.id" });
+  it("copies sub and role; rejects a missing identity", () => {
+    expect(scopeActorFromUser({ sub: "op", role: "operator", email: "op@contoh.go.id" })).toEqual({ id: "op", role: "operator" });
     expect(scopeActorFromUser({ sub: "op", role: "operator" })).toEqual({ id: "op", role: "operator" });
     expect(() => scopeActorFromUser(undefined)).toThrow();
   });

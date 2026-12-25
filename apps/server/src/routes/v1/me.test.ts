@@ -84,7 +84,7 @@ describe("GET /api/me", () => {
         scope: { unrestricted: false, regionIds: [JATIM], regions: [{ regionId: JATIM, name: "Jawa Timur", level: 1 }] },
       },
     });
-    expect(scopeService.getUserScope).toHaveBeenCalledWith({ id: "op-jatim", role: "operator", email: "op@contoh.go.id" });
+    expect(scopeService.getUserScope).toHaveBeenCalledWith({ id: "op-jatim", role: "operator" });
   });
 
   it("answers 401 without an identity", async () => {

@@ -1,17 +1,18 @@
 
 import { getPgPool } from '../db/postgres';
+import { inTransaction } from '../db/transaction';
 import { hasMinimumRole, isRole } from '../middleware/auth';
+import { periodLabel } from '../reports/report-sections';
 import { AppError } from '../utils/app-error';
 import { dbPeriod } from '../utils/db-period';
 import { APPROVAL_STATUSES as APPROVAL_STATUS_VALUES } from '../types/approval';
 
-import { notifyApprovalTransition } from './approval-notification-service';
+import { notify } from './notification-service';
 import { refreshRevenue } from './revenue-read-model';
 import { lockSavedFigures } from './save-lock';
 import { assertUploadRegionsInScope } from './scope-service';
 
 import type { PoolClient } from 'pg';
-import type { ApprovalNotificationEvent } from '../types/approval-notification';
 import type {
   ApprovalActor,
   ApprovalListOptions,
@@ -133,25 +134,6 @@ function requireActor(actor: ApprovalActor, minimumRole: 'operator' | 'admin'): 
   }
 }
 
-async function withTransaction<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await getPgPool().connect();
-  try {
-    await client.query('BEGIN');
-    const result = await operation(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    try {
-      await client.query('ROLLBACK');
-    } catch (_rollbackError) {
-      // Preserve the original database/domain error.
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 async function assertPeriodUnlockedWithClient(client: PoolClient, period: string): Promise<void> {
   const result = await client.query<{ locked: boolean }>(
     `SELECT EXISTS(
@@ -266,13 +248,25 @@ async function appendTransition(
   );
 }
 
-/** Fire-and-forget courtesy e-mail; must never affect the committed action. */
-function notifyAfterCommit(event: ApprovalNotificationEvent): void {
-  try {
-    notifyApprovalTransition(event);
-  } catch (_err) {
-    // Best-effort: the transition has already committed.
-  }
+/** Tells the people concerned, in the same transaction as the transition. */
+async function tellAbout(client: PoolClient, step: 'submitted' | 'reviewed' | 'approved' | 'published', workflow: ApprovalWorkflow, actor: ApprovalActor, notes?: string | null): Promise<void> {
+  if (step === 'reviewed' && !notes?.trim()) return;
+  const { rows } = await client.query<{ filename: string; submitter: string | null }>(
+    'SELECT u.filename, a.name AS submitter FROM uploads u LEFT JOIN users a ON a.id::text = $2 WHERE u.id = $1', [workflow.uploadId, workflow.submittedBy],
+  );
+  const file = rows[0]?.filename ?? 'berkas';
+  const period = workflow.period ? ` untuk ${periodLabel(workflow.period)}` : '';
+  const message = {
+    submitted: { title: `Unggahan ${file} menunggu tinjauan`, body: `${rows[0]?.submitter ?? 'Seorang operator'} mengajukan ${file}${period} untuk disetujui.` },
+    reviewed: { title: `Catatan peninjau untuk ${file}`, body: `Peninjau menulis tentang ${file}${period}:\n${notes}` },
+    approved: { title: `Unggahan ${file} disetujui`, body: `Unggahan ${file}${period} disetujui dan menunggu publikasi.` },
+    published: { title: `Unggahan ${file} dipublikasikan`, body: `Angka dari ${file}${period} kini terlihat oleh publik.` },
+  }[step];
+  await notify(
+    client,
+    step === 'submitted' ? { roles: ['admin'], except: actor.id } : { ids: workflow.submittedBy ? [workflow.submittedBy] : [], except: actor.id },
+    { kind: 'approval', ...message, link: step === 'submitted' ? '/admin/approvals' : '/uploads' },
+  );
 }
 
 export async function submitUpload(
@@ -283,7 +277,7 @@ export async function submitUpload(
   requireActor(actor, 'operator');
   const explicitPeriod = normalizeFiscalPeriod(requestedPeriod, false);
 
-  const result = await withTransaction(async (client) => {
+  return inTransaction(async (client) => {
     const uploadResult = await client.query(
       `SELECT id::text, status, summary
          FROM uploads
@@ -359,15 +353,11 @@ export async function submitUpload(
       [workflowId, derivedPeriod ? toDatabasePeriod(derivedPeriod) : null, actor.id]
     );
 
-    await appendTransition(client, workflowId, 'submit', 'draft', 'under_review', actor, null, {
-      period: derivedPeriod ?? null,
-      submitterEmail: actor.email ?? null,
-    });
-
-    return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
+    await appendTransition(client, workflowId, 'submit', 'draft', 'under_review', actor, null, { period: derivedPeriod ?? null });
+    const workflow = rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
+    await tellAbout(client, 'submitted', workflow, actor);
+    return workflow;
   });
-  notifyAfterCommit({ type: 'submitted', workflow: result, actor });
-  return result;
 }
 
 export async function reviewWorkflow(
@@ -380,7 +370,7 @@ export async function reviewWorkflow(
     throw new AppError('Catatan tinjauan maksimal 4000 karakter', 400);
   }
 
-  const result = await withTransaction(async (client) => {
+  return inTransaction(async (client) => {
     const workflow = await loadWorkflow(client, identifier, true);
     await assertUploadRegionsInScope(client, String(workflow.upload_id), actor);
     if (workflow.status !== 'under_review') {
@@ -420,10 +410,10 @@ export async function reviewWorkflow(
       metadata
     );
 
-    return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
+    const reviewed = rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
+    await tellAbout(client, 'reviewed', reviewed, actor, input.notes);
+    return reviewed;
   });
-  notifyAfterCommit({ type: 'reviewed', workflow: result, actor, notes: input.notes ?? null });
-  return result;
 }
 
 export async function approveWorkflow(
@@ -432,7 +422,7 @@ export async function approveWorkflow(
 ): Promise<ApprovalWorkflow> {
   requireActor(actor, 'admin');
 
-  const result = await withTransaction(async (client) => {
+  return inTransaction(async (client) => {
     const workflow = await loadWorkflow(client, identifier, true);
     if (workflow.status !== 'under_review') {
       throw new AppError(`Transisi persetujuan dari status ${String(workflow.status)} tidak valid`, 409);
@@ -454,10 +444,10 @@ export async function approveWorkflow(
     );
 
     await appendTransition(client, String(workflow.id), 'approve', 'under_review', 'approved', actor);
-    return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
+    const approved = rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
+    await tellAbout(client, 'approved', approved, actor);
+    return approved;
   });
-  notifyAfterCommit({ type: 'approved', workflow: result, actor });
-  return result;
 }
 
 /**
@@ -500,7 +490,7 @@ export async function publishWorkflow(
 ): Promise<ApprovalWorkflow> {
   requireActor(actor, 'admin');
 
-  const result = await withTransaction(async (client) => {
+  const result = await inTransaction(async (client) => {
     await lockSavedFigures(client);
     const workflow = await loadWorkflow(client, identifier, true);
     if (workflow.status !== 'approved') {
@@ -521,11 +511,12 @@ export async function publishWorkflow(
 
     await publishSupersededFigures(client, String(workflow.upload_id));
     await appendTransition(client, String(workflow.id), 'publish', 'approved', 'published', actor);
-    return rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
+    const published = rowToWorkflow(updatedResult.rows[0] as ApprovalRow);
+    await tellAbout(client, 'published', published, actor);
+    return published;
   });
   // Publishing changes what visitors see, so the figures are rebuilt at once.
   await refreshRevenue();
-  notifyAfterCommit({ type: 'published', workflow: result, actor });
   return result;
 }
 
@@ -651,7 +642,7 @@ export async function lockFiscalPeriod(
     throw new AppError('Alasan penguncian maksimal 1000 karakter', 400);
   }
 
-  return withTransaction(async (client) => {
+  return inTransaction(async (client) => {
     const existing = await client.query(
       `SELECT period, locked_at, locked_by, reason
          FROM fiscal_period_locks
@@ -690,7 +681,7 @@ export async function unlockFiscalPeriod(
     throw new AppError('Alasan pembukaan kunci maksimal 1000 karakter', 400);
   }
 
-  return withTransaction(async (client) => {
+  return inTransaction(async (client) => {
     const existing = await client.query(
       `SELECT period FROM fiscal_period_locks WHERE period = $1::date FOR UPDATE`,
       [toDatabasePeriod(normalizedPeriod)]

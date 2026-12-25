@@ -232,19 +232,35 @@ export async function postExcelMultipart<T = unknown>(
 
 const TEST_EMAIL_DOMAIN = 'integration.invalid';
 
-/** Creates an account with a session, as signing in does, and returns its Authorization header. */
-export async function authHeader(role: AccountRole, name = 'Akun Uji'): Promise<string> {
+export interface TestAccount {
+  id: string;
+  email: string;
+  name: string;
+  role: AccountRole;
+  header: string;
+}
+
+/** An account with a session, as signing in does. `regions` are BPS codes it is limited to. */
+export async function testAccount(role: AccountRole, name = 'Akun Uji', regions: string[] = []): Promise<TestAccount> {
   const email = `${randomUUID()}@${TEST_EMAIL_DOMAIN}`;
   const pool = getPgPool();
   const { rows } = await pool.query<{ id: string }>(
     'INSERT INTO users (email, name, role) VALUES ($1, $2, $3) RETURNING id::text AS id',
     [email, name, role],
   );
-  const { accessToken } = await startSession(pool, { id: rows[0].id, email, name, role }, {});
-  return `Bearer ${accessToken}`;
+  const { id } = rows[0];
+  if (regions.length > 0) {
+    await pool.query("INSERT INTO user_region_scopes (user_sub, region_id, created_by) SELECT $1, id, 'it' FROM regions WHERE code_bps = ANY($2)", [id, regions]);
+  }
+  const { accessToken } = await startSession(pool, { id, email, name, role }, {});
+  return { id, email, name, role, header: `Bearer ${accessToken}` };
 }
 
+/** Its Authorization header alone. */
+export const authHeader = async (role: AccountRole, name?: string): Promise<string> => (await testAccount(role, name)).header;
+
 export async function removeTestAccounts(): Promise<void> {
+  await getPgPool().query('DELETE FROM user_region_scopes WHERE user_sub IN (SELECT id::text FROM users WHERE email LIKE $1)', [`%@${TEST_EMAIL_DOMAIN}`]);
   await getPgPool().query('DELETE FROM users WHERE email LIKE $1', [`%@${TEST_EMAIL_DOMAIN}`]);
 }
 

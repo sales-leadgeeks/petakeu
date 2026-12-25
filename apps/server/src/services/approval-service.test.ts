@@ -11,7 +11,6 @@ import {
   reviewWorkflow,
   submitUpload,
 } from "./approval-service";
-import { notifyApprovalTransition } from "./approval-notification-service";
 import { registerTarget } from "./analytics-service";
 import { clearScopeCache, scopeFilterSql } from "./scope-service";
 
@@ -20,7 +19,8 @@ const { query, clientQuery, release } = vi.hoisted(() => ({ query: vi.fn(), clie
 vi.mock("../db/postgres", () => ({
   getPgPool: () => ({ query, connect: async () => ({ query: clientQuery, release }) }),
 }));
-vi.mock("./approval-notification-service", () => ({ notifyApprovalTransition: vi.fn(), isSafeEmailAddress: () => true }));
+// Who is told what is tested against the database in messages.integration.test.ts.
+vi.mock("./notification-service", () => ({ notify: vi.fn() }));
 vi.mock("../db/redis", () => ({
   getCached: vi.fn(),
   invalidateCaches: vi.fn().mockResolvedValue(undefined),
@@ -322,105 +322,5 @@ describe("registerTarget region scope", () => {
     await expect(
       registerTarget({ regionId: BANDUNG, period: "2026-07", revenueType: "setoran", target: 1000 }, { id: "admin-1", role: "admin" })
     ).rejects.toMatchObject({ statusCode: 409 });
-  });
-});
-
-describe("approval notifications", () => {
-  const notify = vi.mocked(notifyApprovalTransition);
-  beforeEach(() => {
-    notify.mockReset();
-  });
-
-  const commitIndexAtNotify = () => {
-    let commitSeen = false;
-    notify.mockImplementation(() => {
-      commitSeen = clientQuery.mock.calls.some(([sql]) => sql === "COMMIT");
-    });
-    return () => commitSeen;
-  };
-
-  it("submitUpload notifies once with 'submitted' only after COMMIT and stores submitterEmail", async () => {
-    const afterCommit = commitIndexAtNotify();
-    clientQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("FROM uploads") && !sql.includes("approval")) return { rows: [{ id: "up-1", status: "parsed", summary: null }] };
-      if (sql.includes("FROM approval_workflows")) return { rows: [] };
-      if (sql.includes("INSERT INTO approval_workflows")) return { rows: [{ id: "wf-1" }] };
-      if (sql.includes("UPDATE approval_workflows")) return { rows: [workflowRow()] };
-      return { rows: [] };
-    });
-    const actor = { id: "operator-1", role: "operator" as const, email: "op@example.org" };
-    await expect(submitUpload("up-1", actor, "2026-07")).resolves.toMatchObject({ id: "wf-1" });
-    expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: "submitted", actor }));
-    expect(afterCommit()).toBe(true);
-    const insert = clientQuery.mock.calls.find(([sql]) => String(sql).includes("INSERT INTO approval_workflow_events"));
-    expect(JSON.parse((insert?.[1] as unknown[])[7] as string)).toEqual({ period: "2026-07", submitterEmail: "op@example.org" });
-  });
-
-  it("submitUpload records a null submitterEmail when the actor has none", async () => {
-    clientQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("FROM uploads") && !sql.includes("approval")) return { rows: [{ id: "up-1", status: "parsed", summary: null }] };
-      if (sql.includes("FROM approval_workflows")) return { rows: [] };
-      if (sql.includes("INSERT INTO approval_workflows")) return { rows: [{ id: "wf-1" }] };
-      if (sql.includes("UPDATE approval_workflows")) return { rows: [workflowRow()] };
-      return { rows: [] };
-    });
-    await submitUpload("up-1", { id: "operator-1", role: "operator" });
-    const insert = clientQuery.mock.calls.find(([sql]) => String(sql).includes("INSERT INTO approval_workflow_events"));
-    expect(JSON.parse((insert?.[1] as unknown[])[7] as string).submitterEmail).toBeNull();
-  });
-
-  it("reviewWorkflow, approveWorkflow and publishWorkflow notify after COMMIT", async () => {
-    const afterCommit = commitIndexAtNotify();
-    clientQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("FROM approval_workflows")) {
-        return { rows: [workflowRow({ status: "approved", reviewed_at: "2026-08-02T00:00:00.000Z" })] };
-      }
-      if (sql.includes("fiscal_period_locks")) return { rows: [{ locked: false }] };
-      if (sql.includes("UPDATE approval_workflows")) return { rows: [workflowRow()] };
-      return { rows: [] };
-    });
-    await reviewWorkflow("wf-1", { id: "operator-1", role: "operator" }, { notes: "periksa" }).catch(() => undefined);
-    clientQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("FROM approval_workflows")) return { rows: [workflowRow({ reviewed_at: "2026-08-02T00:00:00.000Z" })] };
-      if (sql.includes("fiscal_period_locks")) return { rows: [{ locked: false }] };
-      if (sql.includes("UPDATE approval_workflows")) return { rows: [workflowRow()] };
-      return { rows: [] };
-    });
-    await reviewWorkflow("wf-1", { id: "operator-1", role: "operator" }, { notes: "periksa" });
-    expect(notify).toHaveBeenLastCalledWith(expect.objectContaining({ type: "reviewed", notes: "periksa" }));
-    expect(afterCommit()).toBe(true);
-    await approveWorkflow("wf-1", { id: "admin-1", role: "admin" });
-    expect(notify).toHaveBeenLastCalledWith(expect.objectContaining({ type: "approved" }));
-    clientQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("FROM approval_workflows")) return { rows: [workflowRow({ status: "approved" })] };
-      if (sql.includes("fiscal_period_locks")) return { rows: [{ locked: false }] };
-      if (sql.includes("UPDATE approval_workflows")) return { rows: [workflowRow({ status: "published" })] };
-      return { rows: [] };
-    });
-    await publishWorkflow("wf-1", { id: "admin-1", role: "admin" });
-    expect(notify).toHaveBeenLastCalledWith(expect.objectContaining({ type: "published" }));
-  });
-
-  it("does not notify when the transaction fails", async () => {
-    clientQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("FROM approval_workflows")) return { rows: [workflowRow({ status: "draft" })] };
-      return { rows: [] };
-    });
-    await expect(reviewWorkflow("wf-1", { id: "operator-1", role: "operator" })).rejects.toMatchObject({ statusCode: 409 });
-    expect(notify).not.toHaveBeenCalled();
-  });
-
-  it("a notifier that throws synchronously still lets the action resolve", async () => {
-    notify.mockImplementation(() => {
-      throw new Error("boom");
-    });
-    clientQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes("FROM approval_workflows")) return { rows: [workflowRow()] };
-      if (sql.includes("fiscal_period_locks")) return { rows: [{ locked: false }] };
-      if (sql.includes("UPDATE approval_workflows")) return { rows: [workflowRow({ reviewed_by: "operator-1" })] };
-      return { rows: [] };
-    });
-    await expect(reviewWorkflow("wf-1", { id: "operator-1", role: "operator" })).resolves.toMatchObject({ reviewedBy: "operator-1" });
   });
 });

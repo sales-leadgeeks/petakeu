@@ -1,67 +1,106 @@
-import { parsePort, readTrimmed } from '../types/scheduled-report';
+import * as nodemailer from 'nodemailer';
+
+import { mailConfig } from '../config/mail';
 import { logger } from '../utils/logger';
 
-import { createSmtpTransport, escapeHtml } from './report-email-service';
+import type { SendMailOptions } from 'nodemailer';
 
-import type { ReportEmailTransport, SmtpConnectionConfig } from './report-email-service';
-
-/** One plain message to one person, for accounts. Recipients and contents are never logged. */
+/** One plain message to one person. Recipients and contents are never logged. */
 export interface PlainMessage {
   to: string;
   subject: string;
-  paragraphs: string[];
+  paragraphs: readonly string[];
   link?: { label: string; url: string };
+  attachments?: SendMailOptions['attachments'];
 }
 
-type MailConfig = SmtpConnectionConfig & { from: string };
-
-export function mailConfig(env: NodeJS.ProcessEnv = process.env): MailConfig | null {
-  const host = readTrimmed(env, 'SMTP_HOST');
-  const from = readTrimmed(env, 'EMAIL_FROM', 'REPORT_EMAIL_FROM', 'APPROVAL_EMAIL_FROM');
-  const errors: string[] = [];
-  const port = parsePort(readTrimmed(env, 'SMTP_PORT'), errors);
-  if (!host || !from || errors.length > 0) return null;
-  const secure = readTrimmed(env, 'SMTP_SECURE')?.toLowerCase();
-  return {
-    host,
-    port,
-    secure: secure ? secure === 'true' : port === 465,
-    user: readTrimmed(env, 'SMTP_USER'),
-    pass: readTrimmed(env, 'SMTP_PASS'),
-    from,
-  };
+export interface MailTransport {
+  sendMail(options: SendMailOptions): Promise<unknown>;
 }
 
-let transportForTests: ReportEmailTransport | undefined;
+let transportForTests: MailTransport | undefined;
+let transport: { key: string; mailer: MailTransport } | undefined;
+/** Set by the transport below, for each message by its options. */
+const handedOver = new WeakSet<object>();
+
+/** Errors after this moment leave open whether the server took the message. */
+export class HandedOverError extends Error {
+  constructor(readonly reason: unknown) {
+    super('The connection broke while the message was being handed over');
+  }
+}
 
 /** Replaces the mail server with a recorder; `undefined` restores it. */
-export function setMailTransportForTests(transport: ReportEmailTransport | undefined): void {
-  transportForTests = transport;
+export function setMailTransportForTests(replacement: MailTransport | undefined): void {
+  transportForTests = replacement;
 }
 
 export function isMailConfigured(): boolean {
   return transportForTests !== undefined || mailConfig() !== null;
 }
 
-/** Sends the message. Resolves to false when it could not be sent; never throws. */
-export async function sendMail(message: PlainMessage): Promise<boolean> {
+function getTransport(): { mailer: MailTransport; from: string } | null {
   const config = mailConfig();
-  const transport = transportForTests ?? (config ? createSmtpTransport(config) : undefined);
-  if (!transport) return false;
-
-  const text = [...message.paragraphs, ...(message.link ? [`${message.link.label}: ${message.link.url}`] : [])].join('\n\n');
-  const html = [
-    ...message.paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`),
-    ...(message.link ? [`<p><a href="${escapeHtml(message.link.url)}">${escapeHtml(message.link.label)}</a></p>`] : []),
-  ].join('');
-  try {
-    await transport.sendMail({
-      from: config?.from,
-      to: message.to,
-      subject: `[Petakeu] ${message.subject}`,
-      text,
-      html,
+  if (transportForTests) return { mailer: transportForTests, from: config?.from ?? 'petakeu@contoh.go.id' };
+  if (!config) return null;
+  const key = JSON.stringify(config);
+  if (transport?.key !== key) {
+    // Bounded, so that a mail server that hangs cannot hold up the sender.
+    const mailer = nodemailer.createTransport({
+      host: config.host, port: config.port, secure: config.secure, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 60_000,
+      ...(config.user && config.pass ? { auth: { user: config.user, pass: config.pass } } : {}),
     });
+    // Nodemailer reports a lost connection the same way before and during the message. It opens
+    // the message only when the server is ready for it, so that is the moment to remember.
+    mailer.use('stream', (mail, done) => {
+      const { message } = mail;
+      const open = message.createReadStream.bind(message);
+      message.createReadStream = (...options) => {
+        const { marker } = mail.data as { marker?: object };
+        if (marker) handedOver.add(marker);
+        return open(...options);
+      };
+      done();
+    });
+    transport = { key, mailer };
+  }
+  return { mailer: transport.mailer, from: config.from };
+}
+
+export function escapeHtml(value: string): string {
+  const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' };
+  return value.replace(/[&<>'"]/g, (character) => entities[character]);
+}
+
+/** Hands the message to the mail server; throws what the server or the connection answers. */
+export async function deliverMail({ to, subject, paragraphs, link, attachments }: PlainMessage): Promise<void> {
+  const target = getTransport();
+  if (!target) throw new Error('No mail server is set up');
+  const lines = (paragraph: string) => escapeHtml(paragraph).replace(/\n/g, '<br>');
+  const marker = {};
+  const options: SendMailOptions & { marker: object } = {
+    marker,
+    from: target.from,
+    to,
+    subject: `[Petakeu] ${subject.replace(/[\r\n]+/g, ' ')}`,
+    text: [...paragraphs, ...(link ? [`${link.label}: ${link.url}`] : [])].join('\n\n'),
+    html: [...paragraphs.map((paragraph) => `<p>${lines(paragraph)}</p>`), ...(link ? [`<p><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a></p>`] : [])].join(''),
+    ...(attachments ? { attachments } : {}),
+  };
+  try {
+    await target.mailer.sendMail(options);
+  } catch (error) {
+    // An answer from the server says clearly that it did not take the message.
+    if (handedOver.has(marker) && (error as { responseCode?: unknown }).responseCode === undefined) throw new HandedOverError(error);
+    throw error;
+  }
+}
+
+/** For messages that someone waits for, such as invitations. Resolves to false when it could not be sent; never throws. */
+export async function sendMail(message: PlainMessage): Promise<boolean> {
+  if (!isMailConfigured()) return false;
+  try {
+    await deliverMail(message);
     return true;
   } catch (error) {
     const { code, responseCode } = error as { code?: unknown; responseCode?: unknown };

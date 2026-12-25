@@ -8,6 +8,8 @@ export function auditMiddleware(
   next: NextFunction
 ): void {
   // Automatically audit mutative HTTP methods (POST, PUT, PATCH, DELETE)
+  // Reading a message or an alert is nobody's business but the reader's.
+  if (/\/(?:notifications|alerts)\/read$/.test(req.path)) return next();
   const isMutative = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
 
   // Every open tab renews its session every few minutes; failures are audited where they happen.

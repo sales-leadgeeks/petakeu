@@ -9,8 +9,6 @@ export type ApprovalEventType = (typeof APPROVAL_EVENT_TYPES)[number];
 export interface ApprovalActor {
   id: string;
   role: Role;
-  /** Used only for approval notifications. */
-  email?: string;
 }
 
 /** The caller as seen by region-scope enforcement (built from `req.user`). */
