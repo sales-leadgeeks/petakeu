@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { useAuditLogs } from "../../hooks/useAuditLogs";
+import { saveFile } from "../../lib/download";
 import { apiClient } from "../../api/client";
 import { useUsers } from "../../hooks/useUsers";
 import { useToast } from "../../hooks/useToast";
@@ -227,15 +228,7 @@ export function AuditLogInspector() {
     setExporting(true);
     try {
       const blob = await apiClient.exportAuditLogs(toApiFilters(appliedFilters));
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = auditExportFilename();
-      anchor.hidden = true;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
+      saveFile(blob, auditExportFilename());
       addToast("success", "Berkas log audit siap diunduh.");
     } catch {
       addToast("error", "Ekspor log audit gagal.");

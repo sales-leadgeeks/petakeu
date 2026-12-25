@@ -59,7 +59,7 @@ function makeJob(id: number, status: ReportJob["status"]): ReportJob {
     regionIds: ["11"],
     format: "pdf",
     status,
-    downloadUrl: null,
+    fileAvailable: status === "completed",
     requestedAt: "2026-08-01T00:00:00.000Z",
     updatedAt: "2026-08-01T00:00:00.000Z"
   };

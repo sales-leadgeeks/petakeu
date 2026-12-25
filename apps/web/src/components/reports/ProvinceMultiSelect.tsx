@@ -70,7 +70,7 @@ export function ProvinceMultiSelect({
   };
 
   return (
-    <div className="mt-1 rounded-xl border border-slate-200 bg-white p-2">
+    <div className="mt-1 rounded-xl border border-slate-200 bg-white p-2 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="search"
@@ -84,20 +84,20 @@ export function ProvinceMultiSelect({
           }}
           placeholder="Cari provinsi…"
           aria-label="Cari provinsi"
-          className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1 text-xs outline-none focus:border-emerald-500"
+          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-transparent px-2 py-1 text-xs outline-none focus:border-emerald-500 dark:border-slate-700"
         />
-        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800" role="status">
+        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" role="status">
           {value.length} dipilih
         </span>
-        <button type="button" onClick={selectAllVisible} disabled={visible.length === 0} className="text-[11px] font-bold text-emerald-700 hover:underline disabled:opacity-40">
+        <button type="button" onClick={selectAllVisible} disabled={visible.length === 0} className="text-[11px] font-bold text-emerald-700 hover:underline dark:text-emerald-400 disabled:opacity-40">
           Pilih semua
         </button>
-        <button type="button" onClick={() => onChange([])} disabled={value.length === 0} className="text-[11px] font-bold text-slate-600 hover:underline disabled:opacity-40">
+        <button type="button" onClick={() => onChange([])} disabled={value.length === 0} className="text-[11px] font-bold text-slate-600 hover:underline dark:text-slate-300 disabled:opacity-40">
           Kosongkan
         </button>
       </div>
       {visible.length === 0 ? (
-        <p role={status === "error" ? "alert" : "status"} className="mt-2 rounded-lg border border-slate-100 px-3 py-2 text-xs text-slate-600">
+        <p role={status === "error" ? "alert" : "status"} className="mt-2 rounded-lg border border-slate-100 px-3 py-2 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
           {EMPTY_MESSAGES[status]}
         </p>
       ) : (
@@ -108,7 +108,7 @@ export function ProvinceMultiSelect({
           aria-activedescendant={active >= 0 ? optionId(active) : undefined}
           tabIndex={0}
           onKeyDown={onKeyDown}
-          className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-slate-100 text-xs outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-slate-100 text-xs outline-none dark:border-slate-800 focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           {visible.map((option, index) => {
             const checked = selected.has(option.id);
@@ -122,11 +122,11 @@ export function ProvinceMultiSelect({
                   setActiveIndex(index);
                   toggle(option.id);
                 }}
-                className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 ${index === active ? "bg-emerald-50" : "hover:bg-slate-50"}`}
+                className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 ${index === active ? "bg-emerald-50 dark:bg-emerald-950/60" : "hover:bg-slate-50 dark:hover:bg-slate-800"}`}
               >
                 <span
                   aria-hidden="true"
-                  className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] font-bold leading-none ${checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white"}`}
+                  className={`inline-flex h-4 w-4 items-center justify-center rounded border text-[10px] font-bold leading-none ${checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800"}`}
                 >
                   {checked ? "✓" : ""}
                 </span>

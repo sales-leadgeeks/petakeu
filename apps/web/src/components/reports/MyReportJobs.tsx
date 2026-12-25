@@ -1,6 +1,10 @@
 import { Download, RefreshCw } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import { apiClient } from "../../api/client";
+import { useToast } from "../../hooks/useToast";
+import { saveFile } from "../../lib/download";
 import { formatDateTime } from "../../lib/format";
 import { paginate } from "../../lib/table";
 import { useUrlFilters, type UrlFilterSpec } from "../../lib/url-filters";
@@ -62,6 +66,12 @@ export function MyReportJobs({
   highlightedJobId
 }: MyReportJobsProps) {
   const [filters, setFilters] = useUrlFilters(FILTER_SPEC);
+  const { addToast } = useToast();
+  const download = useMutation({
+    mutationFn: apiClient.downloadReport,
+    onSuccess: ({ file, filename }) => saveFile(file, filename),
+    onError: (error) => addToast("error", error.message)
+  });
   const filtered = useMemo(
     () => (filters.js === "all" ? (jobs ?? []) : (jobs ?? []).filter((job) => job.status === filters.js)),
     [jobs, filters.js]
@@ -124,6 +134,7 @@ export function MyReportJobs({
                     <th scope="row" className="px-4 py-3 font-bold text-slate-900">{periodLabel}</th>
                     <td className="px-4 py-3">
                       {job.format === "excel" ? "Excel" : "PDF"}
+                      {job.scheduleName && <span className="block max-w-48 truncate text-[11px] font-semibold text-slate-600" title={job.scheduleName}>Jadwal: {job.scheduleName}</span>}
                       {job.reportType && <span className="block text-[11px] text-slate-500">{REPORT_TYPE_LABELS[job.reportType] ?? "Lengkap"}</span>}
                     </td>
                     <td className="px-4 py-3">
@@ -134,17 +145,17 @@ export function MyReportJobs({
                     <td className="px-4 py-3">{formatDateTime(job.requestedAt)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        {status === "completed" && job.downloadUrl && (
-                          <a
-                            href={job.downloadUrl}
-                            target="_blank"
-                            rel="noreferrer"
+                        {status === "completed" && (
+                          <button
+                            type="button"
+                            onClick={() => download.mutate(job.jobId)}
+                            disabled={download.isPending && download.variables === job.jobId}
                             aria-label={`Unduh laporan ${periodLabel}`}
-                            className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 font-bold text-white hover:bg-emerald-800"
+                            className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
                           >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                            Unduh
-                          </a>
+                            {download.isPending && download.variables === job.jobId ? "Mengunduh…" : "Unduh"}
+                          </button>
                         )}
                         {status === "failed" && (
                           <span className="text-rose-700">{job.errorMessage ?? "Laporan gagal dibuat."}</span>

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { acceptInvitation, buildWorkbook, ExcelJS, expect, firstAdminLink, invite, openVisitor, signOutAndIn, test } from "./support";
 
 import type { Page } from "@playwright/test";
@@ -35,10 +37,9 @@ async function exportReport(page: Page, format: "pdf" | "excel") {
 
   const job = page.getByTestId("report-job-row").filter({ hasText: format === "pdf" ? "PDF" : "Excel" });
   await expect(job).toHaveAttribute("data-status", "completed", { timeout: 30_000 });
-  const href = await job.getByRole("link", { name: /Unduh laporan/ }).getAttribute("href");
-  const response = await page.request.get(href!);
-  expect(response.ok()).toBe(true);
-  return response.body();
+  const [download] = await Promise.all([page.waitForEvent("download"), job.getByRole("button", { name: /Unduh laporan/ }).click()]);
+  expect(download.suggestedFilename()).toMatch(format === "pdf" ? /\.pdf$/ : /\.xlsx$/);
+  return readFile(await download.path());
 }
 
 test("a messy workbook travels from upload to published figures and exports", async ({ browser }) => {
@@ -117,6 +118,14 @@ test("a messy workbook travels from upload to published figures and exports", as
     await row.getByRole("button", { name: "Publikasikan" }).click();
     await admin.getByRole("alertdialog").getByRole("button", { name: "Terbitkan" }).click();
     await expect(row).toHaveAttribute("data-status", "published");
+  });
+
+  await test.step("the uploader hears about it", async () => {
+    await operator.reload();
+    await operator.getByRole("button", { name: /^Pemberitahuan, \d+ belum dibaca$/ }).click();
+    const messages = operator.getByRole("dialog", { name: "Pemberitahuan" });
+    await messages.getByRole("link", { name: /dipublikasikan/ }).click();
+    await expect(operator).toHaveURL(/\/uploads/);
   });
 
   const viewerLink = await invite(admin, { name: "Siti Rahma", email: "pengamat@contoh.go.id", role: "Pengamat", regions: [] });

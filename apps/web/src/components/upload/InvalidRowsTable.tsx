@@ -1,6 +1,7 @@
 import { Download } from "lucide-react";
 
 import { VALIDATION_SEVERITY_LABELS } from "../../lib/labels";
+import { saveFile } from "../../lib/download";
 import { invalidRowsFilename, invalidRowsToCsv } from "../../lib/upload-errors";
 import { Button } from "../ui/button";
 
@@ -15,15 +16,7 @@ export interface InvalidRowsTableProps {
 }
 
 function downloadCsv(items: InvalidRowItem[], uploadId: string) {
-  const blob = new Blob([invalidRowsToCsv(items)], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = invalidRowsFilename(uploadId);
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+  saveFile(new Blob([invalidRowsToCsv(items)], { type: "text/csv;charset=utf-8" }), invalidRowsFilename(uploadId));
 }
 
 /** Every validation finding of the upload as a table (Letak / Kolom / Alasan / Tingkat) plus a CSV download. */

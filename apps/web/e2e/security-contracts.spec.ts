@@ -149,31 +149,19 @@ test.describe("live public payload and RBAC security contracts", () => {
     });
   }
 
-  test("completed report metadata exposes a future presigned URL expiry", async ({ request }) => {
-    requireLive(viewerToken ?? operatorToken ?? adminToken);
+  test("report files are handed out by the API only", async ({ request }) => {
+    const token = viewerToken ?? operatorToken ?? adminToken;
+    requireLive(token);
 
-    const response = await getApi(request, "/reports", (viewerToken ?? operatorToken ?? adminToken)!);
-    skipUnavailable(response, "Report expiry metadata");
+    const response = await getApi(request, "/reports", token!);
+    skipUnavailable(response, "Report list");
     expect(response.status()).toBe(200);
-
     const body = await readJson(response);
-    const jobs = Array.isArray(body.data) ? body.data : [];
-    const completedJob = jobs.find(
-      (value): value is JsonObject => {
-        const job = asObject(value);
-        return job.status === "completed" && typeof job.downloadUrl === "string" && Boolean(job.expiresAt);
-      }
-    );
-    if (!completedJob) {
-      test.skip(true, "A completed report with URL metadata is required for expiry validation");
-      return;
-    }
-
-    const expiresAtMs = Date.parse(String(completedJob.expiresAt));
-    expect(Number.isFinite(expiresAtMs)).toBe(true);
-    expect(expiresAtMs).toBeGreaterThan(Date.now());
-
-    const maxTtlMs = 24 * 60 * 60 * 1000 + 5 * 60 * 1000;
-    expect(expiresAtMs - Date.now()).toBeLessThanOrEqual(maxTtlMs);
+    const jobs = (Array.isArray(body.data) ? body.data : []).map(asObject);
+    for (const job of jobs) expect(job).not.toHaveProperty("downloadUrl");
+    const finished = jobs.find((job) => job.fileAvailable === true);
+    test.skip(!finished, "A completed report is required");
+    expect((await getApi(request, `/reports/${String(finished!.jobId)}/file`, token!)).status()).toBe(200);
+    expect((await request.get(`${apiBaseUrl}/reports/${String(finished!.jobId)}/file`)).status()).toBe(401);
   });
 });

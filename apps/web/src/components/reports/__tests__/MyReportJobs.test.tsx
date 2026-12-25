@@ -1,6 +1,8 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { apiClient } from "../../../api/client";
+import * as download from "../../../lib/download";
 import { renderWithProviders } from "../../../test/render";
 import { MyReportJobs } from "../MyReportJobs";
 
@@ -13,7 +15,7 @@ function job(id: number, status: ReportStatus): ReportJob {
     regionIds: ["r1"],
     format: "pdf",
     status,
-    downloadUrl: status === "completed" ? `https://files.test/${id}.pdf` : null,
+    fileAvailable: status === "completed",
     requestedAt: "2026-08-01T00:00:00.000Z",
     updatedAt: "2026-08-01T00:00:00.000Z"
   };
@@ -85,6 +87,22 @@ describe("MyReportJobs", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Gagal memuat daftar laporan.");
     fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("downloads through the API, and says why when that fails", async () => {
+    const saveFile = vi.spyOn(download, "saveFile").mockImplementation(() => undefined);
+    const file = new Blob(["x"]);
+    const fetchFile = vi.spyOn(apiClient, "downloadReport").mockResolvedValueOnce({ file, filename: "laporan.pdf" }).mockRejectedValueOnce(new Error("Berkas laporan sudah tidak tersedia"));
+    renderJobs([job(1, "completed"), { ...job(2, "completed"), fileAvailable: false }]);
+    // A report without its file can only be made again.
+    expect(screen.getAllByRole("button", { name: /Unduh laporan/ })).toHaveLength(1);
+    expect(screen.getAllByTestId("report-job-row")[1]).toHaveAttribute("data-status", "expired");
+    fireEvent.click(screen.getByRole("button", { name: /Unduh laporan/ }));
+    await waitFor(() => expect(saveFile).toHaveBeenCalledWith(file, "laporan.pdf"));
+    expect(fetchFile).toHaveBeenCalledWith("job-1", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: /Unduh laporan/ }));
+    await waitFor(() => expect(fetchFile).toHaveBeenCalledTimes(2));
+    expect(saveFile).toHaveBeenCalledTimes(1);
   });
 
   it("states that only the 100 newest jobs are listed", () => {

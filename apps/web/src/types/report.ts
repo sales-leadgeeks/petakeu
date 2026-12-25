@@ -36,13 +36,17 @@ export interface ReportJob {
   regionIds: string[];
   format: "pdf" | "excel";
   status: ReportStatus;
-  downloadUrl: string | null;
+  /** Whether the file can still be downloaded. */
+  fileAvailable: boolean;
+  /** Made by this schedule. */
+  scheduleId?: string;
+  scheduleName?: string;
   requestedAt: string;
   updatedAt: string;
   expiresAt?: string;
   errorMessage?: string;
   summary?: ReportSummary | null;
-  /** JWT `sub` of the requester (`system:scheduler` for scheduled jobs); absent on legacy jobs. */
+  /** Id of the account; absent on legacy jobs. */
   requestedBy?: string;
   periodFrom?: string;
   periodTo?: string;

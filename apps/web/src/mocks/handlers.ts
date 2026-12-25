@@ -5,6 +5,8 @@ import { SAVED_VIEW_NAME_MAX_LENGTH, SAVED_VIEW_PARAM_KEYS } from "../lib/saved-
 import { allRegions, getScenarioDataset } from "./data/scenarios";
 import { authHandlers } from "./auth-handlers";
 import { fiscalRuleHandlers } from "./fiscal-rule-handlers";
+import { inboxHandlers } from "./inbox-handlers";
+import { reportScheduleHandlers } from "./report-schedule-handlers";
 import { actorOf, type MockActor } from "./identity";
 import { mockRegionRef, scopesStore } from "./scopes";
 import { userHandlers } from "./user-handlers";
@@ -179,7 +181,6 @@ interface ReportJobItem {
   reportType: ReportType;
   revenueTypes: string[];
   status: "queued" | "processing" | "completed" | "failed";
-  downloadUrl: string | null;
   requestedAt: string;
   updatedAt: string;
   expiresAt?: string;
@@ -355,18 +356,15 @@ function updateReportStatuses() {
     const age = now - requested;
     if (job.status === "queued" && age > 500) {
       job.status = "completed";
-      job.downloadUrl = `https://storage.petakeu.local/reports/${job.id}.${job.type === "pdf" ? "pdf" : "xlsx"}`;
       job.updatedAt = nowIso();
       job.expiresAt = new Date(Date.now() + 3600_000).toISOString();
     }
     if (job.status === "processing" && age > 1000) {
       job.status = "completed";
-      job.downloadUrl = `https://storage.petakeu.local/reports/${job.id}.${job.type === "pdf" ? "pdf" : "xlsx"}`;
       job.updatedAt = nowIso();
       job.expiresAt = new Date(Date.now() + 3600_000).toISOString();
     }
     if (job.status === "completed" && job.expiresAt && new Date(job.expiresAt).getTime() < now) {
-      job.downloadUrl = null;
       job.expired = true;
     }
   });
@@ -918,49 +916,6 @@ const handleDeleteReportingNote: ResponseResolver<RestRequest, RestContext> = (r
   return res(ctx.status(204));
 };
 
-/** In-memory IRF alert events, seeded with one red event dated "today". */
-interface MockRecentAlert {
-  id: string;
-  regionId: string;
-  regionName: string;
-  period: string;
-  category: "red" | "orange";
-  irf: number;
-  reasons: string[];
-  createdAt: string;
-}
-
-const alertsStore: MockRecentAlert[] = (() => {
-  const region = allRegions.find((item) => item.id === "city-bandung") ?? allRegions.find((item) => item.level === "regency");
-  if (!region) return [];
-  return [
-    {
-      id: "alert-seed-1",
-      regionId: region.id,
-      regionName: region.name,
-      period: getScenarioDataset("normal").defaultPeriod,
-      category: "red",
-      irf: 60,
-      reasons: ["Setoran turun >50% dibanding rata-rata"],
-      // Start of today: a reload must not make the same alert look new again.
-      createdAt: new Date(new Date().setHours(0, 0, 0, 0)).toISOString()
-    }
-  ];
-})();
-
-const handleGetRecentAlerts: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
-  if (!hasMockRole(mockActor(req), "viewer")) return res(ctx.status(403), ctx.json({ error: "Peran Anda tidak memiliki izin untuk tindakan ini" }));
-  const since = req.url.searchParams.get("since");
-  const sinceTime = since ? new Date(since).getTime() : Number.NaN;
-  if (since && Number.isNaN(sinceTime)) return res(ctx.status(400), ctx.json({ error: "Parameter since harus berupa tanggal ISO 8601." }));
-  const limit = Math.min(Math.max(Number(req.url.searchParams.get("limit") ?? "50") || 50, 1), 200);
-  const data = alertsStore
-    .filter((alert) => Number.isNaN(sinceTime) || new Date(alert.createdAt).getTime() > sinceTime)
-    .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-    .slice(0, limit);
-  return res(ctx.status(200), ctx.json({ data }));
-};
-
 const handleGetAnalyticsOverview: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   const dataset = getScenarioDataset(getScenarioKey(req));
   const params = parseOverviewParams(req.url.searchParams, dataset);
@@ -1010,7 +965,7 @@ function toReportJob(job: ReportJobItem) {
     revenueTypes: job.revenueTypes,
     rankingCriterion: "total",
     amountBasis: "gross",
-    downloadUrl: job.status === "completed" ? job.downloadUrl : null,
+    fileAvailable: job.status === "completed" && !job.expired,
     requestedAt: job.requestedAt,
     updatedAt: job.updatedAt,
     expiresAt: job.expiresAt,
@@ -1050,7 +1005,6 @@ const handlePostReportExport: ResponseResolver<RestRequest, RestContext> = async
     reportType: body.reportType ?? "full",
     revenueTypes: body.revenueTypes ?? [],
     status: "queued",
-    downloadUrl: null,
     requestedAt: nowIso(),
     updatedAt: nowIso(),
     requestedBy: mockActor(req).sub
@@ -1076,6 +1030,13 @@ const handleGetReportById: ResponseResolver<RestRequest, RestContext> = (req, re
   const job = reportsStore.find((item) => item.id === req.params.id);
   if (!job || !canSeeReportJob(mockActor(req), job)) return res(ctx.status(404), ctx.json({ error: "Laporan tidak ditemukan" }));
   return res(ctx.status(200), ctx.json({ data: toReportJob(job) }));
+};
+
+const handleGetReportFile: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  updateReportStatuses();
+  const job = reportsStore.find((item) => item.id === req.params.id);
+  if (!job || job.status !== "completed" || job.expired || !canSeeReportJob(mockActor(req), job)) return res(ctx.status(404), ctx.json({ error: "Laporan tidak ditemukan" }));
+  return res(ctx.status(200), ctx.set("Content-Disposition", `attachment; filename="laporan-petakeu-${job.periodTo}.${job.type === "pdf" ? "pdf" : "xlsx"}"`), ctx.body("%PDF-1.7 contoh"));
 };
 
 const handleGetHealthz: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) => {
@@ -1312,6 +1273,8 @@ export const handlers = [
   ...authHandlers,
   ...userHandlers,
   ...fiscalRuleHandlers,
+  ...inboxHandlers,
+  ...reportScheduleHandlers,
   // Regions
   rest.get("/api/regions", handleGetRegions),
   rest.get("/api/v1/regions", handleGetRegions),
@@ -1386,6 +1349,8 @@ export const handlers = [
   rest.post("/api/v1/reports/export", handlePostReportExport),
   rest.get("/api/reports", handleGetReports),
   rest.get("/api/v1/reports", handleGetReports),
+  rest.get("/api/reports/:id/file", handleGetReportFile),
+  rest.get("/api/v1/reports/:id/file", handleGetReportFile),
   rest.get("/api/reports/:id", handleGetReportById),
   rest.get("/api/v1/reports/:id", handleGetReportById),
 
@@ -1393,21 +1358,6 @@ export const handlers = [
   rest.get("/healthz", handleGetHealthz),
   rest.get("/api/healthz", handleGetHealthz),
   rest.get("/api/v1/healthz", handleGetHealthz),
-
-  // Mock download assets for storage
-  rest.get("https://storage.petakeu.local/reports/:filename", (req, res, ctx) => {
-    const { filename } = req.params as { filename: string };
-    if (filename.endsWith(".pdf")) {
-      return res(ctx.status(200), ctx.set("Content-Type", "application/pdf"), ctx.body("%PDF-1.4 mock pdf content"));
-    }
-    return res(
-      ctx.status(200),
-      ctx.set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-      ctx.body("PK mock xlsx content")
-    );
-  }),
-  // IRF alert events (viewer+), newest first.
-  ...["/api", "/api/v1"].map((prefix) => rest.get(`${prefix}/defisitwatch/alerts`, handleGetRecentAlerts)),
 
   ...["/api", "/api/v1"].flatMap((prefix) => [
     rest.get(`${prefix}/defisitwatch/watchlist`, handleGetWatchlist),

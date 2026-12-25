@@ -15,6 +15,11 @@ import { useRevenueTypeFilter } from "../hooks/useRevenueTypes";
 import { useRegions } from "../hooks/useRegions";
 import { useReportJobs } from "../hooks/useReportJobs";
 import { MyReportJobs } from "../components/reports/MyReportJobs";
+import { ReportSchedules } from "../components/reports/ReportSchedules";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { hasMinimumRouteRole } from "../config/routes";
+import { useAuth } from "../lib/auth";
+import { useUrlFilters, type UrlFilterSpec } from "../lib/url-filters";
 import { REPORT_TYPE_LABELS, reportPeriodLabel, reportRequestFromJob } from "../components/reports/report-job-utils";
 import { AMOUNT_BASIS_LABELS, RANKING_CRITERION_LABELS } from "../lib/labels";
 import { formatNumber } from "../lib/format";
@@ -45,7 +50,31 @@ function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
+type ReportsTab = "laporan" | "jadwal";
+const TAB_SPEC: UrlFilterSpec<{ tab: ReportsTab; laporan: string }> = {
+  tab: { default: "laporan", parse: (raw) => (raw === "jadwal" ? "jadwal" : null) },
+  // A message about a finished report links to it.
+  laporan: { default: "", parse: (raw) => (/^[\w-]{1,64}$/.test(raw) ? raw : null) }
+};
+
+/** Reports on request, and for those who may plan them, reports on a schedule. */
+export function ReportsPage(props: ReportsPageProps) {
+  const { role } = useAuth();
+  const [{ tab, laporan }, setView] = useUrlFilters(TAB_SPEC);
+  if (props.isPublic || !hasMinimumRouteRole(role, "operator")) return <ReportsOnRequest {...props} linkedJobId={laporan} />;
+  return (
+    <Tabs value={tab} onValueChange={(value) => setView({ tab: value as ReportsTab })} className="mx-auto max-w-6xl">
+      <TabsList aria-label="Bagian laporan">
+        <TabsTrigger value="laporan">Laporan</TabsTrigger>
+        <TabsTrigger value="jadwal">Jadwal</TabsTrigger>
+      </TabsList>
+      <TabsContent value="laporan"><ReportsOnRequest {...props} linkedJobId={laporan} /></TabsContent>
+      <TabsContent value="jadwal"><ReportSchedules /></TabsContent>
+    </Tabs>
+  );
+}
+
+function ReportsOnRequest({ period, isPublic, onToast, linkedJobId }: ReportsPageProps & { linkedJobId: string }) {
   const queryClient = useQueryClient();
   const provincesQuery = useRegions({ level: "province" });
   const [revenueTypes, setRevenueTypes] = useRevenueTypeFilter();
@@ -67,7 +96,7 @@ export function ReportsPage({ period, isPublic, onToast }: ReportsPageProps) {
   }, [period]);
 
   const reportJobsQuery = useReportJobs({ enabled: !isPublic });
-  const [highlightedJobId, setHighlightedJobId] = useState<string | null>(null);
+  const [highlightedJobId, setHighlightedJobId] = useState<string | null>(linkedJobId || null);
   const onReportQueued = (job: ReportJob) => {
     setHighlightedJobId(job.jobId);
     onToast?.("success", "Laporan dimasukkan ke antrean");

@@ -3,6 +3,7 @@ import { Copy, Download } from "lucide-react";
 import { useState } from "react";
 
 import { apiClient } from "../../api/client";
+import { saveFile } from "../../lib/download";
 import { useToast } from "../../hooks/useToast";
 import { Notice, primaryButtonClass, secondaryButtonClass } from "../ui/form";
 
@@ -25,14 +26,7 @@ export function RecoveryCodes({ codes, onDone, doneLabel }: { codes: readonly st
       addToast("error", "Kode tidak dapat disalin otomatis. Pilih teksnya lalu salin");
     }
   };
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([`Kode pemulihan Petakeu\n\n${text}\n`], { type: "text/plain" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "petakeu-kode-pemulihan.txt";
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = () => saveFile(new Blob([`Kode pemulihan Petakeu\n\n${text}\n`], { type: "text/plain" }), "petakeu-kode-pemulihan.txt");
 
   return (
     <div className="space-y-4">

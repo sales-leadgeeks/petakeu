@@ -7,16 +7,16 @@ import { test, expect, Page, mockAuthorization, signInAs } from "./fixtures";
  * - POST /api/v1/reports/export (or POST /api/v1/reports)
  * - GET /api/v1/reports/:id
  * - GET /api/v1/reports
- * - Download URL endpoints (MinIO/S3 or static asset server)
+ * - GET /api/v1/reports/:id/file
  * 
  * Specifications & Requirements:
  * 1. Enqueue PDF and Excel report jobs with region selections & period definitions.
  * 2. Status polling: queued -> processing -> completed.
- * 3. Verify 'completed' response contains valid downloadUrl and summary JSON metadata:
+ * 3. Verify 'completed' response contains fileAvailable and summary JSON metadata:
  *    - totalRegions / totalsByRegion
  *    - totalNeto / financial totals
  *    - changePercentage, topGainers, topDecliners
- * 4. Verify download URL access and Content-Type headers:
+ * 4. Verify the file and its Content-Type header:
  *    - PDF: application/pdf
  *    - Excel: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
  * 5. Input validation error handling for malformed report requests.
@@ -345,13 +345,10 @@ test.describe("Tier 3: Report Generation Job Enqueueing & Download", () => {
     expect(pdfFormat).toBe("pdf");
     expect(excelFormat).toBe("excel");
 
-    // Check download URL availability if populated
-    if (pdfJob.downloadUrl) {
-      const downloadRes = await apiFetch(page, pdfJob.downloadUrl);
-      if (downloadRes && downloadRes.ok()) {
-        const contentType = downloadRes.headers()["content-type"] ?? "";
-        expect(contentType.toLowerCase()).toContain("pdf");
-      }
+    if (pdfJob.fileAvailable) {
+      const file = await apiFetch(page, `/api/v1/reports/${pdfJob.jobId}/file`);
+      expect(file.ok()).toBe(true);
+      expect((file.headers()["content-type"] ?? "").toLowerCase()).toContain("pdf");
     }
   });
 
@@ -423,11 +420,8 @@ test.describe("Laporan saya (/reports)", () => {
     await expect(rows.first().getByText("Selesai")).toBeVisible();
     await expect(page.getByText(/siap diunduh/)).toBeVisible();
 
-    const download = rows.first().getByRole("link", { name: /Unduh laporan/ });
-    const href = await download.getAttribute("href");
-    expect(href).toContain("https://storage.petakeu.local/reports/");
-    const contentType = await page.evaluate(async (url) => (await fetch(url!)).headers.get("content-type"), href);
-    expect(contentType).toContain("pdf");
+    const [download] = await Promise.all([page.waitForEvent("download"), rows.first().getByRole("button", { name: /Unduh laporan/ }).click()]);
+    expect(download.suggestedFilename()).toMatch(/\.pdf$/);
 
     // No active jobs -> no further list polling.
     const settledCount = reportListRequests.length;

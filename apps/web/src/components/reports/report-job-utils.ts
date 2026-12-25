@@ -16,14 +16,9 @@ export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
 
 export { REPORT_STATUS_LABELS };
 
-export function isReportExpired(job: ReportJob, now = Date.now()): boolean {
-  if (!job.expiresAt) return false;
-  const expiresAt = new Date(job.expiresAt).getTime();
-  return Number.isFinite(expiresAt) && expiresAt < now;
-}
-
-export function reportDisplayStatus(job: ReportJob, now = Date.now()): ReportJobDisplayStatus {
-  return job.status === "completed" && isReportExpired(job, now) ? "expired" : job.status;
+/** Finished reports lose their file after a month; they can be made again. */
+export function reportDisplayStatus(job: ReportJob): ReportJobDisplayStatus {
+  return job.status === "completed" && !job.fileAvailable ? "expired" : job.status;
 }
 
 export function reportPeriodLabel(job: Pick<ReportJob, "period" | "periodFrom" | "periodTo">): string {

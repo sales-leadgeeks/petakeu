@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { useAllUploadRows, useUpload, useUploadRows } from "../hooks/useUploads";
+import { saveFile } from "../lib/download";
 import { useApprovalActions, usePeriodLocks } from "../hooks/useApprovals";
 import { useMe } from "../hooks/useMe";
 import { useRevenueTypes } from "../hooks/useRevenueTypes";
@@ -435,13 +436,7 @@ export function UploadPage() {
 
   const downloadTemplate = async () => {
     try {
-      const blob = await apiClient.downloadUploadTemplate();
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = "template-setoran-petakeu.xlsx";
-      anchor.click();
-      URL.revokeObjectURL(url);
+      saveFile(await apiClient.downloadUploadTemplate(), "template-setoran-petakeu.xlsx");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Templat belum dapat diunduh.");
     }
