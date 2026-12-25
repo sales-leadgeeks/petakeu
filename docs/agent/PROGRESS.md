@@ -97,8 +97,8 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 |---|---|---|---|---|
 | 6.1 | Tests | done | `5d98c7c`, `37bd4af`, `3124cbc`, `028967f` | coverage floors in CI (server 94% of lines, web 81%); mocks are compared with recorded answers of the server; 36 pictures of the main pages; services that go away and come back in `pnpm test:processes` |
 | 6.2 | Performance | done | `426efe6`, `bc69866`, `76d63f7`, `7d9d13d`, `3287391` | [Performance](../performance.md): ranking 143 ms and matrix 86 ms at p95 with 50 people, five years, two processors; map 11 ms cached and 69 ms not; first paint 1.75 s on slow 4G; 203 kB of scripts. A test compares the sums made beforehand with those made for the question |
-| 6.3 | Security review | todo | | |
-| 6.4 | Docs match reality | todo | | |
+| 6.3 | Security review | done | 3c0d90f..14df0d0 | ASVS 4.0.3 L2 gone through by a fresh reviewer (17 findings) and again after the fixes (9 more, 2 of them serious); all fixed or decided, see docs/security.md. Images without fixable high or critical holes, no secrets in 200 commits, CI repeats both. Production 11/11, backup 10/10, deployment 7/7 and process checks with the final images |
+| 6.4 | Docs match reality | done | a8c0fbf, e63ad6f, e150c29, 9c86f8e | README followed from a fresh clone, both ways, after the development stack was repaired. Table reference written from the database and compared by a test. No dead links |
 
 ## Decisions
 
@@ -156,6 +156,11 @@ Choices made where the mission left room. Newest last.
 | 2026-12-25 | Only the database and storage of the stack itself are supported in production | Backup, restore, updates and the rebuilding of indexes work with those. An external one would need all of that a second time, untested. |
 | 2026-12-25 | A file may hold 35,000 figures | More than a year of all regions with five types. One of 59,000 rows ended the worker, the API and the database; people can split a file by year. |
 | 2026-12-25 | The overview has a budget of 1 s for 50 people, not 200 ms | The mission names ranking and matrix. The overview answers seven questions at once; without a crowd it takes 80 ms. |
+| 2026-12-25 | Whoever uploaded or saved a file does not approve it, while an uninvolved administrator exists | PRD asks for approval, and one person doing all of it approves nothing. An office with one administrator must still be able to work |
+| 2026-12-25 | People who came through single sign-on use nothing else, and newcomers need a role from the provider or an invitation | Otherwise whoever the agency lets go keeps a password here, and everyone at the agency sees unpublished figures |
+| 2026-12-25 | api and worker use a database role for rows only | What they never need cannot be misused through them: changing tables, or taking the triggers off the audit trail |
+| 2026-12-25 | The development page /api/docs was removed | It described 12 of 127 routes and named servers that do not exist; the integration API has a complete document |
+| 2026-12-25 | Comments, charts, pictures and tables in workbooks are not read | ExcelJS fails on those of other programs, and no figure is only there |
 
 ## Differences from the mission text
 
