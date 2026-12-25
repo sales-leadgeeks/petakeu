@@ -17,6 +17,8 @@ export interface ComponentHealth {
   latencyMs?: number;
   details?: Record<string, unknown>;
   error?: string;
+  /** The queues work, but nobody takes anything out of them. */
+  withoutWorker?: boolean;
 }
 
 export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, timeoutErrorMsg: string): Promise<T> {
@@ -108,15 +110,20 @@ export async function checkStorage(): Promise<ComponentHealth> {
 export async function checkQueue(): Promise<ComponentHealth> {
   const start = Date.now();
   try {
-    const [uploadCounts, reportCounts] = await Promise.all([
+    const [uploadCounts, reportCounts, uploadWorkers, reportWorkers] = await Promise.all([
       getQueue('uploads').getJobCounts('active', 'waiting', 'completed', 'failed'),
-      getQueue('reports').getJobCounts('active', 'waiting', 'completed', 'failed')
+      getQueue('reports').getJobCounts('active', 'waiting', 'completed', 'failed'),
+      getQueue('uploads').getWorkersCount(),
+      getQueue('reports').getWorkersCount()
     ]);
+    const withoutWorker = uploadWorkers === 0 || reportWorkers === 0;
 
     return {
-      status: 'healthy',
+      status: withoutWorker ? 'degraded' : 'healthy',
       latencyMs: Date.now() - start,
+      ...(withoutWorker ? { withoutWorker, error: 'No worker is connected' } : {}),
       details: {
+        workers: Math.min(uploadWorkers, reportWorkers),
         uploadQueue: {
           active: uploadCounts.active ?? 0,
           waiting: uploadCounts.waiting ?? 0,

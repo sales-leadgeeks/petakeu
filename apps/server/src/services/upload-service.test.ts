@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clearScopeCache } from "./scope-service";
 import { normalizeAlias, validateUploadRow } from "./upload-validation";
 import {
   cancelUpload,
@@ -85,7 +84,6 @@ beforeEach(() => {
   enqueueAlertEvaluation.mockReset();
   recordMvRefresh.mockReset().mockResolvedValue(undefined);
   vi.mocked(validateUploadRow).mockReset();
-  clearScopeCache();
 });
 
 describe("upload approval status", () => {

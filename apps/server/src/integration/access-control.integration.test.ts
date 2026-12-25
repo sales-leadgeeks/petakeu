@@ -9,7 +9,6 @@ import { invalidateCaches } from '../db/redis';
 import { generateReport } from '../jobs/report-worker';
 import { API_ROUTERS } from '../routes/v1';
 import { createApp } from '../server';
-import { clearScopeCache } from '../services/scope-service';
 import { initStorage } from '../services/storage-service';
 import {
   authHeader,
@@ -215,7 +214,6 @@ describe('access control', { timeout: 60_000 }, () => {
   async function limitTo(sub: string, regionIds: string[]) {
     await getPgPool().query('DELETE FROM user_region_scopes WHERE user_sub = $1', [sub]);
     await getPgPool().query("INSERT INTO user_region_scopes (user_sub, region_id, created_by) SELECT $1, id, 'it' FROM unnest($2::uuid[]) AS id", [sub, regionIds]);
-    clearScopeCache();
   }
 
   const call = (method: string, path: string, header: string | undefined, body?: unknown) =>

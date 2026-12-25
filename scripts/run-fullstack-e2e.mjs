@@ -7,64 +7,16 @@
  * Extra arguments go to Playwright, e.g. `pnpm test:fullstack --headed`.
  */
 
-import { openSync } from "node:fs";
-import net from "node:net";
-import path from "node:path";
-import { spawn } from "node:child_process";
-
-import { createEvidence, rootDir, startStack } from "./lib/isolated-stack.mjs";
+import { createEvidence, startStack } from "./lib/isolated-stack.mjs";
+import { freePort, processes } from "./lib/processes.mjs";
 
 const evidence = await createEvidence("fullstack");
-const children = [];
-
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-/** Starts a long-running process whose output goes to the evidence directory. */
-function serve(name, args, env, cwd) {
-  const log = openSync(path.join(evidence.dir, `${name}.log`), "w", 0o600);
-  const child = spawn(process.execPath, args, { cwd: path.join(rootDir, cwd), env, stdio: ["ignore", log, log] });
-  children.push(child);
-  return child;
-}
-
-async function waitFor(url, child, timeoutMs = 60_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (hasExited(child)) throw new Error(`${url}: process exited with ${child.exitCode ?? child.signalCode}; see ${evidence.dir}`);
-    try {
-      if ((await fetch(url)).ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  throw new Error(`${url} did not become ready; see ${evidence.dir}`);
-}
-
-const hasExited = (child) => child.exitCode !== null || child.signalCode !== null;
-
-async function stopChild(child) {
-  if (hasExited(child)) return;
-  const closed = new Promise((resolve) => child.once("close", resolve));
-  child.kill("SIGTERM");
-  const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
-  await closed;
-  clearTimeout(timer);
-}
+const { serve, waitFor, stopAll } = processes(evidence);
 
 let stack;
 let exitCode = 0;
 try {
-  const [apiPort, webPort, ssoPort, browserPort] = await Promise.all([freePort(), freePort(), freePort(), freePort()]);
+  const [apiPort, workerPort, webPort, ssoPort, browserPort] = await Promise.all(Array.from({ length: 5 }, freePort));
   const webOrigin = `http://127.0.0.1:${webPort}`;
   const ssoOrigin = `http://localhost:${ssoPort}`;
   const build = process.env.PETAKEU_SKIP_BUILD === "1"
@@ -92,8 +44,8 @@ try {
     OIDC_LABEL: "SSO Pemprov",
     PDF_BROWSER_URL: `ws://127.0.0.1:${browserPort}/`
   };
-  await evidence.run("pnpm", ["--filter", "@petakeu/server", "migrate"], { env, logFile: "migrate.log" });
-  await evidence.run("pnpm", ["--filter", "@petakeu/server", "seed:regions"], { env, logFile: "seed.log" });
+  // As in production: one process prepares, one answers, one works.
+  await evidence.run("node", ["apps/server/dist/index.js", "migrate"], { env, logFile: "migrate.log" });
 
   const people = { tri: { email: "tri@contoh.go.id", email_verified: true, name: "Tri Handayani" } };
   const sso = serve(
@@ -103,7 +55,8 @@ try {
     "apps/server"
   );
   const browser = serve("pdf-browser", ["dist/pdf-browser.js"], { ...process.env, PORT: String(browserPort) }, "apps/server");
-  const api = serve("api", ["dist/index.js"], env, "apps/server");
+  const api = serve("api", ["dist/index.js", "api"], env);
+  const worker = serve("worker", ["dist/index.js", "worker"], { ...env, PORT: String(workerPort) });
   const web = serve(
     "web",
     ["node_modules/vite/bin/vite.js", "preview", "--host", "127.0.0.1", "--port", String(webPort), "--strictPort"],
@@ -112,6 +65,7 @@ try {
   );
   await Promise.all([
     waitFor(`http://127.0.0.1:${apiPort}/ready`, api),
+    waitFor(`http://127.0.0.1:${workerPort}/ready`, worker),
     waitFor(`${webOrigin}/`, web),
     waitFor(`${ssoOrigin}/.well-known/openid-configuration`, sso),
     // Any answer to a plain request shows that it listens.
@@ -139,7 +93,7 @@ try {
   console.error(error instanceof Error ? error.message : String(error));
   console.error(`Evidence: ${evidence.dir}`);
 } finally {
-  await Promise.all(children.map(stopChild));
+  await stopAll();
   await stack?.stop().catch((error) => {
     exitCode = 1;
     console.error(`Unable to tear down the stack: ${error.message}`);

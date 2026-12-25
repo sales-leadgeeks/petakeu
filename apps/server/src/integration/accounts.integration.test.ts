@@ -5,7 +5,6 @@ import { allowedOrigins } from '../config/origins';
 import { getPgPool } from '../db/postgres';
 import { requestPasswordReset } from '../services/account-service';
 import { setMailTransportForTests } from '../services/mailer';
-import { clearScopeCache } from '../services/scope-service';
 import { purgeExpiredCredentials } from '../services/session-service';
 import { createApp } from '../server';
 import { Browser, PASSWORD, acceptLink, tokenIn } from '../test-utils/browser';
@@ -56,7 +55,6 @@ describe('accounts and sessions', { timeout: 30_000 }, () => {
   beforeEach(async ({ skip }) => {
     if (!gate.available) skip(gate.reason);
     mails = [];
-    clearScopeCache();
     await cleanUp();
   });
 

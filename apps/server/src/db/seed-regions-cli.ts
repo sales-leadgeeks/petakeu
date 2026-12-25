@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../config/load-environment';
 
 import { loadRegionReference } from '../services/region-reference-service';
 

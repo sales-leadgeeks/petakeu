@@ -1,4 +1,4 @@
-import { Queue, type DefaultJobOptions } from 'bullmq';
+import { Queue, type DefaultJobOptions, type WorkerOptions } from 'bullmq';
 
 /** Every BullMQ queue, with the same connection and the same rules for retries. */
 export const QUEUES = {
@@ -9,6 +9,9 @@ export const QUEUES = {
 export type QueueKey = keyof typeof QUEUES;
 
 export const redisConnection = () => ({ url: process.env.REDIS_URL ?? 'redis://localhost:6379' });
+
+/** What every worker has in common. A job whose worker died is found once its lock of 30 seconds has ended, and at the second look. */
+export const workerOptions = (concurrency: number): WorkerOptions => ({ connection: redisConnection(), concurrency, stalledInterval: 5_000 });
 
 const DAY = 24 * 60 * 60;
 /** Failed jobs stay for a month, so that an administrator can look at them and try again. */

@@ -4,7 +4,6 @@ import { adminLink } from '../cli/create-admin';
 import { getPgPool } from '../db/postgres';
 import { createApp } from '../server';
 import { setMailTransportForTests } from '../services/mailer';
-import { clearScopeCache } from '../services/scope-service';
 import { Browser, PASSWORD, acceptLink } from '../test-utils/browser';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure } from '../test-utils/integration';
 import { OIDC_CLIENT, startOidcProvider } from '../test-utils/oidc-provider';
@@ -125,7 +124,6 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     mails = [];
     people.clear();
     people.set('ani', ani());
-    clearScopeCache();
     await cleanUp();
   });
 

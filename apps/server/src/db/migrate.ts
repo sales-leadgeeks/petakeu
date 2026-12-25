@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import { getPgPool } from './postgres';
 
+/** Any number that nothing else in this database locks. */
+const MIGRATION_LOCK = 7_383_510;
 const MIGRATIONS_DIR = path.resolve(__dirname, '../../migrations');
 
 async function getMigrationFiles(): Promise<string[]> {
@@ -22,6 +24,8 @@ export async function runMigrations(): Promise<void> {
   };
   client.on('notice', onNotice);
   try {
+    // Two servers that start together must not run the same file. The second waits, then finds nothing to do.
+    await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK]);
     // Create migrations tracking table
     await client.query(`
       CREATE TABLE IF NOT EXISTS _migrations (
@@ -57,6 +61,16 @@ export async function runMigrations(): Promise<void> {
     }
   } finally {
     client.off('notice', onNotice);
-    client.release();
+    // A connection that broke has given up its lock already.
+    const unlocked = await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK]).then(() => undefined, (error: Error) => error);
+    client.release(unlocked);
   }
+}
+
+/** Files that this version needs and the database does not have yet. */
+export async function pendingMigrations(): Promise<string[]> {
+  const { rows } = await getPgPool().query<{ tracked: boolean }>("SELECT to_regclass('_migrations') IS NOT NULL AS tracked");
+  const applied = rows[0].tracked ? await getPgPool().query<{ name: string }>('SELECT name FROM _migrations') : { rows: [] };
+  const names = new Set(applied.rows.map((row) => row.name));
+  return (await getMigrationFiles()).filter((file) => !names.has(file));
 }

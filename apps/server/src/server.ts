@@ -25,6 +25,52 @@ const HEALTH_AGE_MS = env.nodeEnv === "test" ? 0 : 3_000;
 // Checks without a message of their own.
 z.config(z.locales.id());
 
+/** `/health`, `/healthz`, `/live`, `/ready` and `/metrics`, the same in every kind of process. */
+function serveHealth(app: Express): void {
+  // Health & Readiness Endpoints
+  // Anyone may call these, so they say whether the server works and nothing about what it consists of.
+  // Asked too often, they get the same answer for a few seconds, so nobody can wear the services out with them.
+  let latest: { at: number; result: ReturnType<typeof performHealthChecks> } | undefined;
+  const publicHealth = async (_req: Request, res: Response) => {
+    if (!latest || Date.now() - latest.at > HEALTH_AGE_MS) latest = { at: Date.now(), result: performHealthChecks(env) };
+    const { status } = await latest.result;
+    res.status(status === "unhealthy" ? 503 : 200).json({ status });
+  };
+  app.get("/health", publicHealth);
+  app.get("/healthz", publicHealth);
+
+  app.get("/live", (_req: Request, res: Response) => {
+    const { alive } = performLivenessCheck();
+    res.status(alive ? 200 : 500).json({ alive });
+  });
+
+  app.get("/ready", async (_req: Request, res: Response) => {
+    const { ready } = await performReadinessChecks(env);
+    res.status(ready ? 200 : 503).json({ ready });
+  });
+
+  app.get("/metrics", metricsAccess, async (_req: Request, res: Response) => {
+    try {
+      res.set('Content-Type', register.contentType);
+      res.end(await register.metrics());
+    } catch (error) {
+      logger.error({ err: error }, "Metrics could not be produced");
+      res.status(500).end("Error generating metrics");
+    }
+  });
+}
+
+/** What a worker answers: nothing but its health and its metrics. */
+export function createHealthApp(): Express {
+  const app = express();
+  app.disable("x-powered-by");
+  serveHealth(app);
+  app.use((_req: Request, res: Response) => {
+    res.status(404).json({ error: "Alamat tidak ditemukan" });
+  });
+  return app;
+}
+
 export async function createApp(): Promise<Express> {
   const app = express();
   const isProduction = env.nodeEnv === "production";
@@ -92,38 +138,7 @@ export async function createApp(): Promise<Express> {
     setupSwagger(app);
   }
 
-  // Health & Readiness Endpoints
-  // Anyone may call these, so they say whether the server works and nothing about what it consists of.
-  // Asked too often, they get the same answer for a few seconds, so nobody can wear the services out with them.
-  let latest: { at: number; result: ReturnType<typeof performHealthChecks> } | undefined;
-  const publicHealth = async (_req: Request, res: Response) => {
-    if (!latest || Date.now() - latest.at > HEALTH_AGE_MS) latest = { at: Date.now(), result: performHealthChecks(env) };
-    const { status } = await latest.result;
-    res.status(status === "unhealthy" ? 503 : 200).json({ status });
-  };
-  app.get("/health", publicHealth);
-  app.get("/healthz", publicHealth);
-
-  app.get("/live", (_req: Request, res: Response) => {
-    const { alive } = performLivenessCheck();
-    res.status(alive ? 200 : 500).json({ alive });
-  });
-
-  app.get("/ready", async (_req: Request, res: Response) => {
-    const { ready } = await performReadinessChecks(env);
-    res.status(ready ? 200 : 503).json({ ready });
-  });
-
-  app.get("/metrics", metricsAccess, async (_req: Request, res: Response) => {
-    try {
-      res.set('Content-Type', register.contentType);
-      res.end(await register.metrics());
-    } catch (error) {
-      logger.error({ err: error }, "Metrics could not be produced");
-      res.status(500).end("Error generating metrics");
-    }
-  });
-
+  serveHealth(app);
   registerRoutes(app);
 
   app.use("/api", (_req: Request, res: Response) => {

@@ -3,7 +3,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { getPgPool } from '../db/postgres';
 import { invalidateCaches } from '../db/redis';
 import { createApp } from '../server';
-import { clearScopeCache } from '../services/scope-service';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts, requestJson, testAccount } from '../test-utils/integration';
 import { admin as importer, importRows, regionId, resetRevenue } from '../test-utils/revenue-fixtures';
 import { addMonths, listMonths } from '../utils/period';
@@ -35,7 +34,6 @@ describe('analysis', () => {
   });
   beforeEach(async ({ skip }) => {
     if (!gate.available) skip(gate.reason);
-    clearScopeCache();
     await removeTestAccounts();
     await resetRevenue();
     await invalidateCaches();

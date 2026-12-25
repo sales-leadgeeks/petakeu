@@ -15,32 +15,12 @@ import type { ScopeRegion, UserScope } from '../types/scope';
 
 type Queryable = Pick<PoolClient, 'query'>;
 
-const SCOPE_CACHE_TTL_MS = 30_000;
 export const REGION_SCOPE_CODE = 'REGION_SCOPE';
-
-const scopeCache = new Map<string, { expiresAt: number; scope: UserScope }>();
 
 const UNRESTRICTED: UserScope = Object.freeze({ unrestricted: true, regionIds: [], provinceIds: [] }) as UserScope;
 
 function db(client?: Queryable): Queryable {
   return client ?? getPgPool();
-}
-
-function cacheKey(actor: ScopeActor): string {
-  return `${actor.id}|${actor.role}`;
-}
-
-/** Drop every cached scope of `userSub`. Called after a change. */
-export function invalidateUserScope(userSub: string): void {
-  const prefix = `${userSub}|`;
-  for (const key of scopeCache.keys()) {
-    if (key.startsWith(prefix)) scopeCache.delete(key);
-  }
-}
-
-/** Test helper: forget every cached scope. */
-export function clearScopeCache(): void {
-  scopeCache.clear();
 }
 
 /** The caller as scope checks see it; 401 when the identity is unusable. */
@@ -95,17 +75,11 @@ export async function scopeOfRegions(chosen: readonly string[], client?: Queryab
 
 /**
  * Effective scope of the caller: unrestricted for admins and users without rows,
- * otherwise their rows with everything below them. Cached in-process for 30 s.
+ * otherwise their rows with everything below them. Read each time: a change by an
+ * administrator counts at once, in every process.
  */
 export async function getUserScope(actor: ScopeActor, client?: Queryable): Promise<UserScope> {
-  if (actor.role === 'admin') return UNRESTRICTED;
-  const key = cacheKey(actor);
-  const cached = scopeCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.scope;
-
-  const scope = await scopeOfRegions(await loadScopeRows(actor.id, client), client);
-  scopeCache.set(key, { expiresAt: Date.now() + SCOPE_CACHE_TTL_MS, scope });
-  return scope;
+  return actor.role === 'admin' ? UNRESTRICTED : scopeOfRegions(await loadScopeRows(actor.id, client), client);
 }
 
 /**
@@ -291,7 +265,6 @@ export async function getScopeOfRequester(userSub: string | null | undefined): P
     [userSub],
   );
   if (rows[0]?.disabled) throw new AppError('Akun pemohon dinonaktifkan', 403);
-  invalidateUserScope(userSub);
   return getUserScope({ id: userSub, role: rows[0]?.role === 'admin' ? 'admin' : 'operator' });
 }
 
@@ -319,5 +292,4 @@ export const scopeService = {
   scopeFilterSql,
   buildScopeFilter,
   scopeTopRegions,
-  invalidateUserScope,
 };

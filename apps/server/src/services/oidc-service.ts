@@ -10,7 +10,6 @@ import { takeInviteFor } from './account-service';
 import { logAudit } from './audit-service';
 import { sendMail } from './mailer';
 import { displayName, isAllowedDomain, provedSecondFactor, provenEmail, regionCodesFrom, roleFrom } from './oidc-claims';
-import { invalidateUserScope } from './scope-service';
 import { readPurposeToken, signPurposeToken } from './session-service';
 import { continueSignIn } from './two-factor-service';
 import { changeAccess, getUser, replaceRegions } from './user-service';
@@ -205,7 +204,6 @@ export async function finishOidc(query: string, flowToken: string | null, info: 
     });
     return { ...account, disabled: false as const, access, result };
   });
-  invalidateUserScope(outcome.userId);
 
   const audit = (event: string, details?: Record<string, unknown>) =>
     logAudit({

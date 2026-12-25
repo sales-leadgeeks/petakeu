@@ -11,7 +11,6 @@ import { SYSTEM_FAILURE, failReport, mailUndelivered } from '../services/report-
 import { purgeExpiredReportFiles } from '../services/report-file-service';
 import { runDueSchedules } from '../services/report-schedule-service';
 import { requeueLostReports } from '../services/report-service';
-import { clearScopeCache } from '../services/scope-service';
 import { initStorage, openReportObject } from '../services/storage-service';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts, requestJson, testAccount } from '../test-utils/integration';
 import { startMailServer } from '../test-utils/mail-server';
@@ -68,7 +67,6 @@ describe('reports', () => {
     if (!gate.available) skip(gate.reason);
     mail.mood = 'accept';
     mail.received.length = 0;
-    clearScopeCache();
     await removeTestAccounts();
     await resetRevenue();
     await getPgPool().query('DELETE FROM outgoing_mails');
@@ -149,7 +147,6 @@ describe('reports', () => {
       expect(again.body.data.jobId).not.toBe(jobId);
       // Regions that are no longer theirs.
       await getPgPool().query("INSERT INTO user_region_scopes(user_sub, region_id, created_by) VALUES ($1, $2, 'it')", [ani.id, surabaya]);
-      clearScopeCache();
       expect((await api(ani, 'POST', `/reports/${jobId}/repeat`)).status).toBe(403);
       expect(await reportsOf(ani)).toHaveLength(2);
     });
@@ -256,7 +253,6 @@ describe('reports', () => {
       const own = await makeSchedule(ani, { regionIds: [surabaya], format: 'excel' });
       const all = await makeSchedule(ani, { name: 'Semua wilayah', format: 'excel' });
       await getPgPool().query("INSERT INTO user_region_scopes(user_sub, region_id, created_by) VALUES ($1, $2, 'it')", [ani.id, kudus]);
-      clearScopeCache();
       for (const schedule of [own, all]) await makeDue(schedule.id);
       expect(await runDueSchedules(new Date('2026-02-05T00:31:00Z'))).toBe(2);
       for (const report of await reportsOf(ani)) await workOn(report.jobId);

@@ -3,7 +3,7 @@ import { Worker, type Job, type Queue } from 'bullmq';
 import { evaluateAlerts } from '../services/alert-service';
 import { logger } from '../utils/logger';
 
-import { QUEUES, getQueue, redisConnection, soon } from './queues';
+import { QUEUES, getQueue, workerOptions, soon } from './queues';
 
 const PERIOD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -70,7 +70,7 @@ export async function processAlertEvaluation(job: Job<AlertEvaluationJobData>): 
 }
 
 export function startAlertEvaluationWorker(): Worker<AlertEvaluationJobData> {
-  const worker = new Worker<AlertEvaluationJobData>(QUEUES.alerts, processAlertEvaluation, { connection: redisConnection(), concurrency: 1 });
+  const worker = new Worker<AlertEvaluationJobData>(QUEUES.alerts, processAlertEvaluation, workerOptions(1));
   worker.on('error', (err) => logger.error({ err }, '[alert-evaluation] Worker error'));
   logger.info('[alert-evaluation] Worker started');
   return worker;

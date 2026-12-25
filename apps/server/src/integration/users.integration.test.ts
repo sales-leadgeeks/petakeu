@@ -3,7 +3,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { adminLink } from '../cli/create-admin';
 import { getPgPool } from '../db/postgres';
-import { clearScopeCache } from '../services/scope-service';
 import { createApp } from '../server';
 import { Browser, PASSWORD, acceptLink, tokenIn } from '../test-utils/browser';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure } from '../test-utils/integration';
@@ -55,7 +54,6 @@ describe('user administration', { timeout: 30_000 }, () => {
 
   beforeEach(async ({ skip }) => {
     if (!gate.available) skip(gate.reason);
-    clearScopeCache();
     await cleanUp();
     ({ browser: admin, id: adminId } = await acceptLink(app.baseUrl, (await adminLink(email('admin'), 'Admin')).link, 'Admin Utama'));
   });

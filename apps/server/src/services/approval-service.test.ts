@@ -12,7 +12,7 @@ import {
   submitUpload,
 } from "./approval-service";
 import { registerTarget } from "./analytics-service";
-import { clearScopeCache, scopeFilterSql } from "./scope-service";
+import { scopeFilterSql } from "./scope-service";
 
 const { query, clientQuery, release } = vi.hoisted(() => ({ query: vi.fn(), clientQuery: vi.fn(), release: vi.fn() }));
 
@@ -61,7 +61,6 @@ beforeEach(() => {
   query.mockReset();
   clientQuery.mockReset();
   release.mockReset();
-  clearScopeCache();
 });
 
 describe("listWorkflows", () => {

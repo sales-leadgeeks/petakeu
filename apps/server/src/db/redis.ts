@@ -36,7 +36,8 @@ async function timedRedisOperation<T>(
 export function getRedisClient(): RedisClientType {
   if (!redisClient) {
     redisClient = createClient({
-      url: env.redisUrl || 'redis://localhost:6379',
+      // Figures that may be thrown away when memory is short; the queues need a Redis that never does that.
+      url: process.env.REDIS_CACHE_URL || env.redisUrl || 'redis://localhost:6379',
       // Fail at once while Redis is away, so requests go to the database instead of waiting.
       disableOfflineQueue: true,
     });

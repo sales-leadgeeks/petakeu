@@ -13,7 +13,7 @@ const getFreshness = asyncHandler(async (req: Request, res: Response) => {
   res.json({ data });
 });
 
-type PublicComponentHealth = Omit<ComponentHealth, 'details'>;
+type PublicComponentHealth = Omit<ComponentHealth, 'details' | 'withoutWorker'>;
 type PublicHealthResult = Omit<HealthCheckResult, 'checks'> & { checks: Record<string, PublicComponentHealth> };
 
 /** Drop `details` (query text, versions, bucket names, queue internals) before it reaches the browser. */
@@ -24,7 +24,7 @@ function withoutDetails(result: HealthCheckResult): PublicHealthResult {
       status: check.status,
       ...(check.latencyMs === undefined ? {} : { latencyMs: check.latencyMs }),
       // The cause may name hosts and accounts; the log has it.
-      ...(check.error === undefined ? {} : { error: 'Tidak dapat dihubungi' }),
+      ...(check.error === undefined ? {} : { error: check.withoutWorker ? 'Tidak ada worker yang berjalan' : 'Tidak dapat dihubungi' }),
     };
   }
   return { ...result, checks };

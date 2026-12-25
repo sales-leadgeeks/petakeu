@@ -17,7 +17,7 @@ import {
   uploadParseErrorsTotal,
 } from '../utils/metrics';
 
-import { QUEUES, redisConnection } from './queues';
+import { QUEUES, workerOptions } from './queues';
 
 import type { Pool } from 'pg';
 
@@ -104,7 +104,7 @@ export async function processUpload(job: Job<UploadJobData>): Promise<void> {
 }
 
 export function startUploadWorker(): Worker<UploadJobData> {
-  const worker = new Worker<UploadJobData>(QUEUES.uploads, processUpload, { connection: redisConnection(), concurrency: 2 });
+  const worker = new Worker<UploadJobData>(QUEUES.uploads, processUpload, workerOptions(2));
   worker.on('error', (err) => logger.error({ err }, '[upload-worker] Worker error'));
   logger.info('[upload-worker] Started');
   return worker;

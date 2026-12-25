@@ -11,7 +11,6 @@ import {
 } from './account-service';
 import { withdrawLostAccess } from './access-change';
 import { sendMail } from './mailer';
-import { invalidateUserScope } from './scope-service';
 import { endAllSessions } from './session-service';
 
 import type { PoolClient } from 'pg';
@@ -172,7 +171,6 @@ export async function updateUser(
     if (changes.name) await client.query('UPDATE users SET name = $2 WHERE id = $1', [before.id, changes.name.trim()]);
     return { before, after: await getUser(before.id, client) };
   });
-  invalidateUserScope(result.after.id);
   const { before, after } = result;
   if (before.email !== after.email) {
     const paragraphs = [`Halo ${after.name},`, `Admin mengubah alamat email akun Petakeu Anda dari ${before.email} menjadi ${after.email}.`];
@@ -204,7 +202,6 @@ export async function setUserRegions(
     await replaceRegions(client, before.id, wanted, actorId);
     return { before, after: await getUser(before.id, client) };
   });
-  invalidateUserScope(result.after.id);
   return result;
 }
 

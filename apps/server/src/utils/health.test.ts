@@ -21,7 +21,7 @@ import type { Server } from 'http';
 
 type MockPool = { query: ReturnType<typeof vi.fn> };
 type MockRedis = { ping: ReturnType<typeof vi.fn> };
-type MockQueue = { getJobCounts: ReturnType<typeof vi.fn> };
+type MockQueue = { getJobCounts: ReturnType<typeof vi.fn>; getWorkersCount: ReturnType<typeof vi.fn> };
 type HealthResponse = {
   status: string;
   checks: Record<string, { status: string }>;
@@ -52,7 +52,8 @@ vi.mock('../services/storage-service', () => {
 });
 
 vi.mock('../jobs/queues', () => {
-  const queues = { uploads: { getJobCounts: vi.fn() }, reports: { getJobCounts: vi.fn() }, alerts: { getJobCounts: vi.fn() } };
+  const queue = () => ({ getJobCounts: vi.fn(), getWorkersCount: vi.fn() });
+  const queues = { uploads: queue(), reports: queue(), alerts: queue() };
   return { getQueue: (key: keyof typeof queues) => queues[key], putInQueue: vi.fn(), isOnItsWay: vi.fn() };
 });
 
@@ -77,6 +78,8 @@ describe('Health Probes Unit & Integration Tests', () => {
     vi.mocked(checkStorageHealth).mockResolvedValue(true);
     mockUploadQueue.getJobCounts.mockResolvedValue({ active: 0, waiting: 0, completed: 10, failed: 0 });
     mockReportQueue.getJobCounts.mockResolvedValue({ active: 0, waiting: 0, completed: 5, failed: 0 });
+    mockUploadQueue.getWorkersCount.mockResolvedValue(2);
+    mockReportQueue.getWorkersCount.mockResolvedValue(1);
   });
 
   describe('checkDatabase', () => {
@@ -143,9 +146,15 @@ describe('Health Probes Unit & Integration Tests', () => {
       const result = await checkQueue();
       expect(result.status).toBe('healthy');
       expect(result.details).toEqual({
+        workers: 1,
         uploadQueue: { active: 0, waiting: 0, completed: 10, failed: 0 },
         reportQueue: { active: 0, waiting: 0, completed: 5, failed: 0 },
       });
+    });
+
+    it('is degraded while no worker takes jobs out', async () => {
+      mockReportQueue.getWorkersCount.mockResolvedValue(0);
+      expect(await checkQueue()).toMatchObject({ status: 'degraded', withoutWorker: true });
     });
 
     it('returns degraded status when queue check throws error', async () => {

@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../config/load-environment";
 
 import { runMigrations } from "./migrate";
 import { shutdownPg } from "./postgres";

@@ -16,7 +16,7 @@ import { describeFailure } from '../utils/describe-failure';
 import { logger } from '../utils/logger';
 import { workerJobsTotal, workerJobDuration, reportsDrawnTotal, reportsTotal } from '../utils/metrics';
 
-import { QUEUES, redisConnection } from './queues';
+import { QUEUES, workerOptions } from './queues';
 
 import type { ReportData } from '../reports/report-data';
 import type { ReportLayout } from '../reports/report-layout';
@@ -113,7 +113,7 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
 }
 
 export function startReportWorker(): Worker<ReportJobData> {
-  const worker = new Worker<ReportJobData>(QUEUES.reports, generateReport, { connection: redisConnection(), concurrency: 1 });
+  const worker = new Worker<ReportJobData>(QUEUES.reports, generateReport, workerOptions(1));
   worker.on('error', (err) => logger.error({ err }, '[report-worker] Worker error'));
   logger.info('[report-worker] Started');
   return worker;

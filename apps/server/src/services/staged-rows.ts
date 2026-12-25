@@ -1,6 +1,6 @@
 import { AppError } from '../utils/app-error';
 
-import { getUserScope, invalidateUserScope } from './scope-service';
+import { getUserScope } from './scope-service';
 import { UploadParseError } from './upload-file';
 import {
   loadValidationContext,
@@ -92,7 +92,6 @@ async function contextFor(client: PoolClient, uploadId: string, inputs: readonly
     'SELECT u.created_by, a.role FROM uploads u LEFT JOIN users a ON a.id::text = u.created_by WHERE u.id = $1', [uploadId],
   );
   const { created_by: uploader, role } = rows[0] ?? {};
-  if (uploader) invalidateUserScope(uploader);
   const scope = uploader ? await getUserScope({ id: uploader, role: role ?? 'operator' }, client) : null;
   return { ...(await loadValidationContext(client, inputs)), scope: scope && !scope.unrestricted ? new Set(scope.regionIds) : null };
 }

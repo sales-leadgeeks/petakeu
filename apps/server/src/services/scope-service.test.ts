@@ -4,10 +4,8 @@ import {
   assertRegionsInScope,
   assertUploadRegionsInScope,
   buildScopeFilter,
-  clearScopeCache,
   getUserScope,
   getUserScopeById,
-  invalidateUserScope,
   isUploadVisible,
   scopeActorFromUser,
   scopeFilterSql,
@@ -67,7 +65,6 @@ beforeEach(() => {
   clientQuery.mockReset();
   release.mockReset();
   vi.mocked(logAudit).mockClear();
-  clearScopeCache();
   scopeRows = { "op-jatim": [JATIM] };
   query.mockImplementation(async (sql: string, params?: unknown[]) => answer(sql, params));
 });
@@ -88,14 +85,10 @@ describe("getUserScope", () => {
     expect(scope.regionIds).toEqual([JATIM, MALANG, SURABAYA].sort());
   });
 
-  it("caches per actor for 30 s and re-reads after invalidateUserScope", async () => {
+  it("reads the regions each time, so that a change counts at once in every process", async () => {
     await getUserScope({ id: "op-jatim", role: "operator" });
-    await getUserScope({ id: "op-jatim", role: "operator" });
-    const reads = () => query.mock.calls.filter(([sql]) => String(sql).includes("FROM user_region_scopes")).length;
-    expect(reads()).toBe(1);
-    invalidateUserScope("op-jatim");
-    await getUserScope({ id: "op-jatim", role: "operator" });
-    expect(reads()).toBe(2);
+    scopeRows = {};
+    await expect(getUserScope({ id: "op-jatim", role: "operator" })).resolves.toMatchObject({ unrestricted: true });
   });
 
   it("getUserScopeById reads DB rows only (no claim) and treats a missing uploader as unrestricted", async () => {

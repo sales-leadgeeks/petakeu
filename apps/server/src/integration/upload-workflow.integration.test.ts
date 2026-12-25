@@ -14,7 +14,6 @@ import { layoutOfType } from "../reports/report-layout";
 import { analyticsService } from "../services/analytics-service";
 import { submitUpload } from "../services/approval-service";
 import { createRule, endRule, listRules, previewRule } from "../services/fiscal-rule-service";
-import { clearScopeCache } from "../services/scope-service";
 import { initStorage, storeUploadObject } from "../services/storage-service";
 import { readUploadFile } from "../services/upload-file";
 import { parseUploadSheets } from "../services/upload-layout";
@@ -62,7 +61,6 @@ describe("upload workflow", () => {
     await resetRevenue();
     await getPgPool().query("DELETE FROM user_region_scopes WHERE user_sub LIKE 'it-%'");
     await getPgPool().query("INSERT INTO user_region_scopes(user_sub, region_id, created_by) VALUES ($1, $2, 'it')", [jatimOperator.id, await regionId("35")]);
-    clearScopeCache();
   });
   afterAll(async () => {
     if (gate.available) {

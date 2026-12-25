@@ -4,7 +4,6 @@ import { getPgPool } from '../db/postgres';
 import { createApp } from '../server';
 import { RESOLVED_NOTE, RETURNED_NOTE, evaluateAlerts, sendAlertDigest } from '../services/alert-service';
 import { sendDueMails } from '../services/mail-outbox';
-import { clearScopeCache } from '../services/scope-service';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts, requestJson, testAccount } from '../test-utils/integration';
 import { startMailServer } from '../test-utils/mail-server';
 import { admin, importRows, resetRevenue } from '../test-utils/revenue-fixtures';
@@ -37,7 +36,6 @@ describe('alert inbox', () => {
   beforeEach(async ({ skip }) => {
     if (!gate.available) skip(gate.reason);
     mail.received.length = 0;
-    clearScopeCache();
     await removeTestAccounts();
     await getPgPool().query('DELETE FROM outgoing_mails');
     await resetRevenue();

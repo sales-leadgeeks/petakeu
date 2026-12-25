@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, CreateBucketCommand, HeadBucketCommand } from '@aws-sdk/client-s3';
+import { BucketAlreadyOwnedByYou, CreateBucketCommand, HeadBucketCommand, NotFound, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 
 import { loadEnv } from '../config/env';
@@ -25,9 +25,16 @@ export async function ensureBucket(bucket: string): Promise<void> {
   const client = getS3Client();
   try {
     await client.send(new HeadBucketCommand({ Bucket: bucket }));
-  } catch {
+    return;
+  } catch (error) {
+    if (!(error instanceof NotFound)) throw error;
+  }
+  try {
     await client.send(new CreateBucketCommand({ Bucket: bucket }));
     logger.info({ bucket }, '[storage] Bucket created');
+  } catch (error) {
+    // Another process that started at the same time was faster.
+    if (!(error instanceof BucketAlreadyOwnedByYou)) throw error;
   }
 }
 

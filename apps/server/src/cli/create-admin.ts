@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../config/load-environment';
 
 import { shutdownPg, getPgPool } from '../db/postgres';
 import { inTransaction } from '../db/transaction';
