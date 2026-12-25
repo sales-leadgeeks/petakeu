@@ -174,6 +174,7 @@ const ROUTES: readonly RouteCase[] = [
   { route: 'POST /webhooks/', least: 'admin', body: {} },
   { route: 'DELETE /webhooks/:id', least: 'admin' },
   { route: 'POST /webhooks/:id/ping', least: 'admin' },
+  { route: 'POST /client-errors/', least: 'public', body: {} },
 ];
 
 const RANK: Record<Role, number> = { public: 0, viewer: 1, operator: 2, admin: 3 };

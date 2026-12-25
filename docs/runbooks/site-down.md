@@ -1,0 +1,38 @@
+# Site Down
+
+**Alerts**: `PetakeuDown`, `PetakeuManyErrors`
+
+1. See what is not `healthy`:
+
+   ```bash
+   pk ps --all
+   ```
+
+2. Ask from the server itself. This tells a broken Petakeu from a broken way to it:
+
+   ```bash
+   pk exec api node -e "fetch('http://127.0.0.1:4000/healthz').then(async (r) => console.log(r.status, await r.text()))"
+   ```
+
+   - `200 {"status":"healthy"}`: Petakeu is well. Look at the host name (`dig`), the firewall, the certificate and the log of `web` (`pk logs --tail 50 web`).
+   - `503`: a dependency is away. Continue with [Database](database-down.md) or [Redis](redis-down.md).
+   - `200 {"status":"degraded"}`: storage or workers are away. Continue with [File storage](storage-down.md) or [Stuck queue](stuck-queue.md).
+   - No answer: continue here.
+
+3. Read why the server does not start or stops:
+
+   ```bash
+   pk logs --tail 60 migrate api
+   ```
+
+   - `The database misses … migration(s)`: `migrate` has not run or failed. Its own log says why. Start it again with `pk up -d --wait`.
+   - `Set either … or …_FILE`, `must be set`: a setting is wrong. Correct `.env` or `secrets/`.
+   - Killed without a message: out of memory. `docker inspect --format '{{.State.OOMKilled}}' $(pk ps --all --quiet api)` answers `true`. Raise its limit in an override file, or find what grew on the dashboard.
+
+4. Start everything that is not running:
+
+   ```bash
+   pk up -d --wait
+   ```
+
+5. When this began with a new version, [go back](rollback.md).

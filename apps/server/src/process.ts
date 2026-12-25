@@ -14,7 +14,7 @@ import { initStorage } from './services/storage-service';
 import { resealTwoFactorSecrets } from './services/two-factor-service';
 import { resealWebhookSecrets, startWebhookSender } from './services/webhook-service';
 import { logger } from './utils/logger';
-import { shutdownTracing, startTracing } from './utils/tracing';
+import { shutdownTracing } from './utils/start-tracing';
 
 import type { Express } from 'express';
 import type { Server } from 'node:http';
@@ -77,7 +77,6 @@ export async function startProcess(role: ProcessRole, env: EnvConfig): Promise<v
     await closeConnections();
     return;
   }
-  if (process.env.OTEL_SDK_DISABLED !== 'true') startTracing();
   if (role === 'all') await prepare(env);
   else await assertPrepared();
 

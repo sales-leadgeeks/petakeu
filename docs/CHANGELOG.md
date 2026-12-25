@@ -24,6 +24,7 @@
 - **Installable app** that opens without a connection and shows the last figures seen, with their date. They are removed on signing out. See [ADR-016](adr/016-reading-without-a-connection.md).
 - **Integrasi** (`/admin/integrations`): keys with which other systems read published figures, and signed calls to them when new figures are published. See [Integration API](integration-api.md).
 - **Production stack** in `docker-compose.prod.yml` with HTTPS, separate processes for requests and work, private networks, secrets in files, and nightly encrypted backups. `scripts/deploy.sh` brings a server to a version and back. See the [deployment guide](deployment-guide.md).
+- **Monitoring** as an option of the production stack: dashboard, alerts by e-mail with [runbooks](runbooks/README.md), searchable logs and traces. Pages that break in a browser say so, keep the rest of the app, and are reported without personal data. See [Errors, logs and monitoring](error-handling-observability.md).
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Security

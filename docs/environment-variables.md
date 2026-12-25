@@ -32,7 +32,7 @@ Each secret can also come from a file: `AUTH_SECRET_FILE=/run/secrets/auth_secre
 | `AUTH_AUDIENCE` | No | `petakeu-api` | JWT audience claim |
 | `PUBLIC_REQUIRES_PUBLISHED` | No | `true` | Visitors see only data whose upload was published. Set to `false` to show them all confirmed data |
 | `MAP_TILE_KEY` | No | — | Mapbox/Carto API key for custom map tiles |
-| `LOG_LEVEL` | No | `debug` | Log level (`debug`, `info`, `warn`, `error`) |
+| `LOG_LEVEL` | No | `info` in production, else `debug` | Log level (`debug`, `info`, `warn`, `error`) |
 | `CORS_ORIGIN` | No | — | More addresses whose pages may use the API, separated by commas. The address in `APP_PUBLIC_URL` is always allowed. Serving the API and the web app from one address needs neither |
 | `TRUST_PROXY` | With a proxy in front | — | How many proxies stand in front of the API, or their addresses, separated by commas. Only then does `X-Forwarded-For` count. The supplied Compose file sets `1`, for Caddy; name proxies in front of Caddy in `TRUSTED_PROXIES`. See [Security](security.md#requests) |
 | `RATE_LIMIT_FACTOR` | No | `1` | Multiplies all [request limits](security.md#requests). `0` switches them off, but not in production |
@@ -50,6 +50,7 @@ Each secret can also come from a file: `AUTH_SECRET_FILE=/run/secrets/auth_secre
 | `REPORT_SCHEDULE_RECIPIENT_DOMAINS` | No | — | Domains that scheduled reports may be sent to, such as `jatengprov.go.id, *.go.id`. Unset: only to the owner of the schedule |
 | `WEBHOOK_PRIVATE_HOSTS` | No | — | Hosts inside the agency's network that webhooks may call, also over HTTP, such as `sipd.internal, 10.1.2.3`. Unset: only public addresses with HTTPS. See [Integration API](integration-api.md) |
 | `APP_PUBLIC_URL` | **Yes** (prod) | `http://localhost:5173` | Address of the web app, used in e-mailed links. With `https://` the session cookie is `Secure` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | — | Where traces go, such as `http://tempo:4318`. Unset: nothing is traced. See [Monitoring](error-handling-observability.md#monitoring) |
 | `SHUTDOWN_TIMEOUT_SECONDS` | No | `80` | How long a process that is asked to stop may finish its work. Less than what Docker waits before it kills (`stop_grace_period`) |
 | `ALERTS_ENABLED` | No | `true` | `false` stops the search for new fiscal alerts and the daily summary |
 | `ALERTS_MIN_COVERAGE` | No | `0.8` | Minimum share (0-1) of regencies that must have reported for a period before alerts are evaluated. Below it the run is skipped and logged at warn. Lower it if provinces are uploaded one at a time. |
@@ -103,6 +104,17 @@ The following are set automatically in the development Docker Compose:
 | `api` | `STORAGE_SECRET_KEY` | `password123` |
 | `api` | `AUTH_DISABLED` | No | `false` | `true` makes every request an administrator, for development without sign-in. Refused when `NODE_ENV=production` |
 | `web` | `VITE_API_BASE_URL` | `http://api:4000/api` |
+
+---
+
+## Monitoring (profile `monitoring` in `docker-compose.prod.yml`)
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `COMPOSE_PROFILES` | — | `monitoring` starts Prometheus, Alertmanager, Grafana, Loki and Tempo |
+| `ALERT_EMAIL_TO` | — | Who gets alerts. They go through the mail server in `SMTP_*` |
+| `GRAFANA_PORT` | `3000` | Port of the dashboard on `127.0.0.1` of the server |
+| `DOCKER_LOGS_DIR` | `/var/lib/docker/containers` | Where Docker keeps its logs, if somewhere else |
 
 ---
 

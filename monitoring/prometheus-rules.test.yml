@@ -1,0 +1,94 @@
+# promtool test rules prometheus-rules.test.yml
+rule_files: [prometheus-rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: everything well
+    interval: 1m
+    input_series:
+      - { series: 'up{job="petakeu-api",instance="a"}', values: "1x60" }
+      - { series: 'up{job="petakeu-worker",instance="w"}', values: "1x60" }
+      - { series: 'petakeu_queue_workers{queue="uploads"}', values: "1x60" }
+      - { series: 'petakeu_dependency_up{dependency="database"}', values: "1x60" }
+      - { series: 'petakeu_queue_oldest_waiting_seconds{queue="uploads"}', values: "0+10x60" }
+      - { series: "petakeu_backup_last_success_timestamp_seconds", values: "0x60" }
+      - { series: 'petakeu_http_requests_total{status_code="200"}', values: "0+600x60" }
+      - { series: 'petakeu_http_requests_total{status_code="500"}', values: "0+1x60" }
+    alert_rule_test:
+      - { eval_time: 50m, alertname: PetakeuDown }
+      - { eval_time: 50m, alertname: PetakeuNoWorker }
+      - { eval_time: 50m, alertname: PetakeuDependencyDown }
+      - { eval_time: 50m, alertname: PetakeuManyErrors }
+      - { eval_time: 50m, alertname: PetakeuQueueStuck }
+      - { eval_time: 50m, alertname: PetakeuBackupTooOld }
+
+  - name: one of two api containers stops, then the other
+    interval: 1m
+    input_series:
+      - { series: 'up{job="petakeu-api",instance="a"}', values: "1x5 0x30" }
+      - { series: 'up{job="petakeu-api",instance="b"}', values: "1x15 _x20" }
+    alert_rule_test:
+      - { eval_time: 12m, alertname: PetakeuDown }
+      - eval_time: 25m
+        alertname: PetakeuDown
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: Petakeu does not answer
+              description: No api container has answered for two minutes. Nobody can use the site.
+              runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/site-down.md
+
+  - name: the database stops, seen by one of two processes
+    interval: 1m
+    input_series:
+      - { series: 'petakeu_dependency_up{dependency="database",instance="a"}', values: "1x5 0x20" }
+      - { series: 'petakeu_dependency_up{dependency="database",instance="b"}', values: "1x25" }
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PetakeuDependencyDown
+        exp_alerts:
+          - exp_labels: { severity: critical, dependency: database }
+            exp_annotations:
+              summary: The database does not answer
+              description: Petakeu has not reached its database for three minutes.
+              runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/database-down.md
+
+  - name: the backup is two days old
+    interval: 1m
+    input_series:
+      - { series: "petakeu_backup_last_success_timestamp_seconds", values: "0x3000" }
+    alert_rule_test:
+      - { eval_time: 25h, alertname: PetakeuBackupTooOld }
+      - eval_time: 48h
+        alertname: PetakeuBackupTooOld
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: The last good backup is 2d 0h 0m 0s old
+              description: The log of the container backup tells why.
+              runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/restore.md
+
+  - name: nobody takes jobs, and a tenth of the requests fail
+    interval: 1m
+    input_series:
+      - { series: 'up{job="petakeu-worker",instance="w"}', values: "1x20" }
+      - { series: 'petakeu_queue_workers{queue="reports",job="petakeu-api"}', values: "0x20" }
+      - { series: 'petakeu_http_requests_total{status_code="200"}', values: "0+540x20" }
+      - { series: 'petakeu_http_requests_total{status_code="503"}', values: "0+60x20" }
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: PetakeuNoWorker
+        exp_alerts:
+          - exp_labels: { severity: critical, queue: reports }
+            exp_annotations:
+              summary: Nobody works on uploads and reports
+              description: The site answers, but uploads are not read, and no reports, mails or webhooks go out.
+              runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/stuck-queue.md
+      - eval_time: 15m
+        alertname: PetakeuManyErrors
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: 10% of all requests fail
+              description: The log of the api tells why. Look for "level":"error".
+              runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/site-down.md

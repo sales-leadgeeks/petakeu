@@ -27,6 +27,7 @@ import { failedWorkRouter } from './failed-work';
 import { printRouter } from './print';
 import { apiKeyRouter, webhookRouter } from './api-keys';
 import { integrationRouter } from './integration';
+import { clientErrorRouter } from './client-errors';
 
 export const apiRouter = Router();
 
@@ -60,6 +61,7 @@ export const API_ROUTERS: ReadonlyArray<readonly [string, Router]> = [
   ['/revenue-types', revenueTypeRouter],
   ['/api-keys', apiKeyRouter],
   ['/webhooks', webhookRouter],
+  ['/client-errors', clientErrorRouter],
 ];
 
 for (const [path, router] of API_ROUTERS) apiRouter.use(path, router);

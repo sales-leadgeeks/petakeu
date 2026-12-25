@@ -17,7 +17,7 @@ import { createEvidence } from "./lib/isolated-stack.mjs";
 import { check, httpsGet as get, productionStack } from "./lib/production-stack.mjs";
 
 const evidence = await createEvidence("production");
-const stack = await productionStack(evidence);
+const stack = await productionStack(evidence, { monitoring: true });
 const { origin, env, compose, up, script } = stack;
 
 async function inspect() {
@@ -50,12 +50,17 @@ try {
     const secrets = await Promise.all(["postgres_password", "storage_password", "auth_secret", "metrics_token", "backup_password"].map((name) => readFile(path.join(env.SECRETS_DIR, name), "utf8")));
     for (const { service, container } of containers) {
       const { HostConfig: host, Config: config } = container;
-      const published = Object.values(container.NetworkSettings.Ports ?? {}).filter(Boolean);
-      assert.equal(published.length > 0, service === "web", `${service} publishes ports`);
+      const published = Object.values(container.NetworkSettings.Ports ?? {}).flatMap((bindings) => bindings ?? []);
+      // The dashboard is for whoever is on the server already.
+      const outside = published.filter(({ HostIp }) => HostIp !== "127.0.0.1");
+      assert.equal(outside.length > 0, service === "web", `${service} publishes ports`);
+      assert.equal(published.length > 0, ["web", "grafana"].includes(service), `${service} publishes ports`);
       assert.equal(host.ReadonlyRootfs, true, `${service} can write to its own files`);
       assert.deepEqual(host.CapDrop, ["ALL"], service);
       assert.ok(host.SecurityOpt.includes("no-new-privileges:true"), service);
-      if (service !== "volumes") assert.ok(config.User && !/^(0|root)\b/.test(config.User), `${service} runs as root`);
+      // `alloy` may read the log files of Docker, which belong to root.
+      if (!["volumes", "alloy"].includes(service)) assert.ok(config.User && !/^(0|root)\b/.test(config.User), `${service} runs as root`);
+      assert.ok(container.RestartCount === 0 && !container.State.Restarting, `${service} stops again and again`);
       assert.ok(host.Memory > 0, `${service} has no memory limit`);
       assert.equal(host.LogConfig.Config["max-size"], "10m", service);
       const visible = JSON.stringify(container);
@@ -80,6 +85,71 @@ try {
         PETAKEU_E2E_SERVER_COMMAND: JSON.stringify(stack.serverCommand)
       }
     }));
+
+  await check("the dashboard shows it: metrics, logs, traces and alerts", async () => {
+    const password = await readFile(path.join(env.SECRETS_DIR, "grafana_password"), "utf8");
+    const grafana = async (address, body) => {
+      const response = await fetch(`http://127.0.0.1:${env.GRAFANA_PORT}${address}`, {
+        headers: { Authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}`, "Content-Type": "application/json" },
+        ...(body ? { method: "POST", body: JSON.stringify(body) } : {})
+      });
+      const text = await response.text();
+      assert.ok(response.ok, `${address}: ${response.status} ${text.slice(0, 500)}`);
+      return JSON.parse(text);
+    };
+    /** Measuring happens twice a minute. */
+    const eventually = async (what, probe) => {
+      let last;
+      for (let tries = 0; tries < 40; tries += 1) {
+        try {
+          return await probe();
+        } catch (error) {
+          last = error;
+          await new Promise((resolve) => setTimeout(resolve, 3_000));
+        }
+      }
+      throw new Error(`${what}: ${last.message}`);
+    };
+    const through = (source, address) => grafana(`/api/datasources/proxy/uid/${source}${address}`);
+    await eventually("targets", async () => {
+      const { data } = await through("prometheus", "/api/v1/targets?state=active");
+      assert.deepEqual(data.activeTargets.map(({ labels, health }) => `${labels.job} ${health}`).sort(), ["petakeu-api up", "petakeu-worker up", "server up"]);
+    });
+    assert.equal((await through("prometheus", "/api/v1/alertmanagers")).data.activeAlertmanagers.length, 1);
+    assert.ok((await through("prometheus", "/api/v1/rules")).data.groups.flatMap(({ rules }) => rules).every(({ health }) => health !== "err"));
+
+    const { dashboard } = await grafana("/api/dashboards/uid/petakeu");
+    const empty = await eventually("panels", async () => {
+      const without = [];
+      for (const panel of dashboard.panels) {
+        const answer = await grafana("/api/ds/query", {
+          from: "now-30m", to: "now",
+          queries: panel.targets.map((target) => ({ ...target, datasource: panel.datasource, intervalMs: 30_000, maxDataPoints: 60 }))
+        });
+        for (const [refId, { error, frames }] of Object.entries(answer.results)) {
+          assert.ok(!error, `${panel.title} ${refId}: ${error}`);
+          if (!frames?.some((frame) => frame.data.values[0]?.length > 0)) without.push(panel.title);
+        }
+      }
+      // Right after the start nothing was refused, no page has broken, and rates need two measurements.
+      const expected = new Set(["Refused by a limit", "Warnings and errors", "Mails and reports"]);
+      assert.deepEqual(without.filter((title) => !expected.has(title)), []);
+      return without;
+    });
+    assert.ok(empty.length <= 5);
+
+    const lines = await eventually("logs", async () => {
+      const { data } = await through("loki", `/loki/api/v1/query_range?limit=500&query=${encodeURIComponent('{service="api"} |= "trace_id"')}`);
+      assert.ok(data.result.length > 0, "no line with a trace");
+      return data.result.flatMap(({ values }) => values.map(([, line]) => JSON.parse(line)));
+    });
+    const everything = JSON.stringify(lines);
+    assert.ok(!/Bearer |petakeu_refresh=|kuda batu tangga/.test(everything), "a secret is in the log");
+    await eventually("traces", async () => {
+      const trace = await through("tempo", `/api/traces/${lines.find((line) => line.trace_id).trace_id}`);
+      assert.match(JSON.stringify(trace), /petakeu-api/);
+    });
+  });
 
   /** Rows, sums and stored files. */
   const contents = async () => {

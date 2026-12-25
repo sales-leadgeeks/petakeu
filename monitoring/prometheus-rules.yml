@@ -1,42 +1,113 @@
 groups:
-  - name: petakeu-application
-    interval: 30s
+  - name: petakeu
     rules:
-      - alert: PetakeuHighApiLatency
-        expr: >-
-          histogram_quantile(
-            0.95,
-            sum by (le, route) (rate(petakeu_http_request_duration_seconds_bucket[5m]))
-          ) > 2
-        for: 10m
-        labels:
-          severity: warning
-          service: petakeu-api
+      - alert: PetakeuDown
+        # A name that nobody answers to has no targets, so `up` alone would say nothing.
+        expr: absent(up{job="petakeu-api"} == 1)
+        for: 2m
+        labels: { severity: critical }
         annotations:
-          summary: "Petakeu API p95 latency is high"
-          description: "The p95 latency for {{ $labels.route }} has exceeded 2 seconds for 10 minutes."
+          summary: Petakeu does not answer
+          description: No api container has answered for two minutes. Nobody can use the site.
+          runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/site-down.md
 
-      - alert: PetakeuWorkerFailureRate
-        expr: >-
-          (
-            sum by (worker) (rate(petakeu_worker_jobs_total{status="failed"}[5m]))
-            /
-            clamp_min(sum by (worker) (rate(petakeu_worker_jobs_total[5m])), 0.001)
-          ) > 0.05
-        for: 10m
-        labels:
-          severity: critical
-          service: petakeu-worker
-        annotations:
-          summary: "Petakeu worker failure rate is above 5%"
-          description: "The {{ $labels.worker }} worker has exceeded the failure-rate budget."
-
-      - alert: PetakeuUploadParseErrorSpike
-        expr: increase(petakeu_upload_parse_errors_total[15m]) > 100
+      - alert: PetakeuNoWorker
+        expr: max by (queue) (petakeu_queue_workers) == 0 or absent(up{job="petakeu-worker"} == 1)
         for: 5m
-        labels:
-          severity: warning
-          service: petakeu-worker
+        labels: { severity: critical }
         annotations:
-          summary: "Petakeu upload parsing errors spiked"
-          description: "More than 100 upload parsing errors were recorded in the last 15 minutes."
+          summary: Nobody works on uploads and reports
+          description: The site answers, but uploads are not read, and no reports, mails or webhooks go out.
+          runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/stuck-queue.md
+
+      - alert: PetakeuDependencyDown
+        expr: min by (dependency) (petakeu_dependency_up) == 0
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "The {{ $labels.dependency }} does not answer"
+          description: "Petakeu has not reached its {{ $labels.dependency }} for three minutes."
+          runbook_url: "https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/{{ $labels.dependency }}-down.md"
+
+      - alert: PetakeuManyErrors
+        expr: >-
+          sum(rate(petakeu_http_requests_total{status_code=~"5.."}[5m]))
+          / sum(rate(petakeu_http_requests_total[5m])) > 0.05
+          and sum(rate(petakeu_http_requests_total{status_code=~"5.."}[5m])) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of all requests fail"
+          description: The log of the api tells why. Look for "level":"error".
+          runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/site-down.md
+
+      - alert: PetakeuSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(petakeu_http_request_duration_seconds_bucket[5m]))) > 2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: One request in twenty takes longer than two seconds
+          description: The dashboard shows which addresses are slow, and whether the database or the server is busy.
+
+      - alert: PetakeuQueueStuck
+        expr: max by (queue) (petakeu_queue_oldest_waiting_seconds) > 900
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Work in the queue {{ $labels.queue }} has been waiting for {{ $value | humanizeDuration }}"
+          description: There are more jobs than the workers can do, or one of them hangs.
+          runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/stuck-queue.md
+
+      - alert: PetakeuFailedWork
+        expr: sum by (kind) (max by (kind) (petakeu_failed_work)) > 0
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} failed: {{ $labels.kind }}"
+          description: An administrator can see why on /admin/failed-work, and try again.
+          runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/failed-import.md
+
+      - alert: PetakeuBackupTooOld
+        expr: time() - max(petakeu_backup_last_success_timestamp_seconds) > 26 * 3600
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "The last good backup is {{ $value | humanizeDuration }} old"
+          description: The log of the container backup tells why.
+          runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/restore.md
+
+      - alert: PetakeuPagesBreak
+        expr: sum(increase(petakeu_client_errors_total[30m])) > 20
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: The web app breaks in the browsers of visitors
+          description: Look for "client_error" in the log of the api. After a deployment, consider going back.
+          runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/rollback.md
+
+  - name: server
+    rules:
+      - alert: ServerDiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} < 0.15
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: "Only {{ $value | humanizePercentage }} of the disk is free"
+          description: When it is full the database stops, and with it everything else.
+          runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/storage-full.md
+
+      - alert: ServerMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Only {{ $value | humanizePercentage }} of the memory is free"
+          description: Containers may be stopped by the kernel. The dashboard shows which one grows.
+
+      - alert: MonitoringTargetDown
+        expr: up{job="server"} == 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: Disk and memory of the server are not measured
+          description: The container node-exporter does not answer.

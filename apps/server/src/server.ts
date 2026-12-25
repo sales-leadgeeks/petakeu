@@ -9,8 +9,9 @@ import pinoHttp from "pino-http";
 import { registerRoutes } from "./routes";
 import { errorHandler } from "./utils/error-handler";
 import { setupSwagger } from "./config/swagger";
-import { logger } from "./utils/logger";
+import { REQUEST_LOG, logger } from "./utils/logger";
 import { requestContextMiddleware, getRequestId, getRequestLogContext } from "./middleware/request-context";
+import "./utils/operational-metrics";
 import { register, httpRequestsTotal, httpRequestDuration, geoJsonBytes } from "./utils/metrics";
 import { performHealthChecks, performReadinessChecks, performLivenessCheck } from "./utils/health";
 import { loadEnv } from "./config/env";
@@ -82,6 +83,9 @@ export async function createApp(): Promise<Express> {
   // Structured logging with a propagated request id and request-scoped fields.
   app.use(pinoHttp({
     logger,
+    // Asked every few seconds by Docker and Prometheus.
+    autoLogging: { ignore: (req) => /^\/(?:healthz?|live|ready|metrics)$/.test(req.url ?? "") },
+    serializers: REQUEST_LOG,
     genReqId: (req) => getRequestId(req as Request) ?? randomUUID(),
     customProps: (req) => getRequestLogContext(req as Request),
     customAttributeKeys: { responseTime: 'duration_ms' },

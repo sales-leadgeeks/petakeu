@@ -1,0 +1,25 @@
+global:
+  smtp_smarthost: "@SMTP_HOST@:@SMTP_PORT@"
+  smtp_from: "@EMAIL_FROM@"
+  smtp_auth_username: "@SMTP_USER@"
+  smtp_auth_password_file: /run/secrets/smtp_password
+
+route:
+  receiver: administrators
+  group_by: [alertname]
+  group_wait: 1m
+  group_interval: 10m
+  repeat_interval: 12h
+
+# When the site is down, what follows from it need not be told as well.
+inhibit_rules:
+  - source_matchers: [alertname = PetakeuDependencyDown]
+    target_matchers: [alertname =~ "PetakeuManyErrors|PetakeuSlow|PetakeuQueueStuck|PetakeuFailedWork"]
+
+receivers:
+  - name: administrators
+    email_configs:
+      - to: "@ALERT_EMAIL_TO@"
+        send_resolved: true
+        headers:
+          Subject: '[Petakeu] {{ if eq .Status "resolved" }}Over: {{ end }}{{ (index .Alerts 0).Annotations.summary }}'

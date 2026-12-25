@@ -1,4 +1,4 @@
-import { Registry, Counter, Histogram, Gauge, collectDefaultMetrics } from 'prom-client';
+import { Registry, Counter, Histogram, collectDefaultMetrics } from 'prom-client';
 
 export const register = new Registry();
 
@@ -64,6 +64,12 @@ export const rateLimitedTotal = new Counter({
   registers: [register]
 });
 
+export const clientErrorsTotal = new Counter({
+  name: 'petakeu_client_errors_total',
+  help: 'Errors of the web app reported by browsers',
+  registers: [register]
+});
+
 export const uploadParseErrorsTotal = new Counter({
   name: 'petakeu_upload_parse_errors_total',
   help: 'Total number of row or file parsing errors encountered during uploads',
@@ -81,13 +87,6 @@ export const cacheMisses = new Counter({
   name: 'petakeu_cache_misses_total',
   help: 'Total number of cache misses',
   labelNames: ['cache_type'],
-  registers: [register]
-});
-
-export const activeConnections = new Gauge({
-  name: 'petakeu_active_connections',
-  help: 'Number of active connections',
-  labelNames: ['type'],
   registers: [register]
 });
 

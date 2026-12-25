@@ -1,0 +1,39 @@
+// Reads the logs that Docker writes for every container, and sends them to Loki.
+
+local.file_match "containers" {
+  path_targets = [{ __path__ = "/var/lib/docker/containers/*/*-json.log" }]
+}
+
+loki.source.file "containers" {
+  targets    = local.file_match.containers.targets
+  forward_to = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+  forward_to = [loki.write.loki.receiver]
+
+  // What Docker writes around each line. The service comes from `logging` in docker-compose.prod.yml.
+  stage.json { expressions = { line = "log", time = "time", service = "attrs.\"com.docker.compose.service\"" } }
+  // Other containers on this server do not have it.
+  stage.template {
+    source   = "service"
+    template = "{{ if .Value }}{{ .Value }}{{ else }}none{{ end }}"
+  }
+  stage.drop {
+    source     = "service"
+    expression = "^none$"
+  }
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339Nano"
+  }
+  stage.output { source = "line" }
+  // Lines of the server itself.
+  stage.json { expressions = { level = "level" } }
+  stage.labels { values = { service = "", level = "" } }
+  stage.label_drop { values = ["filename"] }
+}
+
+loki.write "loki" {
+  endpoint { url = "http://loki:3100/loki/api/v1/push" }
+}

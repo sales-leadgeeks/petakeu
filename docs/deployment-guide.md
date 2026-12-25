@@ -59,6 +59,7 @@ docker compose -f docker-compose.prod.yml up -d --wait
 | `smtp_password`, `oidc_client_secret` | Mail server and [single sign-on](single-sign-on.md). Empty means not used |
 | `metrics_token` | For Prometheus |
 | `backup_password` | Encrypts the backups |
+| `grafana_password` | User `admin` of the dashboard |
 
 ## Updating
 
@@ -112,3 +113,5 @@ All of them run without root and without capabilities on a read-only disk, with 
 ## Watching it
 
 `docker compose -f docker-compose.prod.yml ps` shows every service as `healthy`. `https://<site>/healthz` answers `{"status":"healthy"}` for an uptime check from outside. When something is wrong, start with the [runbooks](runbooks/README.md).
+
+A dashboard, searchable logs and alerts by e-mail are part of the stack: see [Monitoring](error-handling-observability.md#monitoring).

@@ -12,6 +12,8 @@ x-service: &service
     options:
       max-size: 10m
       max-file: "5"
+      # Written with each line, so that the logs can be told apart.
+      labels: com.docker.compose.service
 
 x-server-image: &server-image
   image: ${PETAKEU_REGISTRY:-ghcr.io/sales-leadgeeks}/petakeu-server:${PETAKEU_VERSION:-local}
@@ -86,7 +88,9 @@ x-server-environment: &server-environment
   PDF_BROWSER_URL: ${PDF_BROWSER_URL-ws://browser:3000/}
   # Not "web": Chromium takes that for a top-level domain which is HTTPS only.
   PRINT_ORIGIN: http://petakeu-web:8081
-  OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
+  # http://tempo:4318 with the profile `monitoring`. Without it nothing is traced.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  PETAKEU_VERSION: ${PETAKEU_VERSION:-local}
 
 x-server-secrets: &server-secrets
   [postgres_password, storage_password, auth_secret, auth_secret_previous, oidc_client_secret, smtp_password, metrics_token]
@@ -385,6 +389,157 @@ services:
         limits:
           memory: 128M
 
+  # ── Monitoring: COMPOSE_PROFILES=monitoring in .env ──────────────────────────
+
+  prometheus:
+    <<: *service
+    profiles: [monitoring]
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=60d, --storage.tsdb.retention.size=5GB]
+    secrets: [metrics_token]
+    volumes:
+      - ./monitoring:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9090/-/ready"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 2s
+    networks: [data, monitoring]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # Sends mail when somebody must look. Without SMTP_HOST and ALERT_EMAIL_TO it only collects.
+  alertmanager:
+    <<: *service
+    profiles: [monitoring]
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    environment:
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        if [ -n "$$SMTP_HOST" ] && [ -n "$$ALERT_EMAIL_TO" ]; then
+          sed -e "s|@SMTP_HOST@|$$SMTP_HOST|; s|@SMTP_PORT@|$$SMTP_PORT|; s|@SMTP_USER@|$$SMTP_USER|; s|@EMAIL_FROM@|$$EMAIL_FROM|; s|@ALERT_EMAIL_TO@|$$ALERT_EMAIL_TO|" /etc/alertmanager/petakeu.yml > /tmp/alertmanager.yml
+        else
+          printf 'route: { receiver: nobody }\nreceivers: [{ name: nobody }]\n' > /tmp/alertmanager.yml
+        fi
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/alertmanager
+    secrets: [smtp_password]
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/petakeu.yml:ro
+      - alertmanager-data:/alertmanager
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9093/-/ready"]
+      interval: 30s
+      start_period: 60s
+      start_interval: 2s
+    networks: [edge, monitoring]
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  # On http://127.0.0.1:3000 of the server only: ssh -L 3000:127.0.0.1:3000 server
+  grafana:
+    <<: *service
+    profiles: [monitoring]
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/petakeu/dashboards/petakeu.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_LOG_LEVEL: warn
+    secrets: [grafana_password]
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/petakeu/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      start_period: 120s
+      start_interval: 2s
+    networks: [edge, monitoring]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  loki:
+    <<: *service
+    profiles: [monitoring]
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    command: [-config.file=/etc/loki/petakeu.yml]
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/petakeu.yml:ro
+      - loki-data:/loki
+    networks: [monitoring]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # Reads the log files of Docker. These belong to root, so this one container runs as root, with nothing but the right to read.
+  alloy:
+    <<: *service
+    profiles: [monitoring]
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    command: [run, --disable-reporting, --storage.path=/state, /etc/alloy/petakeu.alloy]
+    user: root
+    cap_add: [DAC_READ_SEARCH]
+    volumes:
+      - ./monitoring/alloy.alloy:/etc/alloy/petakeu.alloy:ro
+      - ${DOCKER_LOGS_DIR:-/var/lib/docker/containers}:/var/lib/docker/containers:ro
+      - alloy-data:/state
+    networks: [monitoring]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # Traces arrive when OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4318 is set as well.
+  tempo:
+    <<: *service
+    profiles: [monitoring]
+    image: grafana/tempo:3.0.0@sha256:1ce31d6d7ffab62189685e8c47881d4a561c5d38bd0dbd66e40ca83cef07923d
+    command: [-config.file=/etc/tempo/petakeu.yml]
+    volumes:
+      - ./monitoring/tempo.yml:/etc/tempo/petakeu.yml:ro
+      - tempo-data:/var/tempo
+    networks: [data, monitoring]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # Disk, memory and processor of the server.
+  node-exporter:
+    <<: *service
+    profiles: [monitoring]
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    command: [--path.rootfs=/host, --collector.disable-defaults, --collector.cpu, --collector.meminfo, --collector.filesystem, --collector.loadavg]
+    volumes:
+      - /:/host:ro
+    networks: [monitoring]
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
 # Files that only the containers named above can read, instead of variables that `docker inspect` shows. An empty file means not used.
 secrets:
   postgres_password: { file: "${SECRETS_DIR:-./secrets}/postgres_password" }
@@ -395,6 +550,7 @@ secrets:
   smtp_password: { file: "${SECRETS_DIR:-./secrets}/smtp_password" }
   metrics_token: { file: "${SECRETS_DIR:-./secrets}/metrics_token" }
   backup_password: { file: "${SECRETS_DIR:-./secrets}/backup_password" }
+  grafana_password: { file: "${SECRETS_DIR:-./secrets}/grafana_password" }
 
 volumes:
   postgres-data:
@@ -402,6 +558,12 @@ volumes:
   storage-data:
   caddy-data:
   backup-work:
+  prometheus-data:
+  alertmanager-data:
+  grafana-data:
+  loki-data:
+  alloy-data:
+  tempo-data:
 
 networks:
   # The outside: visitors come in, mail, single sign-on and webhooks go out.
@@ -410,4 +572,6 @@ networks:
   data:
     internal: true
   print:
+    internal: true
+  monitoring:
     internal: true

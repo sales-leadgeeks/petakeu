@@ -1,0 +1,28 @@
+# Database Down
+
+**Alert**: `PetakeuDependencyDown` for `database`. The site answers with errors; nothing is lost. Work that was under way is done again afterwards.
+
+1. Look at the container and its last lines:
+
+   ```bash
+   pk ps --all postgres && pk logs --tail 50 postgres
+   ```
+
+2. Act on what they say:
+   - `No space left on device`: [Disk full](storage-full.md).
+   - `database system was interrupted` followed by `redo`: it repairs itself after a crash. Wait; this can take minutes.
+   - The container has stopped: `pk up -d --wait postgres`.
+   - `invalid page`, `could not read block`: the files are damaged. Stop everything (`pk stop`), copy the volume away, and [restore the last backup](restore.md).
+   - `sorry, too many clients already`: see who holds connections, and restart what holds too many:
+
+     ```bash
+     pk exec postgres psql -U petakeu -c "SELECT client_addr, state, COUNT(*) FROM pg_stat_activity GROUP BY 1, 2 ORDER BY 3 DESC"
+     ```
+
+3. `api` and `worker` connect again by themselves. Check:
+
+   ```bash
+   pk exec api node -e "fetch('http://127.0.0.1:4000/healthz').then(async (r) => console.log(await r.text()))"
+   ```
+
+4. Look at `/admin/failed-work` for work that gave up meanwhile, and choose "Coba semua lagi".

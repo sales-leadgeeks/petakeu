@@ -4,7 +4,9 @@ import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import App from "./App";
+import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { onIdentityChange, renewSession } from "./lib/auth";
+import { watchErrors } from "./lib/client-errors";
 import { ToastProvider } from "./hooks/useToast";
 import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/outfit";
@@ -71,7 +73,9 @@ async function bootstrap() {
             Route chunks still show the per-route <Suspense> skeleton in App. */}
         <BrowserRouter useTransitions={false}>
           <ToastProvider>
-            <App />
+            <ErrorBoundary>
+              <App />
+            </ErrorBoundary>
           </ToastProvider>
         </BrowserRouter>
       </QueryClientProvider>
@@ -82,6 +86,7 @@ async function bootstrap() {
 bootstrap();
 
 if (import.meta.env.PROD) {
+  watchErrors();
   window.addEventListener("load", () => {
     navigator.serviceWorker?.register("/sw.js").catch(() => undefined);
   });

@@ -36,7 +36,8 @@ jobs:
       - name: Check the shell scripts and the production settings
         run: |
           shellcheck scripts/*.sh docker/backup/*.sh
-          APP_PUBLIC_URL=https://petakeu.invalid docker compose --file docker-compose.prod.yml config --quiet
+          APP_PUBLIC_URL=https://petakeu.invalid docker compose --file docker-compose.prod.yml --profile monitoring config --quiet
+          docker run --rm --entrypoint promtool --volume "$PWD/monitoring:/m:ro" --workdir /m prom/prometheus:v3.17.0 test rules prometheus-rules.test.yml
       - run: pnpm build
       - name: Upload build output
         if: matrix.node-version == '24.x'

@@ -124,5 +124,7 @@ export const signInLimit = rateLimit({ name: 'sign-in', limit: 100, windowSecond
 export const unknownKeyLimit = rateLimit({ name: 'unknown-api-key', limit: 100, windowSeconds: 10 * MINUTE, keyOf: byAddress });
 /** Each of these may send an e-mail to someone. */
 export const mailLimit = rateLimit({ name: 'mail', limit: 20, windowSeconds: 60 * MINUTE, keyOf: byAddress });
+/** A page that breaks again and again must not fill the log. */
+export const clientErrorLimit = rateLimit({ name: 'client-error', limit: 20, windowSeconds: 10 * MINUTE, keyOf: byAddress });
 export const uploadLimit = rateLimit({ name: 'upload', limit: 30, windowSeconds: 10 * MINUTE, keyOf: byAccount });
 export const exportLimit = rateLimit({ name: 'export', limit: 30, windowSeconds: 10 * MINUTE, keyOf: byAccount });

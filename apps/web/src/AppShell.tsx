@@ -12,6 +12,7 @@ import { primaryButtonClass } from "./components/ui/form";
 import { Sidebar, type SidebarItem } from "./components/dashboard/Sidebar";
 import { Topbar } from "./components/dashboard/Topbar";
 import { MapRoute } from "./pages/MapRoute";
+import { ErrorBoundary } from "./components/ui/ErrorBoundary";
 import { PageSkeleton } from "./components/dashboard/PageSkeleton";
 import { normalizeAnalyticsPeriod } from "./components/analytics/analytics-utils";
 import { appConfig } from "./config/app";
@@ -294,7 +295,8 @@ export function AppShell() {
               Keyed by pathname so each route gets a fresh boundary: router navigations run in a
               transition, which would otherwise keep the previous page on screen instead of the skeleton. */}
           <ConnectionBanner />
-          <Suspense key={location.pathname} fallback={<PageSkeleton />}>
+          <ErrorBoundary key={location.pathname}>
+          <Suspense fallback={<PageSkeleton />}>
             <Routes>
               <Route path="/" element={<RootRedirect />} />
               <Route
@@ -450,6 +452,7 @@ export function AppShell() {
               <Route path="*" element={<Navigate replace to={{ pathname: "/map", search: location.search }} />} />
             </Routes>
           </Suspense>
+          </ErrorBoundary>
         </div>
       </AppLayout>
       <CommandPalette

@@ -7,8 +7,8 @@ import path from "node:path";
 import { rootDir } from "./isolated-stack.mjs";
 import { freePort } from "./processes.mjs";
 
-export async function productionStack(evidence, { root = rootDir, version = "local" } = {}) {
-  const [httpPort, httpsPort] = [await freePort(), await freePort()];
+export async function productionStack(evidence, { root = rootDir, version = "local", monitoring = false } = {}) {
+  const [httpPort, httpsPort, grafanaPort] = [await freePort(), await freePort(), await freePort()];
   const origin = `https://localhost:${httpsPort}`;
   /** What scripts/ and Compose need to know. */
   const settings = {
@@ -19,7 +19,8 @@ export async function productionStack(evidence, { root = rootDir, version = "loc
     HTTP_PORT: String(httpPort),
     HTTPS_PORT: String(httpsPort),
     APP_PUBLIC_URL: origin,
-    PETAKEU_VERSION: version
+    PETAKEU_VERSION: version,
+    ...(monitoring ? { COMPOSE_PROFILES: "monitoring", GRAFANA_PORT: String(grafanaPort), OTEL_EXPORTER_OTLP_ENDPOINT: "http://tempo:4318" } : {})
   };
   const env = { ...process.env, ...settings };
   const args = ["compose", "--env-file", settings.ENV_FILE, "--file", path.join(root, "docker-compose.prod.yml")];
@@ -35,7 +36,7 @@ export async function productionStack(evidence, { root = rootDir, version = "loc
     sql: async (query) => (await compose(["exec", "-T", "postgres", "psql", "-U", "petakeu", "-At", "-c", query], { capture: true })).stdout.trim(),
     async remove() {
       await compose(["logs", "--no-color", "--timestamps"], { logFile: "compose.log" }).catch(() => undefined);
-      await compose(["--profile", "restore", "down", "--volumes", "--remove-orphans"], { logFile: "compose-down.log" });
+      await compose(["--profile", "restore", "--profile", "monitoring", "down", "--volumes", "--remove-orphans"], { logFile: "compose-down.log" });
     }
   };
 }

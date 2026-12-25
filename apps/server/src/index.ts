@@ -1,4 +1,5 @@
 import './config/load-environment';
+import './utils/start-tracing';
 
 import { assertAuthConfig, assertProductionConfig, loadEnv } from './config/env';
 import { isProcessRole, startProcess } from './process';
