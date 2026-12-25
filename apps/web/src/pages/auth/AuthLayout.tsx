@@ -16,7 +16,7 @@ export function AuthLayout({ title, intro, children }: { title: string; intro?: 
         </span>
         <span className="flex flex-col">
           <span className="text-xl font-bold tracking-tight font-heading">PETAKEU</span>
-          <span className="text-xs text-slate-500 dark:text-slate-400">Pendapatan daerah dalam satu peta</span>
+          <span className="text-xs text-slate-600 dark:text-slate-400">Pendapatan daerah dalam satu peta</span>
         </span>
       </Link>
       <section className="w-full max-w-md space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">

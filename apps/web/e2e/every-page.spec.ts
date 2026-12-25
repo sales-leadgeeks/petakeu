@@ -9,7 +9,7 @@ const PAGES = [
   "/map", "/map?view=tabel", "/analytics", "/alerts", "/reports", "/reports?tab=jadwal", "/uploads", "/bantuan?panduan=admin", "/about", "/profile",
   "/admin/audit", "/admin/report-builder", "/admin/approvals", "/admin/targets", "/admin/fiscal-rules", "/admin/users", "/admin/region-aliases", "/admin/integrations", "/admin/failed-work"
 ];
-const SIGNED_OUT = ["/login", "/login/forgot"];
+const SIGNED_OUT = ["/login", "/forgot-password", "/reset-password#token=reset-ok", "/accept-invite#token=invite-ok", "/login/sso"];
 
 /**
  * With the wheel, as people do. Playwright brings whatever it clicks into view by
@@ -56,13 +56,18 @@ test.describe("every page", () => {
 
   for (const path of [...PAGES, ...SIGNED_OUT]) {
     test(`${path} is accessible in light and dark, and fits a phone`, async ({ page }) => {
-      if (!SIGNED_OUT.includes(path)) await signInAs(page, "admin");
+      // Whoever is signed in is led away from these pages.
+      await signInAs(page, SIGNED_OUT.includes(path) ? { sub: "anonymous", role: "public" } : "admin");
       for (const theme of ["light", "dark"]) {
         await page.addInitScript((value) => window.localStorage.setItem("petakeu-theme", value), theme);
+        // The same address with a # in it would not load again.
+        await page.goto("about:blank");
         await page.goto(path);
         // The preview of a report has a title of its own, on paper that nobody can enter.
         await expect(page.locator("h1:not([inert] *)")).toHaveCount(1);
         await page.waitForLoadState("networkidle");
+        // An address that does not exist leads to the map, which would be checked in its place.
+        expect(new URL(page.url()).pathname).toBe(path.split(/[?#]/)[0]);
         const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         expect(violations.filter(({ impact }) => impact === "serious" || impact === "critical").map(({ id, nodes }) => `${theme} ${id}: ${nodes.map((node) => node.target).join(" | ")}`)).toEqual([]);
         // Nothing keeps a light surface in the dark.
