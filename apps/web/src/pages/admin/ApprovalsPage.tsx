@@ -96,7 +96,7 @@ function ReviewDialog({
           </div>
           {workflow.ownUpload && (
             <p role="note" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-              Anda mengunggah atau mengajukan berkas ini, jadi admin lain yang memeriksa dan menyetujuinya.
+              Anda mengunggah atau menyimpan berkas ini, jadi admin lain yang memeriksa dan menyetujuinya.
             </p>
           )}
           {!workflow.ownUpload && (

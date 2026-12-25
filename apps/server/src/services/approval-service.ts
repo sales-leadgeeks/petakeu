@@ -429,11 +429,13 @@ export async function reviewWorkflow(
 }
 
 /**
- * True when this person uploaded, saved or submitted the file and somebody else could approve it. An office with one
- * administrator goes on by itself. `actor`: a placeholder in the query around it, over uploads `u` and workflows `w`.
+ * True when this person uploaded or saved the file and an administrator who did neither could approve it. Without
+ * such a person nobody could, so then it goes on by itself. Submitting it is not bringing figures in: whoever does that
+ * for a colleague is already the second person. `actor`: a placeholder in the query around it, over uploads `u`.
  */
-const ownUploadSql = (actor: string) => `(${actor}::text IN (COALESCE(u.created_by, ''), COALESCE(u.confirmed_by, ''), COALESCE(w.submitted_by, ''))
-  AND EXISTS (SELECT 1 FROM users other WHERE other.role = 'admin' AND other.disabled_at IS NULL AND other.id::text <> ${actor}::text))`;
+const ownUploadSql = (actor: string) => `(${actor}::text IN (u.created_by, u.confirmed_by) IS TRUE
+  AND EXISTS (SELECT 1 FROM users other WHERE other.role = 'admin' AND other.disabled_at IS NULL
+                AND (other.id::text IN (u.created_by, u.confirmed_by)) IS NOT TRUE))`;
 
 export async function approveWorkflow(
   identifier: string,
@@ -455,7 +457,7 @@ export async function approveWorkflow(
         `SELECT ${ownUploadSql('$2')} AS own FROM approval_workflows w JOIN uploads u ON u.id = w.upload_id WHERE w.id::text = $1`,
         [String(workflow.id), actor.id],
       );
-      if (rows[0]?.own) throw new AppError('Anda mengunggah atau mengajukan berkas ini. Minta admin lain menyetujuinya', 409, { code: 'OWN_UPLOAD' });
+      if (rows[0]?.own) throw new AppError('Anda mengunggah atau menyimpan berkas ini. Minta admin lain menyetujuinya', 409, { code: 'OWN_UPLOAD' });
     }
     await assertWorkflowPeriodUnlocked(client, workflow);
 

@@ -94,18 +94,24 @@ describe('messages to people', () => {
       const { data } = (await api<{ data: Array<{ id: string; ownUpload: boolean }> }>(person, 'GET', '/approvals')).body;
       return Object.fromEntries(data.map((item) => [item.id, item.ownUpload]));
     };
-    const [uploaded, submitted, others] = [await file('2026-01', dewi, budi), await file('2026-02', budi, dewi), await file('2026-03', budi, budi)];
-    expect(await own(dewi)).toEqual({ [uploaded]: true, [submitted]: true, [others]: false });
-    expect(await own(sari)).toEqual({ [uploaded]: false, [submitted]: false, [others]: false });
-    for (const id of [uploaded, submitted]) await expect(approveWorkflow(id, dewi)).rejects.toMatchObject({ statusCode: 409, details: { code: 'OWN_UPLOAD' } });
-    await approveWorkflow(others, dewi);
-    await approveWorkflow(submitted, sari);
+    const [uploaded, submitted, saved] = [await file('2026-01', dewi, sari), await file('2026-02', budi, dewi), await file('2026-03', budi, budi)];
+    await getPgPool().query('UPDATE uploads SET confirmed_by = $2 WHERE id = (SELECT upload_id FROM approval_workflows WHERE id = $1)', [saved, dewi.id]);
+    expect(await own(dewi)).toEqual({ [uploaded]: true, [submitted]: false, [saved]: true });
+    expect(await own(sari)).toEqual({ [uploaded]: false, [submitted]: false, [saved]: false });
+    for (const id of [uploaded, saved]) await expect(approveWorkflow(id, dewi)).rejects.toMatchObject({ statusCode: 409, details: { code: 'OWN_UPLOAD' } });
+    // Whoever submits a colleague's file is the second person already.
+    await approveWorkflow(submitted, dewi);
     // An office that decided otherwise, or has nobody else.
     vi.stubEnv('APPROVAL_BY_SECOND_PERSON', 'false');
     expect((await own(dewi))[uploaded]).toBe(false);
     vi.stubEnv('APPROVAL_BY_SECOND_PERSON', '');
-    const away = await getPgPool().query<{ id: string }>("UPDATE users SET disabled_at = NOW() WHERE role = 'admin' AND disabled_at IS NULL AND id <> $1 RETURNING id::text", [dewi.id]);
+    const away = await getPgPool().query<{ id: string }>("UPDATE users SET disabled_at = NOW() WHERE role = 'admin' AND disabled_at IS NULL AND id <> ALL($1::uuid[]) RETURNING id::text", [[dewi.id, sari.id]]);
     try {
+      // Both administrators of an office brought it in: one uploaded, the other saved it.
+      await getPgPool().query('UPDATE uploads SET created_by = $2 WHERE id = (SELECT upload_id FROM approval_workflows WHERE id = $1)', [saved, sari.id]);
+      expect([(await own(dewi))[saved], (await own(sari))[saved], (await own(dewi))[uploaded]]).toEqual([false, false, true]);
+      await approveWorkflow(saved, dewi);
+      await getPgPool().query('UPDATE users SET disabled_at = NOW() WHERE id = $1', [sari.id]);
       expect((await own(dewi))[uploaded]).toBe(false);
       await approveWorkflow(uploaded, dewi);
     } finally {

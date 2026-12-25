@@ -161,13 +161,23 @@ describe('user administration', { timeout: 30_000 }, () => {
     await admin.send('PATCH', `/users/${budi.id}`, { role: 'admin' });
     const heard = [
       'Budi Santoso (budi@users.invalid) menjadi admin.', 'Autentikasi dua langkahnya dihapus.', 'Tautan untuk mengatur ulang kata sandinya dibuat.',
-      `Alamat emailnya diubah dari ${email('eve')} menjadi ${email('eve2')}.`,
+      `Alamat emailnya diubah dari ${email('eve')} menjadi ${email('eve2')}.`, `eve (${email('eve')}) diundang menjadi admin.`,
     ];
     expect((await inbox(rekan)).sort()).toEqual([...heard].sort());
     // Without her second factor she had to sign in again, with the address that somebody gave her.
     await eve.browser.login(email('eve2'));
-    expect((await inbox(eve)).sort()).toEqual([...heard].sort());
+    expect((await inbox(eve)).sort()).toEqual(heard.slice(0, 4).sort());
     expect(await inbox({ browser: admin })).toEqual([]);
+
+    // Being the only one is what would let somebody approve their own file.
+    const before = (await inbox(rekan)).length;
+    await admin.send('PATCH', `/users/${eve.id}`, { disabled: true });
+    await admin.send('PATCH', `/users/${eve.id}`, { disabled: false });
+    await admin.send('PATCH', `/users/${budi.id}`, { role: 'operator' });
+    await admin.send('PATCH', `/users/${budi.id}`, { disabled: true });
+    expect((await inbox(rekan)).slice(0, -before)).toEqual([
+      `Budi Santoso (${email('budi')}) bukan admin lagi.`, `eve (${email('eve2')}) aktif kembali sebagai admin.`, `Akun eve (${email('eve2')}) dinonaktifkan.`,
+    ]);
   });
 
   it('takes back the links of someone who is no longer an administrator', async () => {

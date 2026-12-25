@@ -1,4 +1,5 @@
 import { getPgPool } from '../db/postgres';
+import { sendMail } from '../services/mailer';
 import { notify } from '../services/notification-service';
 import {
   endUserSessions,
@@ -37,6 +38,28 @@ function audit(req: Request, action: string, resourceId: string | undefined, det
   return auditRequest(req, { event: `user.${action}`, action, resource: 'users', resource_id: resourceId, details });
 }
 
+/**
+ * An administrator who can act for another one, or be the only one, could approve their own work. Nobody can prevent
+ * that, but the others hear of it, and so does somebody who is no administrator any more.
+ */
+async function tellAdministrators(req: Request, account: Pick<ManagedUser, 'name' | 'email'>, change: string, formerAdmin = false): Promise<void> {
+  const actor = await getUser(req.user!.sub).catch(() => null);
+  const message = {
+    title: `Akun admin ${account.name}`,
+    body: `${change} Dilakukan oleh ${actor?.name ?? 'pengembang'}. Bila tidak ada yang mengetahuinya, periksa jejak audit dan akhiri sesi akun tersebut.`,
+  };
+  await notify(getPgPool(), { roles: ['admin'], except: req.user!.sub }, { kind: 'admin_account', ...message, link: '/admin/audit', linkLabel: 'Buka jejak audit' });
+  if (formerAdmin) void sendMail({ to: account.email, subject: message.title, paragraphs: [`Yth. ${account.name},`, `${change} Dilakukan oleh ${actor?.name ?? 'pengembang'}. Bila Anda tidak mengetahuinya, hubungi admin lain.`] });
+}
+
+/** What the others should hear about a changed account, if anything. */
+function changeOfAdmin(before: ManagedUser, after: ManagedUser): string | null {
+  const [was, is] = [before, after].map((user) => user.role === 'admin' && !user.disabled);
+  if (is && !was) return before.disabled ? `${after.name} (${after.email}) aktif kembali sebagai admin.` : `${after.name} (${after.email}) menjadi admin.`;
+  if (was && !is) return after.disabled ? `Akun ${after.name} (${after.email}) dinonaktifkan.` : `${after.name} (${after.email}) bukan admin lagi.`;
+  return is && before.email !== after.email ? `Alamat emailnya diubah dari ${before.email} menjadi ${after.email}.` : null;
+}
+
 /** The link itself is a secret, so it is left out of the audit trail. */
 function respondWithLink(res: Response, { sent, link }: LinkDelivery): void {
   res.setHeader('Cache-Control', 'no-store');
@@ -55,6 +78,7 @@ const invite = asyncHandler(async (req: Request, res: Response) => {
   const input = parseBody(inviteUserSchema, req.body);
   const result = await inviteUser(input, req.user!.sub);
   await audit(req, 'invite', undefined, { ...input, sent: result.sent });
+  if (input.role === 'admin') await tellAdministrators(req, input, `${input.name} (${input.email}) diundang menjadi admin.`);
   respondWithLink(res, result);
 });
 
@@ -69,23 +93,13 @@ const cancelInvite = asyncHandler(async (req: Request, res: Response) => {
   res.status(204).end();
 });
 
-/** An administrator who can act for another one could approve their own work. Nobody can prevent that, but all of them hear of it. */
-async function tellAdministrators(req: Request, account: Pick<ManagedUser, 'name' | 'email'>, change: string): Promise<void> {
-  const actor = await getUser(req.user!.sub);
-  await notify(getPgPool(), { roles: ['admin'], except: req.user!.sub }, {
-    kind: 'admin_account', title: `Akun admin ${account.name} diubah`,
-    body: `${change} Dilakukan oleh ${actor.name}. Bila tidak ada yang mengetahuinya, periksa jejak audit dan akhiri sesi akun tersebut.`,
-    link: '/admin/audit', linkLabel: 'Buka jejak audit',
-  });
-}
-
 const summary = ({ email, name, role, disabled }: ManagedUser) => ({ email, name, role, disabled });
 
 const update = asyncHandler(async (req: Request, res: Response) => {
   const { before, after } = await updateUser(userId(req), parseBody(updateUserSchema, req.body), req.user!.sub);
   await audit(req, 'update', after.id, { before: summary(before), after: summary(after) });
-  if (before.role !== 'admin' && after.role === 'admin') await tellAdministrators(req, after, `${after.name} (${after.email}) menjadi admin.`);
-  else if (before.role === 'admin' && before.email !== after.email) await tellAdministrators(req, after, `Alamat emailnya diubah dari ${before.email} menjadi ${after.email}.`);
+  const change = changeOfAdmin(before, after);
+  if (change) await tellAdministrators(req, after, change, after.role !== 'admin' || after.disabled);
   res.json({ data: after });
 });
 
