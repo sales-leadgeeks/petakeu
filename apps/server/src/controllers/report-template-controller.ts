@@ -1,9 +1,14 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 
+import { listPeriods } from '../services/geo-service';
+import { getPreviewData } from '../services/report-content-service';
 import { reportTemplateService } from '../services/report-template-service';
+import { resolveRequestScope } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
+import { parseBody } from '../utils/parse-body';
+import { currentPeriod } from '../utils/period';
 import { requestParam } from '../utils/request-param';
 import { reportTemplateIdSchema, reportTemplateInputSchema } from '../validators/report-template';
 
@@ -30,6 +35,14 @@ function templateId(req: Request): string {
 const list = asyncHandler(async (_req: Request, res: Response) => {
   const data = await reportTemplateService.listReportTemplates();
   res.json({ data });
+});
+
+/** Figures for the preview: the asked month, or the latest one that has any. */
+const previewData = asyncHandler(async (req: Request, res: Response) => {
+  const scope = await resolveRequestScope(req);
+  const { period } = parseBody(z.object({ period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Periode harus berbentuk YYYY-MM').optional() }), req.query);
+  const [latest] = period ? [period] : await listPeriods(scope.unrestricted ? {} : { scope: scope.regionIds });
+  res.json({ data: await getPreviewData(latest ?? currentPeriod(), scope) });
 });
 
 const get = asyncHandler(async (req: Request, res: Response) => {
@@ -61,4 +74,5 @@ const remove = asyncHandler(async (req: Request, res: Response) => {
   res.status(204).send();
 });
 
-export const reportTemplateController = { list, get, create, update, remove };
+export const reportTemplateController = {
+  previewData, list, get, create, update, remove };

@@ -16,7 +16,7 @@ import type {
   QuantileBin,
 } from '../types/geo';
 
-function buildQuantileBins(sortedTotals: number[]): QuantileBin[] {
+export function buildQuantileBins(sortedTotals: number[]): QuantileBin[] {
   if (!sortedTotals.length) return [];
 
   const quantile = (q: number) => {
@@ -41,7 +41,7 @@ function buildQuantileBins(sortedTotals: number[]): QuantileBin[] {
   }));
 }
 
-function resolveQuantileIndex(value: number, bins: QuantileBin[]): number {
+export function resolveQuantileIndex(value: number, bins: QuantileBin[]): number {
   if (!bins.length) return 0;
   for (let i = 0; i < bins.length; i++) {
     if (value <= bins[i].max) return bins[i].index;

@@ -19,7 +19,7 @@ const layout = [
   { id: "s-1", type: "executive-summary", title: "Ringkasan Eksekutif" },
   { id: "s-2", type: "top-10-rank", title: "10 Teratas" },
 ];
-const branding = { instansiName: "BPKAD", pejabatName: "Budi", pejabatNIP: "1980", includeAnnexes: true };
+const branding = { documentTitle: "", address: "", logo: "", footer: "", city: "", pejabatJabatan: "", instansiName: "BPKAD", pejabatName: "Budi", pejabatNIP: "1980", includeAnnexes: true };
 const row = {
   id: TEMPLATE_ID,
   name: "Laporan Bulanan",
@@ -93,12 +93,12 @@ describe("listReportTemplates", () => {
 
     const [first, second, third] = await listReportTemplates();
 
-    const defaults = { instansiName: "", pejabatName: "", pejabatNIP: "", includeAnnexes: false };
+    const defaults = { documentTitle: "", address: "", logo: "", footer: "", city: "", pejabatJabatan: "", instansiName: "", pejabatName: "", pejabatNIP: "", includeAnnexes: false };
     expect(first.layout).toEqual([]);
     expect(first.branding).toEqual(defaults);
     expect(second.layout).toEqual([]);
     expect(second.branding).toEqual(defaults);
-    expect(third.layout).toEqual([{ id: "ok", type: "custom-text", title: "Teks" }]);
+    expect(third.layout).toEqual([{ id: "ok", type: "custom-text", title: "Teks", text: "" }]);
     expect(third.branding).toEqual({ ...defaults, pejabatName: "Sari" });
   });
 });

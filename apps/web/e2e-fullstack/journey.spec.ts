@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 import { acceptInvitation, buildWorkbook, ExcelJS, expect, firstAdminLink, invite, openVisitor, signOutAndIn, test } from "./support";
 
@@ -27,15 +27,17 @@ const PKB = 500_000_000;
 
 const approvalRow = (page: Page) => page.getByTestId("approval-row").filter({ hasText: FILENAME });
 
-async function exportReport(page: Page, format: "pdf" | "excel") {
+async function exportReport(page: Page, format: "pdf" | "excel", template?: string) {
   await page.goto(`/reports?period=${PERIOD}`);
   await page.getByLabel("Format").selectOption(format);
+  if (template) await page.getByLabel("Jenis laporan").selectOption({ label: template });
   const provinces = page.getByRole("listbox", { name: "Pilih provinsi untuk laporan" });
   await provinces.getByRole("option", { name: "Sulawesi Selatan" }).click();
   await provinces.getByRole("option", { name: "Jawa Tengah" }).click();
   await page.getByRole("button", { name: "Buat laporan" }).click();
 
-  const job = page.getByTestId("report-job-row").filter({ hasText: format === "pdf" ? "PDF" : "Excel" });
+  // Administrators see the reports of others as well.
+  const job = page.getByTestId("report-job-row").filter({ hasText: format === "pdf" ? "PDF" : "Excel" }).filter({ hasText: template ?? "Lengkap" });
   await expect(job).toHaveAttribute("data-status", "completed", { timeout: 30_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), job.getByRole("button", { name: /Unduh laporan/ }).click()]);
   expect(download.suggestedFilename()).toMatch(format === "pdf" ? /\.pdf$/ : /\.xlsx$/);
@@ -166,8 +168,25 @@ test("a messy workbook travels from upload to published figures and exports", as
     expect(regions.getRow(parepare).getCell(4).value).toBe("Belum lapor");
 
     const pdf = await exportReport(viewer, "pdf");
-    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
-    expect(pdf.length).toBeGreaterThan(2_000);
+    // Drawn by the browser on the server, with map and charts.
+    expect(pdf.toString("latin1")).toContain("Skia/PDF");
+    await writeFile(test.info().outputPath("laporan.pdf"), pdf);
+  });
+
+  await test.step("a template puts the report on the agency's paper", async () => {
+    await admin.goto("/admin/report-builder");
+    await admin.getByLabel("Nama templat").fill("Laporan Triwulan");
+    await admin.getByLabel("Nama instansi").fill("BPKAD Sulawesi Selatan");
+    await admin.getByLabel("Nama pejabat").fill("Siti Aminah");
+    await expect(admin.getByTestId("template-preview")).toContainText("BPKAD Sulawesi Selatan");
+    await admin.getByRole("button", { name: "Simpan templat" }).click();
+    await expect(admin.getByText(/Templat "Laporan Triwulan" tersimpan/)).toBeVisible();
+
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await exportReport(admin, "excel", "Laporan Triwulan")) as never);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Sampul", "Ringkasan", "Peringkat", "Lampiran 1 Rincian Wilayah", "Lampiran 2 Belum Lapor", "Data Impor"]);
+    expect(JSON.stringify(workbook.getWorksheet("Sampul")!.getSheetValues())).toContain("BPKAD Sulawesi Selatan");
+    await writeFile(test.info().outputPath("laporan-templat.pdf"), await exportReport(admin, "pdf", "Laporan Triwulan"));
   });
 
   await test.step("the audit trail names who did what", async () => {

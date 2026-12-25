@@ -98,6 +98,14 @@ export const uploadsTotal = new Counter({
   registers: [register]
 });
 
+/** `plain`: the browser failed, so the PDF has no map and charts. */
+export const reportsDrawnTotal = new Counter({
+  name: 'petakeu_reports_drawn_total',
+  help: 'PDF reports by how the browser fared',
+  labelNames: ['outcome'],
+  registers: [register]
+});
+
 export const reportsTotal = new Counter({
   name: 'petakeu_reports_total',
   help: 'Total number of reports generated',

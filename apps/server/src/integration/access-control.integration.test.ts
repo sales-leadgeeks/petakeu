@@ -135,6 +135,8 @@ const ROUTES: readonly RouteCase[] = [
   { route: 'GET /meta/health', least: 'viewer' },
   { route: 'GET /saved-views/', least: 'viewer' },
   { route: 'POST /saved-views/', least: 'viewer', body: {} },
+  { route: 'GET /print/report', least: 'public' },
+  { route: 'GET /report-templates/preview-data', least: 'operator', query: `period=${PERIOD}` },
   { route: 'GET /failed-work/', least: 'admin' },
   { route: 'POST /failed-work/retry', least: 'admin' },
   { route: 'POST /failed-work/:kind/:id/retry', least: 'admin' },

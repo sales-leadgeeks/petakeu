@@ -20,9 +20,9 @@ import type { ReportScheduleInput } from '../validators/report-schedule';
 
 const SELECT = `
   SELECT s.id::text, s.name, s.cadence, s.day, to_char(s.time_of_day, 'HH24:MI') AS time, s.timezone, s.recipients, s.format, s.region_ids::text[], s.province_ids::text[],
-         s.revenue_types, s.ranking_criterion, s.amount_basis, s.report_type, s.template_id::text, s.enabled, s.next_run_at, s.last_run_at, s.last_status, s.last_error,
+         s.revenue_types, s.ranking_criterion, s.amount_basis, s.report_type, s.template_id::text, t.name AS template_name, s.enabled, s.next_run_at, s.last_run_at, s.last_status, s.last_error,
          u.id::text AS owner_id, u.name AS owner_name, u.email AS owner_email, u.role AS owner_role, u.disabled_at IS NOT NULL AS owner_disabled
-    FROM report_schedules s JOIN users u ON u.id = s.owner_id`;
+    FROM report_schedules s JOIN users u ON u.id = s.owner_id LEFT JOIN report_templates t ON t.id = s.template_id`;
 
 interface ScheduleRow extends ScheduleTime {
   id: string;
@@ -36,6 +36,7 @@ interface ScheduleRow extends ScheduleTime {
   amount_basis: ReportScheduleInput['amountBasis'];
   report_type: ReportScheduleInput['reportType'];
   template_id: string | null;
+  template_name: string | null;
   enabled: boolean;
   next_run_at: Date;
   last_run_at: Date | null;
@@ -51,7 +52,7 @@ interface ScheduleRow extends ScheduleTime {
 const toSchedule = (row: ScheduleRow): ReportSchedule => ({
   id: row.id, name: row.name, cadence: row.cadence, day: row.day, time: row.time, timezone: row.timezone, recipients: row.recipients, format: row.format,
   regionIds: row.region_ids, provinceIds: row.province_ids, revenueTypes: row.revenue_types, rankingCriterion: row.ranking_criterion, amountBasis: row.amount_basis,
-  reportType: row.report_type, templateId: row.template_id, enabled: row.enabled, owner: { id: row.owner_id, name: row.owner_name },
+  reportType: row.report_type, templateId: row.template_id, templateName: row.template_name, enabled: row.enabled, owner: { id: row.owner_id, name: row.owner_name },
   nextRunAt: row.next_run_at.toISOString(), lastRunAt: row.last_run_at?.toISOString() ?? null, lastStatus: row.last_status, lastError: row.last_error,
 });
 

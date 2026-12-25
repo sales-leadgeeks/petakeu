@@ -41,7 +41,7 @@ const body = {
   name: "  Laporan Bulanan ",
   description: null,
   layout: [{ id: "s-1", type: "executive-summary", title: "Ringkasan Eksekutif" }],
-  branding: { instansiName: "BPKAD", pejabatName: "", pejabatNIP: "", includeAnnexes: false },
+  branding: { documentTitle: "", address: "", logo: "", footer: "", city: "", pejabatJabatan: "", instansiName: "BPKAD", pejabatName: "", pejabatNIP: "", includeAnnexes: false },
 };
 const template: ReportTemplate = {
   id: TEMPLATE_ID,

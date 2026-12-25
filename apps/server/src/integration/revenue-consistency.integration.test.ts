@@ -7,7 +7,7 @@ import { getPgPool } from "../db/postgres";
 import { loadReportData, type ReportQuery } from "../reports/report-data";
 import { writeExcelReport } from "../reports/report-excel";
 import { writePdfReport } from "../reports/report-pdf";
-import { REPORT_SECTIONS } from "../reports/report-sections";
+import { layoutOfType } from "../reports/report-layout";
 import { analyticsService } from "../services/analytics-service";
 import { approveWorkflow, publishWorkflow, reviewWorkflow, submitUpload } from "../services/approval-service";
 import { defisitwatchService } from "../services/defisitwatch-service";
@@ -46,7 +46,7 @@ async function excelOf(query: ReportQuery): Promise<{ buffer: Buffer; workbook: 
   const stream = new PassThrough();
   const chunks: Buffer[] = [];
   stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-  await writeExcelReport(await loadReportData(query), REPORT_SECTIONS, stream);
+  await writeExcelReport(await loadReportData(query), layoutOfType("full", "total"), stream);
   const buffer = Buffer.concat(chunks);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as never);
@@ -184,7 +184,7 @@ describe("revenue figures", () => {
     const stream = new PassThrough();
     const chunks: Buffer[] = [];
     stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-    await writePdfReport(await loadReportData(reportQuery()), REPORT_SECTIONS, stream);
+    await writePdfReport(await loadReportData(reportQuery()), layoutOfType("full", "total"), stream);
     expect(Buffer.concat(chunks).subarray(0, 5).toString()).toBe("%PDF-");
   });
 

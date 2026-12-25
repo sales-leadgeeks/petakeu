@@ -1,34 +1,17 @@
 import type { AmountBasis, RankingCriterion } from '../types/revenue';
-import type { ReportType } from '../types/report';
 
-export const REPORT_SECTIONS = ['summary', 'regions', 'ranking', 'monthly', 'targets', 'missing'] as const;
+export const REPORT_SECTIONS = ['summary', 'map', 'regions', 'ranking', 'monthly', 'targets', 'missing', 'text'] as const;
 export type ReportSection = (typeof REPORT_SECTIONS)[number];
 
 export const SECTION_TITLES: Record<ReportSection, string> = {
   summary: 'Ringkasan',
+  map: 'Peta Penerimaan',
   regions: 'Rincian Wilayah',
   ranking: 'Peringkat',
   monthly: 'Rincian Bulanan',
   targets: 'Capaian Target',
   missing: 'Belum Lapor',
-};
-
-export const SECTIONS_BY_TYPE: Record<ReportType, readonly ReportSection[]> = {
-  full: REPORT_SECTIONS,
-  'executive-summary': ['summary', 'ranking', 'monthly'],
-  rankings: ['summary', 'ranking'],
-  'monthly-breakdown': ['summary', 'monthly'],
-  'target-achievement': ['summary', 'targets'],
-  'missing-data': ['summary', 'missing'],
-};
-
-export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
-  full: 'Lengkap',
-  'executive-summary': 'Ringkasan eksekutif',
-  rankings: 'Peringkat',
-  'monthly-breakdown': 'Rincian bulanan',
-  'target-achievement': 'Pencapaian target',
-  'missing-data': 'Audit data belum lapor',
+  text: 'Catatan',
 };
 
 export const BASIS_LABELS: Record<AmountBasis, string> = { gross: 'Bruto', share: 'Bagian provinsi', net: 'Netto' };

@@ -24,6 +24,7 @@ import { alertRouter } from './alerts';
 import { notificationRouter } from './notifications';
 import { reportScheduleRouter } from './report-schedules';
 import { failedWorkRouter } from './failed-work';
+import { printRouter } from './print';
 
 export const apiRouter = Router();
 
@@ -53,6 +54,7 @@ export const API_ROUTERS: ReadonlyArray<readonly [string, Router]> = [
   ['/notifications', notificationRouter],
   ['/report-schedules', reportScheduleRouter],
   ['/failed-work', failedWorkRouter],
+  ['/print', printRouter],
   ['/revenue-types', revenueTypeRouter],
 ];
 

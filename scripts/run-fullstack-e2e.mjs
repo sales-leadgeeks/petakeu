@@ -64,7 +64,7 @@ async function stopChild(child) {
 let stack;
 let exitCode = 0;
 try {
-  const [apiPort, webPort, ssoPort] = await Promise.all([freePort(), freePort(), freePort()]);
+  const [apiPort, webPort, ssoPort, browserPort] = await Promise.all([freePort(), freePort(), freePort(), freePort()]);
   const webOrigin = `http://127.0.0.1:${webPort}`;
   const ssoOrigin = `http://localhost:${ssoPort}`;
   const build = process.env.PETAKEU_SKIP_BUILD === "1"
@@ -89,7 +89,8 @@ try {
     OIDC_CLIENT_ID: "petakeu",
     OIDC_CLIENT_SECRET: "rahasia-klien-untuk-uji",
     OIDC_ALLOWED_DOMAINS: "contoh.go.id",
-    OIDC_LABEL: "SSO Pemprov"
+    OIDC_LABEL: "SSO Pemprov",
+    PDF_BROWSER_URL: `ws://127.0.0.1:${browserPort}/`
   };
   await evidence.run("pnpm", ["--filter", "@petakeu/server", "migrate"], { env, logFile: "migrate.log" });
   await evidence.run("pnpm", ["--filter", "@petakeu/server", "seed:regions"], { env, logFile: "seed.log" });
@@ -101,6 +102,7 @@ try {
     process.env,
     "apps/server"
   );
+  const browser = serve("pdf-browser", ["dist/pdf-browser.js"], { ...process.env, PORT: String(browserPort) }, "apps/server");
   const api = serve("api", ["dist/index.js"], env, "apps/server");
   const web = serve(
     "web",
@@ -111,7 +113,9 @@ try {
   await Promise.all([
     waitFor(`http://127.0.0.1:${apiPort}/ready`, api),
     waitFor(`${webOrigin}/`, web),
-    waitFor(`${ssoOrigin}/.well-known/openid-configuration`, sso)
+    waitFor(`${ssoOrigin}/.well-known/openid-configuration`, sso),
+    // Any answer to a plain request shows that it listens.
+    waitFor(`http://127.0.0.1:${browserPort}/json`, browser)
   ]);
 
   await evidence.run(

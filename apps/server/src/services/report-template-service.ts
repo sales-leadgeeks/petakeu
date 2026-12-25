@@ -34,12 +34,7 @@ const RETURNING_COLUMNS = `
   id::text AS id, name, description, layout_config, branding_config, is_default, created_by, created_at, updated_at
 `;
 
-export const DEFAULT_REPORT_TEMPLATE_BRANDING: ReportTemplateBranding = {
-  instansiName: '',
-  pejabatName: '',
-  pejabatNIP: '',
-  includeAnnexes: false,
-};
+const TEXT_FIELDS = ['documentTitle', 'instansiName', 'address', 'logo', 'footer', 'city', 'pejabatJabatan', 'pejabatName', 'pejabatNIP'] as const satisfies ReadonlyArray<keyof ReportTemplateBranding>;
 
 const SECTION_TYPES = new Set<string>(REPORT_SECTION_TYPES);
 
@@ -61,25 +56,18 @@ function mapLayout(value: unknown): ReportSection[] {
   if (!Array.isArray(parsed)) return [];
   return parsed.flatMap((entry): ReportSection[] => {
     if (!isRecord(entry)) return [];
-    const { id, type, title } = entry;
-    if (typeof id !== 'string' || typeof type !== 'string' || typeof title !== 'string' || !SECTION_TYPES.has(type)) {
-      return [];
-    }
-    return [{ id, type: type as ReportSectionType, title }];
+    const { id, type, title, text } = entry;
+    if (typeof id !== 'string' || typeof type !== 'string' || typeof title !== 'string' || !SECTION_TYPES.has(type)) return [];
+    return [{ id, type: type as ReportSectionType, title, ...(type === 'custom-text' ? { text: typeof text === 'string' ? text : '' } : {}) }];
   });
 }
 
+/** Fields that a template from an earlier version lacks are empty. */
 function mapBranding(value: unknown): ReportTemplateBranding {
   const parsed = parseJson(value);
-  if (!isRecord(parsed)) return { ...DEFAULT_REPORT_TEMPLATE_BRANDING };
-  const text = (key: keyof Omit<ReportTemplateBranding, 'includeAnnexes'>) =>
-    typeof parsed[key] === 'string' ? (parsed[key] as string) : DEFAULT_REPORT_TEMPLATE_BRANDING[key];
-  return {
-    instansiName: text('instansiName'),
-    pejabatName: text('pejabatName'),
-    pejabatNIP: text('pejabatNIP'),
-    includeAnnexes: typeof parsed.includeAnnexes === 'boolean' ? parsed.includeAnnexes : false,
-  };
+  const stored = isRecord(parsed) ? parsed : {};
+  const texts = TEXT_FIELDS.map((field) => [field, typeof stored[field] === 'string' ? stored[field] : '']);
+  return { ...(Object.fromEntries(texts) as Record<(typeof TEXT_FIELDS)[number], string>), includeAnnexes: stored.includeAnnexes === true };
 }
 
 function mapReportTemplate(row: ReportTemplateRow): ReportTemplate {

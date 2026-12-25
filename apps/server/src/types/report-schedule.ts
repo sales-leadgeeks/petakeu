@@ -4,6 +4,7 @@ import type { ReportScheduleInput } from '../validators/report-schedule';
 export interface ReportSchedule extends Omit<ReportScheduleInput, keyof ScheduleTime>, ScheduleTime {
   id: string;
   owner: { id: string; name: string };
+  templateName: string | null;
   nextRunAt: string;
   lastRunAt: string | null;
   lastStatus: 'running' | 'sent' | 'failed' | null;

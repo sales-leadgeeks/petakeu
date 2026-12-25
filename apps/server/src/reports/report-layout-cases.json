@@ -1,0 +1,58 @@
+[
+  {
+    "name": "keeps sections, order and titles, and adds what is missing as annexes",
+    "today": "2026-12-25T03:00:00Z",
+    "template": {
+      "layout": [
+        { "id": "1", "type": "heatmap-snapshot", "title": "Peta" },
+        { "id": "2", "type": "executive-summary", "title": "Inti" },
+        { "id": "3", "type": "custom-text", "title": "Kata Pengantar", "text": "Halo" },
+        { "id": "4", "type": "regions", "title": "Semua wilayah" }
+      ],
+      "branding": {
+        "documentTitle": "", "instansiName": "BPKAD", "address": "Jl. Pemuda 1", "logo": "", "footer": "Resmi", "city": "Semarang",
+        "pejabatJabatan": "Kepala Badan", "pejabatName": "Siti Aminah", "pejabatNIP": "1980", "includeAnnexes": true
+      }
+    },
+    "layout": {
+      "title": "Laporan Penerimaan Daerah",
+      "letterhead": { "organization": "BPKAD", "address": "Jl. Pemuda 1", "logo": "" },
+      "sections": [
+        { "kind": "map", "title": "Peta" },
+        { "kind": "summary", "title": "Inti" },
+        { "kind": "text", "title": "Kata Pengantar", "text": "Halo" },
+        { "kind": "regions", "title": "Semua wilayah" },
+        { "kind": "missing", "title": "Lampiran 1: Belum Lapor", "annex": true }
+      ],
+      "footer": "Resmi",
+      "signature": { "heading": "Semarang, 25 Desember 2026", "position": "Kepala Badan", "name": "Siti Aminah", "nip": "1980" }
+    }
+  },
+  {
+    "name": "leaves out letterhead and signature when they are empty",
+    "today": "2026-12-31T18:00:00Z",
+    "template": {
+      "layout": [{ "id": "1", "type": "monthly", "title": "Bulanan" }],
+      "branding": {
+        "documentTitle": "Rekap", "instansiName": "", "address": "", "logo": "", "footer": "", "city": "Semarang", "pejabatJabatan": "", "pejabatName": "", "pejabatNIP": "1980",
+        "includeAnnexes": false
+      }
+    },
+    "layout": { "title": "Rekap", "letterhead": null, "sections": [{ "kind": "monthly", "title": "Bulanan" }], "footer": "", "signature": null }
+  },
+  {
+    "name": "dates the signature by the calendar in Jakarta, without a city when there is none",
+    "today": "2026-12-31T18:00:00Z",
+    "template": {
+      "layout": [],
+      "branding": {
+        "documentTitle": "Rekap", "instansiName": "", "address": "", "logo": "", "footer": "", "city": "", "pejabatJabatan": "", "pejabatName": "Budi", "pejabatNIP": "",
+        "includeAnnexes": false
+      }
+    },
+    "layout": {
+      "title": "Rekap", "letterhead": null, "sections": [], "footer": "",
+      "signature": { "heading": "1 Januari 2027", "position": "", "name": "Budi", "nip": "" }
+    }
+  }
+]

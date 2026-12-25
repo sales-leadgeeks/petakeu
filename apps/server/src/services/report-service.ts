@@ -36,6 +36,7 @@ export function rowToJob(row: Record<string, unknown>): ReportJob {
     errorMessage: (row.error as string | null) ?? undefined,
     scheduleId: (row.schedule_id as string | null) ?? undefined,
     scheduleName: (row.schedule_name as string | null) ?? undefined,
+    templateName: (row.template_name as string | null) ?? undefined,
   };
 }
 
@@ -110,7 +111,8 @@ export async function repeatReport(id: string, actor: ReportActor, scope: UserSc
   return job;
 }
 
-const SELECT_JOB = 'SELECT j.*, s.name AS schedule_name FROM report_jobs j LEFT JOIN report_schedules s ON s.id = j.schedule_id';
+const SELECT_JOB = `SELECT j.*, s.name AS schedule_name, t.name AS template_name FROM report_jobs j
+  LEFT JOIN report_schedules s ON s.id = j.schedule_id LEFT JOIN report_templates t ON t.id = j.template_id`;
 
 /**
  * Admins see every job. Everyone else sees the jobs they requested, except

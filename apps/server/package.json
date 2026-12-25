@@ -12,6 +12,7 @@
     "test": "vitest run",
     "migrate": "ts-node --transpile-only src/db/migrate-cli.ts",
     "create-admin": "ts-node --transpile-only src/cli/create-admin.ts",
+    "pdf-browser": "ts-node --transpile-only src/pdf-browser.ts",
     "seed:regions": "ts-node --transpile-only src/db/seed-regions-cli.ts"
   },
   "dependencies": {
@@ -25,7 +26,7 @@
     "bullmq": "^6.9.1",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
-    "exceljs": "^4.4.0",
+    "exceljs": "4.4.0",
     "express": "^5.3.0",
     "helmet": "^8.3.0",
     "ioredis": "^5.11.1",

@@ -19,6 +19,18 @@ export const CANONICAL_SHEET = 'Data Impor';
 const CANONICAL_SHEETS = [CANONICAL_SHEET, 'Canonical Data'];
 /** The other sheets of that export repeat the same figures. */
 const PRESENTATION_SHEETS: readonly string[] = Object.values(SECTION_TITLES);
+/** The first sheet of an export with a template, which gives its sheets other names and lists them below this title. */
+export const COVER_SHEET = 'Sampul';
+export const COVER_CONTENTS = 'Isi berkas';
+
+function listedOnCover(sheets: readonly UploadSheet[]): string[] {
+  const rows = sheets.find((sheet) => sheet.name === COVER_SHEET)?.rows ?? [];
+  const start = rows.findIndex((row) => row[0] === COVER_CONTENTS);
+  if (start < 0) return [];
+  const names = rows.slice(start + 1).map((row, index) => (Number(row[0]) === index + 1 ? String(row[1] ?? '') : ''));
+  const end = names.indexOf('');
+  return [COVER_SHEET, ...(end < 0 ? names : names.slice(0, end))];
+}
 /** For files that do not name a source, so that uploading them again replaces instead of adds. */
 export const DEFAULT_SOURCE = 'Setoran';
 
@@ -632,7 +644,8 @@ export function parseUploadSheets(sheets: readonly UploadSheet[], isRegion: Regi
   const visible = sheets.filter((sheet) => !sheet.hidden);
   const own = visible.find((sheet) => CANONICAL_SHEETS.includes(sheet.name));
   // The app's own export repeats its data on presentation sheets; any other sheet may hold more.
-  const wanted = own ? [own, ...visible.filter((sheet) => sheet !== own && !PRESENTATION_SHEETS.includes(sheet.name))] : visible;
+  const presentation = own ? [...PRESENTATION_SHEETS, ...listedOnCover(visible)] : [];
+  const wanted = own ? [own, ...visible.filter((sheet) => sheet !== own && !presentation.includes(sheet.name))] : visible;
   const read = wanted.map((original): ReadSheet => {
     const { sheet, notices } = visiblePart(original);
     return { sheet, tables: findTables(sheet, isRegion), notices, rows: [] };

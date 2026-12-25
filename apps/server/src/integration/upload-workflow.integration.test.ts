@@ -10,7 +10,7 @@ import { getPgPool } from "../db/postgres";
 import { closeQueues, getQueue } from "../jobs/queues";
 import { loadReportData } from "../reports/report-data";
 import { writeExcelReport } from "../reports/report-excel";
-import { REPORT_SECTIONS } from "../reports/report-sections";
+import { layoutOfType } from "../reports/report-layout";
 import { analyticsService } from "../services/analytics-service";
 import { submitUpload } from "../services/approval-service";
 import { createRule, endRule, listRules, previewRule } from "../services/fiscal-rule-service";
@@ -274,7 +274,7 @@ describe("upload workflow", () => {
     const stream = new PassThrough();
     const chunks: Buffer[] = [];
     stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-    await writeExcelReport(await loadReportData({ from: "2026-01", to: "2026-01", amountBasis: "gross", rankingCriterion: "total" }), REPORT_SECTIONS, stream);
+    await writeExcelReport(await loadReportData({ from: "2026-01", to: "2026-01", amountBasis: "gross", rankingCriterion: "total" }), layoutOfType("full", "total"), stream);
     const again = await stageFile(Buffer.concat(chunks));
     expect(await stagedRows(again)).toMatchObject([{ unchanged: true, targetAmount: 5000, findings: [] }]);
     await confirmUpload(again, operator);

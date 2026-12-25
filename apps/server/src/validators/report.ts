@@ -41,11 +41,11 @@ function isSafeLogoDataUri(value: string): boolean {
   return bytes.subarray(0, magic.length).equals(magic);
 }
 
-const logoDataUriSchema = z
+export const logoDataUriSchema = z
   .string()
   .max(MAX_REPORT_LOGO_DATA_URI_LENGTH)
   .refine(isSafeLogoDataUri, {
-    message: "Logo must be a bounded PNG or JPEG base64 data URI",
+    message: "Logo harus berupa gambar PNG atau JPEG, paling besar 128 KB",
   });
 
 const reportLogoInputSchema = z.union([
@@ -132,6 +132,8 @@ export const reportRequestSchema = z.object({
   amountBasis: amountBasisSchema.optional(),
   metric: amountBasisSchema.optional(),
   reportType: reportTypeInputSchema.optional(),
+  /** Decides the sections, their order and the letterhead, in place of `reportType`. */
+  templateId: z.string().uuid().optional(),
 }).superRefine((request, context) => {
   const periodFrom = request.periodFrom ?? request.from;
   const periodTo = request.periodTo ?? request.to;

@@ -1,46 +1,26 @@
-import { PassThrough } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 
 import { Worker, type Job } from 'bullmq';
 
 import { getPgPool } from '../db/postgres';
 import { inTransaction } from '../db/transaction';
-import { loadReportData, type ReportData, type ReportQuery } from '../reports/report-data';
 import { writeExcelReport } from '../reports/report-excel';
 import { writePdfReport } from '../reports/report-pdf';
-import { SECTIONS_BY_TYPE } from '../reports/report-sections';
-import { SYSTEM_FAILURE, deliverReport, failReport, type FinishedReport } from '../services/report-delivery-service';
+import { REPORT_COLUMNS, loadReportContent, type ReportRow } from '../services/report-content-service';
+import { SYSTEM_FAILURE, deliverReport, failReport } from '../services/report-delivery-service';
 import { REPORT_FORMATS } from '../services/report-file-service';
-import { assertRequestedRegions, getScopeOfRequester } from '../services/scope-service';
 import { storeReportObject } from '../services/storage-service';
+import { isVisualReportConfigured, renderVisualReport } from '../services/visual-report';
 import { AppError } from '../utils/app-error';
 import { describeFailure } from '../utils/describe-failure';
 import { logger } from '../utils/logger';
-import { workerJobsTotal, workerJobDuration, reportsTotal } from '../utils/metrics';
-import { parseReportBranding } from '../validators/report';
+import { workerJobsTotal, workerJobDuration, reportsDrawnTotal, reportsTotal } from '../utils/metrics';
 
 import { QUEUES, redisConnection } from './queues';
 
-import type { AmountBasis, RankingCriterion } from '../types/revenue';
-import type { ReportJobData, ReportSummary, ReportType } from '../types/report';
-
-interface ReportRow extends FinishedReport {
-  format: keyof typeof REPORT_FORMATS;
-  region_ids: string[];
-  province_ids: string[];
-  revenue_types: string[];
-  ranking_criterion: RankingCriterion;
-  amount_basis: AmountBasis;
-  report_type: ReportType;
-  branding: unknown;
-}
-
-/** No region at all was chosen: everything the requester may see. */
-const chosen = (ids: string[]) => (ids.length > 0 ? ids : undefined);
-
-const queryOf = (row: ReportRow): ReportQuery => ({
-  from: row.from, to: row.to, regionIds: chosen(row.region_ids), provinceIds: chosen(row.province_ids), revenueTypes: row.revenue_types,
-  amountBasis: row.amount_basis, rankingCriterion: row.ranking_criterion,
-});
+import type { ReportData } from '../reports/report-data';
+import type { ReportLayout } from '../reports/report-layout';
+import type { ReportJobData, ReportSummary } from '../types/report';
 
 /** The requester may no longer see what they asked for. */
 const isRefusal = (error: unknown): error is AppError => error instanceof AppError && error.statusCode === 403;
@@ -53,14 +33,27 @@ function summarize(data: ReportData): ReportSummary {
   };
 }
 
+/** The PDF with map and charts. Without a browser, or when it fails, the plain one takes its place. */
+async function drawPdf(jobId: string, layout: ReportLayout): Promise<{ pdf?: Buffer; notice?: string }> {
+  if (!isVisualReportConfigured()) return {};
+  try {
+    const pdf = await renderVisualReport(jobId, layout.footer);
+    reportsDrawnTotal.inc({ outcome: 'drawn' });
+    return { pdf };
+  } catch (err) {
+    reportsDrawnTotal.inc({ outcome: 'plain' });
+    logger.warn({ err, jobId }, '[report-worker] Browser failed; writing the plain PDF');
+    return { notice: 'Peta dan grafik tidak dapat digambar saat laporan ini dibuat.' };
+  }
+}
+
 export async function generateReport(job: Job<ReportJobData>): Promise<void> {
   const startTime = Date.now();
   const { jobId } = job.data;
   // A job may be delivered twice; a finished report is not made again.
   const { rows } = await getPgPool().query<ReportRow>(
     `UPDATE report_jobs SET status = 'processing', updated_at = NOW() WHERE id = $1 AND status IN ('queued', 'processing')
-     RETURNING id::text, requested_by, schedule_id::text, COALESCE(period_from, period) AS from, COALESCE(period_to, period) AS to, format, region_ids, province_ids,
-               revenue_types, ranking_criterion, amount_basis, report_type, branding`,
+     RETURNING ${REPORT_COLUMNS}`,
     [jobId],
   );
   const report = rows[0];
@@ -69,25 +62,22 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
 
   try {
     const { extension, contentType } = REPORT_FORMATS[format];
-    // Judged now, not when the report was asked for: regions and roles change.
-    const scope = await getScopeOfRequester(report.requested_by);
-    const query = queryOf(report);
-    assertRequestedRegions(scope, [...(query.regionIds ?? []), ...(query.provinceIds ?? [])]);
-    const data = await loadReportData({ ...query, ...(scope.unrestricted ? {} : { scope: scope.regionIds }) });
-    const sections = SECTIONS_BY_TYPE[report.report_type];
+    const { data, layout } = await loadReportContent(report);
     const key = `${jobId}.${extension}`;
-
-    // The file is sent to storage while it is being written, so its size never
-    // has to fit in memory. If either side fails, the other must stop as well.
-    const stream = new PassThrough();
-    const generation = format === 'excel'
-      ? writeExcelReport(data, sections, stream)
-      : writePdfReport(data, sections, stream, { branding: parseReportBranding(report.branding) });
-    const stop = (error: unknown) => stream.destroy(error instanceof Error ? error : new Error(String(error)));
-    generation.catch(stop);
-    const upload = storeReportObject(key, stream, contentType);
-    upload.catch(stop);
-    await Promise.all([generation, upload]);
+    const drawn = format === 'pdf' ? await drawPdf(jobId, layout) : null;
+    if (drawn?.pdf) {
+      await storeReportObject(key, Readable.from(drawn.pdf), contentType);
+    } else {
+      // The file is sent to storage while it is being written, so its size never
+      // has to fit in memory. If either side fails, the other must stop as well.
+      const stream = new PassThrough();
+      const generation = format === 'excel' ? writeExcelReport(data, layout, stream) : writePdfReport(data, layout, stream, drawn?.notice);
+      const stop = (error: unknown) => stream.destroy(error instanceof Error ? error : new Error(String(error)));
+      generation.catch(stop);
+      const upload = storeReportObject(key, stream, contentType);
+      upload.catch(stop);
+      await Promise.all([generation, upload]);
+    }
 
     const summary = summarize(data);
     // Finished and sent on together: neither a report nobody hears of, nor a message about one that failed.

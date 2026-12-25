@@ -7,12 +7,16 @@ const storage = vi.hoisted(() => ({ storeReportObject: vi.fn() }));
 const delivery = vi.hoisted(() => ({ deliverReport: vi.fn(), failReport: vi.fn(), SYSTEM_FAILURE: "Laporan gagal" }));
 const loadReportData = vi.hoisted(() => vi.fn());
 const iteratePayments = vi.hoisted(() => vi.fn());
+const visual = vi.hoisted(() => ({ isVisualReportConfigured: vi.fn(() => false), renderVisualReport: vi.fn() }));
 vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query, connect: async () => ({ query, release: vi.fn() }) }) }));
 vi.mock("../services/report-delivery-service", () => delivery);
 vi.mock("../services/storage-service", () => storage);
+vi.mock("../services/visual-report", () => visual);
 vi.mock("../reports/report-data", async (original) => ({ ...(await original<object>()), loadReportData, iteratePayments }));
 
-import { decodeSafeLogo, writePdfReport } from "../reports/report-pdf";
+import { layoutOfType } from "../reports/report-layout";
+import { readLogo } from "../reports/report-logo";
+import { writePdfReport } from "../reports/report-pdf";
 
 import { generateReport } from "./report-worker";
 
@@ -36,7 +40,7 @@ const data: ReportData = {
   expected: 2
 };
 const row = { id: "job-1", requested_by: null, schedule_id: null, from: "2026-01", to: "2026-01", format: "excel", region_ids: ["r1"], province_ids: [], revenue_types: [],
-  ranking_criterion: "total", amount_basis: "gross", report_type: "full", branding: null };
+  ranking_criterion: "total", amount_basis: "gross", report_type: "full", branding: null, template_id: null };
 /** The last of three attempts, unless said otherwise. */
 const job = (attemptsMade = 2) => ({ data: { jobId: "job-1" }, attemptsMade, opts: { attempts: 3 } }) as unknown as Job<ReportJobData>;
 const update = (text: string) => query.mock.calls.find(([sql]) => String(sql).includes(text));
@@ -82,29 +86,56 @@ describe("generateReport", () => {
   });
 });
 
+describe("the browser that draws PDFs", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    query.mockImplementation(async (sql: string) => ({ rows: sql.includes("RETURNING id::text") ? [{ ...row, format: "pdf" }] : [], rowCount: 1 }));
+    loadReportData.mockResolvedValue(data);
+    storage.storeReportObject.mockImplementation(async (_key: string, stream: Readable) => { stored = await drain(stream); });
+    visual.isVisualReportConfigured.mockReturnValue(true);
+  });
+  let stored: Buffer;
+
+  it("makes the file", async () => {
+    visual.renderVisualReport.mockResolvedValue(Buffer.from("%PDF gambar"));
+    await generateReport(job());
+    expect(stored.toString()).toBe("%PDF gambar");
+    expect(delivery.deliverReport).toHaveBeenCalledOnce();
+  });
+
+  it("is replaced by the plain PDF, at once, when it fails", async () => {
+    visual.renderVisualReport.mockRejectedValue(new Error("ECONNREFUSED"));
+    await generateReport(job(0));
+    expect(stored.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(delivery.deliverReport).toHaveBeenCalledOnce();
+    expect(delivery.failReport).not.toHaveBeenCalled();
+  });
+});
+
 describe("writePdfReport", () => {
-  const render = async (options?: Parameters<typeof writePdfReport>[3], sections: Parameters<typeof writePdfReport>[1] = ["summary", "regions", "missing"]) => {
+  const plain = layoutOfType("full", "total");
+  const render = async (layout = plain, notice?: string) => {
     const stream = new PassThrough();
-    const [file] = await Promise.all([drain(stream), writePdfReport(data, sections, stream, options)]);
+    const [file] = await Promise.all([drain(stream), writePdfReport(data, layout, stream, notice)]);
     return file;
   };
 
   it("adds the letterhead, logo and signature only when they are given", async () => {
-    const plain = await render();
-    const branded = await render({ branding: { organizationName: "Bapenda", header: "Jl. Pemuda", footer: "Resmi", signatureText: "Kepala", logo: { dataUri: PNG } } });
-    expect(plain.toString("latin1")).not.toContain("/Subtype /Image");
+    const branded = await render(layoutOfType("full", "total", { organizationName: "Bapenda", header: "Jl. Pemuda", footer: "Resmi", signatureText: "Kepala", logo: { dataUri: PNG } }));
+    expect((await render()).toString("latin1")).not.toContain("/Subtype /Image");
     expect(branded.toString("latin1")).toContain("/Subtype /Image");
-    expect(branded.length).toBeGreaterThan(plain.length);
+    expect(branded.length).toBeGreaterThan((await render()).length);
   });
 
   it("writes only the requested sections", async () => {
-    expect((await render(undefined, ["summary"])).length).toBeLessThan((await render()).length);
+    expect((await render(layoutOfType("rankings", "total"))).length).toBeLessThan((await render()).length);
   });
 
   it("accepts a logo only when its bytes are really an image", () => {
-    expect(decodeSafeLogo({ logo: { dataUri: PNG } })).toBeInstanceOf(Buffer);
-    for (const dataUri of ["https://example.com/logo.png", "data:image/svg+xml;base64,PHN2Zz4=", `data:image/png;base64,${Buffer.from("bukan gambar").toString("base64")}`]) {
-      expect(decodeSafeLogo({ logo: { dataUri } })).toBeUndefined();
+    expect(readLogo(PNG)).toMatchObject({ extension: "png", width: 1, height: 1 });
+    const broken = `data:image/png;base64,${Buffer.concat([Buffer.from(PNG.split(",")[1], "base64").subarray(0, 12), Buffer.alloc(30)]).toString("base64")}`;
+    for (const dataUri of ["https://example.com/logo.png", "data:image/svg+xml;base64,PHN2Zz4=", `data:image/png;base64,${Buffer.from("bukan gambar").toString("base64")}`, broken]) {
+      expect(readLogo(dataUri)).toBeUndefined();
     }
   });
 });

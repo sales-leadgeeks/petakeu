@@ -30,6 +30,29 @@
 	}
 }
 
+# For the browser that draws PDF reports: the print page, its parts, and the one address it asks.
+# Not published; only containers can reach it.
+:8081 {
+	root * /srv
+
+	handle /api/print/* {
+		import api
+	}
+
+	handle /assets/* {
+		file_server
+	}
+
+	handle /print/* {
+		rewrite * /index.html
+		file_server
+	}
+
+	handle {
+		respond 404
+	}
+}
+
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
 	root * /srv

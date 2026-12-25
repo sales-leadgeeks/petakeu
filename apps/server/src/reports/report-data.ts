@@ -83,11 +83,13 @@ export async function loadReportData(query: ReportQuery): Promise<ReportData> {
     fetchMonths(query),
     fetchMissing(query),
   ]);
-  const regions = windows.map((region): ReportRegion => ({
-    ...deriveMetrics(region, region.windows.range, region.windows.previous, query.amountBasis),
-    share: toAmount(region.windows.range.share),
-    net: toAmount(region.windows.range.net),
-  }));
+  const regions = windows
+    .map((region): ReportRegion => ({
+      ...deriveMetrics(region, region.windows.range, region.windows.previous, query.amountBasis),
+      share: toAmount(region.windows.range.share),
+      net: toAmount(region.windows.range.net),
+    }))
+    .sort((a, b) => (a.provinceName ?? '').localeCompare(b.provinceName ?? '', 'id') || a.regionName.localeCompare(b.regionName, 'id'));
   const total = (field: 'gross' | 'share' | 'net') => sumAmounts(windows.map((region) => region.windows.range[field]));
   const ranked = rankRegions(regions, query.rankingCriterion);
   const targets = targetTotals(windows.map((region) => region.windows.range));
