@@ -8,7 +8,6 @@ import pinoHttp from "pino-http";
 
 import { registerRoutes } from "./routes";
 import { errorHandler } from "./utils/error-handler";
-import { setupSwagger } from "./config/swagger";
 import { REQUEST_LOG, logger } from "./utils/logger";
 import { requestContextMiddleware, getRequestId, getRequestLogContext } from "./middleware/request-context";
 import "./utils/operational-metrics";
@@ -74,7 +73,6 @@ export function createHealthApp(): Express {
 
 export async function createApp(): Promise<Express> {
   const app = express();
-  const isProduction = env.nodeEnv === "production";
   app.set("trust proxy", trustedProxies());
 
   // Establish correlation before any parser or application middleware can fail.
@@ -122,8 +120,6 @@ export async function createApp(): Promise<Express> {
     helmet({
       crossOriginResourcePolicy: false,
       contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
-      // Swagger's own page needs scripts and styles; it is not there in production.
-      ...(isProduction ? {} : { contentSecurityPolicy: false })
     })
   );
   app.use(cors({ origin: allowedOrigins(), credentials: true, exposedHeaders: ["Content-Disposition", "Retry-After", "X-Request-Id"] }));
@@ -137,11 +133,6 @@ export async function createApp(): Promise<Express> {
   // Confirming a large file names thousands of warnings.
   app.use("/api/uploads", express.json({ limit: "5mb" }));
   app.use(express.json({ limit: "1mb" }));
-
-  // Swagger API Documentation (only in non-production)
-  if (!isProduction) {
-    setupSwagger(app);
-  }
 
   serveHealth(app);
   registerRoutes(app);
