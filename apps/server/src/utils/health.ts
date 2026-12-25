@@ -1,8 +1,7 @@
 import { getPgPool } from '../db/postgres';
 import { connectedRedisClient } from '../db/redis';
 import { checkStorageHealth } from '../services/storage-service';
-import { getUploadQueue } from '../jobs/upload-worker';
-import { getReportQueue } from '../jobs/report-worker';
+import { getQueue } from '../jobs/queues';
 import { logger } from '../utils/logger';
 import { EnvConfig } from '../config/env';
 
@@ -109,12 +108,9 @@ export async function checkStorage(): Promise<ComponentHealth> {
 export async function checkQueue(): Promise<ComponentHealth> {
   const start = Date.now();
   try {
-    const uploadQ = getUploadQueue();
-    const reportQ = getReportQueue();
-
     const [uploadCounts, reportCounts] = await Promise.all([
-      uploadQ.getJobCounts('active', 'waiting', 'completed', 'failed'),
-      reportQ.getJobCounts('active', 'waiting', 'completed', 'failed')
+      getQueue('uploads').getJobCounts('active', 'waiting', 'completed', 'failed'),
+      getQueue('reports').getJobCounts('active', 'waiting', 'completed', 'failed')
     ]);
 
     return {

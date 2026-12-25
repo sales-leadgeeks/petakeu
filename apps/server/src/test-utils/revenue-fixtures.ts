@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import ExcelJS from "exceljs";
 
 import { getPgPool } from "../db/postgres";
-import { processUpload } from "../jobs/upload-worker";
+import { processUpload, type UploadJobData } from "../jobs/upload-worker";
 import { refreshRevenue } from "../services/revenue-read-model";
+import { initStorage, storeUploadObject } from "../services/storage-service";
 import { confirmUpload, getUploadRows } from "../services/upload-service";
 
 import { withoutAuditGuard } from "./integration";
@@ -21,14 +22,19 @@ export async function workbook(rows: unknown[][], sheetName = "Data"): Promise<B
   return Buffer.from(await book.xlsx.writeBuffer());
 }
 
-/** Runs a file through the real worker, without the queue, and returns the upload id. */
+/** What the worker does with an upload, without the queue. */
+export const workOn = (uploadId: string) => processUpload({ id: uploadId, data: { uploadId } } as unknown as Job<UploadJobData>);
+
+/** Runs a file through the real worker and returns the upload id. */
 export async function stageFile(content: Buffer, actor: ScopeActor = operator): Promise<string> {
   const uploadId = randomUUID();
+  await initStorage();
+  await storeUploadObject(`${uploadId}.uji`, content, "application/octet-stream");
   await getPgPool().query(
-    `INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status, created_by) VALUES ($1::uuid, 'uji.xlsx', 'application/octet-stream', $2, $3, 'queued', $4)`,
-    [uploadId, content.length, `it-${uploadId}`, actor.id]
+    `INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status, created_by, storage_path) VALUES ($1::uuid, 'uji.xlsx', 'application/octet-stream', $2, $3, 'queued', $4, $5)`,
+    [uploadId, content.length, `it-${uploadId}`, actor.id, `${uploadId}.uji`]
   );
-  await processUpload({ id: uploadId, data: { uploadId, buffer: content.toString("base64") } } as unknown as Job);
+  await workOn(uploadId);
   return uploadId;
 }
 

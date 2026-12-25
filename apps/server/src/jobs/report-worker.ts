@@ -1,54 +1,45 @@
-import { PassThrough } from 'stream';
+import { PassThrough } from 'node:stream';
 
-import { Queue, Worker, Job } from 'bullmq';
+import { Worker, type Job } from 'bullmq';
 
 import { getPgPool } from '../db/postgres';
+import { inTransaction } from '../db/transaction';
 import { loadReportData, type ReportData, type ReportQuery } from '../reports/report-data';
 import { writeExcelReport } from '../reports/report-excel';
 import { writePdfReport } from '../reports/report-pdf';
 import { SECTIONS_BY_TYPE } from '../reports/report-sections';
+import { deliverReport, reportFailed, type FinishedReport } from '../services/report-delivery-service';
+import { REPORT_FORMATS } from '../services/report-file-service';
 import { assertRequestedRegions, getScopeOfRequester } from '../services/scope-service';
-import { uploadReportStream, getReportDownloadUrl } from '../services/storage-service';
+import { storeReportObject } from '../services/storage-service';
 import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { workerJobsTotal, workerJobDuration, reportsTotal } from '../utils/metrics';
 import { parseReportBranding } from '../validators/report';
 
-import type { ReportJobData, ReportSummary } from '../types/report';
+import { QUEUES, redisConnection } from './queues';
 
-const QUEUE_NAME = 'report-generation';
+import type { AmountBasis, RankingCriterion } from '../types/revenue';
+import type { ReportJobData, ReportSummary, ReportType } from '../types/report';
 
-let _queue: Queue | undefined;
-export function getReportQueue(): Queue {
-  if (!_queue) {
-    _queue = new Queue(QUEUE_NAME, {
-      connection: {
-        url: process.env.REDIS_URL ?? 'redis://localhost:6379',
-      },
-    });
-  }
-  return _queue;
+interface ReportRow extends FinishedReport {
+  format: keyof typeof REPORT_FORMATS;
+  region_ids: string[];
+  province_ids: string[];
+  revenue_types: string[];
+  ranking_criterion: RankingCriterion;
+  amount_basis: AmountBasis;
+  report_type: ReportType;
+  branding: unknown;
 }
-export const reportQueue = {
-  add: (...args: Parameters<Queue['add']>) => getReportQueue().add(...args),
-};
 
-const FORMATS = {
-  excel: { extension: 'xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-  pdf: { extension: 'pdf', contentType: 'application/pdf' },
-} as const;
+/** No region at all was chosen: everything the requester may see. */
+const chosen = (ids: string[]) => (ids.length > 0 ? ids : undefined);
 
-function queryFromJob(job: ReportJobData): ReportQuery {
-  return {
-    from: job.periodFrom ?? job.period,
-    to: job.periodTo ?? job.period,
-    regionIds: job.regionIds,
-    provinceIds: job.provinceIds,
-    revenueTypes: job.revenueTypes,
-    amountBasis: job.amountBasis ?? 'gross',
-    rankingCriterion: job.rankingCriterion ?? 'total',
-  };
-}
+const queryOf = (row: ReportRow): ReportQuery => ({
+  from: row.from, to: row.to, regionIds: chosen(row.region_ids), provinceIds: chosen(row.province_ids), revenueTypes: row.revenue_types,
+  amountBasis: row.amount_basis, rankingCriterion: row.ranking_criterion,
+});
 
 /** The requester may no longer see what they asked for. */
 const isRefusal = (error: unknown): error is AppError => error instanceof AppError && error.statusCode === 403;
@@ -63,22 +54,26 @@ function summarize(data: ReportData): ReportSummary {
 
 export async function generateReport(job: Job<ReportJobData>): Promise<void> {
   const startTime = Date.now();
-  const { jobId, period, format, reportType = 'full' } = job.data;
-  const pool = getPgPool();
-
-  const started = await pool.query<{ requested_by: string | null }>(
-    `UPDATE report_jobs SET status = 'processing', updated_at = NOW() WHERE id = $1 RETURNING requested_by`,
+  const { jobId } = job.data;
+  // A job may be delivered twice; a finished report is not made again.
+  const { rows } = await getPgPool().query<ReportRow>(
+    `UPDATE report_jobs SET status = 'processing', updated_at = NOW() WHERE id = $1 AND status IN ('queued', 'processing')
+     RETURNING id::text, requested_by, schedule_id::text, COALESCE(period_from, period) AS from, COALESCE(period_to, period) AS to, format, region_ids, province_ids,
+               revenue_types, ranking_criterion, amount_basis, report_type, branding`,
     [jobId],
   );
+  const report = rows[0];
+  if (!report) return;
+  const { format } = report;
 
   try {
-    const { extension, contentType } = FORMATS[format];
+    const { extension, contentType } = REPORT_FORMATS[format];
     // Judged now, not when the report was asked for: regions and roles change.
-    const scope = await getScopeOfRequester(started.rows[0]?.requested_by);
-    const query = queryFromJob(job.data);
+    const scope = await getScopeOfRequester(report.requested_by);
+    const query = queryOf(report);
     assertRequestedRegions(scope, [...(query.regionIds ?? []), ...(query.provinceIds ?? [])]);
     const data = await loadReportData({ ...query, ...(scope.unrestricted ? {} : { scope: scope.regionIds }) });
-    const sections = SECTIONS_BY_TYPE[reportType];
+    const sections = SECTIONS_BY_TYPE[report.report_type];
     const key = `${jobId}.${extension}`;
 
     // The file is sent to storage while it is being written, so its size never
@@ -86,28 +81,36 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
     const stream = new PassThrough();
     const generation = format === 'excel'
       ? writeExcelReport(data, sections, stream)
-      : writePdfReport(data, sections, stream, { branding: parseReportBranding(job.data.branding) });
-    generation.catch((error: unknown) => stream.destroy(error instanceof Error ? error : new Error(String(error))));
-    const upload = uploadReportStream(key, stream, contentType);
-    upload.catch((error: unknown) => stream.destroy(error instanceof Error ? error : new Error(String(error))));
+      : writePdfReport(data, sections, stream, { branding: parseReportBranding(report.branding) });
+    const stop = (error: unknown) => stream.destroy(error instanceof Error ? error : new Error(String(error)));
+    generation.catch(stop);
+    const upload = storeReportObject(key, stream, contentType);
+    upload.catch(stop);
     await Promise.all([generation, upload]);
 
-    await pool.query(
-      `UPDATE report_jobs SET status = 'completed', download_url = $2, summary = $3, scope_region_ids = $4, error = NULL, updated_at = NOW() WHERE id = $1`,
-      [jobId, await getReportDownloadUrl(key), JSON.stringify(summarize(data)), data.regions.map((region) => region.regionId)],
-    );
+    const summary = summarize(data);
+    // Finished and sent on together: neither a report nobody hears of, nor a message about one that failed.
+    await inTransaction(async (client) => {
+      const { rowCount } = await client.query(
+        `UPDATE report_jobs SET status = 'completed', file_key = $2, summary = $3, scope_region_ids = $4, error = NULL, updated_at = NOW() WHERE id = $1 AND status = 'processing'`,
+        [jobId, key, JSON.stringify(summary), data.regions.map((region) => region.regionId)],
+      );
+      if (rowCount === 1) await deliverReport(client, report, summary);
+    });
     reportsTotal.inc({ format, status: 'completed' });
     workerJobsTotal.inc({ worker: 'report', status: 'success' });
-    logger.info({ jobId, format, period, regions: data.regions.length, duration_ms: Date.now() - startTime }, '[report-worker] Report completed');
+    logger.info({ jobId, format, regions: data.regions.length, duration_ms: Date.now() - startTime }, '[report-worker] Report completed');
   } catch (err) {
+    const over = isRefusal(err) || (job.attemptsMade ?? 0) + 1 >= (job.opts?.attempts ?? 1);
     // The page shows this text, so it must not carry internals; the log has them.
-    await pool.query(
-      `UPDATE report_jobs SET status = 'failed', error = $2, updated_at = NOW() WHERE id = $1`,
-      [jobId, isRefusal(err) ? `Laporan tidak dibuat. ${err.message}` : 'Laporan gagal dibuat karena gangguan sistem. Coba buat ulang.'],
-    );
-    reportsTotal.inc({ format, status: 'failed' });
+    const reason = isRefusal(err) ? `Laporan tidak dibuat. ${err.message}` : 'Laporan gagal dibuat karena gangguan sistem. Coba buat ulang.';
+    await inTransaction(async (client) => {
+      await client.query('UPDATE report_jobs SET status = $2, error = $3, updated_at = NOW() WHERE id = $1', [jobId, over ? 'failed' : 'queued', over ? reason : null]);
+      if (over) await reportFailed(client, report, reason);
+    });
+    if (over) reportsTotal.inc({ format, status: 'failed' });
     workerJobsTotal.inc({ worker: 'report', status: 'failed' });
-    logger.error({ jobId, err, format, period, duration_ms: Date.now() - startTime }, '[report-worker] Report failed');
+    logger.error({ jobId, err, format, final: over, duration_ms: Date.now() - startTime }, '[report-worker] Report failed');
     // Trying again cannot help someone who may not see the data.
     if (!isRefusal(err)) throw err;
   } finally {
@@ -115,21 +118,9 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
   }
 }
 
-export function startReportWorker() {
-  const worker = new Worker<ReportJobData>(QUEUE_NAME, generateReport, {
-    connection: {
-      url: process.env.REDIS_URL ?? 'redis://localhost:6379',
-    },
-    concurrency: 1,
-  });
-
-  worker.on('completed', (job) => {
-    logger.info({ jobId: job.id }, '[report-worker] Job completed');
-  });
-  worker.on('failed', (job, err) => {
-    logger.error({ jobId: job?.id, err }, '[report-worker] Job failed');
-  });
-
+export function startReportWorker(): Worker<ReportJobData> {
+  const worker = new Worker<ReportJobData>(QUEUES.reports, generateReport, { connection: redisConnection(), concurrency: 1 });
+  worker.on('error', (err) => logger.error({ err }, '[report-worker] Worker error'));
   logger.info('[report-worker] Started');
   return worker;
 }

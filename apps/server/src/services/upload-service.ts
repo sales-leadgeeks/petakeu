@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { getPgPool } from '../db/postgres';
-import { uploadQueue } from '../jobs/upload-worker';
+import { inTransaction } from '../db/transaction';
+import { getQueue, putBackIfLost } from '../jobs/queues';
 import { enqueueAlertEvaluation } from '../jobs/alert-evaluation-queue';
 import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
@@ -10,6 +11,7 @@ import { uploadsTotal } from '../utils/metrics';
 import { currentPeriod } from '../utils/period';
 
 import { revalidateRows } from './staged-rows';
+import { storeUploadObject } from './storage-service';
 import { LEGACY_XLS_MESSAGE, UNKNOWN_FILE_MESSAGE, detectUploadKind } from './upload-file';
 import { normalizeAlias, type ParsedUploadRow } from './upload-validation';
 import { refreshRevenue } from './revenue-read-model';
@@ -152,23 +154,24 @@ function rowToStaged(row: Record<string, unknown>, findings: UploadErrorDetail[]
   };
 }
 
-async function withTransaction<T>(operation: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await getPgPool().connect();
+/** Asks a worker to read the file. When Redis is away, `requeueLostUploads` does it later. */
+async function queueUpload(uploadId: string): Promise<void> {
   try {
-    await client.query('BEGIN');
-    const result = await operation(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    try {
-      await client.query('ROLLBACK');
-    } catch (_rollbackError) {
-      // Keep the original error.
-    }
-    throw error;
-  } finally {
-    client.release();
+    await getQueue('uploads').add('process-upload', { uploadId }, { jobId: uploadId });
+  } catch (err) {
+    logger.error({ err, uploadId }, '[uploads] Queue unavailable; the file will be queued later');
   }
+}
+
+/** Puts back files that wait in the database but not in the queue. */
+export async function requeueLostUploads(): Promise<number> {
+  const { rows } = await getPgPool().query<{ id: string }>(
+    `SELECT id::text FROM uploads WHERE status IN ('queued', 'processing', 'parsing') AND updated_at < NOW() - INTERVAL '5 minutes' ORDER BY updated_at LIMIT 200`,
+  );
+  let lost = 0;
+  for (const { id } of rows) if (await putBackIfLost(getQueue('uploads'), 'process-upload', id, { uploadId: id })) lost += 1;
+  if (lost > 0) logger.warn({ lost }, '[uploads] Lost uploads queued again');
+  return lost;
 }
 
 export async function enqueueUpload(request: UploadRequest): Promise<UploadResult> {
@@ -191,16 +194,15 @@ export async function enqueueUpload(request: UploadRequest): Promise<UploadResul
   const existing = await inProgress();
   if (existing) return existing;
 
-  const { uploadFile } = await import('./storage-service');
   // The name comes from the sender, so it is no part of the address; the record keeps it.
   const storageKey = `${randomUUID()}.${detectUploadKind(request.buffer)}`;
-  const fileUrl = await uploadFile(storageKey, request.buffer, request.mimetype);
+  await storeUploadObject(storageKey, request.buffer, request.mimetype);
   const { rows } = await pool.query(
-    `INSERT INTO uploads(filename, mimetype, size_bytes, hash, status, storage_path, file_url, created_by)
-     VALUES($1, $2, $3, $4, 'queued', $5, $6, $7)
+    `INSERT INTO uploads(filename, mimetype, size_bytes, hash, status, storage_path, created_by)
+     VALUES($1, $2, $3, $4, 'queued', $5, $6)
      ON CONFLICT DO NOTHING
      RETURNING id::text, status`,
-    [request.filename, request.mimetype, request.size, hash, storageKey, fileUrl, request.actor?.id ?? null],
+    [request.filename, request.mimetype, request.size, hash, storageKey, request.actor?.id ?? null],
   );
   // The same file arrived twice at the same moment.
   if (rows.length === 0) {
@@ -209,11 +211,7 @@ export async function enqueueUpload(request: UploadRequest): Promise<UploadResul
     throw new AppError('Berkas ini baru saja diproses. Coba lagi', 409);
   }
   const uploadId = String(rows[0].id);
-  await uploadQueue.add(
-    'process-upload',
-    { uploadId, buffer: request.buffer.toString('base64'), filename: request.filename },
-    { attempts: 3, backoff: { type: 'exponential', delay: 2000 } },
-  );
+  await queueUpload(uploadId);
   return { uploadId, status: 'queued', hash, alreadyUploaded: false };
 }
 
@@ -343,7 +341,7 @@ export async function updateUploadRow(
   expectedRevision?: number,
 ): Promise<StagedUploadRow> {
   const actorId = actor.id;
-  return withTransaction(async (client) => {
+  return inTransaction(async (client) => {
     // The upload is what edits, confirmation and cancellation all lock first, so
     // they queue instead of deadlocking and never see each other half done.
     const { rows: uploads } = await client.query<{ status: string }>('SELECT status FROM uploads WHERE id = $1 FOR UPDATE', [uploadId]);
@@ -402,7 +400,7 @@ async function enqueueAlertsForPeriods(periods: Iterable<string>): Promise<void>
 export async function confirmUpload(uploadId: string, actor: ScopeActor, input: ConfirmUploadInput = {}): Promise<UploadRecord> {
   const actorId = actor.id;
   const confirmedPeriods = new Set<string>();
-  const result = await withTransaction(async (client): Promise<UploadRecord | { outdated: number }> => {
+  const result = await inTransaction(async (client): Promise<UploadRecord | { outdated: number }> => {
     const uploadResult = await client.query('SELECT * FROM uploads WHERE id = $1 FOR UPDATE', [uploadId]);
     if (uploadResult.rows.length === 0) throw new AppError('Unggahan tidak ditemukan', 404);
     // Region scope BEFORE any status branch: a scoped operator learns nothing about out-of-scope uploads.
@@ -546,7 +544,7 @@ export async function confirmUpload(uploadId: string, actor: ScopeActor, input: 
 
 export async function cancelUpload(uploadId: string, actor: ScopeActor): Promise<UploadRecord> {
   const actorId = actor.id;
-  return withTransaction(async (client) => {
+  return inTransaction(async (client) => {
     const result = await client.query('SELECT * FROM uploads WHERE id = $1 FOR UPDATE', [uploadId]);
     if (result.rows.length === 0) throw new AppError('Unggahan tidak ditemukan', 404);
     // Only an admin or the upload's creator may cancel, whatever the operator's region scope.

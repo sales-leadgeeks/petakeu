@@ -5,7 +5,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../server';
 import { getS3Client } from '../db/minio';
 import { getPgPool } from '../db/postgres';
-import { getReportQueue, startReportWorker } from '../jobs/report-worker';
+import { closeQueues } from '../jobs/queues';
+import { startReportWorker } from '../jobs/report-worker';
 import { initStorage } from '../services/storage-service';
 import {
   authHeader,
@@ -91,7 +92,7 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
       );
     }
     if (queueCreated) {
-      await bestEffort('report queue client shutdown', () => getReportQueue().close());
+      await bestEffort('report queue client shutdown', () => closeQueues());
     }
     if (jobId) {
       await bestEffort('report object cleanup', async () => {
@@ -121,7 +122,7 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     expect(response.body.error).toMatch(/Silakan masuk/i);
   });
 
-  it('queues an Excel export, persists it in MinIO, and exposes a completed presigned URL', async () => {
+  it('queues an Excel export, persists it in MinIO, and serves it to its owner only', async () => {
     const pool = getPgPool();
     const regionResult = await pool.query(`
       SELECT id::text AS id
@@ -160,11 +161,8 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     );
 
     expect(completed.body.data.status).toBe('completed');
-    expect(completed.body.data.downloadUrl).toBeTruthy();
-
-    const downloadUrl = new URL(completed.body.data.downloadUrl!);
-    expect(downloadUrl.searchParams.get('X-Amz-Signature')).toBeTruthy();
-    expect(downloadUrl.searchParams.get('X-Amz-Expires')).toBe('86400');
+    expect(completed.body.data).toMatchObject({ fileAvailable: true });
+    expect(JSON.stringify(completed.body)).not.toMatch(/X-Amz|:9000/);
 
     const head = await getS3Client().send(new HeadObjectCommand({
       Bucket: REPORTS_BUCKET,
@@ -172,8 +170,13 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     }));
     expect(Number(head.ContentLength)).toBeGreaterThan(0);
 
-    const download = await fetch(completed.body.data.downloadUrl!);
-    expect(download.ok).toBe(true);
+    const fetchFile = (authorization?: string) => fetch(`${appServer!.baseUrl}/api/reports/${jobId}/file`, { headers: authorization ? { Authorization: authorization } : {} });
+    expect((await fetchFile()).status).toBe(401);
+    expect((await fetchFile(await authHeader('operator'))).status).toBe(404);
+    const download = await fetchFile(viewerAuth);
+    expect(download.status).toBe(200);
+    expect(download.headers.get('content-disposition')).toBe(`attachment; filename="laporan-petakeu-${period}.xlsx"`);
+    expect(download.headers.get('content-length')).toBe(String(head.ContentLength));
     const reportBytes = Buffer.from(await download.arrayBuffer());
     expect(reportBytes.length).toBeGreaterThan(0);
 
@@ -184,12 +187,12 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     );
 
     const persisted = await pool.query(
-      'SELECT status, download_url, summary FROM report_jobs WHERE id = $1',
+      'SELECT status, file_key, summary FROM report_jobs WHERE id = $1',
       [jobId],
     );
     expect(persisted.rows).toHaveLength(1);
     expect(persisted.rows[0].status).toBe('completed');
-    expect(persisted.rows[0].download_url).toBe(completed.body.data.downloadUrl);
+    expect(persisted.rows[0].file_key).toBe(`${jobId}.xlsx`);
     expect(persisted.rows[0].summary).toBeTruthy();
   });
 });

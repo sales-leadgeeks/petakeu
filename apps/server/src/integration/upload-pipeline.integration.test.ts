@@ -6,7 +6,8 @@ import { getS3Client } from '../db/minio';
 import { getPgPool } from '../db/postgres';
 import { buildChoropleth } from '../services/geo-service';
 import { initStorage } from '../services/storage-service';
-import { getUploadQueue, startUploadWorker } from '../jobs/upload-worker';
+import { closeQueues } from '../jobs/queues';
+import { startUploadWorker } from '../jobs/upload-worker';
 import {
   authHeader,
   closeIntegrationClients,
@@ -103,7 +104,7 @@ describe('POST /api/uploads -> upload worker pipeline', () => {
       );
     }
     if (queueCreated) {
-      await bestEffort('upload queue client shutdown', () => getUploadQueue().close());
+      await bestEffort('upload queue client shutdown', () => closeQueues());
     }
 
     const hasDatabaseCleanup = Boolean(uploadId || source);

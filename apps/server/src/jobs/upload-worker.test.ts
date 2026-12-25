@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const pool = vi.hoisted(() => ({ query: vi.fn(), connect: vi.fn() }));
 const client = vi.hoisted(() => ({ query: vi.fn(), release: vi.fn() }));
+const readUploadObject = vi.hoisted(() => vi.fn());
 vi.mock("../db/postgres", () => ({ getPgPool: () => pool }));
+vi.mock("../services/storage-service", () => ({ readUploadObject }));
 
 import { processUpload } from "./upload-worker";
 
@@ -17,15 +19,18 @@ async function workbook(rows: unknown[][]): Promise<string> {
   return Buffer.from(await book.xlsx.writeBuffer()).toString("base64");
 }
 
-const job = (buffer: string, options: Partial<Job> = {}) =>
-  ({ id: "job-1", attemptsMade: 0, opts: { attempts: 3 }, data: { uploadId: "upload-1", buffer }, ...options }) as unknown as Job;
+/** A job whose file is in storage. */
+function job(content: string | null, options: Partial<Job> = {}) {
+  readUploadObject.mockResolvedValue(content === null ? null : Buffer.from(content, "base64"));
+  return { id: "job-1", attemptsMade: 0, opts: { attempts: 3 }, data: { uploadId: "upload-1" }, ...options } as unknown as Job;
+}
 const failedUpdate = () => pool.query.mock.calls.find(([sql]) => String(sql).includes("status = 'failed'"));
 const HEADER = ["kode_bps", "nama_wilayah", "periode", "nominal", "sumber"];
 
 describe("processUpload", () => {
   beforeEach(() => {
     // The list of regions is empty here; everything else on the pool is about the upload.
-    pool.query.mockReset().mockImplementation(async (sql: string) => ({ rows: /FROM region/.test(sql) ? [] : [{ id: "upload-1" }] }));
+    pool.query.mockReset().mockImplementation(async (sql: string) => ({ rows: /FROM region/.test(sql) ? [] : [{ id: "upload-1", storage_path: "berkas.xlsx" }] }));
     client.query.mockReset().mockResolvedValue({ rows: [] });
     client.release.mockReset();
     pool.connect.mockReset().mockResolvedValue(client);
@@ -41,7 +46,8 @@ describe("processUpload", () => {
   it.each([
     ["a file that is not a workbook", async () => Buffer.from("bukan excel").toString("base64")],
     ["missing required columns", () => workbook([["foo", "bar"], [1, 2]])],
-    ["no data rows", () => workbook([HEADER])]
+    ["no data rows", () => workbook([HEADER])],
+    ["a file that is gone from storage", async () => null]
   ])("fails at once, without retries, for %s", async (_label, build) => {
     await expect(processUpload(job(await build()))).resolves.toBeUndefined();
     const [, params] = failedUpdate()!;

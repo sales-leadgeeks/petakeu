@@ -1,10 +1,14 @@
+import { pipeline } from "node:stream/promises";
+
 import { Request, Response } from "express";
 
+import { openReportFile } from "../services/report-file-service";
 import { reportService } from "../services/report-service";
 import { logAudit } from "../services/audit-service";
 import { resolveRequestScope } from "../services/scope-service";
 import { asyncHandler } from "../utils/async-handler";
 import { AppError } from "../utils/app-error";
+import { auditRequest } from "../utils/audit-request";
 import { reportRequestSchema } from "../validators/report";
 import { logger } from "../utils/logger";
 import { reportsTotal } from "../utils/metrics";
@@ -96,8 +100,22 @@ const getReportById = asyncHandler(async (req: Request, res: Response) => {
   res.json({ data: job });
 });
 
+/** The file, through the API: storage itself is never reachable from outside. */
+const downloadReport = asyncHandler(async (req: Request, res: Response) => {
+  const job = await reportService.getReport(requestParam(req, "id"), reportActor(req), await resolveRequestScope(req));
+  const file = job?.fileAvailable ? await openReportFile(job.jobId) : null;
+  if (!file) throw new AppError(job ? "Berkas laporan sudah tidak tersedia. Buat ulang laporannya" : "Laporan tidak ditemukan", 404);
+  await auditRequest(req, { event: "report.downloaded", action: "download", resource: "report", resource_id: job!.jobId });
+  res.setHeader("Content-Type", file.contentType);
+  res.setHeader("Content-Length", String(file.size));
+  res.setHeader("Content-Disposition", `attachment; filename="${file.filename}"`);
+  // The connection ends early when either side fails, so the browser never takes half a file for a whole one.
+  await pipeline(file.stream, res).catch((err: unknown) => logger.warn({ err, jobId: job!.jobId }, "Report download interrupted"));
+});
+
 export const reportController = {
   enqueueReport,
   listReports,
-  getReportById
+  getReportById,
+  downloadReport
 };

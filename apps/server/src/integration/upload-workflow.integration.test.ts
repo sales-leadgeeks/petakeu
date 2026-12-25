@@ -7,7 +7,7 @@ const enqueueAlertEvaluation = vi.hoisted(() => vi.fn());
 vi.mock("../jobs/alert-evaluation-queue", async (original) => ({ ...(await original<object>()), enqueueAlertEvaluation }));
 
 import { getPgPool } from "../db/postgres";
-import { processUpload } from "../jobs/upload-worker";
+import { closeQueues, getQueue } from "../jobs/queues";
 import { loadReportData } from "../reports/report-data";
 import { writeExcelReport } from "../reports/report-excel";
 import { REPORT_SECTIONS } from "../reports/report-sections";
@@ -15,15 +15,14 @@ import { analyticsService } from "../services/analytics-service";
 import { submitUpload } from "../services/approval-service";
 import { createRule, endRule, listRules, previewRule } from "../services/fiscal-rule-service";
 import { clearScopeCache } from "../services/scope-service";
-import { initStorage } from "../services/storage-service";
+import { initStorage, storeUploadObject } from "../services/storage-service";
 import { readUploadFile } from "../services/upload-file";
 import { parseUploadSheets } from "../services/upload-layout";
-import { cancelUpload, confirmUpload, createRegionAlias, enqueueUpload, updateUploadRow } from "../services/upload-service";
+import { cancelUpload, confirmUpload, createRegionAlias, enqueueUpload, requeueLostUploads, updateUploadRow } from "../services/upload-service";
 import { buildUploadTemplate } from "../services/upload-template";
 import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
-import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workbook } from "../test-utils/revenue-fixtures";
+import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workOn, workbook } from "../test-utils/revenue-fixtures";
 
-import type { Job } from "bullmq";
 import type { ScopeActor } from "../types/approval";
 import type { FiscalRuleInput } from "../types/fiscal-rule";
 
@@ -70,6 +69,7 @@ describe("upload workflow", () => {
       await getPgPool().query("DELETE FROM user_region_scopes WHERE user_sub LIKE 'it-%'");
       await resetRevenue();
     }
+    await closeQueues();
     await closeIntegrationClients();
   });
 
@@ -125,12 +125,12 @@ describe("upload workflow", () => {
     const buffer = await workbook([HEADER, line("3319", "2026-01", 100)]);
     const request = { filename: "a.xlsx", mimetype: "application/octet-stream", buffer, size: buffer.length, actor: operator };
     const first = await enqueueUpload(request);
-    await processUpload({ id: first.uploadId, data: { uploadId: first.uploadId, buffer: buffer.toString("base64") } } as unknown as Job);
+    await workOn(first.uploadId);
     await confirmSeen(first.uploadId);
     await createRule({ revenueType: null, regionId: null, rate: 0.2, effectiveFrom: "2026-01", effectiveTo: null, reason: "Perda baru" }, "it-admin");
     const again = await enqueueUpload(request);
     expect(again).toMatchObject({ alreadyUploaded: false });
-    await processUpload({ id: again.uploadId, data: { uploadId: again.uploadId, buffer: buffer.toString("base64") } } as unknown as Job);
+    await workOn(again.uploadId);
     expect(await codesOf(again.uploadId)).toEqual([["duplicate_overwrite"]]);
     await confirmSeen(again.uploadId);
     expect(await payments()).toMatchObject([{ gross: 100, share: 20, rate: 0.2 }]);
@@ -231,23 +231,39 @@ describe("upload workflow", () => {
 
   it("does not bring back an upload that is cancelled while its file is being read", async () => {
     const uploadId = randomUUID();
+    await storeUploadObject(`${uploadId}.uji`, await workbook([HEADER, line("3319", "2026-01", 100)]), "x");
     await getPgPool().query(
-      "INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status, created_by) VALUES ($1::uuid, 'uji.xlsx', 'x', 1, $2, 'queued', $3)",
-      [uploadId, uploadId, operator.id]
+      "INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status, created_by, storage_path) VALUES ($1::uuid, 'uji.xlsx', 'x', 1, $2, 'queued', $3, $4)",
+      [uploadId, uploadId, operator.id, `${uploadId}.uji`]
     );
-    const buffer = (await workbook([HEADER, line("3319", "2026-01", 100)])).toString("base64");
-    const job = { id: uploadId, get data() {
-      return { uploadId, buffer };
-    } } as unknown as Job;
     const cancelled = (async () => {
       for (;;) {
         const { rows } = await getPgPool().query("SELECT status FROM uploads WHERE id = $1", [uploadId]);
         if (rows[0].status !== "queued") return cancelUpload(uploadId, operator);
       }
     })();
-    await Promise.all([processUpload(job), cancelled.catch(() => undefined)]);
+    await Promise.all([workOn(uploadId), cancelled.catch(() => undefined)]);
     const { rows } = await getPgPool().query("SELECT status, cancelled_at IS NOT NULL AS was_cancelled FROM uploads WHERE id = $1", [uploadId]);
     if (rows[0].was_cancelled) expect(rows[0].status).toBe("cancelled");
+  });
+
+  it("finds files that wait in the database but not in the queue, and reports one that is gone", async () => {
+    const [lost, gone] = [randomUUID(), randomUUID()];
+    await storeUploadObject(`${lost}.uji`, await workbook([HEADER, line("3319", "2026-01", 100)]), "x");
+    for (const id of [lost, gone]) {
+      await getPgPool().query(
+        "INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status, created_by, storage_path, updated_at) VALUES ($1::uuid, 'uji.xlsx', 'x', 1, $2, 'queued', $3, $4, NOW() - INTERVAL '6 minutes')",
+        [id, id, operator.id, `${id}.uji`]
+      );
+    }
+    expect(await requeueLostUploads()).toBe(2);
+    // They wait in the queue now, so nothing is lost the next time.
+    expect(await requeueLostUploads()).toBe(0);
+    for (const id of [lost, gone]) await (await getQueue("uploads").getJob(id))!.remove();
+    await workOn(lost);
+    await workOn(gone);
+    const { rows } = await getPgPool().query("SELECT status, errors->0->>'message' AS message FROM uploads WHERE id = ANY($1::uuid[]) ORDER BY status", [[lost, gone]]);
+    expect(rows).toEqual([{ status: "awaiting_confirmation", message: null }, { status: "failed", message: "Berkas aslinya tidak ditemukan lagi. Unggah ulang berkasnya." }]);
   });
 
   it("imports its own export without touching targets that were changed in between", async () => {

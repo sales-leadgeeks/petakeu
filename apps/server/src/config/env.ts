@@ -1,16 +1,12 @@
 import { parse as parseConnectionString } from 'pg-connection-string';
 
-import {
-  parseScheduledReportConfig,
-  ScheduledReportConfig,
-} from '../types/scheduled-report';
-
-
 import { envFlag } from './env-flag';
+import { mailConfig } from './mail';
 import { loadOidcConfig } from './oidc';
 import { auditRetentionDays } from './audit-retention';
 import { rateLimitFactor } from './rate-limit-factor';
 import { allowedOrigins } from './origins';
+import { recipientDomains } from './recipient-domains';
 import { trustedProxies } from './trust-proxy';
 
 export interface EnvConfig {
@@ -36,7 +32,6 @@ export interface EnvConfig {
   storageReportsBucket: string;
   choroplethCacheTtl: number;
   regionSummaryCacheTtl: number;
-  scheduledReports: ScheduledReportConfig;
 }
 
 /** Development falls back to what docker-compose.dev.yml uses; production must say it. */
@@ -68,7 +63,6 @@ export function loadEnv(): EnvConfig {
     storageReportsBucket: process.env.STORAGE_REPORTS_BUCKET ?? 'reports',
     choroplethCacheTtl: Number(process.env.CHOROPLETH_CACHE_TTL ?? 300),
     regionSummaryCacheTtl: Number(process.env.REGION_SUMMARY_CACHE_TTL ?? 180),
-    scheduledReports: parseScheduledReportConfig(),
   };
 }
 
@@ -83,6 +77,8 @@ export function assertProductionConfig(env: EnvConfig): void {
   trustedProxies();
   rateLimitFactor();
   auditRetentionDays();
+  mailConfig();
+  recipientDomains();
   if (env.nodeEnv !== 'production') return;
   if (!env.storageAccessKey || !env.storageSecretKey) throw new Error('STORAGE_ACCESS_KEY and STORAGE_SECRET_KEY must be set in production');
   if (KNOWN_PASSWORDS.has(env.storageSecretKey)) throw new Error('STORAGE_SECRET_KEY is a well-known password. Choose another one');

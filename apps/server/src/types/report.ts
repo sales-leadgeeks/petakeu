@@ -37,22 +37,12 @@ export interface ReportRequest {
   rankingCriterion?: ReportRankingCriterion;
   amountBasis?: ReportAmountBasis;
   reportType?: ReportType;
+  templateId?: string;
 }
 
+/** Everything else is in `report_jobs`, so a job that got lost can be put back. */
 export interface ReportJobData {
   jobId: string;
-  period: string;
-  regionIds: string[];
-  format: "pdf" | "excel";
-  branding?: ReportBranding;
-  periodFrom?: string;
-  periodTo?: string;
-  provinceIds?: string[];
-  /** Empty means every type. */
-  revenueTypes?: string[];
-  rankingCriterion?: ReportRankingCriterion;
-  amountBasis?: ReportAmountBasis;
-  reportType?: ReportType;
 }
 
 /** The authenticated caller a report query is evaluated for. */
@@ -83,12 +73,16 @@ export interface ReportJob {
   regionIds: string[];
   format: "pdf" | "excel";
   status: ReportStatus;
-  downloadUrl?: string | null;
+  /** Whether `/reports/:id/file` has something to download. */
+  fileAvailable: boolean;
+  /** Made by this schedule. */
+  scheduleId?: string;
+  scheduleName?: string;
   requestedAt: string;
   updatedAt: string;
   expiresAt?: string;
   errorMessage?: string;
-  /** JWT `sub` of the requester, `system:scheduler` for scheduled jobs, absent for legacy rows. */
+  /** Id of the account; absent for legacy rows. */
   requestedBy?: string;
   summary?: ReportSummary | null;
   periodFrom?: string;

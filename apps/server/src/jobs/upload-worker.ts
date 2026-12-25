@@ -1,8 +1,9 @@
-import { Queue, Worker, Job } from 'bullmq';
+import { Worker, type Job } from 'bullmq';
 
 import { getPgPool } from '../db/postgres';
 import { RegionDirectory } from '../services/region-directory';
 import { stageRows } from '../services/staged-rows';
+import { readUploadObject } from '../services/storage-service';
 import { UploadParseError, readUploadFile } from '../services/upload-file';
 import { parseUploadSheets, type ParsedUploadRow } from '../services/upload-layout';
 import { logger } from '../utils/logger';
@@ -13,24 +14,13 @@ import {
   uploadParseErrorsTotal,
 } from '../utils/metrics';
 
+import { QUEUES, redisConnection } from './queues';
+
 import type { Pool } from 'pg';
 
-const QUEUE_NAME = 'upload-processing';
-
-let _queue: Queue | undefined;
-export function getUploadQueue(): Queue {
-  if (!_queue) {
-    _queue = new Queue(QUEUE_NAME, {
-      connection: {
-        url: process.env.REDIS_URL ?? 'redis://localhost:6379',
-      },
-    });
-  }
-  return _queue;
+export interface UploadJobData {
+  uploadId: string;
 }
-export const uploadQueue = {
-  add: (...args: Parameters<Queue['add']>) => getUploadQueue().add(...args),
-};
 
 /**
  * Rows, findings and the final status become visible together: a client that
@@ -62,18 +52,18 @@ async function stageUpload(pool: Pool, uploadId: string, rows: ParsedUploadRow[]
   }
 }
 
-export async function processUpload(job: Job): Promise<void> {
+export async function processUpload(job: Job<UploadJobData>): Promise<void> {
   const startTime = Date.now();
-  const { uploadId, buffer: bufferB64 } = job.data;
+  const { uploadId } = job.data;
   const pool = getPgPool();
   let outcome: 'success' | 'failed' | 'skipped' = 'success';
 
   try {
     // A redelivered job must not overwrite rows someone is already reviewing,
     // nor revive an upload that was cancelled while it waited.
-    const claimed = await pool.query(
+    const claimed = await pool.query<{ storage_path: string | null }>(
       `UPDATE uploads SET status = 'processing', updated_at = NOW()
-        WHERE id = $1 AND status IN ('queued', 'processing', 'parsing') RETURNING id`,
+        WHERE id = $1 AND status IN ('queued', 'processing', 'parsing') RETURNING storage_path`,
       [uploadId],
     );
     if (claimed.rows.length === 0) {
@@ -81,7 +71,10 @@ export async function processUpload(job: Job): Promise<void> {
       return;
     }
 
-    const sheets = await readUploadFile(Buffer.from(bufferB64, 'base64'));
+    const { storage_path: key } = claimed.rows[0];
+    const content = key ? await readUploadObject(key) : null;
+    if (!content) throw new UploadParseError('Berkas aslinya tidak ditemukan lagi. Unggah ulang berkasnya.');
+    const sheets = await readUploadFile(content);
     const directory = await RegionDirectory.load(pool);
     const rows = parseUploadSheets(sheets, (name) => directory.findByName(name).some((region) => region.level === 2));
     if (!(await stageUpload(pool, uploadId, rows))) {
@@ -112,21 +105,9 @@ export async function processUpload(job: Job): Promise<void> {
   }
 }
 
-export function startUploadWorker() {
-  const worker = new Worker(QUEUE_NAME, processUpload, {
-    connection: {
-      url: process.env.REDIS_URL ?? 'redis://localhost:6379',
-    },
-    concurrency: 2,
-  });
-
-  worker.on('completed', (job) => {
-    logger.info({ jobId: job.id }, '[upload-worker] Job completed');
-  });
-  worker.on('failed', (job, err) => {
-    logger.error({ jobId: job?.id, err }, '[upload-worker] Job failed');
-  });
-
+export function startUploadWorker(): Worker<UploadJobData> {
+  const worker = new Worker<UploadJobData>(QUEUES.uploads, processUpload, { connection: redisConnection(), concurrency: 2 });
+  worker.on('error', (err) => logger.error({ err }, '[upload-worker] Worker error'));
   logger.info('[upload-worker] Started');
   return worker;
 }

@@ -3,10 +3,12 @@ import { PassThrough, type Readable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const query = vi.hoisted(() => vi.fn());
-const storage = vi.hoisted(() => ({ uploadReportStream: vi.fn(), getReportDownloadUrl: vi.fn() }));
+const storage = vi.hoisted(() => ({ storeReportObject: vi.fn() }));
+const delivery = vi.hoisted(() => ({ deliverReport: vi.fn(), reportFailed: vi.fn() }));
 const loadReportData = vi.hoisted(() => vi.fn());
 const iteratePayments = vi.hoisted(() => vi.fn());
-vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query }) }));
+vi.mock("../db/postgres", () => ({ getPgPool: () => ({ query, connect: async () => ({ query, release: vi.fn() }) }) }));
+vi.mock("../services/report-delivery-service", () => delivery);
 vi.mock("../services/storage-service", () => storage);
 vi.mock("../reports/report-data", async (original) => ({ ...(await original<object>()), loadReportData, iteratePayments }));
 
@@ -33,9 +35,11 @@ const data: ReportData = {
   missing: [{ period: "2026-01", regionCode: "3320", regionName: "Kabupaten Jepara", provinceName: "Jawa Tengah" }],
   expected: 2
 };
-const job = (overrides: Partial<ReportJobData> = {}) =>
-  ({ data: { jobId: "job-1", period: "2026-01", regionIds: ["r1"], format: "excel", ...overrides } }) as unknown as Job<ReportJobData>;
-const update = (status: string) => query.mock.calls.find(([sql]) => String(sql).includes(`status = '${status}'`));
+const row = { id: "job-1", requested_by: null, schedule_id: null, from: "2026-01", to: "2026-01", format: "excel", region_ids: ["r1"], province_ids: [], revenue_types: [],
+  ranking_criterion: "total", amount_basis: "gross", report_type: "full", branding: null };
+/** The last of three attempts, unless said otherwise. */
+const job = (attemptsMade = 2) => ({ data: { jobId: "job-1" }, attemptsMade, opts: { attempts: 3 } }) as unknown as Job<ReportJobData>;
+const update = (text: string) => query.mock.calls.find(([sql]) => String(sql).includes(text));
 
 async function drain(stream: Readable): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -47,31 +51,34 @@ describe("generateReport", () => {
   let stored: Buffer;
   beforeEach(() => {
     vi.clearAllMocks();
-    query.mockResolvedValue({ rows: [] });
+    query.mockImplementation(async (sql: string) => ({ rows: sql.includes("RETURNING id::text") ? [row] : [], rowCount: 1 }));
     loadReportData.mockResolvedValue(data);
     iteratePayments.mockImplementation(async function* () { /* no payments */ });
-    storage.getReportDownloadUrl.mockResolvedValue("https://storage/job-1");
-    storage.uploadReportStream.mockImplementation(async (_key: string, stream: Readable) => {
+    storage.storeReportObject.mockImplementation(async (_key: string, stream: Readable) => {
       stored = await drain(stream);
     });
   });
 
   it.each([["excel", "PK", "job-1.xlsx"], ["pdf", "%PDF", "job-1.pdf"]] as const)("streams a %s file to storage and stores its key figures", async (format, magic, key) => {
-    await generateReport(job({ format }));
+    query.mockImplementation(async (sql: string) => ({ rows: sql.includes("RETURNING id::text") ? [{ ...row, format }] : [], rowCount: 1 }));
+    await generateReport(job());
     expect(stored.subarray(0, magic.length).toString()).toBe(magic);
-    expect(storage.uploadReportStream.mock.calls[0][0]).toBe(key);
-    const summary = JSON.parse(update("completed")![1][2]);
+    expect(storage.storeReportObject.mock.calls[0][0]).toBe(key);
+    const summary = JSON.parse(update("status = 'completed'")![1][2]);
     expect(summary).toEqual({ ...data.totals, regions: 1, missingData: { expected: 2, reported: 1, missing: 1 } });
+    expect(delivery.deliverReport).toHaveBeenCalledOnce();
   });
 
   it.each([
     ["generation", () => iteratePayments.mockImplementation(() => { throw new Error("db at 10.0.0.5 gone"); })],
-    ["storage", () => storage.uploadReportStream.mockRejectedValue(new Error("s3 at 10.0.0.5 gone"))]
+    ["storage", () => storage.storeReportObject.mockRejectedValue(new Error("s3 at 10.0.0.5 gone"))]
   ])("fails without hanging when %s breaks, and keeps internals out of the message", async (_name, breakIt) => {
     breakIt();
     await expect(generateReport(job())).rejects.toThrow("10.0.0.5");
-    expect(update("completed")).toBeUndefined();
-    expect(update("failed")![1][1]).toBe("Laporan gagal dibuat karena gangguan sistem. Coba buat ulang.");
+    expect(update("status = 'completed'")).toBeUndefined();
+    expect(update("SET status = $2")![1]).toEqual(["job-1", "failed", "Laporan gagal dibuat karena gangguan sistem. Coba buat ulang."]);
+    expect(delivery.reportFailed).toHaveBeenCalledOnce();
+    expect(delivery.deliverReport).not.toHaveBeenCalled();
   });
 });
 

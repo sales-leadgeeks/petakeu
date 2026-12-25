@@ -90,12 +90,28 @@ const ROUTES: readonly RouteCase[] = [
   { route: 'POST /reports/export', least: 'viewer', body: {} },
   { route: 'GET /reports/', least: 'viewer' },
   { route: 'GET /reports/:id', least: 'viewer' },
+  { route: 'GET /reports/:id/file', least: 'viewer' },
   { route: 'GET /rank', least: 'public', query: `period=${PERIOD}` },
   { route: 'GET /surplus-defisit', least: 'public', query: `periode=${PERIOD}` },
   { route: 'GET /rankfin/league', least: 'public', query: `periode=${PERIOD}` },
   { route: 'GET /defisitwatch/watchlist', least: 'public', query: `periode=${PERIOD}` },
   { route: 'GET /defisitwatch/daerah/:id/penjelasan', least: 'viewer', query: `periode=${PERIOD}` },
-  { route: 'GET /defisitwatch/alerts', least: 'viewer' },
+  { route: 'GET /alerts/', least: 'viewer' },
+  { route: 'POST /alerts/read', least: 'viewer', body: {} },
+  { route: 'GET /alerts/:id/assignees', least: 'operator' },
+  { route: 'POST /alerts/:id/acknowledge', least: 'operator', body: {} },
+  { route: 'POST /alerts/:id/reopen', least: 'operator', body: {} },
+  { route: 'POST /alerts/:id/assign', least: 'operator', body: {} },
+  { route: 'GET /notifications/', least: 'viewer' },
+  { route: 'GET /notifications/summary', least: 'viewer' },
+  { route: 'POST /notifications/read', least: 'viewer', body: {} },
+  { route: 'GET /notifications/preferences', least: 'viewer' },
+  { route: 'PUT /notifications/preferences/:kind', least: 'viewer', body: {} },
+  { route: 'GET /report-schedules/', least: 'operator' },
+  { route: 'POST /report-schedules/', least: 'operator', body: {} },
+  { route: 'PUT /report-schedules/:id', least: 'operator', body: {} },
+  { route: 'DELETE /report-schedules/:id', least: 'operator' },
+  { route: 'POST /report-schedules/:id/run', least: 'operator' },
   { route: 'GET /audit-logs/', least: 'admin' },
   { route: 'GET /audit-logs/export', least: 'admin' },
   { route: 'GET /analytics/overview', least: 'viewer', query: `period=${PERIOD}&from=${PERIOD}&to=${PERIOD}` },
@@ -418,9 +434,8 @@ describe('access control', { timeout: 60_000 }, () => {
       expect(created.status).toBe(201);
       return created.body.data.jobId;
     }
-    const generate = async (jobId: string, regionIds: string[]) => {
-      const data: ReportJobData = { jobId, period: PERIOD, regionIds, format: 'excel' };
-      await generateReport({ id: jobId, data } as unknown as Job<ReportJobData>);
+    const generate = async (jobId: string) => {
+      await generateReport({ id: jobId, data: { jobId } } as unknown as Job<ReportJobData>);
     };
     const reportOf = (header: string, jobId: string) =>
       requestJson<{ data: { status: string; errorMessage?: string; summary?: { gross: number } } }>(app.baseUrl, `/api/reports/${jobId}`, { headers: { Authorization: header } });
@@ -437,7 +452,7 @@ describe('access control', { timeout: 60_000 }, () => {
       const { header } = await scopedHeader('viewer');
       // The whole province was asked for; only one part of it may be seen.
       const jobId = await makeReport(header, [jateng]);
-      await generate(jobId, [jateng]);
+      await generate(jobId);
       expect((await reportOf(header, jobId)).body.data).toMatchObject({ status: 'completed', summary: { gross: INSIDE } });
       const content = await textOf(jobId);
       expect(content).toContain('Kudus');
@@ -449,14 +464,14 @@ describe('access control', { timeout: 60_000 }, () => {
       const { header, sub } = await scopedHeader('viewer');
       await limitTo(sub, [kudus, surabaya]);
       const [finished, waiting] = [await makeReport(header, [jateng, jatim]), await makeReport(header, [surabaya])];
-      await generate(finished, [jateng, jatim]);
+      await generate(finished);
       expect((await reportOf(header, finished)).body.data.summary).toMatchObject({ gross: INSIDE + OUTSIDE });
 
       await limitTo(sub, [kudus]);
       expect((await reportOf(header, finished)).status).toBe(404);
       const list = await requestJson<{ data: Array<{ jobId: string }> }>(app.baseUrl, '/api/reports', { headers: { Authorization: header } });
       expect(list.body.data.map((job) => job.jobId)).toEqual([waiting]);
-      await generate(waiting, [surabaya]);
+      await generate(waiting);
       expect((await reportOf(header, waiting)).body.data).toMatchObject({ status: 'failed', errorMessage: expect.stringContaining('di luar cakupan') });
 
       // Without a limit again, both come back.
@@ -465,7 +480,7 @@ describe('access control', { timeout: 60_000 }, () => {
 
       // What a report is about decides, not what its maker could see besides.
       const [own] = [await makeReport(header, [kudus])];
-      await generate(own, [kudus]);
+      await generate(own);
       await limitTo(sub, [kudus]);
       expect((await reportOf(header, own)).status).toBe(200);
     });

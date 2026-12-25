@@ -50,6 +50,13 @@ export const workerJobDuration = new Histogram({
   registers: [register]
 });
 
+export const outgoingMailsTotal = new Counter({
+  name: 'petakeu_outgoing_mails_total',
+  help: 'E-mails by outcome: sent, failed, or unknown when the connection broke halfway',
+  labelNames: ['status'],
+  registers: [register]
+});
+
 export const rateLimitedTotal = new Counter({
   name: 'petakeu_rate_limited_total',
   help: 'Requests refused because a limit was reached',
@@ -98,10 +105,10 @@ export const reportsTotal = new Counter({
   registers: [register]
 });
 
-export const alertsSent = new Counter({
-  name: 'petakeu_alerts_sent_total',
-  help: 'Total number of alerts sent',
-  labelNames: ['channel', 'level'],
+export const alertsCreated = new Counter({
+  name: 'petakeu_alerts_created_total',
+  help: 'New fiscal alerts by category',
+  labelNames: ['category'],
   registers: [register]
 });
 

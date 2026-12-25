@@ -3,8 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../server';
 import { getPgPool, shutdownPg } from '../db/postgres';
 import { connectedRedisClient, shutdownRedis } from '../db/redis';
-import { getReportQueue, startReportWorker } from '../jobs/report-worker';
-import { getUploadQueue, startUploadWorker } from '../jobs/upload-worker';
+import { closeQueues, getQueue } from '../jobs/queues';
+import { startReportWorker } from '../jobs/report-worker';
+import { startUploadWorker } from '../jobs/upload-worker';
 import {
   closeIntegrationClients,
   closeServer,
@@ -82,8 +83,8 @@ describe('Empirical Lifecycle & Connection Teardown Challenge', () => {
     const uploadWorker = startUploadWorker();
     const reportWorker = startReportWorker();
 
-    const uploadQueue = getUploadQueue();
-    const reportQueue = getReportQueue();
+    const uploadQueue = getQueue('uploads');
+    const reportQueue = getQueue('reports');
 
     // Verify workers are running and queues are ready
     expect(uploadWorker.isRunning()).toBe(true);
@@ -105,6 +106,7 @@ describe('Empirical Lifecycle & Connection Teardown Challenge', () => {
     await expect(reportWorker.close()).resolves.toBeUndefined();
     await expect(uploadQueue.close()).resolves.toBeUndefined();
     await expect(reportQueue.close()).resolves.toBeUndefined();
+    await expect(closeQueues()).resolves.toBeUndefined();
   });
 
   it('verifies rapid sequential worker start/stop cycles do not leak event listeners or connections', async () => {
@@ -132,8 +134,8 @@ describe('Empirical Lifecycle & Connection Teardown Challenge', () => {
     const redis = await connectedRedisClient();
     const uploadWorker = startUploadWorker();
     const reportWorker = startReportWorker();
-    const uploadQueue = getUploadQueue();
-    const reportQueue = getReportQueue();
+    const uploadQueue = getQueue('uploads');
+    const reportQueue = getQueue('reports');
 
     // Perform operations
     await pool.query('SELECT 1');
@@ -145,8 +147,8 @@ describe('Empirical Lifecycle & Connection Teardown Challenge', () => {
     await closeServer(appServer.server);
     await uploadWorker.close();
     await reportWorker.close();
-    await uploadQueue.close();
-    await reportQueue.close();
+    await Promise.all([uploadQueue.getJobCounts(), reportQueue.getJobCounts()]);
+    await closeQueues();
     await shutdownRedis();
     await shutdownPg();
 

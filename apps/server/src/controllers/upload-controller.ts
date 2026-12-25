@@ -10,7 +10,7 @@ import { uploadsTotal } from "../utils/metrics";
 import { isRole } from "../middleware/auth";
 import { requestParam } from "../utils/request-param";
 import { scopeFilter } from "../utils/revenue-request";
-import { scopeActorFromUser } from "../services/scope-service";
+import { scopeActor } from "../services/scope-service";
 
 import type { ScopeActor } from "../types/approval";
 import type { ConfirmUploadInput, RegionAliasInput, StagedRowPatch } from "../types/upload";
@@ -21,10 +21,6 @@ function actorId(req: Request): string {
 }
 
 /** The caller as region-scope checks see it. */
-function scopeActor(req: Request): ScopeActor {
-  return scopeActorFromUser(req.user);
-}
-
 function bodyObject(req: Request): Record<string, unknown> {
   return req.body && typeof req.body === 'object' && !Array.isArray(req.body)
     ? (req.body as Record<string, unknown>)

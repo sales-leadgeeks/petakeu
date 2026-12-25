@@ -26,7 +26,7 @@ const { query, clientQuery, release, enqueueAlertEvaluation, recordMvRefresh } =
 vi.mock("../db/postgres", () => ({
   getPgPool: () => ({ query, connect: async () => ({ query: clientQuery, release }) }),
 }));
-vi.mock("../jobs/upload-worker", () => ({ uploadQueue: { add: vi.fn() } }));
+vi.mock("../jobs/queues", () => ({ getQueue: () => ({ add: vi.fn() }), putBackIfLost: vi.fn() }));
 vi.mock("../jobs/alert-evaluation-queue", () => ({ enqueueAlertEvaluation }));
 vi.mock("./freshness-service", () => ({ recordMvRefresh }));
 vi.mock("./audit-service", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));

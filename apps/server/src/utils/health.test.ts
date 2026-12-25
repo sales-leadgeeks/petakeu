@@ -2,8 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 import { getPgPool } from '../db/postgres';
 import { connectedRedisClient } from '../db/redis';
-import { getUploadQueue } from '../jobs/upload-worker';
-import { getReportQueue } from '../jobs/report-worker';
+import { getQueue } from '../jobs/queues';
 import { createApp } from '../server';
 import { checkStorageHealth } from '../services/storage-service';
 
@@ -52,24 +51,9 @@ vi.mock('../services/storage-service', () => {
   };
 });
 
-vi.mock('../jobs/upload-worker', () => {
-  const mockQueue = {
-    getJobCounts: vi.fn(),
-  };
-  return {
-    getUploadQueue: () => mockQueue,
-    uploadQueue: { add: vi.fn() },
-  };
-});
-
-vi.mock('../jobs/report-worker', () => {
-  const mockQueue = {
-    getJobCounts: vi.fn(),
-  };
-  return {
-    getReportQueue: () => mockQueue,
-    reportQueue: { add: vi.fn() },
-  };
+vi.mock('../jobs/queues', () => {
+  const queues = { uploads: { getJobCounts: vi.fn() }, reports: { getJobCounts: vi.fn() }, alerts: { getJobCounts: vi.fn() } };
+  return { getQueue: (key: keyof typeof queues) => queues[key], putBackIfLost: vi.fn() };
 });
 
 describe('Health Probes Unit & Integration Tests', () => {
@@ -82,8 +66,8 @@ describe('Health Probes Unit & Integration Tests', () => {
     vi.clearAllMocks();
     mockPgPool = getPgPool() as unknown as MockPool;
     mockRedisClient = connectedRedisClient() as unknown as MockRedis;
-    mockUploadQueue = getUploadQueue() as unknown as MockQueue;
-    mockReportQueue = getReportQueue() as unknown as MockQueue;
+    mockUploadQueue = getQueue('uploads') as unknown as MockQueue;
+    mockReportQueue = getQueue('reports') as unknown as MockQueue;
 
     // Default healthy mock implementations
     mockPgPool.query.mockResolvedValue({

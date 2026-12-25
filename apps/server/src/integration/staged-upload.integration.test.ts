@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getPgPool } from "../db/postgres";
 import { processUpload } from "../jobs/upload-worker";
+import { initStorage, storeUploadObject } from "../services/storage-service";
 import {
   closeIntegrationClients,
   createExcelBuffer,
@@ -35,11 +36,12 @@ describe("staging an upload", () => {
     const workbook = await createExcelBuffer(
       regions.map((region) => [region.code_bps, region.name, "2020-01", "1000", "PAD"])
     );
-    const buffer = workbook.toString("base64");
+    await initStorage();
+    await storeUploadObject(`${uploadId}.uji`, workbook, "x");
     await pool.query(
-      `INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status, created_by)
-       VALUES ($1, 'atomic.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 1, $2, 'queued', 'it')`,
-      [uploadId, `it-${uploadId}`]
+      `INSERT INTO uploads(id, filename, mimetype, size_bytes, hash, status, created_by, storage_path)
+       VALUES ($1, 'atomic.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 1, $2, 'queued', 'it', $3)`,
+      [uploadId, `it-${uploadId}`, `${uploadId}.uji`]
     );
 
     const observed = new Set<string>();
@@ -54,7 +56,7 @@ describe("staging an upload", () => {
         observed.add(`${rows[0].status}:${rows[0].staged}`);
       }
     })();
-    await processUpload({ id: "atomic", data: { uploadId, buffer } } as unknown as Job);
+    await processUpload({ id: "atomic", data: { uploadId } } as unknown as Job);
     staging = false;
     await poller;
 

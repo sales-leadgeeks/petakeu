@@ -3,8 +3,6 @@ import { Router } from "express";
 import { requireAnyRole, requireAuth } from "../../middleware/auth";
 import { exportLimit } from "../../middleware/rate-limit";
 import { reportController } from "../../controllers/report-controller";
-import { assertFiscalPeriodUnlocked } from "../../services/approval-service";
-import { asyncHandler } from "../../utils/async-handler";
 
 /**
  * @swagger
@@ -101,21 +99,13 @@ export const reportRouter = Router();
 
 const canReadReports = requireAnyRole("viewer", "operator", "admin");
 
-const rejectLockedReportPeriod = asyncHandler(async (req, _res, next) => {
-  const period = req.body?.periodTo ?? req.body?.to ?? req.body?.period;
-  if (typeof period === "string") {
-    await assertFiscalPeriodUnlocked(period);
-  }
-  next();
-});
-
 reportRouter.post(
   "/export",
   requireAuth,
   canReadReports,
   exportLimit,
-  rejectLockedReportPeriod,
   reportController.enqueueReport
 );
 reportRouter.get("/", requireAuth, canReadReports, reportController.listReports);
 reportRouter.get("/:id", requireAuth, canReadReports, reportController.getReportById);
+reportRouter.get("/:id/file", requireAuth, canReadReports, reportController.downloadReport);

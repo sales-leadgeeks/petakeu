@@ -8,11 +8,11 @@ import { loadRegionReference } from './services/region-reference-service';
 import { resealTwoFactorSecrets } from './services/two-factor-service';
 import { startUploadWorker } from './jobs/upload-worker';
 import { startReportWorker } from './jobs/report-worker';
-import { startVisualReportWorker } from './jobs/visual-report-worker';
 import { startAlertEvaluationWorker } from './jobs/alert-evaluation-queue';
-import { startMaintenanceCron } from './jobs/maintenance-cron';
-import { startMvRefreshCron } from './jobs/mv-refresh-cron';
-import { startScheduledReportJobs } from './jobs/scheduled-report-cron';
+import { closeQueues } from './jobs/queues';
+import { startRecurringTasks } from './jobs/recurring';
+import { startMailSender } from './services/mail-outbox';
+import { mailUndelivered } from './services/report-delivery-service';
 import { assertAuthConfig, assertProductionConfig, loadEnv } from './config/env';
 import { startTracing, shutdownTracing } from './utils/tracing';
 import { logger } from './utils/logger';
@@ -54,17 +54,11 @@ async function main() {
   // 3. Start background workers
   const uploadWorker = startUploadWorker();
   const reportWorker = startReportWorker();
-  const visualReportWorker = startVisualReportWorker();
   const alertEvaluationWorker = startAlertEvaluationWorker();
-  const scheduledReportJobs = startScheduledReportJobs(env.scheduledReports);
-  logger.info('[petakeu] Background workers started');
+  const mailSender = startMailSender(mailUndelivered);
+  const recurringTasks = startRecurringTasks();
 
-  // 4. Start materialized view refresh cron
-  startMvRefreshCron();
-  startMaintenanceCron();
-  logger.info('[petakeu] MV refresh cron started');
-
-  // 5. Start HTTP server
+  // 4. Start HTTP server
   const app = await createApp();
   const server = app.listen(env.port, (error?: Error) => {
     if (error) {
@@ -80,11 +74,10 @@ async function main() {
   const shutdown = async (signal: string) => {
     logger.info(`[petakeu] Received ${signal}, shutting down gracefully...`);
     server.close(async () => {
-      await uploadWorker.close();
-      await reportWorker.close();
-      await visualReportWorker.close();
-      await alertEvaluationWorker.close();
-      await scheduledReportJobs.close();
+      // Nothing new starts; what is running may finish.
+      await recurringTasks.close();
+      await Promise.all([uploadWorker, reportWorker, alertEvaluationWorker, mailSender].map((worker) => worker.close()));
+      await closeQueues();
       await shutdownPg();
       await shutdownRedis();
       await shutdownTracing();
