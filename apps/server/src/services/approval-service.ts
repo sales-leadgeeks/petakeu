@@ -278,7 +278,8 @@ export async function submitUpload(
   requireActor(actor, 'operator');
   const explicitPeriod = normalizeFiscalPeriod(requestedPeriod, false);
 
-  return inTransaction(async (client) => {
+  let countedAsPublished = false;
+  const submitted = await inTransaction(async (client) => {
     const uploadResult = await client.query(
       `SELECT id::text, status, summary
          FROM uploads
@@ -337,6 +338,13 @@ export async function submitUpload(
         [uploadId, derivedPeriod ? toDatabasePeriod(derivedPeriod) : null]
       );
       workflowId = String(insertResult.rows[0].id);
+      // Without a workflow its figures count as published. Visitors keep them while somebody looks at them after all.
+      const kept = await client.query(
+        `UPDATE payments SET published_gross_amount = COALESCE(gross_amount, amount), published_share_amount = share_amount, published_net_amount = net_amount
+          WHERE upload_id = $1 AND published_gross_amount IS NULL`,
+        [uploadId],
+      );
+      countedAsPublished = Boolean(kept.rowCount);
     }
 
     const updatedResult = await client.query(
@@ -359,6 +367,8 @@ export async function submitUpload(
     await tellAbout(client, 'submitted', workflow, actor);
     return workflow;
   });
+  if (countedAsPublished) await refreshRevenue();
+  return submitted;
 }
 
 export async function reviewWorkflow(

@@ -90,13 +90,16 @@ const DEFAULT_TTL_SECONDS = 300;
 
 /** Answers that this process is working on. */
 const underway = new Map<string, Promise<void>>();
+/** For the answer of another: how often, since the data may change or a query fail meanwhile, and how long. */
+const MOST_WAITS = 3;
+const LONGEST_WAIT_MS = 15_000;
 
 /**
  * Reads through the cache. An answer computed from data that has since changed
  * is stored under the old generation, where nobody looks for it any more. When
  * many ask the same before it is there, one works it out and the others wait.
  */
-export async function getCached<T>(key: string, fetchFn: () => Promise<T>, options: { ttl?: number } = {}, waited = false): Promise<T> {
+export async function getCached<T>(key: string, fetchFn: () => Promise<T>, options: { ttl?: number } = {}, waits = 0): Promise<T> {
   const keyType = cacheKeyType(key);
   // One question for both: the name of the entry depends on the generation.
   const found = await timed('get', keyType, async (client) => {
@@ -113,20 +116,26 @@ export async function getCached<T>(key: string, fetchFn: () => Promise<T>, optio
     }
   }
 
-  const other = found && !waited ? underway.get(found.fullKey) : undefined;
+  const other = found && waits < MOST_WAITS ? underway.get(found.fullKey) : undefined;
   if (other) {
-    await other;
-    return getCached(key, fetchFn, options, true);
+    let timer: NodeJS.Timeout | undefined;
+    const inTime = await Promise.race([other.then(() => true), new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), LONGEST_WAIT_MS); })]);
+    clearTimeout(timer);
+    return getCached(key, fetchFn, options, inTime ? waits + 1 : MOST_WAITS);
   }
 
   cacheMisses.inc({ cache_type: 'redis' });
   // Without Redis nobody can tell whether the data has changed since, so everyone asks for themselves.
   if (!found) return fetchFn();
+  const { fullKey } = found;
   const answer = fetchFn();
-  const stored = answer.then(async (data) => {
-    await timed('set_ex', keyType, (client) => client.setEx(found.fullKey, options.ttl ?? DEFAULT_TTL_SECONDS, JSON.stringify(data)));
-  }).catch(() => undefined).finally(() => underway.delete(found.fullKey));
-  underway.set(found.fullKey, stored);
+  const stored: Promise<void> = answer
+    .then((data) => timed('set_ex', keyType, (client) => client.setEx(fullKey, options.ttl ?? DEFAULT_TTL_SECONDS, JSON.stringify(data))))
+    .then(() => undefined, () => undefined)
+    .finally(() => {
+      if (underway.get(fullKey) === stored) underway.delete(fullKey);
+    });
+  underway.set(fullKey, stored);
   await stored;
   return answer;
 }

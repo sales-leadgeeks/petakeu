@@ -28,8 +28,14 @@ async function renewIndexes(client: PoolClient): Promise<void> {
   );
   if (!outdated) return;
   console.log('[migrate] This system sorts text in another way than the one before: making all indexes anew');
-  await client.query(`REINDEX DATABASE ${name}`);
-  await client.query(`ALTER DATABASE ${name} REFRESH COLLATION VERSION`);
+  const commands = [`REINDEX DATABASE ${name}`, `ALTER DATABASE ${name} REFRESH COLLATION VERSION`];
+  try {
+    for (const command of commands) await client.query(command);
+  } catch (error) {
+    // Only the owner of a database may. It worked with these indexes until now, so it can wait for a person.
+    if ((error as { code?: string }).code !== '42501') throw error;
+    console.warn(`[migrate] WARNING: this account may not do that. Until the owner of the database runs "${commands.join('; ')}", some rows may not be found`);
+  }
 }
 
 export async function runMigrations(): Promise<void> {

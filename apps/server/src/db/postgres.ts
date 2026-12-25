@@ -55,6 +55,8 @@ export function getPgPool(): Pool {
     const config: PoolConfig = {
       // Compiling a query first pays off when it runs for seconds. Ours take milliseconds, and compiling one took 60.
       options: '-c jit=off',
+      // When all connections are in use for this long, the request ends with 503 instead of waiting for good.
+      connectionTimeoutMillis: 15_000,
       connectionString: process.env.DATABASE_URL,
       ssl: process.env.PGSSLMODE === "require" ? { rejectUnauthorized: false } : undefined
     };

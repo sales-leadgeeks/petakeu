@@ -84,19 +84,24 @@ describe('getCached', () => {
       if (calls === 1) throw new Error('the database is away');
       return calls;
     };
-    const [first, second] = await Promise.allSettled([getCached('geo:fails', failsFirst), getCached('geo:fails', failsFirst)]);
-    expect([first.status, second.status]).toEqual(['rejected', 'fulfilled']);
+    const [first, ...others] = await Promise.allSettled(Array.from({ length: 5 }, () => getCached('geo:fails', failsFirst)));
+    expect([first.status, ...others.map(({ status }) => status)]).toEqual(['rejected', 'fulfilled', 'fulfilled', 'fulfilled', 'fulfilled']);
+    // One of them, not all at once on a database that is in trouble already.
+    expect(calls).toBe(2);
 
     let finish!: (value: string) => void;
     const before = getCached('geo:changes', () => new Promise<string>((resolve) => { finish = resolve; }));
     await vi.waitFor(() => expect(finish).toBeDefined());
-    const waiting = getCached('geo:changes', async () => 'after the change');
+    const compute = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return 'after the change';
+    });
+    const waiting = Array.from({ length: 5 }, () => getCached('geo:changes', compute));
     await invalidateCaches();
-    const later = getCached('geo:changes', async () => 'asked after the change');
-    expect(await later).toBe('asked after the change');
     finish('before the change');
     expect(await before).toBe('before the change');
-    expect(await waiting).toBe('asked after the change');
+    expect(await Promise.all(waiting)).toEqual(Array.from({ length: 5 }, () => 'after the change'));
+    expect(compute).toHaveBeenCalledOnce();
   });
 
   it('answers from the source while Redis is away', async () => {

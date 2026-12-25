@@ -4,6 +4,7 @@ import { getPgPool } from '../db/postgres';
 import { invalidateCaches } from '../db/redis';
 import { logger } from '../utils/logger';
 import { percentChange, percentOf, subtractAmounts, sumAmounts, toAmount } from '../utils/money';
+import { oneByOne } from '../utils/one-by-one';
 
 import { recordMvRefresh } from './freshness-service';
 
@@ -389,7 +390,7 @@ export function filterKey(filter: RevenueFilter): string {
  * Call after any change to payments or to what is published. The view is
  * refreshed before the caches are dropped, so no reader can cache old figures.
  */
-export async function refreshRevenue(): Promise<boolean> {
+export const refreshRevenue = oneByOne(async (): Promise<boolean> => {
   let refreshed = true;
   try {
     // Read before: what is published by now is surely in the refreshed figures.
@@ -403,14 +404,14 @@ export async function refreshRevenue(): Promise<boolean> {
   }
   await invalidateCaches();
   return refreshed;
-}
+});
 
 /** Call after a change to targets alone. */
-export async function refreshTargets(): Promise<void> {
+export const refreshTargets = oneByOne(async (): Promise<void> => {
   try {
     await getPgPool().query('SELECT refresh_monthly_figures()');
   } catch (error) {
     logger.error({ err: error }, '[revenue] Refresh of the targets failed; the next scheduled refresh retries');
   }
   await invalidateCaches();
-}
+});

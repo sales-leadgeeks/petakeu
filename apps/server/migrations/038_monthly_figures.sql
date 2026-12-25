@@ -42,8 +42,12 @@ CREATE INDEX IF NOT EXISTS payments_warnings_idx ON payments(period, region_id)
  WHERE jsonb_typeof(meta->'validationWarnings') = 'array' AND meta->'validationWarnings' <> '[]'::jsonb;
 
 -- Enough after a change to targets, which mv_payments_with_cut does not hold.
+--
+-- One refresh at a time, and the lock is a statement of its own: REFRESH decides which figures it
+-- sees before it waits for another one, and would put those from before the other one back.
 CREATE OR REPLACE FUNCTION refresh_monthly_figures() RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('petakeu:refresh-figures'));
   REFRESH MATERIALIZED VIEW CONCURRENTLY mv_monthly_figures;
 END;
 $$;
@@ -51,6 +55,7 @@ $$;
 -- Both in one transaction, so that nobody reads types and sums that do not belong together.
 CREATE OR REPLACE FUNCTION refresh_mv_payments_with_cut() RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('petakeu:refresh-figures'));
   REFRESH MATERIALIZED VIEW CONCURRENTLY mv_payments_with_cut;
   PERFORM refresh_monthly_figures();
 END;

@@ -2,7 +2,7 @@ import { getPgPool } from '../db/postgres';
 import { AppError } from '../utils/app-error';
 
 import { hasDemoData } from './freshness-service';
-import { SqlParams, monthlyTargetSql, regionConditionSql, typedRevenueSql, type RevenueFilter } from './revenue-read-model';
+import { SqlParams, regionConditionSql, typedRevenueSql, type RevenueFilter } from './revenue-read-model';
 import { assertRequestedRegions, regionScopePredicate } from './scope-service';
 
 import type { FiguresQuery, IntegrationPeriod, IntegrationRegion, IntegrationRevenue, IntegrationRevenueType, IntegrationTargets } from '../types/integration';
@@ -83,14 +83,13 @@ export async function readRevenue(scope: UserScope, query: FiguresQuery): Promis
 export async function readTargets(scope: UserScope, query: FiguresQuery): Promise<IntegrationTargets> {
   const filter = await filterOf(scope, query);
   const params = new SqlParams();
-  const month = [{ from: query.period, to: query.period }];
   const types = filter.revenueTypes ? `AND t.revenue_type = ANY(${params.add(filter.revenueTypes)}::text[])` : '';
   const { rows } = await getPgPool().query<IntegrationTargets['regions'][number]>(
-    `SELECT ${PLACE}, total.target::text AS target,
-            COALESCE((SELECT json_agg(json_build_object('type', t.revenue_type, 'target', t.public_target::text) ORDER BY t.revenue_type)
-                        FROM target_facts t WHERE t.region_id = r.id AND t.period = ${params.month(query.period)} AND t.public_target IS NOT NULL ${types}), '[]') AS "byType"
+    `SELECT ${PLACE}, targets.total::text AS target, COALESCE(targets.each, '[]') AS "byType"
        FROM regions r LEFT JOIN regions p ON p.id = r.parent_id
-       LEFT JOIN ${monthlyTargetSql(params, filter, month)} total ON total.region_id = r.id
+      CROSS JOIN LATERAL (
+        SELECT SUM(t.public_target) AS total, json_agg(json_build_object('type', t.revenue_type, 'target', t.public_target::text) ORDER BY t.revenue_type) AS each
+          FROM target_facts t WHERE t.region_id = r.id AND t.period = ${params.month(query.period)} AND t.public_target IS NOT NULL ${types}) targets
       WHERE ${regionConditionSql(params, filter)}
       ORDER BY r.code_bps`,
     params.values,

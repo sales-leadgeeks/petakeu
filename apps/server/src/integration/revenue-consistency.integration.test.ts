@@ -378,4 +378,15 @@ describe("revenue figures", () => {
     await (await import("../services/revenue-read-model")).refreshRevenue();
     expect(await geoService.listPeriods({ publishedOnly: true })).toEqual(["2024-05"]);
   });
+
+  it("stay visible when an upload from before the approval workflow is submitted after all", async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    await resetRevenue();
+    const uploadId = await importRows([HEADER, ["3319", "Kab. Kudus", PERIOD, "PKB", 1000, "", "", "PAD"]]);
+    await getPgPool().query("DELETE FROM approval_workflows");
+    await submitUpload(uploadId, { ...operator, role: "operator" });
+    const [all] = await fetchRegionWindows({ regionIds: [await regionId("3319")] }, { month: { from: PERIOD, to: PERIOD } });
+    const [visitors] = await fetchRegionWindows({ regionIds: [await regionId("3319")], publishedOnly: true }, { month: { from: PERIOD, to: PERIOD } });
+    expect([all.windows.month.isPublished, visitors.windows.month.gross]).toEqual([false, "1000.00"]);
+  });
 });

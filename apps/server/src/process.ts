@@ -5,11 +5,12 @@ import { startReportWorker } from './jobs/report-worker';
 import { startUploadWorker } from './jobs/upload-worker';
 import { pendingMigrations, runMigrations } from './db/migrate';
 import { shutdownPg } from './db/postgres';
-import { invalidateCaches, shutdownRedis } from './db/redis';
+import { shutdownRedis } from './db/redis';
 import { createApp, createHealthApp } from './server';
 import { startMailSender } from './services/mail-outbox';
 import { loadRegionReference } from './services/region-reference-service';
 import { mailUndelivered } from './services/report-delivery-service';
+import { refreshRevenue } from './services/revenue-read-model';
 import { initStorage } from './services/storage-service';
 import { resealTwoFactorSecrets } from './services/two-factor-service';
 import { resealWebhookSecrets, startWebhookSender } from './services/webhook-service';
@@ -37,8 +38,8 @@ async function prepare(env: EnvConfig): Promise<void> {
     const resealed = { twoFactor: await resealTwoFactorSecrets(), webhooks: await resealWebhookSecrets() };
     logger.info(resealed, 'Stored secrets moved to the new AUTH_SECRET');
   }
-  // The previous version may have cached answers in another shape.
-  await invalidateCaches();
+  // The previous version may have cached answers in another shape, or changed what it does not add up itself.
+  await refreshRevenue();
   await initStorage();
   logger.info('[petakeu] Database and storage are ready');
 }
