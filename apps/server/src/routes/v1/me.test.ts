@@ -81,6 +81,7 @@ describe("GET /api/me", () => {
         email: "op@contoh.go.id",
         name: "Operator Jatim",
         role: "operator",
+        signInThrough: null,
         scope: { unrestricted: false, regionIds: [JATIM], regions: [{ regionId: JATIM, name: "Jawa Timur", level: 1 }] },
       },
     });

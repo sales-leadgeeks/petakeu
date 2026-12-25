@@ -1027,7 +1027,8 @@
         "is": "null|object",
         "keys": {
          "decidesAccess": "boolean",
-         "label": "string"
+         "label": "string",
+         "passwords": "boolean"
         }
        }
       }
@@ -1414,6 +1415,7 @@
        "email": "string",
        "name": "string",
        "role": "string",
+       "signInThrough": "null",
        "scope": {
         "is": "object",
         "keys": {

@@ -925,6 +925,7 @@ const handleGetMe: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) 
         email: actor.email,
         name: actor.name,
         role: actor.role,
+        signInThrough: null,
         scope: { unrestricted: scope.unrestricted, regionIds: [...scope.regionIds], regions: assigned.map(mockRegionRef) }
       }
     })

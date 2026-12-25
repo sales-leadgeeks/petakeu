@@ -6,6 +6,7 @@ import {
   createInviteLink,
   createResetLink,
   normaliseEmail,
+  onlyThroughProvider,
   sendInvite,
   sendResetLink,
 } from './account-service';
@@ -209,6 +210,8 @@ export async function setUserRegions(
 export async function resetUserPassword(userId: string, actorId: string): Promise<LinkDelivery & { email: string }> {
   const user = await getUser(userId);
   if (user.disabled) throw new AppError('Aktifkan akun ini terlebih dahulu', 409);
+  const provider = await onlyThroughProvider(user.id);
+  if (provider) throw new AppError(`Akun ini masuk lewat ${provider}, jadi kata sandi di Petakeu tidak berlaku untuknya`, 409, { code: 'SSO_ONLY' });
   const link = await inTransaction((client) => createResetLink(client, user.id, actorId));
   return { ...delivery(await sendResetLink(user, link), link), email: normaliseEmail(user.email) };
 }

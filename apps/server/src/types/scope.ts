@@ -19,5 +19,7 @@ export interface MeResponse {
   email: string;
   name: string;
   role: string;
+  /** Name of the identity provider when this account has no other way in, so that a password does not count. */
+  signInThrough: string | null;
   scope: Omit<UserScope, 'provinceIds'> & { regions: ScopeRegion[] };
 }

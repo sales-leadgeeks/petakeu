@@ -10,7 +10,7 @@ import { takeInviteFor } from './account-service';
 import { logAudit } from './audit-service';
 import { sendMail } from './mailer';
 import { displayName, isAllowedDomain, provedSecondFactor, provenEmail, regionCodesFrom, roleFrom } from './oidc-claims';
-import { readPurposeToken, signPurposeToken } from './session-service';
+import { endAllSessions, readPurposeToken, signPurposeToken } from './session-service';
 import { continueSignIn } from './two-factor-service';
 import { changeAccess, getUser, replaceRegions } from './user-service';
 
@@ -143,7 +143,9 @@ async function resolveAccount(db: PoolClient, config: OidcConfig, issuer: string
   }
   if (!userId) {
     const invite = await takeInviteFor(db, email);
-    const role = roleFrom(claims, config) ?? invite?.role ?? config.defaultRole;
+    // Where the provider decides roles it decides them alone: an invitation would count for this one time only.
+    const fromProvider = roleFrom(claims, config);
+    const role = fromProvider === undefined ? (invite?.role ?? config.defaultRole) : fromProvider;
     if (!role) throw refused('Akun Anda belum diberi akses ke Petakeu. Hubungi admin', 'SSO_NO_ROLE');
     const inserted = await db.query<{ id: string }>(
       `INSERT INTO users (email, name, role, created_by) VALUES ($1, $2, $3, $4) RETURNING id::text AS id`,
@@ -167,12 +169,15 @@ async function regionIdsOf(db: PoolClient, codes: string[] | 'all'): Promise<str
 /** Applies role and regions where the provider decides them. Returns null when nothing changed. */
 async function applyAccess(db: PoolClient, config: OidcConfig, claims: Claims, userId: string) {
   const before = await getUser(userId, db);
-  const wanted = roleFrom(claims, config);
-  if (wanted === null) throw refused('Akun Anda belum diberi akses ke Petakeu. Hubungi admin', 'SSO_NO_ROLE');
+  const fromProvider = roleFrom(claims, config);
+  const noRole = () => refused('Akun Anda belum diberi akses ke Petakeu. Hubungi admin', 'SSO_NO_ROLE');
+  if (fromProvider === null && before.role !== 'admin') throw noRole();
+  const wanted = fromProvider === null ? 'viewer' : fromProvider;
   let keptLastAdmin = false;
   if (wanted && wanted !== before.role) {
-    // The provider may not leave Petakeu without an administrator.
+    // The provider may not leave Petakeu without an administrator, neither by another role nor by none.
     keptLastAdmin = !(await changeAccess(db, before, { role: wanted, disabled: before.disabled }));
+    if (fromProvider === null && !keptLastAdmin) throw noRole();
   }
   const codes = regionCodesFrom(claims, config);
   const role = keptLastAdmin ? before.role : (wanted ?? before.role);
@@ -197,6 +202,8 @@ export async function finishOidc(query: string, flowToken: string | null, info: 
     const account = await resolveAccount(db, config, issuer, claims);
     const { rows } = await db.query<{ disabled: boolean }>('SELECT disabled_at IS NOT NULL AS disabled FROM users WHERE id = $1', [account.userId]);
     if (rows[0]?.disabled) return { ...account, disabled: true as const };
+    // Sessions that began with a password would go on for weeks without the provider.
+    if (account.linked && !config.allowPasswords) await endAllSessions(db, account.userId);
     const access = await applyAccess(db, config, claims, account.userId);
     const result = await continueSignIn(db, account.userId, info, {
       secondFactorShown: provedSecondFactor(claims, config),
@@ -223,7 +230,7 @@ export async function finishOidc(query: string, flowToken: string | null, info: 
       subject: 'Akun Anda terhubung dengan akun instansi',
       paragraphs: [
         `Halo ${name},`,
-        `Mulai sekarang Anda dapat masuk ke Petakeu dengan ${config.label}. Kata sandi Petakeu Anda tetap berlaku.`,
+        `Mulai sekarang Anda masuk ke Petakeu dengan ${config.label}. ${config.allowPasswords ? 'Kata sandi Petakeu Anda tetap berlaku.' : 'Kata sandi Petakeu Anda tidak berlaku lagi, dan sesi di perangkat lain diakhiri.'}`,
         'Jika bukan Anda yang melakukannya, segera hubungi admin Petakeu.',
       ],
     });

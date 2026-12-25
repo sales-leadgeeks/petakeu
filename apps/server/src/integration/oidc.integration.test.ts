@@ -3,8 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { adminLink } from '../cli/create-admin';
 import { getPgPool } from '../db/postgres';
 import { createApp } from '../server';
+import { requestPasswordReset } from '../services/account-service';
 import { setMailTransportForTests } from '../services/mailer';
-import { Browser, PASSWORD, acceptLink } from '../test-utils/browser';
+import { Browser, PASSWORD, acceptLink, tokenIn } from '../test-utils/browser';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure } from '../test-utils/integration';
 import { OIDC_CLIENT, startOidcProvider } from '../test-utils/oidc-provider';
 import { totpCode, totpStep } from '../utils/totp';
@@ -216,6 +217,13 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     const { browser: admin } = await acceptLink(app.baseUrl, (await adminLink(`admin@${DOMAIN}`, 'Admin')).link, 'Admin');
     const { rows } = await getPgPool().query<{ id: string }>("SELECT id::text AS id FROM regions WHERE code_bps = '3273'");
     await admin.send('POST', '/users/invites', { email: `ani@${DOMAIN}`, name: 'Ani', role: 'operator', regionIds: [rows[0].id] });
+    // Where the provider decides roles, an invitation cannot stand in for one.
+    vi.stubEnv('OIDC_ROLE_CLAIM', 'groups');
+    vi.stubEnv('OIDC_ROLE_MAP', '{"petakeu-op":"operator"}');
+    vi.stubEnv('OIDC_DEFAULT_ROLE', '');
+    expect((await signIn('ani')).answer).toMatchObject({ status: 403, body: { details: { code: 'SSO_NO_ROLE' } } });
+    vi.stubEnv('OIDC_ROLE_CLAIM', '');
+    vi.stubEnv('OIDC_ROLE_MAP', '');
     expect((await signIn('ani')).answer.body.data?.user).toMatchObject({ role: 'operator' });
     expect((await accountOf(`ani@${DOMAIN}`)).codes).toEqual(['3273']);
     expect((await admin.send('GET', '/users/invites')).body.data).toEqual([]);
@@ -243,6 +251,8 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     expect((await accountOf(email)).role).toBe('admin');
     expect((await browser.send('GET', '/users')).status).toBe(200);
 
+    // Somebody else has to be left to run Petakeu.
+    await acceptLink(app.baseUrl, (await adminLink(`kedua@${DOMAIN}`, 'Kedua')).link, 'Kedua');
     people.set('ani', ani({ groups: ['staf'], wilayah: '*' }));
     expect((await signIn('ani')).answer).toMatchObject({ status: 403, body: { details: { code: 'SSO_NO_ROLE' } } });
   });
@@ -254,9 +264,16 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     vi.stubEnv('OIDC_ROLE_MAP', '{"petakeu-admin":"admin"}');
     const others = await pool.query<{ id: string }>("UPDATE users SET disabled_at = NOW() WHERE role = 'admin' AND disabled_at IS NULL AND id <> $1 RETURNING id", [id]);
     try {
-      expect((await signIn('ani')).answer.body.data?.user).toMatchObject({ role: 'admin' });
+      // Neither with a lower role nor with none at all.
+      for (const role of ['viewer', '']) {
+        vi.stubEnv('OIDC_DEFAULT_ROLE', role);
+        expect((await signIn('ani')).answer.body.data?.user).toMatchObject({ role: 'admin' });
+      }
       expect(await auditEvents(id)).toContain('auth.sso_access_changed');
       await acceptLink(app.baseUrl, (await adminLink(`kedua@${DOMAIN}`, 'Kedua')).link, 'Kedua');
+      expect((await signIn('ani')).answer).toMatchObject({ status: 403, body: { details: { code: 'SSO_NO_ROLE' } } });
+      expect((await accountOf(`ani@${DOMAIN}`)).role).toBe('admin');
+      vi.stubEnv('OIDC_DEFAULT_ROLE', 'viewer');
       expect((await signIn('ani')).answer.body.data?.user).toMatchObject({ role: 'viewer' });
     } finally {
       await pool.query('UPDATE users SET disabled_at = NULL WHERE id = ANY($1::uuid[])', [others.rows.map((row) => row.id)]);
@@ -301,8 +318,12 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
 
   it('is the only way for whoever has come through it, so that the provider decides', async () => {
     const { browser } = await acceptLink(app.baseUrl, (await adminLink(`ani@${DOMAIN}`, 'Ani')).link, 'Ani');
-    await signIn('ani');
-    expect((await browser.send('GET', '/users')).body.data).toEqual(expect.arrayContaining([expect.objectContaining({ email: `ani@${DOMAIN}`, sso: true })]));
+    const { browser: connected } = await signIn('ani');
+    // Sessions that began with the password end, and nothing starts one without the provider.
+    expect((await browser.send('GET', '/me')).status).toBe(401);
+    expect((await connected.send('GET', '/me')).body.data).toMatchObject({ signInThrough: 'SSO Pemprov' });
+    expect((await connected.send('POST', '/auth/change-password', { currentPassword: PASSWORD, newPassword: 'trombon senja lumut' })).body.details?.code).toBe('SSO_ONLY');
+    expect((await connected.send('GET', '/users')).body.data).toEqual(expect.arrayContaining([expect.objectContaining({ email: `ani@${DOMAIN}`, sso: true })]));
     const byPassword = (password = PASSWORD) => new Browser(app.baseUrl).login(`ani@${DOMAIN}`, password);
     expect(await byPassword()).toMatchObject({ status: 403, body: { error: 'Akun Anda terhubung dengan SSO Pemprov. Masuk lewat tombol itu', details: { code: 'SSO_ONLY' } } });
     // Only to whoever knows the password: others learn nothing about the account.
@@ -313,5 +334,26 @@ describe('sign-in through an identity provider', { timeout: 30_000 }, () => {
     vi.stubEnv('OIDC_ALLOW_PASSWORDS', '');
     vi.stubEnv('OIDC_ISSUER_URL', '');
     expect((await byPassword()).status).toBe(200);
+    // Or for one administrator, on the server itself.
+    vi.stubEnv('OIDC_ISSUER_URL', provider.issuer);
+    expect((await byPassword()).status).toBe(403);
+    const { link, disconnected } = await adminLink(`ani@${DOMAIN}`, 'Ani');
+    expect(disconnected).toBe(true);
+    await new Browser(app.baseUrl).send('POST', '/auth/reset-password', { token: tokenIn(link), password: 'trombon senja lumut' });
+    expect((await byPassword('trombon senja lumut')).status).toBe(200);
+  });
+
+  it('offers no password link to whoever does not need one', async () => {
+    const { browser: admin } = await acceptLink(app.baseUrl, (await adminLink(`admin@${DOMAIN}`, 'Admin')).link, 'Admin');
+    await acceptLink(app.baseUrl, (await adminLink(`ani@${DOMAIN}`, 'Ani')).link, 'Ani');
+    await signIn('ani');
+    const { rows } = await getPgPool().query<{ id: string }>('SELECT id::text FROM users WHERE email = $1', [`ani@${DOMAIN}`]);
+    expect(await admin.send('POST', `/users/${rows[0].id}/reset-password`)).toMatchObject({ status: 409, body: { details: { code: 'SSO_ONLY' } } });
+    expect((await admin.send('GET', '/auth/options')).body.data).toMatchObject({ sso: { passwords: false } });
+    mails = [];
+    vi.stubEnv('SMTP_HOST', 'smtp.invalid');
+    await requestPasswordReset(`ani@${DOMAIN}`, {});
+    vi.stubEnv('SMTP_HOST', '');
+    expect(mails.map((mail) => [mail.subject, /SSO Pemprov/.test(String(mail.text)), /reset-password/.test(String(mail.text))])).toEqual([[expect.stringContaining('Cara masuk ke Petakeu'), true, false]]);
   });
 });

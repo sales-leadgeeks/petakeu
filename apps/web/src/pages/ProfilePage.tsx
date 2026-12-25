@@ -86,6 +86,17 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 function PasswordCard() {
+  const me = useMe();
+  if (!me.data?.signInThrough) return <OwnPasswordCard />;
+  return (
+    <section className={cardClass} aria-labelledby="profile-password">
+      <h2 id="profile-password" className={headingClass}>Kata sandi</h2>
+      <p className="text-sm text-slate-600 dark:text-slate-400">Anda masuk lewat {me.data.signInThrough}. Kata sandinya diatur di sana, bukan di Petakeu.</p>
+    </section>
+  );
+}
+
+function OwnPasswordCard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { addToast } = useToast();

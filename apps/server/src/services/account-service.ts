@@ -93,15 +93,13 @@ async function lockVerified(client: Queryable, account: AccountRow): Promise<voi
 /**
  * People who come through the provider come through it always. Otherwise someone whom the provider has let go, or
  * lowered, would go on with their password here. An account that was never connected keeps its password, for the day
- * on which the provider does not answer.
+ * on which the provider does not answer. Returns the provider's name, or null when a password counts.
  */
-async function assertPasswordStillCounts(account: AccountRow, info: ClientInfo): Promise<void> {
+export async function onlyThroughProvider(userId: string): Promise<string | null> {
   const sso = loadOidcConfig();
-  if (!sso || sso.allowPasswords) return;
-  const { rowCount } = await getPgPool().query('SELECT 1 FROM user_identities WHERE user_id = $1 LIMIT 1', [account.id]);
-  if (!rowCount) return;
-  await auditAuth('login_refused', account.id, info, { reason: 'sso_only' });
-  throw new AppError(`Akun Anda terhubung dengan ${sso.label}. Masuk lewat tombol itu`, 403, { code: 'SSO_ONLY' });
+  if (!sso || sso.allowPasswords) return null;
+  const { rowCount } = await getPgPool().query('SELECT 1 FROM user_identities WHERE user_id::text = $1 LIMIT 1', [userId]);
+  return rowCount ? sso.label : null;
 }
 
 export async function login(emailInput: string, password: string, info: ClientInfo, devices: DeviceReader = NO_DEVICE): Promise<SignInResult> {
@@ -113,7 +111,11 @@ export async function login(emailInput: string, password: string, info: ClientIn
     await auditAuth('login_refused', account.id, info, { reason: 'disabled' });
     throw new AppError('Akun Anda dinonaktifkan. Hubungi admin', 403, { code: 'ACCOUNT_DISABLED' });
   }
-  await assertPasswordStillCounts(account, info);
+  const provider = await onlyThroughProvider(account.id);
+  if (provider) {
+    await auditAuth('login_refused', account.id, info, { reason: 'sso_only' });
+    throw new AppError(`Akun Anda terhubung dengan ${provider}. Masuk lewat tombol itu`, 403, { code: 'SSO_ONLY' });
+  }
   const stronger = account.password_hash && needsRehash(account.password_hash) ? await hashPassword(password) : null;
   const result = await inTransaction(async (client) => {
     await lockVerified(client, account);
@@ -200,6 +202,16 @@ export async function requestPasswordReset(emailInput: string, info: ClientInfo,
   );
   const account = rows[0];
   if (!account || !isMailConfigured()) return;
+  const provider = await onlyThroughProvider(account.id);
+  if (provider) {
+    await sendMail({
+      to: account.email,
+      subject: 'Cara masuk ke Petakeu',
+      paragraphs: [`Halo ${account.name},`, `Seseorang meminta tautan kata sandi untuk akun Anda. Akun ini masuk lewat ${provider}; kata sandinya diatur di sana, bukan di Petakeu.`],
+      link: { label: 'Buka halaman masuk', url: `${loadEnv().appPublicUrl}/login` },
+    });
+    return;
+  }
   const link = await inTransaction(async (client) => {
     const { rows: [now] } = await client.query<{ password_changed_at: Date | null }>('SELECT password_changed_at FROM users WHERE id = $1 FOR UPDATE', [account.id]);
     // Asked several times at once, and one of the links has been used by now.
@@ -275,6 +287,8 @@ export async function changePassword(
   newPassword: string,
   info: ClientInfo,
 ): Promise<IssuedSession> {
+  const provider = await onlyThroughProvider(user.id);
+  if (provider) throw new AppError(`Akun Anda masuk lewat ${provider}. Ubah kata sandinya di sana`, 409, { code: 'SSO_ONLY' });
   const account = await checkPassword(user.email, currentPassword, info, () => sessionKey(user.sessionId)).catch(asWrongCurrent);
   if (currentPassword === newPassword) {
     throw new AppError('Kata sandi baru harus berbeda dari yang lama', 422, { code: 'WEAK_PASSWORD' });
@@ -416,6 +430,6 @@ export function authOptions(): AuthOptions {
   const sso = loadOidcConfig();
   return {
     passwordResetByEmail: isMailConfigured(),
-    sso: sso && { label: sso.label, decidesAccess: Boolean(sso.roleClaim || sso.regionClaim) },
+    sso: sso && { label: sso.label, decidesAccess: Boolean(sso.roleClaim || sso.regionClaim), passwords: sso.allowPasswords },
   };
 }

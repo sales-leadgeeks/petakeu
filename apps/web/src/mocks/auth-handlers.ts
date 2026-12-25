@@ -34,7 +34,7 @@ const weak = (password: string) => (password.length < 12 ? fail(422, "Kata sandi
 const INVITED = { sub: "invited-demo", role: "operator" as const, email: "undangan@contoh.go.id", name: "Rina Wulandari" };
 
 export const authHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
-  http.get(`${prefix}/auth/options`, () => HttpResponse.json({ data: { passwordResetByEmail: true, sso: { label: "SSO Pemprov Contoh", decidesAccess: false } } })),
+  http.get(`${prefix}/auth/options`, () => HttpResponse.json({ data: { passwordResetByEmail: true, sso: { label: "SSO Pemprov Contoh", decidesAccess: false, passwords: false } } })),
   http.post(`${prefix}/auth/refresh`, () =>
     window.sessionStorage.getItem("petakeu.mock-fail") === "session"
       ? HttpResponse.json({ error: "Terjadi kesalahan pada server" }, { status: 503 })

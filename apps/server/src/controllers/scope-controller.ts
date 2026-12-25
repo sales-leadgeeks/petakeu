@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 
+import { onlyThroughProvider } from '../services/account-service';
 import { scopeActorFromUser, scopeService } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 
@@ -15,6 +16,7 @@ const getMe = asyncHandler(async (req: Request, res: Response) => {
     email: req.user?.email ?? '',
     name: req.user?.name ?? '',
     role: actor.role,
+    signInThrough: await onlyThroughProvider(actor.id),
     scope: { unrestricted: scope.unrestricted, regionIds: scope.regionIds, regions },
   };
   res.json({ data });

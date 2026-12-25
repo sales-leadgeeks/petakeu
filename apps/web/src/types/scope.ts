@@ -11,6 +11,8 @@ export interface MeResponse {
   email: string;
   name: string;
   role: string;
+  /** Name of the identity provider when this account has no other way in, so that a password does not count. */
+  signInThrough: string | null;
   scope: {
     /** True for admins and for users without any scope rows. */
     unrestricted: boolean;

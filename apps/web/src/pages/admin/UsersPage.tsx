@@ -290,6 +290,7 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
   const resetTwoFactor = useUserMutation(() => apiClient.resetUserTwoFactor(user.id));
   const options = useQuery({ queryKey: ["auth-options"], queryFn: apiClient.getAuthOptions, staleTime: Infinity });
   const ownAccount = user.id === me?.id;
+  const passwordCounts = !user.sso || !options.data?.sso || options.data.sso.passwords;
   const regionsMissing = role !== "admin" && access !== null && access.length === 0;
   const failure = save.error ?? setDisabled.error ?? reset.error ?? endSessions.error ?? resetTwoFactor.error;
 
@@ -324,7 +325,7 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
         <div className="space-y-2 border-t border-slate-200 pt-5 dark:border-slate-700">
           <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">Akun</h3>
           <div className="flex flex-wrap gap-2">
-            {!ownAccount && <button type="button" disabled={reset.isPending || user.disabled} onClick={() => reset.mutate(undefined, { onSuccess: (delivery) => onLink(delivery, user.email, "Tautan kata sandi") })} className={smallButtonClass}>
+            {!ownAccount && passwordCounts && <button type="button" disabled={reset.isPending || user.disabled} onClick={() => reset.mutate(undefined, { onSuccess: (delivery) => onLink(delivery, user.email, "Tautan kata sandi") })} className={smallButtonClass}>
               Atur ulang kata sandi
             </button>}
             <button type="button" disabled={user.activeSessions === 0} onClick={() => setConfirming("sessions")} className={smallButtonClass}>

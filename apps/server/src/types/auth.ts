@@ -76,6 +76,6 @@ export interface InvitePreview {
 export interface AuthOptions {
   /** False when no mail server is configured: only an admin can reset a password. */
   passwordResetByEmail: boolean;
-  /** Sign-in through the agency's identity provider. `decidesAccess`: roles or regions come from there. */
-  sso: { label: string; decidesAccess: boolean } | null;
+  /** Sign-in through the agency's identity provider. `decidesAccess`: roles or regions come from there. `passwords`: accounts connected to it may use one here as well. */
+  sso: { label: string; decidesAccess: boolean; passwords: boolean } | null;
 }
