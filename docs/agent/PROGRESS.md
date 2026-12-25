@@ -95,8 +95,8 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
-| 6.1 | Tests | todo | | |
-| 6.2 | Performance | todo | | |
+| 6.1 | Tests | done | `5d98c7c`, `37bd4af`, `3124cbc`, `028967f` | coverage floors in CI (server 94% of lines, web 81%); mocks are compared with recorded answers of the server; 36 pictures of the main pages; services that go away and come back in `pnpm test:processes` |
+| 6.2 | Performance | done | `426efe6`, `bc69866`, `76d63f7`, `7d9d13d`, `3287391` | [Performance](../performance.md): ranking 143 ms and matrix 86 ms at p95 with 50 people, five years, two processors; map 11 ms cached and 69 ms not; first paint 1.75 s on slow 4G; 203 kB of scripts. A test compares the sums made beforehand with those made for the question |
 | 6.3 | Security review | todo | | |
 | 6.4 | Docs match reality | todo | | |
 
@@ -153,6 +153,9 @@ Choices made where the mission left room. Newest last.
 | 2026-12-25 | PostgreSQL, Caddy and restic come from images of our own | The PostGIS image stays on PostgreSQL 16.4 and Caddy and restic were built with an older Go; each had known holes with fixes. Ubuntu packages and a pinned Go module bring them in with every build |
 | 2026-12-25 | A comparison also needs the same revenue types on both sides | Found in review: a type that is not reported yet looked like a fall of 89% |
 | 2026-12-25 | The file of an upload can be downloaded by its sender and by people without a limit on regions | It may hold regions that a limited colleague must not see, which the rows on screen leave out |
+| 2026-12-25 | Only the database and storage of the stack itself are supported in production | Backup, restore, updates and the rebuilding of indexes work with those. An external one would need all of that a second time, untested. |
+| 2026-12-25 | A file may hold 35,000 figures | More than a year of all regions with five types. One of 59,000 rows ended the worker, the API and the database; people can split a file by year. |
+| 2026-12-25 | The overview has a budget of 1 s for 50 people, not 200 ms | The mission names ranking and matrix. The overview answers seven questions at once; without a crowd it takes 80 ms. |
 
 ## Differences from the mission text
 
@@ -167,6 +170,7 @@ Where the code did not match what MISSION.md describes.
 - Item 4.1 asks to split `MapPage.tsx` without behaviour change. It was split together with the 1.x data changes; the dead arrow buttons on the KPI cards were removed at the same time.
 - Item 2.1 was marked done before `AUTH_SECRET_PREVIOUS` existed and with 10-minute access tokens; both were corrected with item 2.4.
 - Whoever approved an upload saw only its file name, although PRD and help speak of reviewing the data. Found while the mocks were compared with the API; the dialog now shows sums, rows, warnings and the original file.
+- The review of phase 5 found 27 points, all closed: backups, restore and deployment were written anew with `pnpm test:backup`; large files; the disk alert for every disk; demo data marked in the integration API; no visitor addresses in traces; [Upgrading](../upgrading.md) rehearsed with the version this work began with. IPv6 could not be tried here.
 
 ## Blocked on a human
 - (Solved by the owner on 25 December 2026: GitHub now starts CI for each push by itself. Before, it had to be started with `workflow_dispatch`.)
