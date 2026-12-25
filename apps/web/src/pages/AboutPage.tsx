@@ -1,47 +1,44 @@
-import { Cpu, Database, Globe2, ShieldCheck, Layers, Sparkles, CheckCircle2 } from "lucide-react";
+import { CheckCircle2, CircleSlash, Eye, FileCheck2, MapPin, Percent, Sparkles } from "lucide-react";
 
 export function AboutPage() {
-  const techStack = [
-    { title: "Antarmuka Web", detail: "React 19 + Vite + Leaflet GeoJSON + Recharts", icon: Globe2 },
-    { title: "Basis Data Geospasial", detail: "PostgreSQL / PostGIS (indeks spasial, ST_AsGeoJSON)", icon: Database },
-    { title: "Lapisan API", detail: "Node.js + Express + validasi skema Zod", icon: Cpu },
-    { title: "Tembolok Data", detail: "Tembolok Redis & agregasi materialized view", icon: Layers }
+  const facts = [
+    { title: "Yang ditampilkan", detail: "Penerimaan 514 kabupaten/kota di 38 provinsi, per bulan dan per jenis penerimaan.", icon: MapPin },
+    { title: "Asal angka", detail: "Laporan daerah berupa berkas Excel, yang diperiksa baris demi baris sebelum disimpan.", icon: FileCheck2 },
+    { title: "Sebelum terbit", detail: "Setiap unggahan ditinjau dan disetujui admin, lalu diterbitkan untuk umum.", icon: CheckCircle2 },
+    { title: "Yang dilihat umum", detail: "Kelompok besarnya penerimaan pada peta, tanpa nilai rupiah. Nilainya terlihat setelah masuk.", icon: Eye }
   ];
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-12">
-      {/* Hero Presentation Card */}
       <section className="rounded-[24px] border border-slate-100 bg-white p-7 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-center gap-3.5 mb-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-xs dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
             <Sparkles className="h-6 w-6" />
           </div>
           <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 font-heading dark:text-emerald-300">Platform Internal</span>
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 font-heading dark:text-emerald-300">Tentang</span>
             <h1 className="text-2xl font-bold text-slate-900 font-heading dark:text-slate-100">Petakeu — Intelijen Pendapatan Daerah</h1>
           </div>
         </div>
         <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          Petakeu adalah platform internal tingkat eksekutif untuk memantau, memvisualisasikan, dan menganalisis realisasi
-          pendapatan daerah seluruh Indonesia melalui peta interaktif choropleth, validasi berkas Excel otomatis, dan
-          perhitungan bagian provinsi dari data unggahan terkonfirmasi.
+          Petakeu menampilkan penerimaan daerah di seluruh Indonesia dalam satu peta: siapa yang sudah melapor, berapa besarnya
+          dibanding daerah lain, dan bagaimana perkembangannya dari bulan ke bulan.
         </p>
 
-        {/* Architecture Grid */}
         <div className="mt-8 grid gap-4 md:grid-cols-2">
-          {techStack.map((tech) => {
-            const Icon = tech.icon;
+          {facts.map((fact) => {
+            const Icon = fact.icon;
             return (
               <div
-                key={tech.title}
+                key={fact.title}
                 className="flex items-start gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-5 transition hover:border-emerald-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:border-emerald-700 dark:hover:bg-slate-800"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-300 dark:border-emerald-800">
-                  <Icon className="h-5 w-5" />
+                  <Icon className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-800 font-heading dark:text-emerald-300">{tech.title}</h2>
-                  <p className="mt-1 text-sm font-bold text-slate-900 dark:text-slate-100">{tech.detail}</p>
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-800 font-heading dark:text-emerald-300">{fact.title}</h2>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-700 dark:text-slate-200">{fact.detail}</p>
                 </div>
               </div>
             );
@@ -49,26 +46,25 @@ export function AboutPage() {
         </div>
       </section>
 
-      {/* Value Pillars */}
       <div className="grid gap-5 md:grid-cols-2">
         <div className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-2.5 mb-3">
-            <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-            <h2 className="text-base font-bold text-slate-900 font-heading dark:text-slate-100">Transparansi Basis Data Spasial</h2>
+            <CircleSlash className="h-5 w-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <h2 className="text-base font-bold text-slate-900 font-heading dark:text-slate-100">Belum lapor bukan nol</h2>
           </div>
-          <p className="text-xs text-slate-500 leading-relaxed dark:text-slate-400">
-            Data spasial PostGIS terintegrasi dengan materialized view untuk agregasi anggaran yang konsisten
-            antara pusat dan daerah.
+          <p className="text-sm text-slate-600 leading-relaxed dark:text-slate-300">
+            Arsiran pada peta berarti daerah itu belum melapor. Rp 0 berarti daerah itu melapor bahwa tidak ada penerimaan.
+            Keduanya tidak pernah dicampur dalam jumlah, rata-rata, atau peringkat.
           </p>
         </div>
 
         <div className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-2.5 mb-3">
-            <CheckCircle2 className="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
-            <h2 className="text-base font-bold text-slate-900 font-heading dark:text-slate-100">Otomasi Validasi & Bagi Hasil</h2>
+            <Percent className="h-5 w-5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+            <h2 className="text-base font-bold text-slate-900 font-heading dark:text-slate-100">Bagi hasil</h2>
           </div>
-          <p className="text-xs text-slate-500 leading-relaxed dark:text-slate-400">
-            Setiap berkas Excel diperiksa baris demi baris sebelum disimpan. Bagian provinsi dan setoran bersih dihitung menurut
+          <p className="text-sm text-slate-600 leading-relaxed dark:text-slate-300">
+            Bagian provinsi dan setoran bersih dihitung menurut
             aturan bagi hasil yang berlaku untuk wilayah, jenis penerimaan, dan bulannya.
           </p>
         </div>
@@ -90,4 +86,3 @@ export function AboutPage() {
     </div>
   );
 }
-

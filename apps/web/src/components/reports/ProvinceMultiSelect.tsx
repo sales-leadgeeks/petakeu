@@ -84,7 +84,7 @@ export function ProvinceMultiSelect({
           }}
           placeholder="Cari provinsi…"
           aria-label="Cari provinsi"
-          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-transparent px-2 py-1 text-xs outline-none focus:border-emerald-500 dark:border-slate-700"
+          className="basis-full rounded-lg border border-slate-200 bg-transparent px-2 py-1 text-xs outline-none focus:border-emerald-500 dark:border-slate-700"
         />
         <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" role="status">
           {value.length} dipilih

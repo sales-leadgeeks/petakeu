@@ -97,7 +97,7 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     key: "about",
     path: "/about",
     label: "Tentang Petakeu",
-    title: "Tentang Petakeu — Arsitektur & Fitur",
+    title: "Tentang Petakeu",
     icon: Info,
     section: "tools",
     minimumRole: "public"
