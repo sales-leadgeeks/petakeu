@@ -29,6 +29,7 @@
 - **Laptops and phones**: "Aksi" on the approval page and the comparison in the ranking no longer hide behind the edge of their table.
 - **Backups and restores**, after a review that broke them in every way it could think of: a backup counts only when all its steps worked and the dump was read to its end; a backup disk that is not mounted is noticed; one that was cut off no longer holds up the next. A restore reads and compares everything while people go on working, takes the backup it showed even after backing up the present state, and starts Petakeu again with the data it had when a step fails. Administrators get a message on the day backups stop.
 - **Deployment**: settings are read from `.env` everywhere, `COMPOSE_FILE` there may name a file with changes of your own, the way back leads to the version that ran, and a broken backup container no longer keeps a new version from starting.
+- **Security**, after a review against OWASP ASVS level 2: visitors cannot fill the audit trail, and nobody can keep an entry out of it; a workbook made for it can no longer stop the worker; the server connects to its database with a role that can only read and write rows; administrators hear when one of them is changed; browsers keep accounts and files on no disk. See [Security](security.md#what-was-looked-at-and-what-is-left).
 - A very large workbook could end the worker, the API and even the database. A file may now hold 35,000 figures, which is more than a year of all 514 kabupaten/kota with five types, and one of that size needs a fraction of the memory it did.
 - The figures of an upload from before the approval workflow stay visible to the public when it is submitted after all.
 - Demo data is marked in the answers for other systems too. A crafted error report from a browser can no longer keep the server busy.
@@ -49,6 +50,10 @@
 - Pages scroll with the mouse wheel and by touch. The frame around them used to cut them off. The map leaves the wheel and one finger to the page; with Ctrl or two fingers it zooms.
 
 ### Changed
+- **Approval needs a second person**: whoever uploaded or submitted a file cannot approve it, unless there is no other active administrator. `APPROVAL_BY_SECOND_PERSON=false` keeps the former way.
+- **Single sign-on**: people who have come through the provider can no longer use a password beside it, and newcomers need a mapped role or an invitation. `OIDC_ALLOW_PASSWORDS=true` and `OIDC_DEFAULT_ROLE=viewer` keep the former way.
+- New servers ask administrators for an authenticator app. Passwords such as "Jakarta12345!" are refused.
+- API: the map answer never contains boundaries, which `GET /api/geo/boundaries` has; unknown revenue types are refused; visitors get no `score` in the league.
 - **Faster** with five years of figures and 50 people at once on two processors: rankings and the reporting matrix answer 95% of the time within 200 ms, the overview within half a second instead of six. The app itself is a fifth smaller and shows after 1.8 seconds on a slow phone connection. See [Performance](performance.md).
 - API: `reportingMatrix` is no longer part of the analytics overview, of which it was four fifths. `kpis` counts the missing reports, and `GET /api/analytics/reporting-matrix` has every region and month.
 - Dark mode covers every page. Admin tables fit a phone, and every page is checked for accessibility in both themes.

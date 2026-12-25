@@ -12,9 +12,9 @@ Each secret can also come from a file: `AUTH_SECRET_FILE=/run/secrets/auth_secre
 |----------|----------|---------|-------------|
 | `PORT` | No | `4000` | HTTP port for the Express server |
 | `NODE_ENV` | No | `development` | Runtime environment (`development`, `production`, `test`) |
-| `DATABASE_URL` | **Yes** (prod) | `postgresql://petakeu:petakeu@localhost:5432/petakeu` | PostgreSQL connection string with PostGIS. Format: `postgresql://user:pass@host:port/db` |
+| `DATABASE_URL` | **Yes** (prod) | `postgresql://petakeu:petakeu@localhost:5432/petakeu` | PostgreSQL connection string with PostGIS. Over a network add `?sslmode=verify-full`. Format: `postgresql://user:pass@host:port/db` |
 | `DATABASE_PASSWORD` | No | — | Password for `DATABASE_URL`, when it is not part of it |
-| `PGSSLMODE` | No | — | PostgreSQL SSL mode. Set to `require` for managed DBs (RDS, Cloud SQL) |
+| `APP_DATABASE_PASSWORD` | No | — | For the role `migrate` only: makes the role `petakeu_app` with this password, which may read and write rows and nothing else |
 | `REDIS_URL` | **Yes** (prod) | `redis://localhost:6379` | Redis connection string. Format: `redis://host:port` |
 | `REDIS_CACHE_URL` | No | `REDIS_URL` | Another Redis for cached figures and request limits. It may forget; the one for the queues must have `maxmemory-policy noeviction` |
 | `STORAGE_BUCKET` | **Yes** (prod) | `uploads` | MinIO/S3 bucket name for file uploads |
@@ -27,6 +27,7 @@ Each secret can also come from a file: `AUTH_SECRET_FILE=/run/secrets/auth_secre
 | `AUTH_SECRET_PREVIOUS` | No | — | The former `AUTH_SECRET`, accepted while you replace it. At start the server moves authenticator secrets to the new one; remove this variable after a day. Without this step, people with an authenticator app need a recovery code or a reset. If the old secret leaked, remove it right after the first start |
 | `AUTH_DISABLED` | No | `false` | `true` makes every request an administrator, for development without sign-in. Refused when `NODE_ENV=production` |
 | `REQUIRE_ADMIN_TWO_FACTOR` | No | `false` | `true` makes an authenticator app compulsory for administrators. Those without one connect it at their next sign-in |
+| `APPROVAL_BY_SECOND_PERSON` | No | `true` | Whoever uploaded, saved or submitted a file cannot approve it, unless there is no other active administrator |
 | `OIDC_*` | No | — | Sign-in through an identity provider, see [Single sign-on](single-sign-on.md) |
 | `AUTH_ISSUER` | No | `petakeu` | JWT issuer claim |
 | `AUTH_AUDIENCE` | No | `petakeu-api` | JWT audience claim |

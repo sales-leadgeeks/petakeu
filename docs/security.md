@@ -16,6 +16,12 @@ sessions are in [ADR-013](adr/013-own-accounts-and-sessions.md).
 than administrators can be limited to regions, see [Region Scoping](ARCHITECTURE.md#region-scoping).
 `access-control.integration.test.ts` lists every route with the least role it needs, and fails when a new route is missing there.
 
+**Approval needs a second person**: whoever uploaded, saved or submitted a file cannot approve it while there is another active
+administrator (`APPROVAL_BY_SECOND_PERSON=false` turns this off). Administrators can still act for each other by changing a
+colleague's address, password or second factor. Nothing prevents that, but all other administrators get a message about it.
+
+**Targets typed in by hand are public at once**, unlike those in a file. The audit trail has the former and the new amount.
+
 ## Accounts and sessions
 
 - **First administrator**: `pnpm --filter @petakeu/server create-admin --email nama@instansi.go.id --name "Nama Lengkap"`
@@ -26,8 +32,10 @@ than administrators can be limited to regions, see [Region Scoping](ARCHITECTURE
 - **Requests** carry an access token of 15 minutes that names a session. The server reads that session and the account every
   time, so a changed role or a disabled account counts from the next request.
 - **Renewal** uses an `HttpOnly`, `SameSite=Strict` cookie that is replaced each time. A copied one ends the session.
-- **Passwords** need 12 characters and are hashed with scrypt. Five wrong attempts lock an address for a growing time.
-- **Authenticator app** (TOTP) with recovery codes; `REQUIRE_ADMIN_TWO_FACTOR=true` makes it compulsory for administrators.
+- **Passwords** need 12 characters and are hashed with scrypt. Refused are 10,000 frequent ones from public leaks, usual words and names of
+  regions with numbers around them, and one's own name. Five wrong attempts lock an address for a growing time.
+- **Authenticator app** (TOTP) with recovery codes; `REQUIRE_ADMIN_TWO_FACTOR=true` makes it compulsory for administrators, and is
+  what `setup-production.sh` writes for a new server.
 - **Single sign-on** through OpenID Connect, see [Single sign-on](single-sign-on.md).
 - **Ending access**: people end their sessions at `/profile`; administrators end sessions, disable accounts and make reset links
   at `/admin/users`. The last administrator cannot be removed.
@@ -40,7 +48,7 @@ than administrators can be limited to regions, see [Region Scoping](ARCHITECTURE
 | Requests per visitor and account, see below | `middleware/rate-limit.ts` |
 | Bodies up to 1 MB; 5 MB for `/api/uploads`; files up to 10 MB | `server.ts`, `middleware/upload.ts` |
 | Bodies checked with Zod; SQL only with parameters; malformed ids answer 400 | `validators/`, `utils/error-handler.ts` |
-| Answers are `private, no-cache`, so no proxy keeps them | `server.ts` |
+| Browsers keep figures only, and ask again before using them; accounts, files, messages and the audit trail stay on no disk (`no-store`) | `server.ts` |
 | Errors say what the person can do, and nothing about the inside | `utils/error-handler.ts` |
 
 | Limit | Requests | Counted by |
@@ -48,7 +56,8 @@ than administrators can be limited to regions, see [Region Scoping](ARCHITECTURE
 | Whole API | 3,000 in 5 minutes | account, or address for visitors |
 | Signing in, codes, links | 100 failures in 10 minutes | address |
 | Asking for a reset link | 20 in an hour | address |
-| Uploads | 30 in 10 minutes | account |
+| Uploads | 30 in 10 minutes, 200 in a day | account |
+| Integration API | what the key says; 100 in 10 minutes for keys that do not exist | key, or address |
 | Reports | 30 in 10 minutes | account |
 
 Redis holds the counts for all server processes; when it does not answer within 0.2 seconds, each process counts for itself. An IPv6 visitor is the whole
@@ -69,8 +78,12 @@ name a network that visitors connect from, because then they could invent their 
 ## Files people upload
 
 - The content decides the type, not the name. Only `.xlsx` and CSV are read; the original name is never part of a storage path.
-- An `.xlsx` is unpacked once with limits before anything reads it: 150 MB, 2,000 parts, 1 million cells
-  (`services/workbook-guard.ts`). Sizes stated in the archive are not believed. A sheet has at most 100,000 rows and 400 columns.
+- An `.xlsx` is unpacked once with limits before anything reads it: 150 MB, 2,000 parts, 650,000 cells including those of merged
+  areas (`services/workbook-guard.ts`). Sizes stated in the archive are not believed, and one that two programs could read
+  differently is refused.
+- Files are read in a thread of its own with 1 GB of memory and two minutes (`jobs/upload-reader.ts`). Whatever is in a file,
+  mails, reports and alerts go on.
+- Files that were cancelled or could not be read are removed after 30 days.
 - Text in exported files never becomes a formula: Excel cells are typed as text, CSV cells get an apostrophe.
 
 ## The browser
@@ -97,10 +110,16 @@ credentials; with well-known passwords for the database or storage; with `AUTH_D
 **To replace `AUTH_SECRET`**, move the old value to `AUTH_SECRET_PREVIOUS`, restart, and remove it after a day. If the old one
 leaked, remove it right after the first start.
 
+## The database
+
+`api` and `worker` connect as `petakeu_app`, which may read and write rows and nothing else: it cannot change tables, take the
+triggers off the audit trail or run programs. Only `migrate`, which ends before they start, and the backup connect as the owner.
+
 ## Audit trail
 
 Sign-ins, failures, account changes, uploads, approvals, publications, rules, locks and exports are recorded with who, when and
-from which address, and shown at `/admin/audit`. Passwords, links and codes are never in it.
+from which address, and shown at `/admin/audit`. Passwords, links and codes are never in it. Requests of visitors who may not
+do what they ask are in the server's log only, so that nobody without an account can fill a table that cannot be emptied.
 
 The database refuses to change or remove these rows, and those of the approval and lock history (migration 029).
 `AUDIT_RETENTION_DAYS` (at least 365) lets a nightly job remove older entries of the trail; it records how many. Without it
@@ -114,11 +133,38 @@ nothing about taxpayers: uploads hold one figure per region, month and type. The
 upload files with names of taxpayers in them. Under UU No. 27/2022 (Pelindungan Data Pribadi) the agency that runs Petakeu is
 the data controller.
 
+## What was looked at, and what is left
+
+Reviewed on 25 December 2026 against [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/) 4.0.3, level 2. What
+was found is fixed, apart from what follows. These are decisions; each names what would change them.
+
+| Against | Stands | Because |
+| --- | --- | --- |
+| Sessions end after 7 days without use and 30 days in all (ASVS: 30 minutes and 12 hours) | A stolen device is signed in until somebody ends the session | [ADR-013](adr/013-own-accounts-and-sessions.md). With single sign-on they end after `OIDC_SESSION_HOURS` |
+| The last 80 answers can be read for 7 days without a connection | So can they on a device that was taken away | [ADR-016](adr/016-reading-without-a-connection.md). Signing out removes them |
+| Connections between the containers are not encrypted, and Redis asks for no password | Somebody inside one container could read along | They are in networks of one server that nothing else can reach. On more than one server this would have to change |
+| The storage has one account, which may do everything there | The same | Its only two buckets are Petakeu's own |
+| Second factors are codes, not security keys | A convincing false page can pass a code on | Single sign-on brings keys where the agency has them |
+| Database and files are not encrypted on the disk; backups are | Whoever takes the disk can read figures and names | Encrypt the disk of the server |
+| Logs stay on the same server | Whoever controls it can remove them | See "Audit trail" |
+
+**Who might attack, and what stands in the way**
+
+| Who | Could want to | Stopped by |
+| --- | --- | --- |
+| A visitor | See amounts or figures that are not published; bring the server down | Answers for visitors are made without them; limits on requests; nothing a visitor sends is stored |
+| Someone with a stolen password | Publish wrong figures | Second factor; approval by a second person; messages about changes to administrators; the audit trail |
+| An operator of one region | See or change other regions | Every query is limited to their regions, and `access-control.integration.test.ts` tries every route |
+| Whoever makes the workbook that an operator uploads | Stop the server, or put figures in unseen | The limits above; every figure is imported or named in a warning; nothing is saved without a confirmation |
+| Another system, or whoever took its key | Read more than published figures | Keys read those only, within their regions, and end within a year |
+| Whoever controls a webhook receiver | Reach the inside of the network | Addresses are checked when the call is made; no redirects |
+
 ## For the people who run it
 
 - Open only ports 80 and 443. The database, Redis, storage and API belong in the private network.
 - Keep secrets out of the repository and give the environment file mode 600.
-- Dependencies: `pnpm audit --prod` runs in CI and fails on high findings.
+- Dependencies: `pnpm audit --prod` runs in CI and fails on high findings. So does a search for secrets in the whole history, and
+  releases scan their images. Actions of others are named by commit; look for newer ones now and then.
 - **An account was taken over**: disable it at `/admin/users` (this ends its sessions), read its entries in the audit trail, then
   send a reset link. **A secret leaked**: replace it as above. **Published figures are wrong**: upload the corrected file and
   publish it; the audit trail keeps both.

@@ -21,24 +21,27 @@ Microsoft Entra ID, Google Workspace or a government SSO. Passwords in Petakeu k
 | `OIDC_ALLOWED_DOMAINS` | Yes | — | E-mail domains that may join, separated by commas. `*` allows all, which is safe only when the provider holds nobody else |
 | `OIDC_LABEL` | No | `akun instansi` | Name on the button |
 | `OIDC_SCOPES` | No | `openid email profile` | Add what your claims need |
-| `OIDC_DEFAULT_ROLE` | No | `viewer` | For people without a mapped role. `none` refuses them |
+| `OIDC_DEFAULT_ROLE` | No | `none` | For people without a mapped role or an invitation. `none` refuses them; `viewer` lets everyone at the agency see all figures, also unpublished ones |
 | `OIDC_ROLE_CLAIM` | No | — | Claim with groups or roles. A dot goes one level deeper: `realm_access.roles` |
 | `OIDC_ROLE_MAP` | With the claim | — | JSON from claim value to role: `{"petakeu-admin":"admin","petakeu-operator":"operator"}` |
 | `OIDC_REGION_CLAIM` | No | — | Claim with BPS codes of provinces or kabupaten/kota (`3273` or `32.73`), or `*` for all regions |
 | `OIDC_TRUST_EMAIL` | No | `false` | `true` when the provider checks addresses but does not send `email_verified`, as Entra ID does |
 | `OIDC_TRUST_SECOND_FACTOR` | No | `false` | `true` when the provider always asks for a second factor. Otherwise Petakeu looks for `mfa` in the `amr` claim |
 | `OIDC_SESSION_HOURS` | No | `12` | After this long people go through the provider again |
+| `OIDC_ALLOW_PASSWORDS` | No | `false` | `true` lets people who have come through the provider also use a Petakeu password |
 
 ## What happens at sign-in
 
-- Someone new gets an account. An open invitation for the address decides role and regions; otherwise the claims do, and else
-  the role is `viewer`.
+- Someone new gets an account when the claims give a role, or an open invitation for the address does. Others are refused, unless
+  `OIDC_DEFAULT_ROLE=viewer`.
 - Someone with a Petakeu account keeps it, when the provider vouches for the same address. The owner gets an e-mail about it.
 - Afterwards the person is recognised by the provider's permanent id, not by the address. When an address passes to a new
   colleague, Petakeu refuses the new person until an administrator changes the address of the old account.
 - With `OIDC_ROLE_CLAIM` or `OIDC_REGION_CLAIM`, the provider decides at every sign-in, and changes on the users page last only
   until the next one. Petakeu never gives up its last administrator this way.
 - Someone whose region claim is missing or unknown is refused, because an account without regions may work on all of them.
+- From then on the provider is the only way in: a Petakeu password of that account is refused. Keep one administrator who never
+  signs in through the provider, for the day on which it does not answer. If there is none, set `OIDC_ALLOW_PASSWORDS=true` for a while.
 - Disabling someone at the provider ends their access when the session does, at most `OIDC_SESSION_HOURS` later. To end it at
   once, disable the account on the users page.
 - An authenticator app connected in Petakeu, and `REQUIRE_ADMIN_TWO_FACTOR`, still apply unless the provider showed a second
