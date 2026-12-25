@@ -140,4 +140,30 @@ test.describe("Dasbor peta", () => {
     await expect(page.getByRole("table").first()).toBeVisible();
     await expect(alert).toHaveCount(0);
   });
+
+  test("keeps all regions in the middle when the card changes its height, until somebody moves the map", async ({ page }) => {
+    await signInAs(page, "viewer");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/map");
+    await expect(page.locator(".leaflet-interactive").first()).toBeVisible();
+    /** How far the middle of all shapes is below the middle of the map. */
+    const offCentre = () =>
+      page.evaluate(() => {
+        const map = document.querySelector(".leaflet-container")!.getBoundingClientRect();
+        const shapes = [...document.querySelectorAll(".leaflet-overlay-pane .leaflet-interactive")].map((shape) => shape.getBoundingClientRect());
+        const [top, bottom] = [Math.min(...shapes.map((box) => box.top)), Math.max(...shapes.map((box) => box.bottom))];
+        return Math.abs((top + bottom) / 2 - (map.top + map.bottom) / 2);
+      });
+    await expect.poll(offCentre).toBeLessThan(6);
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await expect.poll(offCentre).toBeLessThan(6);
+
+    await page.getByRole("button", { name: "Perbesar peta" }).click();
+    await page.locator(".leaflet-container").focus();
+    for (let press = 0; press < 3; press += 1) await page.keyboard.press("ArrowDown");
+    await expect.poll(offCentre).toBeGreaterThan(60);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForTimeout(400);
+    expect(await offCentre()).toBeGreaterThan(60);
+  });
 });

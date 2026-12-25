@@ -35,33 +35,36 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-/** Fits the map to the polygons when others are shown, once their boundaries are there. */
-function FitBounds({ shapes, fitKey }: { shapes: Shapes; fitKey: string }) {
-  const map = useMap();
-  const fitted = useRef<string | null>(null);
-  useEffect(() => {
-    if (fitted.current === fitKey) return;
-    const bounds = L.geoJSON(shapes as GeoJsonObject).getBounds();
-    if (!bounds.isValid()) return;
-    map.fitBounds(bounds, { padding: [8, 8] });
-    fitted.current = fitKey;
-  }, [map, shapes, fitKey]);
-  return null;
-}
-
 /**
- * Keeps Leaflet in sync with its container: the map card height is viewport
- * based and the sidebar can collapse, so the container resizes without a
- * window resize. `invalidateSize` removes the grey gutter; a width change
- * (sidebar collapse, rotation) also re-fits the polygons. Height-only changes
- * (mobile address bar) keep the user's pan/zoom.
+ * Shows all polygons, again when others are shown, once their boundaries are
+ * there. The container changes its size without a window resize: the card takes
+ * its height from the window and from what is beside it, and the sidebar can
+ * collapse. The map follows, but one that somebody has moved stays where it is
+ * unless the width changes (sidebar, rotation).
  */
-function InvalidateOnResize({ shapes }: { shapes: Shapes }) {
+function Frame({ shapes, fitKey }: { shapes: Shapes; fitKey: string }) {
   const map = useMap();
-  const shapesRef = useRef(shapes);
-  useLayoutEffect(() => {
-    shapesRef.current = shapes;
+  const latest = useRef(shapes);
+  const fitted = useRef<string | null>(null);
+  const own = useRef({ fitting: false, moved: false });
+  useMapEvents({
+    movestart: () => {
+      if (!own.current.fitting) own.current.moved = true;
+    }
   });
+  const fit = useCallback(() => {
+    const bounds = L.geoJSON(latest.current as GeoJsonObject).getBounds();
+    if (!bounds.isValid()) return false;
+    own.current = { fitting: true, moved: false };
+    map.fitBounds(bounds, { padding: [8, 8], animate: false });
+    own.current.fitting = false;
+    return true;
+  }, [map]);
+
+  useEffect(() => {
+    latest.current = shapes;
+    if (fitted.current !== fitKey && fit()) fitted.current = fitKey;
+  }, [shapes, fitKey, fit]);
 
   useEffect(() => {
     const container = map.getContainer();
@@ -71,12 +74,13 @@ function InvalidateOnResize({ shapes }: { shapes: Shapes }) {
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        const { moved } = own.current;
+        own.current.fitting = true;
         map.invalidateSize({ pan: false });
+        own.current.fitting = false;
         const width = container.clientWidth;
-        if (width === lastWidth) return;
+        if (!moved || width !== lastWidth) fit();
         lastWidth = width;
-        const bounds = L.geoJSON(shapesRef.current as GeoJsonObject).getBounds();
-        if (bounds.isValid()) map.fitBounds(bounds, { padding: [8, 8] });
       });
     });
     observer.observe(container);
@@ -84,7 +88,7 @@ function InvalidateOnResize({ shapes }: { shapes: Shapes }) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [map]);
+  }, [map, fit]);
 
   return null;
 }
@@ -273,8 +277,7 @@ export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHigh
           pathOptions={{ color: "#ffffff", weight: crowded ? 1 : 2, fillColor: "#d97706", fillOpacity: 1 }}
         />
       ))}
-      <FitBounds shapes={shapes} fitKey={fitKey} />
-      <InvalidateOnResize shapes={shapes} />
+      <Frame shapes={shapes} fitKey={fitKey} />
       <WatchZoom onClose={() => setClose(true)} />
     </MapContainer>
     {!boundaries.data && (
