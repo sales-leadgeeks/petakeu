@@ -88,7 +88,7 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 | 5.3 | Release pipeline | done | `7fe6f62` | `pnpm test:deploy` against a local stack: deploy, a version that ends at once, one that cannot be reached, missing images, rollback by hand; `release-images.sh` against a local registry, with clean images and with one that has holes. Not run on GitHub: that needs a tag and the deploy secrets |
 | 5.4 | Backups | done | `7fe6f62` | `pnpm test:production`: backup is encrypted and recorded; an empty server with new secrets gets the same rows, sums and file hashes back |
 | 5.5 | Observability | done | `b1e8431` | `pnpm test:production` with the profile on: targets up, every panel answers, log lines without secrets, a trace of a request; `promtool test rules`; `monitoring.test.ts`; `ErrorBoundary.test.tsx`; `scrub.test.ts` |
-| 5.6 | Runbooks | todo | | |
+| 5.6 | Runbooks | done | `3124cbc`, `c5ee6d3`, `b7183ee`, `d101966`, `1fc95bb`, `c606491`, `96a18e1` | each of the eleven followed on the production stack; what was done and what was not is at its end. Found on the way and fixed: processes ended with the database, health asked only one of two Redis servers, outages were a nameless 500, a first deployment needed DNS, a backup that failed halfway counted as good, the steps for a new backup password locked everyone out, alerts did not reach a relay without TLS. Each has a check in `test:processes`, `test:deploy` or `test:production` |
 | 5.7 | Demo data | done | `808544d` | `demo-data.test.ts`, `demo-data.integration.test.ts` (real pipeline, labelled for visitors and in reports, refuses production and real data); run for the whole country in 35 s and looked at in the app |
 
 ## Phase 6: proof
@@ -167,5 +167,5 @@ Where the code did not match what MISSION.md describes.
 - Item 2.1 was marked done before `AUTH_SECRET_PREVIOUS` existed and with 10-minute access tokens; both were corrected with item 2.4.
 
 ## Blocked on a human
-- GitHub does not start workflows for pushes to this repository because it is a fork. The owner can enable them once under **Actions** on GitHub. Until then CI is started with `workflow_dispatch` after each push.
+- (Solved by the owner on 25 December 2026: GitHub now starts CI for each push by itself. Before, it had to be started with `workflow_dispatch`.)
 - Check the 26 BPS codes that changed when Papua was split (92xx, 95xx, 96xx, 97xx in `apps/server/data/regions/codes.csv`) against <https://sig.bps.go.id/bridging-kode>, which this environment cannot reach. One of them (9202, Kabupaten Sorong) is confirmed by the BPS office's own address; the rest come from general knowledge of the BPS list. Correcting one is a one-line change that the next start applies.
