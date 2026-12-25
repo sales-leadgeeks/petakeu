@@ -96,9 +96,27 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
 | 6.1 | Tests | done | `5d98c7c`, `37bd4af`, `3124cbc`, `028967f` | coverage floors in CI (server 94% of lines, web 81%); mocks are compared with recorded answers of the server; 36 pictures of the main pages; services that go away and come back in `pnpm test:processes` |
-| 6.2 | Performance | done | `426efe6`, `bc69866`, `76d63f7`, `7d9d13d`, `3287391` | [Performance](../performance.md): ranking 143 ms and matrix 86 ms at p95 with 50 people, five years, two processors; map 11 ms cached and 69 ms not; first paint 1.75 s on slow 4G; 203 kB of scripts. A test compares the sums made beforehand with those made for the question |
+| 6.2 | Performance | done | `426efe6`, `bc69866`, `76d63f7`, `7d9d13d`, `3287391` | [Performance](../performance.md): ranking 137 ms and matrix 65 ms at p95 with 50 people, five years, two processors; map 14 ms cached and 85 ms not; first paint 1.72 s on slow 4G; 203 kB of scripts. A test compares the sums made beforehand with those made for the question |
 | 6.3 | Security review | done | 3c0d90f..14df0d0 | ASVS 4.0.3 L2 gone through by a fresh reviewer (17 findings) and again after the fixes (9 more, 2 of them serious); all fixed or decided, see docs/security.md. Images without fixable high or critical holes, no secrets in 200 commits, CI repeats both. Production 11/11, backup 10/10, deployment 7/7 and process checks with the final images |
 | 6.4 | Docs match reality | done | a8c0fbf, e63ad6f, e150c29, 9c86f8e | README followed from a fresh clone, both ways, after the development stack was repaired. Table reference written from the database and compared by a test. No dead links |
+
+## Final sweep
+
+Every page opened as visitor, viewer, limited operator and administrator on the production stack with demo figures, at 1440 and 390 px, each kind of control pressed, each list tried with every choice, and pictures looked at in both themes. Found and fixed:
+
+| Found | Commit |
+|---|---|
+| The ranking "Rata-rata bulanan" broke the analysis page. App and server had two names for it, and the mocks used the app's | `60beae3` |
+| Title and filters of that page went away for a choice without figures, and with them the place of whoever uses a keyboard | `9343b86` |
+| "Lihat detail" of the system state led to the about page; the states were in a hover text only | `144a809` |
+| A link that a mail program had cut short offered "Coba lagi", which could not help | `00d9170` |
+| The audit trail had two entries for each sign-in, names nobody could search for, and a column that was cut off | `efc4e15` |
+| The about page told visitors about libraries, and that they were on an internal platform | `8d17273` |
+| The accessibility test never reached the pages for people who are not signed in. They had a line with too little contrast | `66bb6b4` |
+| The note on when figures change opened for a mouse only | `00d9170` |
+| Operators could set targets through the API, which are public at once; the page was for administrators only | `18877ff` |
+
+The round after these fixes, on the build that has them: 1,372 controls on the desktop and 808 on the phone, nothing new.
 
 ## Decisions
 

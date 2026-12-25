@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.1 (25 December 2026)
 ### Added
 - **Accounts**: sign-in, invitations, password reset, sessions per device, and user administration (`/admin/users`). The first administrator comes from the `create-admin` command.
 - **Single sign-on** with the agency's identity provider (OpenID Connect), with roles and regions from its claims. See [Single sign-on](single-sign-on.md).
@@ -48,6 +48,10 @@
 - **Before upgrading:** the production stack is new. [Upgrading](upgrading.md) leads through it: passwords are in `secrets/`, stored files in another volume, and people get accounts. With a load balancer in front, name it in `TRUSTED_PROXIES`; the API port is no longer published.
 
 ### Fixed
+- The ranking by monthly average broke the analysis page. Its title and filters now stay in place when a choice has no figures.
+- "Lihat detail" beside the state of the system shows each part and what it means when one is away. It used to lead to the about page.
+- The audit trail finds events by a part of their name, has one entry for a sign-in, and shows all its columns on a laptop.
+- Links to invitations and passwords that a mail program has cut short say what to do. The about page is written for people who read the map.
 - Pages scroll with the mouse wheel and by touch. The frame around them used to cut them off. The map leaves the wheel and one finger to the page; with Ctrl or two fingers it zooms.
 
 ### Changed

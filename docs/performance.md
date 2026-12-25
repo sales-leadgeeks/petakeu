@@ -12,17 +12,17 @@ Two processors (Intel(R) Xeon(R) Processor @ 2.80GHz), 116,565 payments of 514 r
 
 | What | Budget | Measured | |
 |---|---|---|---|
-| Ranking, p95 | 200 ms | **143 ms** | median 37, slowest 347, 1413 requests of 50 people |
-| Matrix, p95 | 200 ms | **86 ms** | median 17, slowest 349, 1480 requests of 50 people |
-| Overview, p95 | 1000 ms | **578 ms** | median 33, slowest 1452, 1327 requests of 50 people |
-| Map of the country, cached, p95 | 300 ms | **11 ms** | median 6, slowest 83, 1493 requests of 50 people |
-| Map of the country, not cached, p95 | 1000 ms | **69 ms** | median 61 |
-| Ranking, not cached, p95 | 1000 ms | **43 ms** | median 32 |
-| Matrix of a year, not cached, p95 | 1000 ms | **87 ms** | median 52 |
-| Overview of a year, not cached, p95 | 1000 ms | **81 ms** | median 72 |
-| Forecast, not cached, p95 | 1000 ms | **216 ms** | median 167 |
-| Import of 500 rows until they are on screen | 3000 ms | **440 ms** | median 291 |
-| First load of /map, largest paint | 2500 ms | **1752 ms** | median of 5; slowest 1800 |
+| Ranking, p95 | 200 ms | **137 ms** | median 33, slowest 490, 1423 requests of 50 people |
+| Matrix, p95 | 200 ms | **65 ms** | median 14, slowest 269, 1478 requests of 50 people |
+| Overview, p95 | 1000 ms | **496 ms** | median 28, slowest 1250, 1361 requests of 50 people |
+| Map of the country, cached, p95 | 300 ms | **14 ms** | median 6, slowest 71, 1492 requests of 50 people |
+| Map of the country, not cached, p95 | 1000 ms | **85 ms** | median 58 |
+| Ranking, not cached, p95 | 1000 ms | **45 ms** | median 30 |
+| Matrix of a year, not cached, p95 | 1000 ms | **79 ms** | median 51 |
+| Overview of a year, not cached, p95 | 1000 ms | **83 ms** | median 71 |
+| Forecast, not cached, p95 | 1000 ms | **201 ms** | median 166 |
+| Import of 500 rows until they are on screen | 3000 ms | **557 ms** | median 290 |
+| First load of /map, largest paint | 2500 ms | **1724 ms** | median of 5; slowest 1748 |
 | Scripts of /map, compressed | 250 kB | **203 kB** |  |
 
 Each of the 50 asks again a second after an answer, mostly for the last month and the whole country, otherwise for one of 24 months, a province, a type of revenue or another basis. The first visit is that of a phone on a slow 4G connection (1.6 Mbit/s, 150 ms) with a processor four times slower than the one above. The banner of demo data is left out there: it would be the largest text on the page, and no real server has it.
@@ -31,7 +31,7 @@ CI does not run this, because its computers are too different from one day to th
 
 ## What makes it fast
 
-- **Sums are made when figures change, not when somebody asks.** `mv_monthly_figures` has one row per region and month, `mv_payments_with_cut` one per type as well. See [Database schema](data-model.md#figures). Refreshing both takes 2.4 seconds with five years of figures; confirming and publishing wait for it.
+- **Sums are made when figures change, not when somebody asks.** `mv_monthly_figures` has one row per region and month, `mv_payments_with_cut` one per type as well. See [Data model](data-model.md#figures). Refreshing both takes 2.4 seconds with five years of figures; confirming and publishing wait for it.
 - **Answers are cached** until figures change. When many ask the same before it is there, one request works it out and the others wait.
 - **The cost of a query is in its plan.** The indexes were used well from the start. What was slow was found with `auto_explain`: JIT compilation of queries that ran for milliseconds, sorting thousands of rows by the name of their region, and a subquery that ran once for each of 17,000 rows.
 - **The map comes after the page.** Leaflet is loaded beside the data, and all files are compressed when the app is built.
