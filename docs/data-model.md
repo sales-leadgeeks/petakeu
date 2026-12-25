@@ -608,6 +608,8 @@ interface ApprovalReviewInput {
 // GET    /api/report-templates      (operator+) -> { data: ReportTemplate[] }
 // POST   /api/report-templates      (admin) body { name, description?, layoutConfig, brandingConfig, isDefault? } -> 201; 409 on duplicate name
 // PUT    /api/report-templates/:id  (admin) -> 200
+// GET    /api/report-templates/preview-data?period=   (operator+) -> { data: PrintableReport }, one month of real figures
+// GET    /api/print/report   (token of the server's own browser) -> { data: PrintableReport }
 // DELETE /api/report-templates/:id  (admin) -> 204
 // GET    /api/alerts?status&category&period&assigned=me&unread=true&page   (viewer+)
 //   -> { data: Alert[], meta: { counts: { open, acknowledged, closed }, total, page, pageSize } }

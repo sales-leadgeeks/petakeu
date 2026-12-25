@@ -304,12 +304,12 @@ Asynchronous background processes are powered by **BullMQ** running on **Redis 7
     *   **Cache Invalidation**: Clears Redis cache keys for choropleth, region summaries, fiscal, defisitwatch, and rankfin after successful processing.
 
 2.  **Report Generation Worker** ([`report-worker.ts`](file:///home/noah/project/petakeu/apps/server/src/jobs/report-worker.ts)):
-    *   Queries `mv_payments_with_cut` and `regions` for specified periods and region filters.
-    *   Fetches **Top 10 regional rankings** with year-over-year (YoY) net amount comparison.
-    *   Generates **PDF** documents (using `pdfkit`) with a full payment table and a ranked Top-10 section showing `+/-YoY%`.
-    *   Generates **Excel** files (using `exceljs`) with two worksheets: per-region payment summary and colour-coded Top-10 Rankings.
+    *   Reads the figures through the revenue read model, within the limits its maker has at that moment.
+    *   Follows one layout, from a template or from the kind of report, for every format.
+    *   **PDF**: a browser draws the print page of the web app, with map and charts; `pdfkit` writes a plain one when that fails. See [ADR-014](adr/014-reports-drawn-by-a-browser.md).
+    *   **Excel** (`exceljs`, streamed): a cover with a template, one sheet per section, and "Data Impor", which can be uploaded again.
     *   Stores the file in object storage. `GET /api/reports/:id/file` hands it out, after checking who asks. Files are kept for 30 days.
-    *   Stores `top10Rankings` in the `report_jobs.summary` JSON field.
+    *   Keeps the key figures in `report_jobs.summary`.
 
 ### Failure Handling & Retries
 

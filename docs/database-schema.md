@@ -384,8 +384,8 @@ operator's last scope row (which would make them unrestricted).
 ### 8e. `report_templates` - Report-Builder Templates
 
 Created in `009_report_templates.sql`; ownership added in
-`019_report_templates_ownership.sql`. One shared library (not per-user). Templates
-do not yet affect generated reports.
+`019_report_templates_ownership.sql`. One shared library (not per-user). Reports and schedules
+name one in `template_id`; its layout then decides their contents ([ADR-014](adr/014-reports-drawn-by-a-browser.md)).
 
 | Column | Type | Constraints | Description |
 |--------|------|-------------|-------------|

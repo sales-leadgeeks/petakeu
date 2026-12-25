@@ -39,6 +39,8 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `SMTP_SECURE` | No | From the port | `true` for TLS from the first byte |
 | `SMTP_USER` / `SMTP_PASS` | No | — | Account at the mail server |
 | `EMAIL_FROM` | For e-mail | — | The one sender of everything Petakeu mails, for example `Petakeu <no-reply@jatengprov.go.id>` |
+| `PDF_BROWSER_URL` | No | — | Browser that draws PDF reports with map and charts, as `ws://browser:3000/`. The supplied production Compose file has one. Unset: PDFs with tables and text only. Locally: `pnpm --filter @petakeu/server pdf-browser` listens on `ws://127.0.0.1:3000/` |
+| `PRINT_ORIGIN` | No | `APP_PUBLIC_URL` | Where that browser finds the web app |
 | `REPORT_SCHEDULE_RECIPIENT_DOMAINS` | No | — | Domains that scheduled reports may be sent to, such as `jatengprov.go.id, *.go.id`. Unset: only to the owner of the schedule |
 | `APP_PUBLIC_URL` | **Yes** (prod) | `http://localhost:5173` | Address of the web app, used in e-mailed links. With `https://` the session cookie is `Secure` |
 | `ALERTS_ENABLED` | No | `true` | `false` stops the search for new fiscal alerts and the daily summary |

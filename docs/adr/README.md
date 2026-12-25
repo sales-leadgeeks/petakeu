@@ -21,6 +21,7 @@ This directory contains Architecture Decision Records for the Petakeu project. E
 | [011](011-storage-jobs-reports-architecture.md) | Storage, Job Queue & Report Generation Architecture | Accepted | 2026-08-03 |
 | [012](012-fiscal-rules-and-one-revenue-model.md) | Versioned Fiscal Rules and One Revenue Model | Accepted | 2026-12-24 |
 | [013](013-own-accounts-and-sessions.md) | Own Accounts, Sessions and Tokens | Accepted | 2026-12-24 |
+| [014](014-reports-drawn-by-a-browser.md) | PDF Reports Drawn by a Browser | Accepted | 2026-12-25 |
 
 ---
 

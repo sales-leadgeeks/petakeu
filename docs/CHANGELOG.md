@@ -13,6 +13,8 @@
 - **Messages**: a bell for everyone who is signed in, and a choice per kind of message between the app, e-mail or both. See [Notifications](notifications.md).
 - **Pekerjaan Gagal** (`/admin/failed-work`): administrators see uploads, reports and mails that broke because of the system, with the cause, and try them again.
 - **Saved views** can be renamed, given new filters and shared with the team. A shared view is hidden from people who may not see the regions it names.
+- **Report templates** now decide what reports contain: sections, order, titles, free text, logo, letterhead, signature and annexes, for PDF, Excel and schedules. The editor sorts by mouse, finger or keyboard and shows the result as it will be printed.
+- **PDF reports with map and charts**, drawn by a browser in a container of its own. See [ADR-014](adr/014-reports-drawn-by-a-browser.md).
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Security
@@ -23,6 +25,7 @@
 - **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Point the site at the web container only: the API port is no longer published. With a load balancer in front, name it in `TRUSTED_PROXIES`.
 
 ### Changed
+- The map uses one colour from light to dark instead of five unrelated ones, so that more and less can be told apart, also by colour-blind readers and in print.
 - **Before upgrading:** mail now needs only `SMTP_*` and `EMAIL_FROM`. The variables `REPORT_EMAIL_*`, `REPORT_SCHEDULE_*_CRON`, `REPORT_SCHEDULE_REGION_IDS`, `APPROVAL_*`, `EMAIL_TO`, `EMAIL_TEMPLATE`, `WHATSAPP_*` and `STORAGE_PUBLIC_ENDPOINT` do nothing any more. Create the former schedules again in the app, and name the domains they are sent to in `REPORT_SCHEDULE_RECIPIENT_DOMAINS`.
 - Report files are downloaded through the app, by their owner or an administrator only, and are kept for 30 days instead of one. Links to the storage no longer exist.
 - API: `downloadUrl` of reports is replaced by `fileAvailable` and `GET /api/reports/:id/file`; `/api/defisitwatch/alerts` by `/api/alerts`.
