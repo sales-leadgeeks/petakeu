@@ -302,8 +302,11 @@ describe("upload workflow", () => {
   });
 
   describe("region scope", () => {
-    it("rejects a file that contains a region outside the operator's scope, and saves nothing", async () => {
+    it("never saves a region outside the operator's scope, even when an administrator puts it back in", async () => {
       const uploadId = await stage([line(SURABAYA, "2026-01", 1), line(BANDUNG, "2026-01", 1)], jatimOperator);
+      const outside = (await stagedRows(uploadId)).find((row) => row.excluded)!;
+      expect(outside.regionName).toBe("Kota Bandung");
+      await updateUploadRow(uploadId, outside.id, { excluded: false }, admin);
       await expect(confirmUpload(uploadId, jatimOperator)).rejects.toMatchObject({
         statusCode: 403, message: "Anda tidak memiliki akses untuk wilayah: Kota Bandung", details: { code: "REGION_SCOPE", regionIds: [await regionId(BANDUNG)] }
       });

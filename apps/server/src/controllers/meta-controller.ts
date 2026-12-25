@@ -6,10 +6,10 @@ import { asyncHandler } from '../utils/async-handler';
 import { revenueFilter } from '../utils/revenue-request';
 import { performHealthChecks, type ComponentHealth, type HealthCheckResult } from '../utils/health';
 
-// Contains timestamps and an upload id only (no rupiah), so every role may read it.
+// Timestamps and an upload id, no rupiah. People with regions of their own hear about those only.
 const getFreshness = asyncHandler(async (req: Request, res: Response) => {
-  const { publishedOnly } = await revenueFilter(req);
-  const data = await freshnessService.getFreshness({ publishedOnly });
+  const { publishedOnly, scope } = await revenueFilter(req);
+  const data = await freshnessService.getFreshness({ publishedOnly, scope });
   res.json({ data });
 });
 

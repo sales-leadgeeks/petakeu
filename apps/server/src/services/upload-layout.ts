@@ -26,7 +26,7 @@ export const DEFAULT_SOURCE = 'Setoran';
 export interface UploadNotice {
   code:
     | 'amount_scaled' | 'column_ignored' | 'sheet_ignored' | 'row_ignored' | 'hidden_ignored' | 'read_as_target' | 'period_from_title' | 'type_from_title'
-    | 'maybe_cumulative' | 'heading_unclear' | 'total_mismatch' | 'target_ignored' | 'sheet_repeats';
+    | 'maybe_cumulative' | 'heading_unclear' | 'total_mismatch' | 'target_ignored' | 'sheet_repeats' | 'outside_scope';
   column: string;
   message: string;
 }

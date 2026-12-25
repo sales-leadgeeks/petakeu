@@ -254,7 +254,7 @@ export async function getUploadRows(
   actor: ScopeActor,
 ): Promise<{ data: StagedUploadRow[]; total: number; page: number; pageSize: number; totalPages: number }> {
   const safePage = Math.max(1, Number.isFinite(page) ? page : 1);
-  const safePageSize = Math.min(200, Math.max(1, Number.isFinite(pageSize) ? pageSize : 50));
+  const safePageSize = Math.min(1000, Math.max(1, Number.isFinite(pageSize) ? pageSize : 50));
   const pool = getPgPool();
   if (!(await isUploadVisible(pool, uploadId, actor))) {
     throw new AppError('Unggahan tidak ditemukan', 404);

@@ -626,7 +626,7 @@ export async function upsertReportingNote(
       INSERT INTO reporting_matrix_notes (region_id, period, note, created_by, updated_by)
       SELECT $1::uuid, $2::date, $3::text, $4::text, $4::text
       FROM regions
-      WHERE id = $1::uuid
+      WHERE id = $1::uuid AND level = 2
       ON CONFLICT (region_id, period)
       DO UPDATE SET
         note = EXCLUDED.note,

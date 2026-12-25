@@ -409,11 +409,13 @@ Lists that are not revenue (alerts, targets, aliases, regions, uploads, approval
 province is accepted as a filter when at least one of its kabupaten/kota is in scope; the answer covers only those. Uploads and
 reports of others answer 404.
 
-**Writing.** Targets, notes and upload rows need a region in scope. Someone may leave rows about other regions out of a file and
-save the rest. Names that apply to everyone (region aliases) need an account without limits.
+**Writing.** Targets, notes and upload rows need a region in scope; a province only counts when all of it is. Rows of an uploaded
+file about other regions are left out when it is read, with one notice, and are never compared with stored figures: the findings
+of an upload say only what its uploader may know, whoever edits it. Names that apply to everyone (region aliases) need an account without limits.
 
 **Reports.** The worker reads the scope of the person who asked when it makes the report, not when it was asked for. A finished
-report records its regions in `report_jobs.scope_region_ids`; when its maker loses one of them, the report disappears for them.
+report records the kabupaten/kota it contains in `report_jobs.scope_region_ids`; when its maker loses one of them, the report
+disappears for them.
 Scheduled system reports have no such limit.
 
 Everything is in `services/scope-service.ts`. `access-control.integration.test.ts` visits every route with every role, fails when

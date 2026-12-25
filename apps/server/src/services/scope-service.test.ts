@@ -161,13 +161,18 @@ describe("scopeFilterSql / buildScopeFilter / isUploadVisible", () => {
 });
 
 describe("assertUploadRegionsInScope (approval submit/review)", () => {
-  function client(rows: Array<{ region_id: string | null; row_count: number }>) {
-    return { query: vi.fn(async (sql: string, params?: unknown[]) => (sql.includes("GROUP BY region_id") ? { rows } : answer(sql, params))) };
+  function client(rows: Array<{ region_id: string | null; row_count: number }>, visible = true) {
+    return { query: vi.fn(async (sql: string, params?: unknown[]) => (
+      sql.includes("GROUP BY region_id") ? { rows } : sql.includes("SELECT EXISTS(SELECT 1 FROM uploads") ? { rows: [{ visible }] } : answer(sql, params))) };
   }
   const scoped = { id: "op-jatim", role: "operator" as const };
 
   it("denies a scoped operator when the upload has zero staged rows (legacy parsed upload)", async () => {
     await expect(assertUploadRegionsInScope(client([]) as never, "up-1", scoped)).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("does not name the regions of an upload that the operator may not see", async () => {
+    await expect(assertUploadRegionsInScope(client([{ region_id: BANDUNG, row_count: 1 }], false) as never, "up-1", scoped)).rejects.toMatchObject({ statusCode: 404, details: undefined });
   });
 
   it("denies when a staged row is unresolved and passes for in-scope rows", async () => {

@@ -259,7 +259,7 @@ describe("listWorkflows region scope", () => {
 });
 
 describe("submitUpload / reviewWorkflow region scope", () => {
-  it("submitUpload by a scoped operator on an upload with zero staged rows -> 403, nothing written", async () => {
+  it("submitUpload by a scoped operator on an upload of someone else -> 404, nothing written", async () => {
     clientQuery.mockImplementation(async (sql: string, params?: unknown[]) => {
       const scoped = scopeAnswer(sql, params);
       if (scoped) return scoped;
@@ -268,15 +268,16 @@ describe("submitUpload / reviewWorkflow region scope", () => {
       return { rows: [] };
     });
 
-    await expect(submitUpload("up-1", scopedOperator)).rejects.toMatchObject({ statusCode: 403, details: { code: "REGION_SCOPE" } });
+    await expect(submitUpload("up-1", scopedOperator)).rejects.toMatchObject({ statusCode: 404 });
     expect(clientQuery.mock.calls.some(([sql]) => /^\s*(INSERT|UPDATE)\b/.test(String(sql)))).toBe(false);
     expect(clientQuery).toHaveBeenCalledWith("ROLLBACK");
   });
 
-  it("reviewWorkflow on an upload with an out-of-scope staged region -> 403", async () => {
+  it("reviewWorkflow on the own upload with an out-of-scope staged region -> 403", async () => {
     clientQuery.mockImplementation(async (sql: string, params?: unknown[]) => {
       const scoped = scopeAnswer(sql, params);
       if (scoped) return scoped;
+      if (sql.includes("SELECT EXISTS(SELECT 1 FROM uploads")) return { rows: [{ visible: true }] };
       if (sql.includes("FROM approval_workflows")) return { rows: [workflowRow()] };
       if (sql.includes("GROUP BY region_id")) return { rows: [{ region_id: SURABAYA, row_count: 1 }, { region_id: BANDUNG, row_count: 1 }] };
       return { rows: [] };

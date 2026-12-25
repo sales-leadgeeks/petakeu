@@ -6,6 +6,7 @@ import { addMonths, currentPeriod } from '../utils/period';
 import type { Pool, PoolClient } from 'pg';
 import type { FiscalRule, FiscalRuleInput, FiscalRulePreview } from '../types/fiscal-rule';
 import type { RevenueType } from '../types/revenue';
+import type { UserScope } from '../types/scope';
 
 /** Rates are NUMERIC(6,5), so they are exact as whole hundred-thousandths. */
 const RATE_SCALE = 100_000n;
@@ -80,8 +81,12 @@ async function fetchRules(db: Queryable): Promise<FiscalRule[]> {
   return rows as FiscalRule[];
 }
 
-export async function listRules(): Promise<FiscalRule[]> {
-  return fetchRules(getPgPool());
+/** National rules and those of the regions someone may see, their provinces included. */
+export async function listRules(scope?: UserScope): Promise<FiscalRule[]> {
+  const rules = await fetchRules(getPgPool());
+  if (!scope || scope.unrestricted) return rules;
+  const visible = new Set([...scope.regionIds, ...scope.provinceIds]);
+  return rules.filter((rule) => rule.regionId === null || visible.has(rule.regionId));
 }
 
 export async function listRevenueTypes(db: Queryable = getPgPool()): Promise<RevenueType[]> {

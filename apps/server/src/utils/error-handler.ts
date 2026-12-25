@@ -1,5 +1,4 @@
 import { NextFunction, Request, Response } from "express";
-import multer from "multer";
 
 import { AppError } from "./app-error";
 
@@ -25,6 +24,8 @@ const BODY_ERRORS: Record<number, string> = {
 };
 /** Text PostgreSQL cannot store, such as a zero byte. */
 const UNSTORABLE_TEXT = new Set(["22021", "22P05"]);
+/** `invalid input syntax for type uuid`, and the like. */
+const MALFORMED_VALUE = "22P02";
 
 /** Mistakes in the request itself that surface as errors of the body parser or the database. */
 function asClientError(err: unknown): { status: number; message: string } | null {
@@ -32,6 +33,8 @@ function asClientError(err: unknown): { status: number; message: string } | null
   const { status, code, name } = err as { status?: unknown; code?: unknown; name?: unknown };
   if (name === 'MulterError') return code === 'LIMIT_FILE_SIZE' ? { status: 413, message: 'Ukuran berkas melebihi 10 MB' } : { status: 400, message: 'Berkas tidak dapat diterima' };
   if (typeof status === "number" && BODY_ERRORS[status]) return { status, message: BODY_ERRORS[status] };
+  // An id or a date in the address that is none. The controllers check most of them; this catches the rest.
+  if (code === MALFORMED_VALUE) return { status: 400, message: "Permintaan memuat nilai yang formatnya salah" };
   return UNSTORABLE_TEXT.has(String(code)) ? { status: 400, message: "Isian berisi karakter yang tidak dapat disimpan" } : null;
 }
 
@@ -43,15 +46,6 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       error: err.message,
       details: err.details,
     });
-    return;
-  }
-
-  if (err instanceof multer.MulterError) {
-    const message =
-      err.code === "LIMIT_FILE_SIZE"
-        ? "Ukuran file melebihi batas 10MB"
-        : "Format file tidak diizinkan";
-    res.status(400).json({ error: message });
     return;
   }
 

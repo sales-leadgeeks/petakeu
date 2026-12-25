@@ -230,6 +230,8 @@ export async function isUploadVisible(client: Queryable, uploadId: string, actor
 export async function assertUploadRegionsInScope(client: Queryable, uploadId: string, actor: ScopeActor): Promise<void> {
   const scope = await getUserScope(actor, client);
   if (scope.unrestricted) return;
+  // Naming the regions of an upload one may not see would show whose it is.
+  if (!(await isUploadVisible(client, uploadId, actor))) throw new AppError('Unggahan tidak ditemukan', 404);
   const result = await client.query<{ region_id: string | null; row_count: number }>(
     `SELECT region_id::text AS region_id, COUNT(*)::int AS row_count
        FROM staged_upload_rows

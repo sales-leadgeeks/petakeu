@@ -45,6 +45,8 @@ export interface ValidatedUploadRow {
   findings: UploadFinding[];
   /** The same figures are already stored; confirming this row changes nothing. */
   unchanged: boolean;
+  /** About a region that the uploader may not work on. */
+  outsideScope: boolean;
 }
 
 export interface ExistingPayment {
@@ -66,6 +68,8 @@ export interface UploadValidationContext {
   /** Registered targets for the periods in the file, by `paymentKey()`. */
   existingTargets: ReadonlyMap<string, number>;
   currentPeriod: string;
+  /** The regions the uploader may work on; null for all. Nothing stored about others may show in the findings. */
+  scope?: ReadonlySet<string> | null;
 }
 
 export function paymentKey(regionId: string, period: string, revenueType: string): string {
@@ -265,10 +269,12 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
   const targetAmount = parseField(input.targetRaw, 'target_amount', findings);
   const grossSen = toSen(grossAmount);
 
-  const rule = region && period
+  const outsideScope = region !== null && Boolean(context.scope) && !context.scope!.has(region.id);
+  if (outsideScope) add('error', 'outside_scope', 'region', `${region!.name} di luar wilayah yang boleh Anda unggah`);
+  const rule = region && period && !outsideScope
     ? context.rules.resolve({ regionId: region.id, provinceId: region.parentId, revenueType, period })
     : null;
-  if (region && period && !rule) {
+  if (region && period && !rule && !outsideScope) {
     add('error', 'no_fiscal_rule', 'share_amount', `Tidak ada aturan bagian provinsi yang berlaku untuk ${period}. Minta admin menambahkannya.`);
   }
   if (grossSen !== null && rule) {
@@ -293,7 +299,7 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
   // ── What is already stored ────────────────────────────────────────────────
   let source = input.sourceRaw || DEFAULT_SOURCE;
   let unchanged = false;
-  if (region && period) {
+  if (region && period && !outsideScope) {
     const key = paymentKey(region.id, period, revenueType);
     const stored = context.existingPayments.get(key) ?? [];
     // Old data can hold "PAD" and "pad" side by side, so an exact match goes first.
@@ -349,6 +355,7 @@ export function validateUploadRow(context: UploadValidationContext, input: Parse
     targetAmount,
     findings,
     unchanged,
+    outsideScope,
   };
 }
 

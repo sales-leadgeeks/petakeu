@@ -321,16 +321,72 @@ describe('access control', { timeout: 60_000 }, () => {
     }
   });
 
-  it('lets people leave out rows of others from their own file', async () => {
+  it('leaves the rows of others out of an uploaded file, and says nothing about them', async () => {
     const { header, sub } = await scopedHeader('operator');
-    const file = await workbook([['Kode BPS', 'Wilayah', 'Periode', 'Nominal'], ['3319', 'Kabupaten Kudus', '2026-03', INSIDE], ['3578', 'Kota Surabaya', '2026-03', OUTSIDE]]);
+    const file = await workbook([
+      ['Kode BPS', 'Wilayah', 'Periode', 'Nominal', 'Target'],
+      // The stored amounts, guessed right, guessed wrong, and not given.
+      ['3319', 'Kabupaten Kudus', PERIOD, INSIDE + 1, ''], ['3578', 'Kota Surabaya', PERIOD, OUTSIDE, OUTSIDE_TARGET],
+      ['3578', 'Kota Surabaya', PERIOD, 1_000_001, 1_000_001], ['3578', 'Kota Surabaya', PERIOD, '', ''],
+    ]);
     const uploadId = await stageFile(file, { id: sub, role: 'operator' });
-    const list = await call('GET', `/uploads/${uploadId}/rows`, header);
-    const row = (list.body as unknown as { data: Array<{ id: string; regionName: string; revision: number }> }).data.find((item) => item.regionName === 'Kota Surabaya')!;
-    const path = `/uploads/${uploadId}/rows/${row.id}`;
-    expect((await call('PATCH', path, header, { grossAmount: 5, revision: row.revision })).status).toBe(403);
-    expect(await call('PATCH', path, header, { excluded: true, revision: row.revision })).toMatchObject({ status: 200, body: { data: { excluded: true } } });
+    type Row = { id: string; regionName: string; revision: number; excluded: boolean; unchanged: boolean; shareAmount: number | null; findings: Array<{ code: string; message: string }> };
+    const rows = async () => ((await call('GET', `/uploads/${uploadId}/rows`, header)).body as unknown as { data: Row[] }).data;
+    const [own, ...others] = await rows();
+    expect(own).toMatchObject({ regionName: 'Kabupaten Kudus', excluded: false });
+    expect(own.findings.map((finding) => finding.code).sort()).toEqual(['duplicate_overwrite', 'outside_scope']);
+    expect(own.findings.find((finding) => finding.code === 'outside_scope')!.message).toBe('3 baris tentang wilayah yang tidak boleh Anda unggah diabaikan: Kota Surabaya');
+    for (const row of others) expect(row).toMatchObject({ excluded: true, unchanged: false, shareAmount: null, findings: [] });
+
+    // Neither the operator nor an administrator's edit brings anything out.
+    const path = `/uploads/${uploadId}/rows/${others[1].id}`;
     expect((await call('PATCH', path, header, { excluded: false })).status).toBe(403);
+    expect((await call('PATCH', path, header, { grossAmount: 5 })).status).toBe(403);
+    expect((await call('PATCH', path, await authHeader('admin'), { excluded: false })).status).toBe(200);
+    const again = JSON.stringify((await rows()).slice(1));
+    expect(again).toContain('di luar wilayah yang boleh Anda unggah');
+    expect(again).not.toMatch(/existingGross|sudah ada|akan diganti|sudah tersimpan/);
+    // Leaving a row out is always possible.
+    expect(await call('PATCH', path, header, { excluded: true })).toMatchObject({ status: 200, body: { data: { excluded: true } } });
+
+    await expect(stageFile(await workbook([['Kode BPS', 'Wilayah', 'Periode', 'Nominal'], ['3578', 'Kota Surabaya', PERIOD, 1]]), { id: sub, role: 'operator' }).then(async (id) =>
+      (await getPgPool().query<{ message: string }>("SELECT errors->0->>'message' AS message FROM uploads WHERE id = $1", [id])).rows[0].message)).resolves.toMatch(/hanya memuat wilayah yang tidak boleh/);
+  });
+
+  it('keeps the work of others out of small answers too', async () => {
+    const { header } = await scopedHeader('operator');
+    // Uploads of others are not there, whatever is asked of them.
+    for (const step of ['submit', 'review']) {
+      const answer = await call('POST', `/approvals/uploads/${uploads.outside}/${step}`, header, {});
+      expect(answer, step).toMatchObject({ status: 404 });
+      expect(JSON.stringify(answer.body)).not.toMatch(/Surabaya/);
+    }
+    // When the figures last changed: of the own regions only.
+    const freshness = async (who: string) => (await call('GET', '/meta/freshness', who)).body as unknown as { data: { dataAsOf: string; lastUploadId: string | null } };
+    const before = await freshness(header);
+    await getPgPool().query('UPDATE payments SET updated_at = NOW() WHERE region_id = $1', [surabaya]);
+    expect(await freshness(header)).toEqual(before);
+    expect(before.data.lastUploadId).toBeNull();
+    expect((await freshness(await authHeader('admin'))).data.dataAsOf > before.data.dataAsOf).toBe(true);
+    // Writing about a province takes all of it.
+    expect((await call('PUT', `/analytics/reporting-matrix/${jateng}/${PERIOD}/note`, header, { note: 'x' })).status).toBe(403);
+    expect((await call('DELETE', `/analytics/reporting-matrix/${jateng}/${PERIOD}/note`, header)).status).toBe(403);
+    expect((await call('PUT', `/analytics/reporting-matrix/${kudus}/${PERIOD}/note`, header, { note: 'catatan sendiri' })).status).toBe(200);
+    expect((await call('PUT', `/analytics/reporting-matrix/${jateng}/${PERIOD}/note`, await authHeader('admin'), { note: 'x' })).status).toBe(404);
+    // Agreements with other regions.
+    await getPgPool().query("INSERT INTO fiscal_rules(region_id, rate, effective_from, version, reason, created_by) VALUES ($1, 0.2, '2031-01-01', 99, 'Perjanjian khusus uji', 'it'), ($2, 0.2, '2031-01-01', 99, 'Perjanjian provinsi uji', 'it')", [surabaya, jateng]);
+    const reasons = async (who: string) => JSON.stringify((await call('GET', '/fiscal-rules', who)).body);
+    expect(await reasons(header)).toContain('Perjanjian provinsi uji');
+    expect(await reasons(header)).not.toContain('Perjanjian khusus uji');
+    expect(await reasons(await authHeader('admin'))).toContain('Perjanjian khusus uji');
+  });
+
+  it('answers a malformed id like any other mistake in the request', async () => {
+    const header = await authHeader('admin');
+    for (const path of ['/regions?parent=abc', '/uploads/abc', '/uploads/abc/rows', '/reports/abc', '/region-aliases?regionId=abc', '/regions/abc/summary', '/approvals/uploads/abc', '/defisitwatch/daerah/abc/penjelasan']) {
+      expect([400, 404], path).toContain((await call('GET', path, header)).status);
+    }
+    expect((await call('GET', `/defisitwatch/daerah/${jateng}/penjelasan?periode=${PERIOD}`, header)).status).toBe(404);
   });
 
   it('counts only the own regions in totals, whoever asked first', async () => {
@@ -406,6 +462,12 @@ describe('access control', { timeout: 60_000 }, () => {
       // Without a limit again, both come back.
       await limitTo(sub, []);
       expect((await reportOf(header, finished)).status).toBe(200);
+
+      // What a report is about decides, not what its maker could see besides.
+      const [own] = [await makeReport(header, [kudus])];
+      await generate(own, [kudus]);
+      await limitTo(sub, [kudus]);
+      expect((await reportOf(header, own)).status).toBe(200);
     });
 
     it('belong to whoever asked for them', async () => {

@@ -69,8 +69,15 @@ async function getPublicFreshness(): Promise<DataFreshness> {
   return { dataAsOf: toDate(rows[0]?.latest)?.toISOString() ?? null, mvRefreshedAt: await readMvRefreshedAt(), lastUploadId: null };
 }
 
-export async function getFreshness(options: { publishedOnly?: boolean } = {}): Promise<DataFreshness> {
+/** For someone with regions of their own: when those last changed. */
+async function getScopedFreshness(regionIds: readonly string[]): Promise<DataFreshness> {
+  const { rows } = await getPgPool().query<{ latest: Date | string | null }>('SELECT MAX(updated_at) AS latest FROM payments WHERE region_id = ANY($1::uuid[])', [regionIds]);
+  return { dataAsOf: toDate(rows[0]?.latest)?.toISOString() ?? null, mvRefreshedAt: await readMvRefreshedAt(), lastUploadId: null };
+}
+
+export async function getFreshness(options: { publishedOnly?: boolean; scope?: readonly string[] } = {}): Promise<DataFreshness> {
   if (options.publishedOnly) return getPublicFreshness();
+  if (options.scope) return getScopedFreshness(options.scope);
   const pool = getPgPool();
   const [confirmResult, paymentResult, mvRefreshedAt] = await Promise.all([
     pool.query<{ id: string; confirmed_at: Date | string | null }>(

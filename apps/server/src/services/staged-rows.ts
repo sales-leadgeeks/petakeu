@@ -1,14 +1,19 @@
 import { AppError } from '../utils/app-error';
 
+import { getUserScope, invalidateUserScope } from './scope-service';
+import { UploadParseError } from './upload-file';
 import {
   loadValidationContext,
   repeatedSheets,
   validateUploadRows,
   type ParsedUploadRow,
+  type UploadValidationContext,
   type ValidatedUploadRow,
 } from './upload-validation';
 
 import type { PoolClient } from 'pg';
+import type { Role } from '../middleware/auth';
+import type { UploadNotice } from './upload-layout';
 
 /**
  * Staged rows are always written as a complete, validated set. Whether one row
@@ -78,21 +83,46 @@ function toRecord({ id, row, excluded }: StagedRecord): Record<string, unknown> 
   };
 }
 
+/**
+ * What the uploader may work on. It decides what the findings may say, whoever
+ * edits the rows: the uploader reads them all.
+ */
+async function contextFor(client: PoolClient, uploadId: string, inputs: readonly ParsedUploadRow[]): Promise<UploadValidationContext> {
+  const { rows } = await client.query<{ created_by: string | null; role: Role | null }>(
+    'SELECT u.created_by, a.role FROM uploads u LEFT JOIN users a ON a.id::text = u.created_by WHERE u.id = $1', [uploadId],
+  );
+  const { created_by: uploader, role } = rows[0] ?? {};
+  if (uploader) invalidateUserScope(uploader);
+  const scope = uploader ? await getUserScope({ id: uploader, role: role ?? 'operator' }, client) : null;
+  return { ...(await loadValidationContext(client, inputs)), scope: scope && !scope.unrestricted ? new Set(scope.regionIds) : null };
+}
+
 /** First staging of a freshly read file. */
 export async function stageRows(client: PoolClient, uploadId: string, inputs: readonly ParsedUploadRow[]): Promise<void> {
-  const context = await loadValidationContext(client, inputs);
-  const all = validateUploadRows(context, inputs);
-  const repeats = repeatedSheets(all);
-  const isRepeat = (input: ParsedUploadRow) => input.sheet !== undefined && repeats.has(input.sheet);
-  const notices = [...repeats].map(([sheet, amounts]) => ({
-    code: 'sheet_repeats' as const, column: 'region',
-    message: `Lembar "${sheet}" hanya mengulang ${amounts} angka dari lembar lain atau jumlahnya, sehingga barisnya diabaikan`,
-  }));
-  // Left out, the repeats no longer count against the rows they repeat. The operator can still take them back in.
-  const kept = repeats.size === 0 ? all : validateUploadRows(
-    context, inputs.filter((input) => !isRepeat(input)).map((input) => ({ ...input, notices: [...(input.notices ?? []), ...notices] })),
-  );
-  const rows = [...kept.map((row) => ({ row, excluded: false })), ...all.filter((row) => repeats.size > 0 && isRepeat(row.input)).map((row) => ({ row, excluded: true }))];
+  const context = await contextFor(client, uploadId, inputs);
+  const checked = validateUploadRows(context, inputs);
+  const leftOut: ValidatedUploadRow[] = checked.filter((row) => row.outsideScope);
+  const notices: UploadNotice[] = [];
+  if (leftOut.length > 0) {
+    if (leftOut.length === checked.length) throw new UploadParseError('Berkas ini hanya memuat wilayah yang tidak boleh Anda unggah. Minta admin memeriksa cakupan wilayah akun Anda.');
+    const names = [...new Set(leftOut.map((row) => row.regionName))];
+    notices.push({
+      code: 'outside_scope', column: 'region',
+      message: `${leftOut.length} baris tentang wilayah yang tidak boleh Anda unggah diabaikan: ${names.slice(0, 5).join(', ')}${names.length > 5 ? `, dan ${names.length - 5} lainnya` : ''}`,
+    });
+  }
+  const without = (rows: readonly ValidatedUploadRow[]) => {
+    const gone = new Set(rows.map((row) => row.input.rowNumber));
+    return inputs.filter((input) => !gone.has(input.rowNumber));
+  };
+  const own = leftOut.length > 0 ? validateUploadRows(context, without(leftOut)) : checked;
+  for (const [sheet, amounts] of repeatedSheets(own)) {
+    leftOut.push(...own.filter((row) => row.input.sheet === sheet));
+    notices.push({ code: 'sheet_repeats', column: 'region', message: `Lembar "${sheet}" hanya mengulang ${amounts} angka dari lembar lain atau jumlahnya, sehingga barisnya diabaikan` });
+  }
+  // Left out, rows no longer count against the others.
+  const kept = leftOut.length === 0 ? own : validateUploadRows(context, without(leftOut).map((input) => ({ ...input, notices: [...(input.notices ?? []), ...notices] })));
+  const rows = [...kept.map((row) => ({ row, excluded: false })), ...leftOut.map((row) => ({ row, excluded: true }))];
   await client.query(
     `WITH incoming AS (SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(${RECORD_COLUMNS})),
           saved AS (
@@ -163,7 +193,7 @@ export async function revalidateRows(client: PoolClient, uploadId: string, actor
     };
   });
   const active = rows.filter((row) => !row.excluded);
-  const context = await loadValidationContext(client, rows.map((row) => row.input));
+  const context = await contextFor(client, uploadId, rows.map((row) => row.input));
   const validated = new Map(validateUploadRows(context, active.map((row) => row.input)).map((row) => [row.input.rowNumber, row]));
   for (const row of rows.filter((item) => item.excluded)) {
     validated.set(row.input.rowNumber, validateUploadRows(context, [row.input])[0]);

@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { isRole } from '../middleware/auth';
 import { analyticsService } from '../services/analytics-service';
-import { scopeActorFromUser } from '../services/scope-service';
+import { assertRegionsInScope, scopeActorFromUser } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
 import { revenueFilter, scopeFilter, uuidParam } from '../utils/revenue-request';
@@ -104,6 +104,12 @@ function noteAuditContext(req: Request): ReportingNoteAuditContext {
   };
 }
 
+/** Reading a province takes one of its kabupaten/kota in reach; writing about it takes all of it. */
+async function assertWritable(req: Request, regionId: string): Promise<void> {
+  await scopeFilter(req, [regionId]);
+  await assertRegionsInScope(scopeActorFromUser(req.user), [regionId]);
+}
+
 const upsertReportingNote = asyncHandler(async (req: Request, res: Response) => {
   const actor = noteActor(req);
   const { regionId, period } = noteParams(req);
@@ -112,7 +118,7 @@ const upsertReportingNote = asyncHandler(async (req: Request, res: Response) => 
     throw validationError(parsed.error);
   }
 
-  await scopeFilter(req, [regionId]);
+  await assertWritable(req, regionId);
 
   const data = await analyticsService.upsertReportingNote(
     regionId,
@@ -128,7 +134,7 @@ const deleteReportingNote = asyncHandler(async (req: Request, res: Response) => 
   const actor = noteActor(req);
   const { regionId, period } = noteParams(req);
 
-  await scopeFilter(req, [regionId]);
+  await assertWritable(req, regionId);
 
   await analyticsService.deleteReportingNote(regionId, period, actor.id, noteAuditContext(req));
   res.status(204).send();

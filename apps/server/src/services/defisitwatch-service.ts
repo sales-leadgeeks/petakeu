@@ -88,8 +88,9 @@ export async function getRegionDetail(regionId: string, period: string, filter: 
       history: historyWindow(period),
       ...Object.fromEntries(periods.map((month) => [month, { from: month, to: month }])),
     });
-    if (!region) {
-      throw new AppError('Wilayah tidak ditemukan', 404);
+    // Asked about a province, the first of its kabupaten/kota would answer in its name.
+    if (!region || region.regionId !== regionId) {
+      throw new AppError('Kabupaten atau kota tidak ditemukan', 404);
     }
     const history = deriveMetrics(region, region.windows.history, undefined, 'gross');
     const windows = region.windows as Record<string, WindowAmounts>;

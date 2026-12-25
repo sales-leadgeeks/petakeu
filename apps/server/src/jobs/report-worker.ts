@@ -94,7 +94,7 @@ export async function generateReport(job: Job<ReportJobData>): Promise<void> {
 
     await pool.query(
       `UPDATE report_jobs SET status = 'completed', download_url = $2, summary = $3, scope_region_ids = $4, error = NULL, updated_at = NOW() WHERE id = $1`,
-      [jobId, await getReportDownloadUrl(key), JSON.stringify(summarize(data)), scope.unrestricted ? null : scope.regionIds],
+      [jobId, await getReportDownloadUrl(key), JSON.stringify(summarize(data)), data.regions.map((region) => region.regionId)],
     );
     reportsTotal.inc({ format, status: 'completed' });
     workerJobsTotal.inc({ worker: 'report', status: 'success' });

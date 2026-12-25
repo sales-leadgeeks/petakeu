@@ -43,7 +43,7 @@ vi.mock("../../services/analytics-service", async () => {
 
 vi.mock("../../services/scope-service", async () => {
   const actual = await vi.importActual<typeof import("../../services/scope-service")>("../../services/scope-service");
-  return { ...actual, resolveRequestScope: vi.fn() };
+  return { ...actual, resolveRequestScope: vi.fn(), assertRegionsInScope: vi.fn() };
 });
 
 const REGION_ID = "11111111-1111-4111-8111-111111111111";

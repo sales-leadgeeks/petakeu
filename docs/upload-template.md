@@ -21,6 +21,8 @@ kolom, dan daftar kode 514 kabupaten/kota. Contoh isi dalam bentuk CSV ada di [`
   judul kolom hanya berlaku untuk kolom itu.
 - **Lembar rekap** yang setiap angkanya sama dengan lembar lain atau jumlahnya, misalnya "REKAP" di samping satu lembar per
   jenis, diabaikan dengan satu peringatan. Lembar lain dengan angka yang sama tidak: dua tahap setoran bisa sama besar. Barisnya masih dapat diikutkan lagi.
+- **Akun dengan cakupan wilayah**: baris tentang wilayah lain diabaikan dengan satu peringatan. Berkas se-provinsi dapat dipakai
+  apa adanya oleh setiap kabupaten/kota.
 - **Setiap angka diimpor atau disebutkan.** Kolom, baris, atau lembar berisi angka yang tidak dikenali muncul dalam peringatan.
   Yang dilewati tanpa peringatan hanya nomor urut, persentase, selisih, kenaikan, jumlah, rata-rata, dan angka "bulan lalu" atau "s.d. bulan ini" di
   samping kolom bulan ini.

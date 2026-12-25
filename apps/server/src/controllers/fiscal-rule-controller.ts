@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 
 import { fiscalRuleService } from '../services/fiscal-rule-service';
+import { resolveRequestScope } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { auditRequest } from '../utils/audit-request';
 import { parseBody } from '../utils/parse-body';
@@ -12,8 +13,8 @@ const listRevenueTypes = asyncHandler(async (_req: Request, res: Response) => {
   res.json({ data: await fiscalRuleService.listRevenueTypes() });
 });
 
-const list = asyncHandler(async (_req: Request, res: Response) => {
-  res.json({ data: await fiscalRuleService.listRules() });
+const list = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ data: await fiscalRuleService.listRules(await resolveRequestScope(req)) });
 });
 
 const preview = asyncHandler(async (req: Request, res: Response) => {

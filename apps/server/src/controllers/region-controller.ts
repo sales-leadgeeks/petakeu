@@ -11,7 +11,7 @@ const listRegions = asyncHandler(async (req: Request, res: Response) => {
   const VALID_LEVELS = ["province", "regency", "district", "village"] as const;
   const all = await regionService.listRegions({
     level: (VALID_LEVELS as readonly string[]).includes(level ?? "") ? (level as (typeof VALID_LEVELS)[number]) : undefined,
-    parent
+    parent: parent === undefined ? undefined : uuidParam(parent, "Parameter parent harus berupa ID wilayah")
   });
   // Pickers offer what can be opened.
   const regions = filterRowsToScope(await resolveRequestScope(req), all, (region) => region.id);
