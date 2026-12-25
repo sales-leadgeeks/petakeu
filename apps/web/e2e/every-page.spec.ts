@@ -41,22 +41,18 @@ const hiddenButtons = (page: Page) => page.evaluate(() => [...document.querySele
 }));
 
 test.describe("every page", () => {
-  test("shows the buttons of its tables on a laptop", async ({ page }) => {
-    test.setTimeout(120_000);
-    await signInAs(page, "admin");
-    const hidden: Record<string, unknown> = {};
-    for (const path of [...PAGES, "/uploads?tab=riwayat"]) {
-      for (const width of [1280, 1440]) {
-        await page.setViewportSize({ width, height: 800 });
-        await page.goto(path);
-        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-        await page.waitForLoadState("networkidle");
-        const found = await hiddenButtons(page);
-        if (found.length > 0) hidden[`${path} at ${width}`] = [...new Set(found)];
-      }
-    }
-    expect(hidden).toEqual({});
-  });
+  for (const path of [...PAGES, "/uploads?tab=riwayat"]) {
+    test(`${path} shows the buttons of its tables on a laptop`, async ({ page }) => {
+      await signInAs(page, "admin");
+      await page.setViewportSize({ width: 1440, height: 800 });
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      expect(await hiddenButtons(page)).toEqual([]);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect.poll(() => hiddenButtons(page)).toEqual([]);
+    });
+  }
 
   for (const path of [...PAGES, ...SIGNED_OUT]) {
     test(`${path} is accessible in light and dark, and fits a phone`, async ({ page }) => {
