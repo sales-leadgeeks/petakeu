@@ -26,10 +26,12 @@ function serviceWorker(): Plugin {
         });
         const hash = createHash("sha256");
         for (const content of contents) hash.update(content);
-        const source = readFileSync(new URL("./src/sw.js", import.meta.url), "utf8")
+        const template = readFileSync(new URL("./src/sw.js", import.meta.url), "utf8");
+        // Looked for before they are filled in: the names of files can contain "__" as well.
+        for (const placeholder of ["__CACHE__", '["__FILES__"]']) if (!template.includes(placeholder)) this.error(`sw.js has no ${placeholder}`);
+        const source = template
           .replace("__CACHE__", `petakeu-app-${hash.digest("hex").slice(0, 12)}`)
-          .replace('["__FILES__"]', JSON.stringify(files));
-        if (source.includes("__")) this.error("sw.js still has a placeholder");
+          .replace('["__FILES__"]', () => JSON.stringify(files));
         this.emitFile({ type: "asset", fileName: "sw.js", source });
       }
     }
