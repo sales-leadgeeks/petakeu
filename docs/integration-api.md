@@ -44,7 +44,7 @@ It says what changed, not the figures. The call goes out once `/revenue` already
 - Any 2xx answer within ten seconds counts as received. Redirects are not followed.
 - Anything else is tried again after 1, 5, 30 and 120 minutes and after 6 and 15 hours. After that the call is on `/admin/failed-work`.
 - The button "Uji" sends the type `ping`, once. Ignore types you do not know.
-- A call can arrive twice, always with the same `webhook-id`.
+- A call can arrive twice, always with the same `webhook-id`, and calls can arrive in another order than they were made. So read the figures anew each time instead of keeping count.
 - Addresses must be public and use HTTPS. For systems inside the agency's network, name their hosts in `WEBHOOK_PRIVATE_HOSTS`.
 
 ## Changing the contract

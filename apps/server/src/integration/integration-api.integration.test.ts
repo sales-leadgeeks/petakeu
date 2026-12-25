@@ -268,7 +268,9 @@ describe('the integration API', { timeout: 60_000 }, () => {
       await publish(both(150));
       await publish([...both(150), ['3319', 'Kabupaten Kudus', '2026-05', 'BBNKB', '', '']]);
       await sendDueWebhooks();
-      expect(calls.map(({ body }) => (JSON.parse(body) as { data: unknown }).data)).toEqual([
+      // Two that are due together may arrive in either order; their timestamps tell which came first.
+      const told = calls.map(({ body }) => JSON.parse(body) as { timestamp: string; data: unknown }).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+      expect(told.map((call) => call.data)).toEqual([
         { periods: ['2026-04', '2026-05'], regionCodes: ['3319', '3320'] },
         { periods: ['2026-05'], regionCodes: ['3319'] },
       ]);

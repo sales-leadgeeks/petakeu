@@ -112,7 +112,7 @@ export function integrationOpenApi() {
       'period.published': webhook({
         id: 'periodPublished',
         summary: 'Angka baru dipublikasikan',
-        description: 'Dikirim ke alamat webhook setelah admin mempublikasikan unggahan yang mengubah angka atau target. Isinya menyebut bulan dan wilayah yang berubah, bukan angkanya. Ambil angkanya lewat `/revenue`. Jawab dengan 2xx dalam 10 detik; selain itu panggilan diulang sampai sekitar satu hari.',
+        description: 'Dikirim ke alamat webhook setelah admin mempublikasikan unggahan yang mengubah angka atau target. Isinya menyebut bulan dan wilayah yang berubah, bukan angkanya. Ambil angkanya lewat `/revenue`. Jawab dengan 2xx dalam 10 detik; selain itu panggilan diulang sampai sekitar satu hari. Panggilan dapat tiba dua kali atau tidak berurutan.',
         type: 'period.published',
         data: {
           type: 'object',
