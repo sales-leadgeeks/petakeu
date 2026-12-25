@@ -27,7 +27,7 @@ groups:
         annotations:
           summary: "The {{ $labels.dependency }} does not answer"
           description: "Petakeu has not reached its {{ $labels.dependency }} for three minutes."
-          runbook_url: "https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/{{ $labels.dependency }}-down.md"
+          runbook_url: "https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/{{ if eq $labels.dependency `cache` }}redis{{ else }}{{ $labels.dependency }}{{ end }}-down.md"
 
       - alert: PetakeuManyErrors
         expr: >-

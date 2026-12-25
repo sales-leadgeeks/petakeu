@@ -10,7 +10,7 @@ alias pk='docker compose -f docker-compose.prod.yml'
 |---|---|
 | The site does not open, or many requests fail | [Site down](site-down.md) |
 | "The database does not answer" | [Database down](database-down.md) |
-| "The redis does not answer" | [Redis down](redis-down.md) |
+| "The redis does not answer", "The cache does not answer" | [Redis down](redis-down.md) |
 | "The storage does not answer", downloads and uploads fail | [File storage down](storage-down.md) |
 | The disk is almost full | [Disk full](storage-full.md) |
 | Uploads stay on "Menunggu", reports never finish | [Stuck queue](stuck-queue.md) |

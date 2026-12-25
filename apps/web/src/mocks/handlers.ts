@@ -1044,13 +1044,8 @@ const handleGetHealthz: ResponseResolver<RestRequest, RestContext> = (_req, res,
             postgisVersion: "3.4.0"
           }
         },
-        redis: {
-          status: "healthy",
-          latencyMs: 2,
-          details: {
-            command: "PING"
-          }
-        },
+        redis: { status: "healthy", latencyMs: 2 },
+        cache: { status: "healthy", latencyMs: 1 },
         storage: {
           status: "healthy",
           latencyMs: 3,
@@ -1087,6 +1082,7 @@ const handleGetMetaHealth: ResponseResolver<RestRequest, RestContext> = (req, re
         checks: {
           database: { status: "healthy", latencyMs: 4 },
           redis: { status: "healthy", latencyMs: 2 },
+          cache: { status: "healthy", latencyMs: 1 },
           storage: { status: "healthy", latencyMs: 3 },
           queue: { status: "healthy", latencyMs: 3 }
         }

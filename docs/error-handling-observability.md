@@ -38,8 +38,8 @@ What people did is in the audit trail, not in the log. See [Security](security.m
 | Address | Says |
 |---|---|
 | `/live` | The process runs |
-| `/ready` | It can work: database and Redis answer |
-| `/healthz` | `healthy`, `degraded` (storage or workers are away) or `unhealthy`. The only one that Caddy passes on |
+| `/ready` | It can work: the database answers |
+| `/healthz` | `healthy`; `degraded`, still with status 200, while a Redis, the storage or the workers are away and part of the work waits; or `unhealthy` with 503 when the database is. The only one that Caddy passes on |
 | `/api/meta/health` | The same for each part, for people who are signed in. The app shows it in the sidebar |
 
 A worker answers the same addresses on its own port, inside the network.
@@ -72,7 +72,7 @@ They go by e-mail to `ALERT_EMAIL_TO`, through the mail server of Petakeu. Each 
 |---|---|
 | `PetakeuDown` | No `api` has answered for 2 minutes |
 | `PetakeuNoWorker` | Nobody has taken jobs for 5 minutes |
-| `PetakeuDependencyDown` | Database, Redis or storage has been away for 3 minutes |
+| `PetakeuDependencyDown` | The database, one of the two Redis servers or the storage has been away for 3 minutes |
 | `PetakeuManyErrors` | More than 5% of the requests fail |
 | `PetakeuSlow` | One request in twenty takes longer than 2 seconds |
 | `PetakeuQueueStuck` | A job has been waiting for 15 minutes |

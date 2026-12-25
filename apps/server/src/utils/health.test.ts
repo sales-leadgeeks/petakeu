@@ -7,6 +7,7 @@ import { createApp } from '../server';
 import { checkStorageHealth } from '../services/storage-service';
 
 import {
+  checkCache,
   checkDatabase,
   checkRedis,
   checkStorage,
@@ -21,7 +22,7 @@ import type { Server } from 'http';
 
 type MockPool = { query: ReturnType<typeof vi.fn> };
 type MockRedis = { ping: ReturnType<typeof vi.fn> };
-type MockQueue = { getJobCounts: ReturnType<typeof vi.fn>; getWorkersCount: ReturnType<typeof vi.fn> };
+type MockQueue = { isPaused: ReturnType<typeof vi.fn>; getJobCounts: ReturnType<typeof vi.fn>; getWorkersCount: ReturnType<typeof vi.fn> };
 type HealthResponse = {
   status: string;
   checks: Record<string, { status: string }>;
@@ -52,7 +53,7 @@ vi.mock('../services/storage-service', () => {
 });
 
 vi.mock('../jobs/queues', () => {
-  const queue = () => ({ getJobCounts: vi.fn(), getWorkersCount: vi.fn() });
+  const queue = () => ({ isPaused: vi.fn(), getJobCounts: vi.fn(), getWorkersCount: vi.fn() });
   const queues = { uploads: queue(), reports: queue(), alerts: queue() };
   return { QUEUES: { uploads: 'u', reports: 'r', alerts: 'a' }, soon: (work: Promise<unknown>) => work, getQueue: (key: keyof typeof queues) => queues[key], putInQueue: vi.fn(), isOnItsWay: vi.fn() };
 });
@@ -75,6 +76,7 @@ describe('Health Probes Unit & Integration Tests', () => {
       rows: [{ alive: 1, postgis_version: '3.4.0' }],
     });
     mockRedisClient.ping.mockResolvedValue('PONG');
+    mockUploadQueue.isPaused.mockResolvedValue(false);
     vi.mocked(checkStorageHealth).mockResolvedValue(true);
     mockUploadQueue.getJobCounts.mockResolvedValue({ active: 0, waiting: 0, completed: 10, failed: 0 });
     mockReportQueue.getJobCounts.mockResolvedValue({ active: 0, waiting: 0, completed: 5, failed: 0 });
@@ -101,18 +103,14 @@ describe('Health Probes Unit & Integration Tests', () => {
     });
   });
 
-  describe('checkRedis', () => {
-    it('returns healthy status when ping succeeds', async () => {
-      const result = await checkRedis();
-      expect(result.status).toBe('healthy');
-      expect(result.details).toEqual({ command: 'PING' });
-    });
-
-    it('returns unhealthy status when ping fails', async () => {
-      mockRedisClient.ping.mockRejectedValue(new Error('Redis Timeout'));
-      const result = await checkRedis();
-      expect(result.status).toBe('unhealthy');
-      expect(result.error).toBe('Redis Timeout');
+  describe('checkRedis and checkCache', () => {
+    it('ask the two servers apart', async () => {
+      expect([(await checkRedis()).status, (await checkCache()).status]).toEqual(['healthy', 'healthy']);
+      mockRedisClient.ping.mockRejectedValue(new Error('cache away'));
+      expect([(await checkRedis()).status, (await checkCache()).error]).toEqual(['healthy', 'cache away']);
+      mockRedisClient.ping.mockResolvedValue('PONG');
+      mockUploadQueue.isPaused.mockRejectedValue(new Error('queues away'));
+      expect([(await checkRedis()).error, (await checkCache()).status]).toEqual(['queues away', 'healthy']);
     });
   });
 
@@ -200,11 +198,12 @@ describe('Health Probes Unit & Integration Tests', () => {
       expect(result.checks.database.status).toBe('unhealthy');
     });
 
-    it('returns unhealthy when redis is unhealthy', async () => {
+    it('is degraded, and still ready, without either Redis', async () => {
       mockRedisClient.ping.mockRejectedValue(new Error('Redis Failure'));
-      const result = await performHealthChecks();
-      expect(result.status).toBe('unhealthy');
-      expect(result.checks.redis.status).toBe('unhealthy');
+      expect(await performHealthChecks()).toMatchObject({ status: 'degraded', checks: { cache: { status: 'degraded' }, redis: { status: 'healthy' } } });
+      mockUploadQueue.isPaused.mockRejectedValue(new Error('Redis Failure'));
+      expect(await performHealthChecks()).toMatchObject({ status: 'degraded', checks: { redis: { status: 'degraded' } } });
+      expect((await performReadinessChecks()).ready).toBe(true);
     });
   });
 
@@ -307,12 +306,12 @@ describe('Health Probes Unit & Integration Tests', () => {
       expect(data.status).toBe('unhealthy');
     });
 
-    it('GET /healthz returns 503 when Redis is unhealthy', async () => {
+    it('GET /healthz returns 200 without Redis, because the site works', async () => {
       mockRedisClient.ping.mockRejectedValue(new Error('Redis Down'));
       const res = await fetch(`${baseUrl}/healthz`);
-      expect(res.status).toBe(503);
+      expect(res.status).toBe(200);
       const data = (await res.json()) as HealthResponse;
-      expect(data.status).toBe('unhealthy');
+      expect(data.status).toBe('degraded');
     });
 
     it('GET /health returns 200 when healthy', async () => {

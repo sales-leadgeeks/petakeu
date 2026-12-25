@@ -43,6 +43,7 @@ tests:
     input_series:
       - { series: 'petakeu_dependency_up{dependency="database",instance="a"}', values: "1x5 0x20" }
       - { series: 'petakeu_dependency_up{dependency="database",instance="b"}', values: "1x25" }
+      - { series: 'petakeu_dependency_up{dependency="cache",instance="a"}', values: "1x5 0x20" }
     alert_rule_test:
       - eval_time: 10m
         alertname: PetakeuDependencyDown
@@ -52,6 +53,11 @@ tests:
               summary: The database does not answer
               description: Petakeu has not reached its database for three minutes.
               runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/database-down.md
+          - exp_labels: { severity: critical, dependency: cache }
+            exp_annotations:
+              summary: The cache does not answer
+              description: Petakeu has not reached its cache for three minutes.
+              runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/redis-down.md
 
   - name: the backup is two days old
     interval: 1m

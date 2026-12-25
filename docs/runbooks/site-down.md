@@ -15,8 +15,8 @@
    ```
 
    - `200 {"status":"healthy"}`: Petakeu is well. Look at the host name (`dig`), the firewall, the certificate and the log of `web` (`pk logs --tail 50 web`).
-   - `503`: a dependency is away. Continue with [Database](database-down.md) or [Redis](redis-down.md).
-   - `200 {"status":"degraded"}`: storage or workers are away. Continue with [File storage](storage-down.md) or [Stuck queue](stuck-queue.md).
+   - `503 {"status":"unhealthy"}`: the database is away. Continue with [Database](database-down.md).
+   - `200 {"status":"degraded"}`: the site works, but something behind it is away. The status in the sidebar of the app names it, and step 1 shows its container. Continue with [Redis](redis-down.md), [File storage](storage-down.md) or [Stuck queue](stuck-queue.md).
    - No answer: continue here.
 
 3. Read why the server does not start or stops:

@@ -3,7 +3,7 @@ import { Gauge } from 'prom-client';
 import { getPgPool } from '../db/postgres';
 import { QUEUES, getQueue, soon, type QueueKey } from '../jobs/queues';
 
-import { checkDatabase, checkRedis, checkStorage } from './health';
+import { checkCache, checkDatabase, checkRedis, checkStorage } from './health';
 import { logger } from './logger';
 import { register } from './metrics';
 
@@ -25,8 +25,8 @@ function gauge(name: string, help: string, labelNames: string[], read: (set: (la
 const queueKeys = Object.keys(QUEUES) as QueueKey[];
 
 export const operationalMetrics = [
-  gauge('petakeu_dependency_up', '1 when the database, Redis or the file storage answers', ['dependency'], async (set) => {
-    const checks = { database: checkDatabase, redis: checkRedis, storage: checkStorage };
+  gauge('petakeu_dependency_up', '1 when the database, the Redis of the queues, the one of the cache, or the file storage answers', ['dependency'], async (set) => {
+    const checks = { database: checkDatabase, redis: checkRedis, cache: checkCache, storage: checkStorage };
     // First, so that one that hangs shows as down.
     for (const dependency of Object.keys(checks)) set({ dependency }, 0);
     await Promise.all(Object.entries(checks).map(async ([dependency, check]) => set({ dependency }, (await check()).status === 'healthy' ? 1 : 0)));

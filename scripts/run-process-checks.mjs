@@ -199,6 +199,7 @@ try {
   await check("uploads are taken while Redis is away, and read when it is back empty", async () => {
     let id;
     await cutOff("redis", async () => {
+      await until("health says so", healthIs("degraded"), 30_000);
       id = await upload(4_000_000);
       assert.ok(Array.isArray((await api("GET", "/geo/periods")).data));
     });

@@ -1,6 +1,6 @@
 # Redis Down
 
-**Alert**: `PetakeuDependencyDown` for `redis`. There are two: `cache` holds cached figures and the counters of request limits, `redis` holds the queues.
+**Alert**: `PetakeuDependencyDown` for `redis` or `cache`. There are two: `cache` holds cached figures and the counters of request limits, `redis` holds the queues. The site works without either, and `/healthz` says `degraded`.
 
 - Without `cache` the site is slower and still right.
 - Without `redis` uploads and reports are accepted and wait. The database remembers them, so they are queued again within five minutes after it is back, also when Redis has lost everything.

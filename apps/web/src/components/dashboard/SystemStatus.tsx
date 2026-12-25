@@ -24,6 +24,7 @@ const CHECK_STATUS_LABELS: Readonly<Record<SystemHealthCheck["status"], string>>
 const CHECK_NAMES: Readonly<Record<string, string>> = {
   database: "Basis data",
   redis: "Redis",
+  cache: "Tembolok",
   storage: "Penyimpanan",
   queue: "Antrean pekerjaan"
 };
