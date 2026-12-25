@@ -71,7 +71,7 @@ export default defineConfig(({ mode }) => {
   const proxy = { "/api": env.PETAKEU_API_ORIGIN ?? "http://localhost:4000" };
 
   return {
-    server: { port: 5175, proxy: useMsw ? undefined : proxy },
+    server: { port: 5173, proxy: useMsw ? undefined : proxy },
     preview: { proxy, headers: productionHeaders(env) },
     // Small files would otherwise become data: addresses, which the content policy refuses for fonts.
     build: { assetsInlineLimit: 0 },

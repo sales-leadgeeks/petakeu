@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: petakeu
       POSTGRES_PASSWORD: petakeu
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       # Over the network: the server that sets up a new volume answers on its socket only, and then stops.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U petakeu"]
@@ -19,7 +19,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -35,8 +35,8 @@ services:
       MINIO_ROOT_PASSWORD: password123
     command: server /data --console-address ":9001"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s
@@ -65,28 +65,28 @@ services:
       minio:
         condition: service_healthy
     ports:
-      - "4000:4000"
-    volumes:
+      - "127.0.0.1:4000:4000"
+    volumes: &source
       - .:/app
-      - api-node-modules:/app/node_modules
+      # What the image installed, also when there is something else on this computer. `up -V` renews it.
+      - /app/node_modules
+      - /app/apps/server/node_modules
+      - /app/apps/web/node_modules
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile.dev
     environment:
-      VITE_API_BASE_URL: http://api:4000/api
+      # Vite passes on what the browser asks at /api.
+      PETAKEU_API_ORIGIN: http://api:4000
     depends_on:
       api:
         condition: service_started
     ports:
-      - "5173:5173"
-    volumes:
-      - .:/app
-      - web-node-modules:/app/node_modules
+      - "127.0.0.1:5173:5173"
+    volumes: *source
 
 volumes:
   postgres-data:
   minio-data:
-  api-node-modules:
-  web-node-modules:
