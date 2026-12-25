@@ -54,14 +54,14 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
-| 3.1 | Scheduled reports | todo | | |
-| 3.2 | Alert inbox | todo | | |
-| 3.3 | Saved views | todo | | |
-| 3.4 | Reports on locked periods | todo | | |
+| 3.1 | Scheduled reports | done | `62af1d5`, `a9ba705`, `cf7e1ea` | `report-schedules.integration.test.ts` (runs once with several workers, late runs report the month they were due for, limits and role judged at each run); `e2e/report-schedules.spec.ts`; screenshots at 360 and 1440 px |
+| 3.2 | Alert inbox | done | `019498c`, `efbd5fc`, `cf7e1ea` | `alert-inbox.integration.test.ts` (scope, read state per person, audit, alerts that return); `e2e/alerts.spec.ts` with bell and preferences |
+| 3.3 | Saved views | done | `1de2cb4` | `saved-views.integration.test.ts` (hidden from people whose regions do not cover it); `e2e/saved-views.spec.ts` |
+| 3.4 | Reports on locked periods | done | `62af1d5` | Migration 031 drops the trigger; the test "may be about a locked month" makes a report on one |
 | 3.5 | Templates that work (F9) | todo | | |
 | 3.6 | Visual PDF | todo | | |
-| 3.7 | Job reliability | todo | | |
-| 3.8 | Notifications | todo | | |
+| 3.7 | Job reliability | done | `62af1d5`, `cf7e1ea`, `21d84cd` | `failed-work.integration.test.ts`: a broken upload is listed with its cause and succeeds after a retry; work that keeps vanishing stops after three times. Page `/admin/failed-work`, `e2e/failed-work.spec.ts` |
+| 3.8 | Notifications | done | `c737c04`, `efbd5fc`, `cf7e1ea` | `messages.integration.test.ts` against a local mail server that refuses, hangs up at each step or has another password; preferences on `/profile`; `whatsapp-adapter.ts`, not called by anything |
 
 ## Phase 4: analysis and experience
 
@@ -135,6 +135,13 @@ Choices made where the mission left room. Newest last.
 | 2026-12-25 | Caddy replaces nginx in the web container and proxies the API | One origin for the cookies, automatic certificates, and one process less to configure |
 | 2026-12-25 | The audit trail is kept forever unless a retention of at least a year is set | Nobody should lose evidence by default; a year is the shortest period a yearly audit can work with |
 | 2026-12-25 | Rows about regions outside the uploader's limits are left out of the file when it is read | Comparing them with stored data would show other regions' figures, and files for a whole province are normal |
+| 2026-12-25 | E-mails wait in a table and are written with the change they report; one that may have arrived is not sent again by itself | A lost mail can be found and sent again by a person, a second copy cannot be taken back |
+| 2026-12-25 | One sender and one set of SMTP settings; the older mail settings do nothing any more | Five overlapping ways to say who sends what had already drifted apart |
+| 2026-12-25 | Weekly schedules report the month so far, monthly ones the month before the day they were due | Figures are kept by month, and a late start must not skip a month |
+| 2026-12-25 | Report files go through the API and are kept for 30 days | A link to the storage works for anyone who gets hold of it, also after rights change |
+| 2026-12-25 | The daily alert summary is off until someone asks for it | Everyone in the agency would otherwise get a mail every day from the first day on |
+| 2026-12-25 | Shared views show only to people whose regions cover every region they name; a view that names none shows to all | Name and filters of a view say something about the region, while a view without one shows each reader their own |
+| 2026-12-25 | Columns and settings that the previous release needs are removed one release later | The previous image must keep working after a rollback |
 
 ## Differences from the mission text
 
