@@ -114,7 +114,10 @@ try {
   }
 
   await check("a version without images, or an unknown one, changes nothing", async () => {
-    const before = (await stack.compose(["ps", "--quiet"], { capture: true })).stdout;
+    // Without those that prepare something and end, which may still be at it.
+    const staying = async () => (await stack.compose(["ps", "--format", "{{.Service}} {{.ID}}"], { capture: true })).stdout.trim().split("\n").filter((line) => !/^(migrate|\S*volumes) /.test(line)).sort();
+    const before = await staying();
+    assert.ok(before.length >= 6, before.join());
     await assert.rejects(deploy("unknown.log", "--no-pull", "v9.9.9"), /There is no version v9\.9\.9|exited with/);
     await git("tag", "v0.0.5-test");
     await assert.rejects(deploy("no-images.log", "v0.0.5-test"), /Nothing was changed/);
@@ -123,7 +126,7 @@ try {
     await assert.rejects(deploy("no-secrets.log", "--no-pull", "v0.0.5-test"), /secrets and settings that v0\.0\.5-test needs could not be made/);
     delete stack.env.SECRETS_DIR;
     assert.equal(await git("rev-parse", "HEAD"), await git("rev-parse", `${second}^{commit}`));
-    assert.equal((await stack.compose(["ps", "--quiet"], { capture: true })).stdout, before);
+    assert.deepEqual(await staying(), before);
     assert.match(await readFile(stack.env.ENV_FILE, "utf8"), new RegExp(`PETAKEU_VERSION=${second}\n$`));
   });
 
