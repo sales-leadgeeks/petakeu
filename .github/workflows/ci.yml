@@ -119,11 +119,38 @@ jobs:
         run: pnpm --filter @petakeu/web exec playwright install --with-deps chromium
       - name: Run the journey against the built app and real services
         run: pnpm test:fullstack
+      - name: Kill and stop workers in the middle of their work
+        run: pnpm test:processes
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: fullstack-journey-${{ github.run_id }}
+          path: .r4-evidence
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+
+  production-stack:
+    name: Production stack (images, HTTPS, journey)
+    runs-on: ubuntu-24.04
+    needs: quality
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Install Chromium and system dependencies
+        run: pnpm --filter @petakeu/web exec playwright install --with-deps chromium
+      - name: Build docker-compose.prod.yml, start it from nothing and use it
+        run: pnpm test:production
+      - name: Remove the secrets of the test from the evidence
+        if: always()
+        run: rm -rf .r4-evidence/production-*/secrets
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: production-stack-${{ github.run_id }}
           path: .r4-evidence
           include-hidden-files: true
           if-no-files-found: warn

@@ -14,8 +14,14 @@ node_modules
 **/.env.*
 coverage
 **/coverage
+**/__tests__
+**/*.test.ts
+**/*.test.tsx
 apps/web/e2e
+apps/web/e2e-fullstack
 apps/web/e2e-screenshots
 apps/web/test-results
 apps/web/playwright-report
 *.log
+secrets
+backups

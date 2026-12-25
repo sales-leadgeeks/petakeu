@@ -25,7 +25,9 @@ export async function openVisitor(browser: Browser): Promise<Page> {
 
 /** Runs the command an installer runs, and returns the link it prints. */
 export function firstAdminLink(email: string, name: string): string {
-  const output = execFileSync(process.execPath, ["dist/cli/create-admin.js", "--email", email, "--name", name], {
+  // Against the production stack it runs inside a container.
+  const [command, ...prefix] = JSON.parse(process.env.PETAKEU_E2E_SERVER_COMMAND ?? JSON.stringify([process.execPath])) as string[];
+  const output = execFileSync(command, [...prefix, "dist/cli/create-admin.js", "--email", email, "--name", name], {
     cwd: path.resolve(process.cwd(), "../server"),
     encoding: "utf8"
   });

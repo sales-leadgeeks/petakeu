@@ -1,154 +1,98 @@
+# The production stack. `scripts/setup-production.sh` makes the settings and
+# secrets it needs; docs/deployment-guide.md describes each step.
+
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+x-server-image: &server-image
+  image: ${PETAKEU_REGISTRY:-ghcr.io/sales-leadgeeks}/petakeu-server:${PETAKEU_VERSION:-local}
+  build:
+    context: .
+    dockerfile: apps/server/Dockerfile
+    target: runner
+
+x-server-environment: &server-environment
+  NODE_ENV: production
+  PORT: 4000
+  DATABASE_URL: postgresql://petakeu@postgres:5432/petakeu
+  DATABASE_PASSWORD_FILE: /run/secrets/postgres_password
+  # The queues must never lose a job; cached figures may go when memory is short.
+  REDIS_URL: redis://redis:6379
+  REDIS_CACHE_URL: redis://cache:6379
+  STORAGE_ENDPOINT: http://storage:9000
+  STORAGE_ACCESS_KEY: petakeu
+  STORAGE_SECRET_KEY_FILE: /run/secrets/storage_password
+  STORAGE_BUCKET: ${STORAGE_BUCKET:-uploads}
+  STORAGE_REPORTS_BUCKET: ${STORAGE_REPORTS_BUCKET:-reports}
+  STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+  AUTH_SECRET_FILE: /run/secrets/auth_secret
+  AUTH_SECRET_PREVIOUS_FILE: /run/secrets/auth_secret_previous
+  APP_PUBLIC_URL: ${APP_PUBLIC_URL:?Run scripts/setup-production.sh first}
+  OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+  OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+  OIDC_LABEL: ${OIDC_LABEL:-}
+  OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
+  OIDC_SCOPES: ${OIDC_SCOPES:-}
+  OIDC_DEFAULT_ROLE: ${OIDC_DEFAULT_ROLE:-}
+  OIDC_ROLE_CLAIM: ${OIDC_ROLE_CLAIM:-}
+  OIDC_ROLE_MAP: ${OIDC_ROLE_MAP:-}
+  OIDC_REGION_CLAIM: ${OIDC_REGION_CLAIM:-}
+  OIDC_TRUST_EMAIL: ${OIDC_TRUST_EMAIL:-}
+  OIDC_TRUST_SECOND_FACTOR: ${OIDC_TRUST_SECOND_FACTOR:-}
+  OIDC_SESSION_HOURS: ${OIDC_SESSION_HOURS:-}
+  REQUIRE_ADMIN_TWO_FACTOR: ${REQUIRE_ADMIN_TWO_FACTOR:-false}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  CORS_ORIGIN: ${CORS_ORIGIN:-}
+  # Caddy in the web container is the one proxy in front.
+  TRUST_PROXY: "1"
+  RATE_LIMIT_FACTOR: ${RATE_LIMIT_FACTOR:-1}
+  PUBLIC_REQUIRES_PUBLISHED: ${PUBLIC_REQUIRES_PUBLISHED:-true}
+  METRICS_TOKEN_FILE: /run/secrets/metrics_token
+  AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-}
+  WEBHOOK_PRIVATE_HOSTS: ${WEBHOOK_PRIVATE_HOSTS:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_SECURE: ${SMTP_SECURE:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASS_FILE: /run/secrets/smtp_password
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  REPORT_SCHEDULE_RECIPIENT_DOMAINS: ${REPORT_SCHEDULE_RECIPIENT_DOMAINS:-}
+  ALERTS_ENABLED: ${ALERTS_ENABLED:-true}
+  ALERTS_MIN_COVERAGE: ${ALERTS_MIN_COVERAGE:-}
+  ANOMALY_THRESHOLD: ${ANOMALY_THRESHOLD:-}
+  ANOMALY_MIN_MONTHS: ${ANOMALY_MIN_MONTHS:-}
+  # Draws the PDF reports. Set PDF_BROWSER_URL to nothing for PDFs with tables only, and leave the browser out.
+  PDF_BROWSER_URL: ${PDF_BROWSER_URL-ws://browser:3000/}
+  # Not "web": Chromium takes that for a top-level domain which is HTTPS only.
+  PRINT_ORIGIN: http://petakeu-web:8081
+  OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
+
+x-server-secrets: &server-secrets
+  [postgres_password, storage_password, auth_secret, auth_secret_previous, oidc_client_secret, smtp_password, metrics_token]
+
 services:
-  postgres:
-    image: postgis/postgis:16-3.4
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-petakeu}
-      POSTGRES_USER: ${POSTGRES_USER:-petakeu}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    ports:
-      - "5432:5432"
-    healthcheck:
-      # Over the network: the server that sets up a new volume answers on its socket only, and then stops.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-petakeu}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-      - ./apps/server/migrations:/docker-entrypoint-initdb.d
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-        reservations:
-          memory: 512M
-
-  redis:
-    image: redis:7-alpine
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    volumes:
-      - redis-data:/data
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-        reservations:
-          memory: 256M
-
-  # Silo is the maintained continuation of the MinIO server: same S3 API, same
-  # MINIO_* settings, same on-disk layout. MinIO images can no longer be pulled.
-  minio:
-    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-    command: server /data --console-address ":9001"
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-    volumes:
-      - minio-data:/data
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-        reservations:
-          memory: 512M
-
-  api:
-    # Time to finish the mail or the report at hand.
-    stop_grace_period: 90s
-    build:
-      context: .
-      dockerfile: apps/server/Dockerfile
-    environment:
-      NODE_ENV: production
-      PORT: 4000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-petakeu}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-petakeu}
-      REDIS_URL: redis://redis:6379
-      STORAGE_BUCKET: ${STORAGE_BUCKET:-uploads}
-      STORAGE_REPORTS_BUCKET: ${STORAGE_REPORTS_BUCKET:-reports}
-      STORAGE_ENDPOINT: http://minio:9000
-      STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-admin}
-      STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
-      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
-      AUTH_SECRET: ${AUTH_SECRET}
-      AUTH_SECRET_PREVIOUS: ${AUTH_SECRET_PREVIOUS:-}
-      APP_PUBLIC_URL: ${APP_PUBLIC_URL}
-      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
-      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      OIDC_LABEL: ${OIDC_LABEL:-}
-      OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
-      OIDC_SCOPES: ${OIDC_SCOPES:-}
-      OIDC_DEFAULT_ROLE: ${OIDC_DEFAULT_ROLE:-}
-      OIDC_ROLE_CLAIM: ${OIDC_ROLE_CLAIM:-}
-      OIDC_ROLE_MAP: ${OIDC_ROLE_MAP:-}
-      OIDC_REGION_CLAIM: ${OIDC_REGION_CLAIM:-}
-      OIDC_TRUST_EMAIL: ${OIDC_TRUST_EMAIL:-}
-      OIDC_TRUST_SECOND_FACTOR: ${OIDC_TRUST_SECOND_FACTOR:-}
-      OIDC_SESSION_HOURS: ${OIDC_SESSION_HOURS:-}
-      REQUIRE_ADMIN_TWO_FACTOR: ${REQUIRE_ADMIN_TWO_FACTOR:-false}
-      AUTH_ISSUER: ${AUTH_ISSUER:-petakeu}
-      AUTH_AUDIENCE: ${AUTH_AUDIENCE:-petakeu-api}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      CORS_ORIGIN: ${CORS_ORIGIN:-}
-      # Caddy in the web container is the one proxy in front.
-      TRUST_PROXY: "1"
-      RATE_LIMIT_FACTOR: ${RATE_LIMIT_FACTOR:-1}
-      METRICS_TOKEN: ${METRICS_TOKEN:-}
-      AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-}
-      WEBHOOK_PRIVATE_HOSTS: ${WEBHOOK_PRIVATE_HOSTS:-}
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-}
-      SMTP_SECURE: ${SMTP_SECURE:-}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASS: ${SMTP_PASS:-}
-      EMAIL_FROM: ${EMAIL_FROM:-}
-      REPORT_SCHEDULE_RECIPIENT_DOMAINS: ${REPORT_SCHEDULE_RECIPIENT_DOMAINS:-}
-      ALERTS_ENABLED: ${ALERTS_ENABLED:-true}
-      # Draws the PDF reports. Set PDF_BROWSER_URL to nothing for PDFs with tables only, and leave the browser out.
-      PDF_BROWSER_URL: ${PDF_BROWSER_URL-ws://browser:3000/}
-      # Not "web": Chromium takes that for a top-level domain which is HTTPS only.
-      PRINT_ORIGIN: http://petakeu-web:8081
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
-    # Reached through the web container only; anyone else could invent visitor addresses.
-    expose:
-      - "4000"
-    networks: [default, print]
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-        reservations:
-          memory: 256M
-
+  # The one door to the outside. Also serves the print page to the browser below.
   web:
+    <<: *service
+    image: ${PETAKEU_REGISTRY:-ghcr.io/sales-leadgeeks}/petakeu-web:${PETAKEU_VERSION:-local}
     build:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
-        VITE_PUBLIC_MODE: ${VITE_PUBLIC_MODE:-false}
+        VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
+        VITE_MAP_TILE_ATTRIBUTION: ${VITE_MAP_TILE_ATTRIBUTION:-}
+        VITE_MAP_TILE_URL_DARK: ${VITE_MAP_TILE_URL_DARK:-}
+        VITE_MAP_TILE_ATTRIBUTION_DARK: ${VITE_MAP_TILE_ATTRIBUTION_DARK:-}
     environment:
       # A host name such as petakeu.example.go.id turns on HTTPS with a certificate of its own.
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
@@ -157,53 +101,240 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
       CSP_IMG_SOURCES: ${CSP_IMG_SOURCES:-https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com}
       CSP_CONNECT_SOURCES: ${CSP_CONNECT_SOURCES:-}
+    # Ports below 1024, which the program insists on even where nothing else needs it.
+    cap_add: [NET_BIND_SERVICE]
     volumes:
       - caddy-data:/data
+    tmpfs: [/tmp, /config]
     ports:
-      - "80:80"
-      - "443:443"
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
     depends_on:
-      - api
+      volumes:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
     networks:
-      default: {}
+      edge: {}
       print:
         aliases: [petakeu-web]
-    restart: unless-stopped
     deploy:
       resources:
         limits:
           memory: 256M
-        reservations:
-          memory: 128M
+          pids: 200
 
-  # Turns the print page of the web app into a PDF. It holds no secret, and its network leads to nothing but the web app and the API.
+  # Answers requests. More of them: `docker compose up --scale api=2`.
+  api:
+    <<: [*service, *server-image]
+    command: [node, dist/index.js, api]
+    environment:
+      <<: *server-environment
+      SHUTDOWN_TIMEOUT_SECONDS: 25
+    stop_grace_period: 30s
+    secrets: *server-secrets
+    depends_on: &prepared
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+    networks: [edge, data]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          pids: 200
+
+  # Reads uploads, makes reports, sends mail and webhooks, and does what runs by the clock.
+  worker:
+    <<: [*service, *server-image]
+    command: [node, dist/index.js, worker]
+    environment:
+      <<: *server-environment
+      SHUTDOWN_TIMEOUT_SECONDS: 80
+    # Time to finish the upload or the report at hand.
+    stop_grace_period: 90s
+    secrets: *server-secrets
+    depends_on: *prepared
+    networks: [edge, data, print]
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+          pids: 200
+
+  # Prepares database and storage for this version, then ends. Nothing starts before it has.
+  migrate:
+    <<: [*service, *server-image]
+    command: [node, dist/index.js, migrate]
+    restart: "no"
+    environment:
+      <<: *server-environment
+    secrets: *server-secrets
+    depends_on:
+      postgres:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+    networks: [data]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          pids: 200
+
+  # Turns the print page of the web app into a PDF. It holds no secret, and its network leads to nothing but the web app.
   browser:
+    <<: *service
+    image: ${PETAKEU_REGISTRY:-ghcr.io/sales-leadgeeks}/petakeu-browser:${PETAKEU_VERSION:-local}
     build:
       context: .
       dockerfile: apps/server/Dockerfile
       target: browser
-    networks: [print]
     init: true
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    restart: unless-stopped
+    networks: [print]
     deploy:
       resources:
         limits:
           memory: 1536M
           pids: 300
 
+  postgres:
+    <<: *service
+    image: postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5
+    user: postgres
+    environment:
+      POSTGRES_DB: petakeu
+      POSTGRES_USER: petakeu
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    tmpfs: [/tmp, /var/run/postgresql]
+    # Docker's 64 MB are too little for queries that run in parallel.
+    shm_size: 256m
+    # Stops at once instead of waiting for connections to end.
+    stop_signal: SIGINT
+    stop_grace_period: 60s
+    healthcheck:
+      # Over the network: the server that sets up a new volume answers on its socket only, and then stops.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U petakeu"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    networks: [data]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # Queues and nothing else. When it is full it refuses new work instead of forgetting old work.
+  redis:
+    <<: *service
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    user: redis
+    command: [redis-server, --appendonly, "yes", --maxmemory, 256mb, --maxmemory-policy, noeviction]
+    volumes:
+      - redis-data:/data
+    healthcheck: &redis-health
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [data]
+    deploy:
+      resources:
+        limits:
+          # Twice its data: it copies itself while it rewrites its file.
+          memory: 512M
+
+  # Cached figures and the counters of the rate limits. Losing them costs a little time.
+  cache:
+    <<: *service
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    user: redis
+    command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 192mb, --maxmemory-policy, allkeys-lru]
+    tmpfs: [/tmp, /data]
+    healthcheck: *redis-health
+    networks: [data]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # Silo is the maintained continuation of the MinIO server: same S3 API, same
+  # MINIO_* settings, same on-disk layout. MinIO images can no longer be pulled.
+  storage:
+    <<: *service
+    image: &storage-image pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+    user: "1000:1000"
+    command: [server, /data]
+    environment:
+      MINIO_ROOT_USER: petakeu
+      MINIO_ROOT_PASSWORD_FILE: storage_password
+      MINIO_BROWSER: "off"
+    secrets: [storage_password]
+    volumes:
+      - storage-data:/data
+    depends_on:
+      volumes:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, curl, -f, "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 10s
+      retries: 24
+    networks: [data]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # New volumes belong to root. This gives them to the users above, and ends.
+  volumes:
+    <<: *service
+    image: *storage-image
+    restart: "no"
+    user: root
+    cap_add: [CHOWN, DAC_READ_SEARCH]
+    entrypoint: [chown, -R, "1000:1000", /storage, /caddy]
+    network_mode: none
+    volumes:
+      - storage-data:/storage
+      - caddy-data:/caddy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+# Files that only the containers named above can read, instead of variables that `docker inspect` shows. An empty file means not used.
+secrets:
+  postgres_password: { file: "${SECRETS_DIR:-./secrets}/postgres_password" }
+  storage_password: { file: "${SECRETS_DIR:-./secrets}/storage_password" }
+  auth_secret: { file: "${SECRETS_DIR:-./secrets}/auth_secret" }
+  auth_secret_previous: { file: "${SECRETS_DIR:-./secrets}/auth_secret_previous" }
+  oidc_client_secret: { file: "${SECRETS_DIR:-./secrets}/oidc_client_secret" }
+  smtp_password: { file: "${SECRETS_DIR:-./secrets}/smtp_password" }
+  metrics_token: { file: "${SECRETS_DIR:-./secrets}/metrics_token" }
+
 volumes:
   postgres-data:
   redis-data:
-  minio-data:
+  storage-data:
   caddy-data:
 
 networks:
-  default:
-    name: petakeu-network
+  # The outside: visitors come in, mail, single sign-on and webhooks go out.
+  edge:
+  # Neither can be reached from outside, nor reach it.
+  data:
+    internal: true
   print:
     internal: true

@@ -18,7 +18,11 @@ export default defineConfig({
     baseURL: process.env.PETAKEU_E2E_BASE_URL,
     actionTimeout: 10_000,
     viewport: { width: 1440, height: 900 },
-    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined },
+    launchOptions: {
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
+      // The production stack signs its own certificate for localhost.
+      args: process.env.PETAKEU_E2E_BASE_URL?.startsWith("https://localhost") ? ["--ignore-certificate-errors"] : []
+    },
     trace: "retain-on-failure",
     screenshot: "only-on-failure"
   }

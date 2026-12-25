@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS base
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 WORKDIR /app
 RUN corepack enable pnpm
 
@@ -8,7 +8,7 @@ COPY apps/server/package.json ./apps/server/
 RUN pnpm install --frozen-lockfile --filter @petakeu/server...
 COPY tsconfig.base.json ./
 COPY apps/server ./apps/server
-RUN pnpm --filter @petakeu/server build
+RUN pnpm --filter @petakeu/server build && rm -rf apps/server/dist/test-utils
 # pnpm's symlinked node_modules cannot be copied into another layout; `deploy`
 # writes a standalone production tree.
 RUN pnpm --filter @petakeu/server deploy --prod /runtime \
@@ -19,7 +19,7 @@ FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b56
 RUN mkdir /out && cp -r /ms-playwright/chromium_headless_shell-* /out/
 
 # Without the other browsers and tools of that image, which make it eight times as large.
-FROM ubuntu:24.04 AS browser
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS browser
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
@@ -30,7 +30,7 @@ USER nobody
 EXPOSE 3000
 CMD ["node", "pdf-browser.js"]
 
-FROM node:24-bookworm-slim AS runner
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
