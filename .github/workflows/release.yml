@@ -52,5 +52,7 @@ jobs:
           if gh release view "$VERSION" > /dev/null 2>&1; then
             gh release upload "$VERSION" release/* --clobber
           else
-            gh release create "$VERSION" release/* --verify-tag --generate-notes
+            # v1.0.0-rc.1 is to be tried, not to be taken for the newest version.
+            case "$VERSION" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+            gh release create "$VERSION" release/* --verify-tag --generate-notes "$kind"
           fi

@@ -35,6 +35,8 @@ Then start a released version. The script pulls its images, starts them and wait
 scripts/deploy.sh v1.0.0
 ```
 
+GitHub keeps new images to the owner of the repository. If pulling them is denied, an owner makes each of the five public once under "Packages", or the server signs in with a token that may read packages: `docker login ghcr.io`.
+
 The first version is also accepted while the host name does not point to the server yet, and the script then says that visitors cannot get there. Later versions need a valid certificate. For a site with an authority of your own, tell the script where its certificate is: `CURL_CA_BUNDLE=/path/to/root.crt scripts/deploy.sh …`.
 
 The first administrator comes from the command line. It prints a link, valid once, to choose a password:
