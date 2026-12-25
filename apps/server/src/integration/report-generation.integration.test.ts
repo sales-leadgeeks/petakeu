@@ -176,6 +176,7 @@ describe('POST /api/reports/export -> report worker pipeline', () => {
     const download = await fetchFile(viewerAuth);
     expect(download.status).toBe(200);
     expect(download.headers.get('content-disposition')).toBe(`attachment; filename="laporan-petakeu-${period}.xlsx"`);
+    expect(download.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     expect(download.headers.get('content-length')).toBe(String(head.ContentLength));
     const reportBytes = Buffer.from(await download.arrayBuffer());
     expect(reportBytes.length).toBeGreaterThan(0);

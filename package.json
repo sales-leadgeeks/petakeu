@@ -25,7 +25,8 @@
     "test:fullstack": "node scripts/run-fullstack-e2e.mjs",
     "test:processes": "node scripts/run-process-checks.mjs",
     "test:production": "node scripts/run-production-e2e.mjs",
-    "test:deploy": "node scripts/run-deploy-checks.mjs"
+    "test:deploy": "node scripts/run-deploy-checks.mjs",
+    "test:visual": "node scripts/run-visual-checks.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

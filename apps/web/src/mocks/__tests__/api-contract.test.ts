@@ -21,8 +21,8 @@ const admin = mockAuthorization({ sub: "admin-demo", role: "admin", name: "Dewi 
 const operator = mockAuthorization({ sub: "operator-demo", role: "operator", name: "Budi Santoso" });
 const viewer = mockAuthorization({ sub: "viewer-demo", role: "viewer", name: "Siti Rahma" });
 
-/** Mocks for addresses outside `/api`, and for what only the mocks have. */
-const isApi = (path: string) => path.startsWith("/api/") && !path.startsWith("/api/v1/") && path !== "/api/healthz";
+/** `/api/v1` has the same handlers again. */
+const isApi = (path: string) => path.startsWith("/api/") && !path.startsWith("/api/v1/");
 const mocked = handlers.flatMap((handler) => {
   const { method, path } = handler.info as { method?: unknown; path?: unknown };
   return typeof method === "string" && typeof path === "string" && isApi(path) ? [`${method} ${path.slice(4)}`] : [];

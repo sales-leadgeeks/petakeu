@@ -1,6 +1,4 @@
-import { test, expect, SCREENSHOT_DIR } from "./fixtures";
-import path from "path";
-import fs from "fs";
+import { test, expect } from "./fixtures";
 
 
 test.describe("Upload Feature & File Processing", () => {
@@ -12,7 +10,7 @@ test.describe("Upload Feature & File Processing", () => {
     await uploadBtn.click();
   });
 
-  test("should upload valid Excel file, display progress and summary, and allow reset", async ({ page }, testInfo) => {
+  test("should upload valid Excel file, display progress and summary, and allow reset", async ({ page }) => {
     // Check initial dropzone screen
     await expect(page.getByText("Tarik berkas Excel / CSV ke area ini")).toBeVisible();
 
@@ -33,9 +31,6 @@ test.describe("Upload Feature & File Processing", () => {
     // Row count comes from the staged-rows API (MSW stages one row for this CSV), never a hardcoded figure.
     await expect(page.getByTestId("upload-validation-summary")).toHaveText("Tidak ada kesalahan (1 baris)", { timeout: 15_000 });
 
-    // Take screenshot of Upload Success & Summary
-    const screenshotPath = path.join(SCREENSHOT_DIR, `09-upload-success-summary-${testInfo.project.name}.png`);
-    await page.screenshot({ path: screenshotPath, fullPage: true });
 
     // Click "Lihat Rincian Validasi" details button with force: true
     const errorDetailsBtn = page.locator('button:has-text("Lihat Rincian Validasi")').first();
@@ -44,9 +39,6 @@ test.describe("Upload Feature & File Processing", () => {
     // Verify error detail table is expanded
     await expect(page.getByText("Rincian Baris Tidak Valid")).toBeVisible();
 
-    // Take screenshot of detailed error rows table
-    const screenshotTablePath = path.join(SCREENSHOT_DIR, `10-upload-error-rows-table-${testInfo.project.name}.png`);
-    await page.screenshot({ path: screenshotTablePath, fullPage: true });
 
     // Click Reset button "Unggah Berkas Baru" with force: true
     const resetBtn = page.locator('button:has-text("Unggah Berkas Baru")').first();
@@ -56,7 +48,7 @@ test.describe("Upload Feature & File Processing", () => {
     await expect(page.getByText("Tarik berkas Excel / CSV ke area ini")).toBeVisible();
   });
 
-  test("should show error toast when invalid file extension is selected (.pdf)", async ({ page }, testInfo) => {
+  test("should show error toast when invalid file extension is selected (.pdf)", async ({ page }) => {
     // Use Playwright's file-input API so Chromium does not filter the PDF
     // against the input's accept attribute before React receives the event.
     await page.locator('input[type="file"]').setInputFiles({
@@ -67,9 +59,5 @@ test.describe("Upload Feature & File Processing", () => {
 
     // Verify Toast error notification (.first() handles any duplicate toast notifications)
     await expect(page.getByText("Berkas tidak didukung. Gunakan Excel (.xlsx) atau CSV.").first()).toBeVisible();
-
-    // Take screenshot of Invalid File Toast Error
-    const screenshotPath = path.join(SCREENSHOT_DIR, `11-upload-invalid-file-error-${testInfo.project.name}.png`);
-    await page.screenshot({ path: screenshotPath, fullPage: true });
   });
 });

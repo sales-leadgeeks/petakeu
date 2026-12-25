@@ -1087,45 +1087,6 @@ const handleGetReportFile: ResponseResolver<RestRequest, RestContext> = (req, re
   return res(ctx.status(200), ctx.set("Content-Disposition", `attachment; filename="laporan-petakeu-${job.periodTo}.${job.type === "pdf" ? "pdf" : "xlsx"}"`), ctx.body("%PDF-1.7 contoh"));
 };
 
-const handleGetHealthz: ResponseResolver<RestRequest, RestContext> = (_req, res, ctx) => {
-  return res(
-    ctx.status(200),
-    ctx.json({
-      status: "healthy",
-      timestamp: new Date().toISOString(),
-      uptime: 100,
-      checks: {
-        database: {
-          status: "healthy",
-          latencyMs: 4,
-          details: {
-            query: "SELECT 1 AS alive, PostGIS_Version() AS postgis_version",
-            postgisVersion: "3.4.0"
-          }
-        },
-        redis: { status: "healthy", latencyMs: 2 },
-        cache: { status: "healthy", latencyMs: 1 },
-        storage: {
-          status: "healthy",
-          latencyMs: 3,
-          details: {
-            provider: "MinIO/S3",
-            buckets: ["uploads", "reports"]
-          }
-        },
-        queue: {
-          status: "healthy",
-          latencyMs: 3,
-          details: {
-            uploadQueue: { active: 0, waiting: 0, completed: 10, failed: 0 },
-            reportQueue: { active: 0, waiting: 0, completed: 5, failed: 0 }
-          }
-        }
-      }
-    })
-  );
-};
-
 // Mirrors the authenticated GET /api/meta/health (viewer+): `{ data }` envelope, `details` stripped.
 const handleGetMetaHealth: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   if (!hasMockRole(mockActor(req), "viewer")) {
@@ -1399,9 +1360,6 @@ export const handlers = [
   rest.get("/api/v1/reports/:id", handleGetReportById),
 
   // Health
-  rest.get("/healthz", handleGetHealthz),
-  rest.get("/api/healthz", handleGetHealthz),
-  rest.get("/api/v1/healthz", handleGetHealthz),
 
   ...["/api", "/api/v1"].flatMap((prefix) => [
     rest.get(`${prefix}/geo/boundaries`, handleGetBoundaries),

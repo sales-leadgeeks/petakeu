@@ -1,5 +1,4 @@
-import { test, expect, SCREENSHOT_DIR, signInAs } from "./fixtures";
-import path from "path";
+import { test, expect, signInAs } from "./fixtures";
 
 
 test("a new page starts at its top, and going back returns to where it was left", async ({ page }) => {
@@ -18,19 +17,15 @@ test("a new page starts at its top, and going back returns to where it was left"
 });
 
 test.describe("Navigation and Page Layout Visual Tests", () => {
-  test("should load Map Page by default and capture screenshot", async ({ page }, testInfo) => {
+  test("should load Map Page by default", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
     // Verify Map Page elements are present
     await expect(page.getByRole("combobox", { name: "Pilih periode" })).toBeVisible();
-
-    // Take screenshot of default Map Page
-    const screenshotPath = path.join(SCREENSHOT_DIR, `01-map-page-${testInfo.project.name}.png`);
-    await page.screenshot({ path: screenshotPath, fullPage: true });
   });
 
-  test("should navigate to Upload Page and capture screenshot", async ({ page }, testInfo) => {
+  test("should navigate to Upload Page", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
@@ -40,13 +35,9 @@ test.describe("Navigation and Page Layout Visual Tests", () => {
 
     // Verify Upload Page elements
     await expect(page.getByText("Tarik berkas Excel / CSV ke area ini")).toBeVisible();
-
-    // Take screenshot of Upload Page
-    const screenshotPath = path.join(SCREENSHOT_DIR, `02-upload-page-${testInfo.project.name}.png`);
-    await page.screenshot({ path: screenshotPath, fullPage: true });
   });
 
-  test("should navigate to Reports Page and capture screenshot", async ({ page }, testInfo) => {
+  test("should navigate to Reports Page", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
@@ -57,13 +48,9 @@ test.describe("Navigation and Page Layout Visual Tests", () => {
     // Verify Metrics and Charts are present
     await expect(page.getByText("Wilayah Melapor")).toBeVisible();
     await expect(page.getByText("Total Bruto", { exact: true })).toBeVisible();
-
-    // Take screenshot of Reports Page
-    const screenshotPath = path.join(SCREENSHOT_DIR, `03-reports-page-${testInfo.project.name}.png`);
-    await page.screenshot({ path: screenshotPath, fullPage: true });
   });
 
-  test("should navigate to About Page and capture screenshot", async ({ page }, testInfo) => {
+  test("should navigate to About Page", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
 
@@ -73,10 +60,6 @@ test.describe("Navigation and Page Layout Visual Tests", () => {
 
     // Verify About Page elements
     await expect(page.getByText("Platform Internal").first()).toBeVisible();
-
-    // Take screenshot of About Page
-    const screenshotPath = path.join(SCREENSHOT_DIR, `04-about-page-${testInfo.project.name}.png`);
-    await page.screenshot({ path: screenshotPath, fullPage: true });
   });
 
   test("should toggle sidebar collapse state", async ({ page }) => {
