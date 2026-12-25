@@ -36,3 +36,7 @@
    ```
 
 5. When this began with a new version, [go back](rollback.md).
+
+---
+
+Last followed on 25 December 2026 on the production stack, with the container of `api` killed: step 4 had the site back in 10 seconds.

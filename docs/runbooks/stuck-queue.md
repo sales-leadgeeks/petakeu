@@ -29,3 +29,7 @@
    - The same job brings the worker down every time: after three times it is given up and appears on `/admin/failed-work` with "Berhenti di tengah jalan berkali-kali". Look at that file before trying it again.
 
 4. PDF reports only: the browser that draws them may hang. `pk restart browser`. Until it is back, PDFs are made without map and charts.
+
+---
+
+Last followed on 25 December 2026 on the production stack, with the worker stopped while an upload was waiting: it was read within 8 seconds of the restart. A second worker started beside the first.

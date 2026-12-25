@@ -26,3 +26,7 @@
    ```
 
 4. Look at `/admin/failed-work` for work that gave up meanwhile, and choose "Coba semua lagi".
+
+---
+
+Last followed on 25 December 2026 on the production stack, with the container killed in the middle of work: `/healthz` said 503, the web app showed kept figures, the database repaired itself with `redo`, and Petakeu was well again a second after it. Damaged files and `too many clients` were not staged.

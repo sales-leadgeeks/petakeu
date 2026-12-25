@@ -85,7 +85,7 @@ They go by e-mail to `ALERT_EMAIL_TO`, through the mail server of Petakeu. Each 
 See once that they arrive. This one is about nothing, and ends by itself after five minutes:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 alert add PetakeuTest severity=critical --annotation='summary=This is only a test'
+docker compose -f docker-compose.prod.yml exec alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 alert add PetakeuTest severity=critical --annotation='summary="This is only a test"'
 ```
 
 The server that is watched also does the watching. When it is gone, nobody sends mail. An uptime check from outside on `https://<site>/healthz` covers that.

@@ -24,3 +24,7 @@
    ```
 
 4. `OOM command not allowed when used memory > 'maxmemory'` in the log of `api`: the queue is full. Nothing works on it: see [Stuck queue](stuck-queue.md).
+
+---
+
+Last followed on 25 December 2026 on the production stack, with each of the two stopped, with both, and with a damaged file: people could sign in, read and upload all the time, and an upload sent meanwhile was read afterwards. `OOM command not allowed` was not staged.

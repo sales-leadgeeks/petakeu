@@ -37,3 +37,7 @@
 4. Do **not** delete anything in `/var/lib/docker/volumes` by hand, and never `docker volume prune` or `docker system prune --volumes` while the stack is stopped: volumes without a running container count as unused, the database among them.
 
 5. If the database has stopped: once there is room, `pk up -d --wait`.
+
+---
+
+Last followed on 25 December 2026 on the production stack, on a server with room left: the commands of step 1, and removing a former database. The two `prune` commands and a disk that is really full were not tried.

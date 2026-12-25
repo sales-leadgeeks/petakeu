@@ -25,3 +25,7 @@ Somebody else has the password, the phone or an open session of a user, or an AP
    ```
 
 Under Indonesian law (UU 27/2022) people whose personal data was exposed, and the authority, have to be told in writing within three days.
+
+---
+
+Last followed on 25 December 2026 on the production stack, for the commands on the server: a blocked account was out at once, also with a token that was still valid, and ending all sessions signed everybody out. Steps 2 to 5 are done in the app and covered by its tests.

@@ -72,3 +72,7 @@ restic keeps the data and changes only the key. Add the new one, then remove the
 
 - `smtp_password`, `oidc_client_secret`, `metrics_token`: change the file, then `pk up -d --force-recreate --wait api worker` (and `prometheus alertmanager` with monitoring).
 - API keys and webhooks: on `/admin/integrations`. Make the new one first.
+
+---
+
+Last followed on 25 December 2026 on the production stack, for `auth_secret`, `postgres_password`, `storage_password` and `backup_password`: sessions went on, and backups made before the change could still be read. The secrets under "Others" were not replaced.

@@ -19,3 +19,7 @@ Nothing has to be repaired in the database.
 ## Everything is wrong
 
 [Restore a backup](restore.md). It replaces all data, not just one month.
+
+---
+
+Last followed on 25 December 2026 on the production stack, as part of the browser tests, which import, correct and publish against the real server (`pnpm test:fullstack`).

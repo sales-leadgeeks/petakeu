@@ -55,3 +55,7 @@ pk logs --tail 50 backup
 - `no space left`: [Disk full](storage-full.md).
 
 Then make one now: `pk exec backup petakeu-backup run`. Once in a while read all of it back: `pk exec backup petakeu-backup check`.
+
+---
+
+Last followed on 25 December 2026 on the production stack, on the same server in 33 seconds: a month that was saved after the backup was gone, the others were back, and the former database was there to remove. CI restores on an empty server with other secrets (`pnpm test:production`). A second computer was not used.
