@@ -74,12 +74,13 @@ export const userHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     invites = invites.filter((invite) => invite.id !== params.id);
     return new HttpResponse(null, { status: 204 });
   }),
-  http.patch<{ id: string }, { role?: StoredUser["role"]; disabled?: boolean }>(`${prefix}/users/:id`, async ({ request, params }) => {
+  http.patch<{ id: string }, { role?: StoredUser["role"]; email?: string; disabled?: boolean }>(`${prefix}/users/:id`, async ({ request, params }) => {
     const refused = refuse(request);
     if (refused) return refused;
     const user = users.find((item) => item.id === params.id);
     if (!user) return fail(404, "Pengguna tidak ditemukan");
     const next = { ...user, ...(await request.json()) };
+    if (users.some((item) => item.id !== user.id && item.email === next.email)) return fail(409, "Email ini sudah memiliki akun", "EMAIL_TAKEN");
     if (user.role === "admin" && !user.disabled && (next.role !== "admin" || next.disabled)) {
       if (user.id === actorOf(request.headers).sub) return fail(409, "Anda tidak dapat menurunkan peran atau menonaktifkan akun sendiri. Minta admin lain", "OWN_ACCOUNT");
       if (users.filter((item) => item.role === "admin" && !item.disabled).length === 1) return fail(409, "Harus ada minimal satu admin aktif", "LAST_ADMIN");

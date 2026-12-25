@@ -21,6 +21,7 @@ export interface TwoFactorStatus {
   available: boolean;
   required: boolean;
   recoveryCodesLeft: number;
+  recoveryCodesKept: boolean;
 }
 
 export interface TwoFactorSetup {

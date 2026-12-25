@@ -8,6 +8,8 @@ import { Notice, PasswordField, TextField, primaryButtonClass, secondaryButtonCl
 import { RecoveryCodes } from "./RecoveryCodes";
 import { TwoFactorSetupGuide } from "./TwoFactorSetupGuide";
 
+import type { TwoFactorStatus } from "../../types/account";
+
 const statusKey = ["two-factor"];
 
 type Stage = "password" | "disable" | "renew" | null;
@@ -72,7 +74,7 @@ export function TwoFactorCard({ className, headingClass }: { className: string; 
       {status.isPending && <Notice tone="info">Memuat status…</Notice>}
       {status.isError && <Notice tone="error">{status.error.message}</Notice>}
       {codes ? (
-        <RecoveryCodes codes={codes} onDone={close} doneLabel="Selesai" />
+        <RecoveryCodes codes={codes} onDone={() => { close(); queryClient.setQueryData<TwoFactorStatus>(statusKey, (known) => known && { ...known, recoveryCodesKept: true }); }} doneLabel="Selesai" />
       ) : stage ? (
         <form onSubmit={submit} className="max-w-md space-y-4">
           {setup.data && <TwoFactorSetupGuide setup={setup.data} />}
@@ -97,7 +99,11 @@ export function TwoFactorCard({ className, headingClass }: { className: string; 
                 : "Tambahkan kode dari aplikasi autentikator, sehingga kata sandi yang bocor saja tidak cukup untuk masuk."}
             {status.data.enabled && status.data.required && " Instansi Anda mewajibkannya untuk admin."}
           </p>
-          {status.data.enabled && status.data.recoveryCodesLeft < 3 && <Notice tone="info">Kode pemulihan hampir habis. Buat kode baru.</Notice>}
+          {status.data.enabled && !status.data.recoveryCodesKept ? (
+            <Notice tone="error">Kode pemulihan Anda belum pernah dikonfirmasi tersimpan. Buat kode baru dan simpan, agar Anda tetap dapat masuk bila ponsel hilang.</Notice>
+          ) : (
+            status.data.enabled && status.data.recoveryCodesLeft < 3 && <Notice tone="info">Kode pemulihan hampir habis. Buat kode baru.</Notice>
+          )}
           <div className="flex flex-wrap gap-2">
             {!status.data.enabled && status.data.available && <button type="button" onClick={() => open("password")} className={primaryButtonClass}>Aktifkan</button>}
             {status.data.enabled && <button type="button" onClick={() => open("renew")} className={secondaryButtonClass}>Buat kode pemulihan baru</button>}

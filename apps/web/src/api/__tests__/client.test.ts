@@ -122,6 +122,19 @@ describe("fetchWithTimeout & apiClient timeout/abort resilience", () => {
     });
   });
 
+  it("also gives up on an answer that stops halfway", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"data":'));
+          init?.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+        }
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } });
+    });
+    await expect(fetchWithTimeout("http://localhost:3000/api/v1/test", { timeout: 50 })).rejects.toBeInstanceOf(ApiTimeoutError);
+  });
+
   it("apiClient methods respect custom timeout option", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) => {
       return new Promise((_resolve, reject) => {

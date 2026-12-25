@@ -165,7 +165,11 @@ export async function replaceRejected({ userId, token }: Credentials): Promise<C
 export async function getCredentials(): Promise<Credentials> {
   const unknown = state.status === "loading" || state.status === "unreachable";
   const runningOut = accessToken !== null && accessToken.expiresAt - RENEW_BEFORE_MS < Date.now();
+  const sender = state.user?.id;
   if (unknown || runningOut) await renewSession();
+  if (sender && state.user && state.user.id !== sender) {
+    throw new Error("Akun lain sudah masuk di peramban ini, jadi permintaan tadi tidak dikirim. Periksa nama di pojok kanan atas");
+  }
   return { userId: state.user?.id ?? null, token: accessToken?.value ?? null };
 }
 

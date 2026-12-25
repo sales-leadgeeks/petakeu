@@ -157,11 +157,15 @@ async function send(input: string | URL, init: RequestOptions, token: string | n
   }
 
   try {
-    return await fetch(input, {
+    const response = await fetch(input, {
       ...restInit,
       headers,
       signal: controller.signal
     });
+    if (!response.headers.get("content-type")?.includes("json")) return response;
+    // Read here, so that the time limit covers an answer that stops halfway. Downloads may take longer.
+    const { status, statusText, headers: responseHeaders } = response;
+    return new Response(await response.arrayBuffer(), { status, statusText, headers: responseHeaders });
   } catch (err: unknown) {
     if (isTimedOut) {
       throw new ApiTimeoutError(timeout, `Permintaan waktu habis setelah ${timeout / 1000} detik.`);
@@ -644,6 +648,10 @@ export const apiClient = {
   renewRecoveryCodes(code: string) {
     return accountJson<{ recoveryCodes: string[] }>("POST", "/auth/two-factor/recovery-codes", { code }, true);
   },
+  /** The owner says that the codes are written down. */
+  async confirmRecoveryCodes() {
+    await sendAccountRequest("POST", "/auth/two-factor/recovery-codes/kept", undefined, true);
+  },
   async disableTwoFactor(code: string) {
     await sendAccountRequest("POST", "/auth/two-factor/disable", { code }, true);
   },
@@ -699,7 +707,7 @@ export const apiClient = {
   async cancelInvite(id: string) {
     await sendAccountRequest("DELETE", `/users/invites/${encodeURIComponent(id)}`, undefined, true);
   },
-  updateUser({ id, ...changes }: { id: string; role?: SignedInUser["role"]; name?: string; disabled?: boolean }) {
+  updateUser({ id, ...changes }: { id: string; role?: SignedInUser["role"]; email?: string; name?: string; disabled?: boolean }) {
     return accountJson<ManagedUser>("PATCH", `/users/${encodeURIComponent(id)}`, changes, true);
   },
   /** An empty list means all regions. */

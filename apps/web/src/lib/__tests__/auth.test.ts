@@ -116,6 +116,14 @@ describe("session store", () => {
     expect(auth.getAuthState().user).toMatchObject({ id: "u-2", name: "Siti" });
   });
 
+  it("does not send what one person started as whoever signed in meanwhile", async () => {
+    await signIn(session("t-1", {}, 1));
+    fetchMock.mockResolvedValueOnce(answer(session("t-2", { id: "u-2" })));
+    await expect(auth.getCredentials()).rejects.toThrow("Akun lain sudah masuk");
+    // What the new person does next is theirs.
+    expect(await auth.getCredentials()).toEqual({ userId: "u-2", token: "t-2" });
+  });
+
   it("lets a slow renewal finish before signing in, so that it cannot undo it", async () => {
     let answerRenewal: (response: Response) => void = () => undefined;
     fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answerRenewal = resolve)));

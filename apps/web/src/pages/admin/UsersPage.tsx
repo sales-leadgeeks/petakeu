@@ -262,13 +262,17 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
   const { user: me } = useAuth();
   const { addToast } = useToast();
   const [role, setRole] = useState(user.role);
+  const [email, setEmail] = useState(user.email);
   const [access, setAccess] = useState<RegionAccess>(user.regions.length === 0 ? null : user.regions);
   const [confirming, setConfirming] = useState<"disable" | "sessions" | "two-factor" | null>(null);
   const save = useUserMutation(async () => {
     const regionsChanged = ids(access).sort().join() !== ids(user.regions).sort().join();
     // Regions first: a new operator must not work without limits for a moment.
     if (role !== "admin" && regionsChanged) await apiClient.setUserRegions({ id: user.id, regionIds: ids(access) });
-    if (role !== user.role) await apiClient.updateUser({ id: user.id, role });
+    const newEmail = email.trim().toLowerCase();
+    if (role !== user.role || newEmail !== user.email) {
+      await apiClient.updateUser({ id: user.id, ...(role !== user.role ? { role } : {}), ...(newEmail !== user.email ? { email: newEmail } : {}) });
+    }
   });
   const setDisabled = useUserMutation((disabled: boolean) => apiClient.updateUser({ id: user.id, disabled }));
   const reset = useUserMutation(() => apiClient.resetUserPassword(user.id));
@@ -297,8 +301,9 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
           <Notice tone="info">Peran atau wilayah pengguna ini berasal dari {options.data.sso.label}. Perubahan di sini berlaku sampai ia masuk lagi lewat sana.</Notice>
         )}
         <form onSubmit={submit} className="space-y-5">
+          {!ownAccount && <TextField label="Email" type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} hint="Dipakai untuk masuk. Alamat lama dan baru diberi tahu bila diubah." />}
           <RoleField value={role} onChange={setRole} disabled={ownAccount} />
-          {ownAccount && <p className="text-xs text-slate-500 dark:text-slate-400">Peran akun sendiri hanya dapat diubah oleh admin lain.</p>}
+          {ownAccount && <p className="text-xs text-slate-500 dark:text-slate-400">Email dan peran akun sendiri hanya dapat diubah oleh admin lain. Kata sandi Anda ada di halaman Profil & keamanan.</p>}
           {role !== "admin" && <RegionAccessField value={access} onChange={setAccess} />}
           {!ownAccount && (
             <button type="submit" disabled={save.isPending || regionsMissing} className={`${primaryButtonClass} w-full`}>
@@ -309,9 +314,9 @@ function UserPanel({ user, onClose, onLink }: { user: ManagedUser; onClose: () =
         <div className="space-y-2 border-t border-slate-200 pt-5 dark:border-slate-700">
           <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">Akun</h3>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={reset.isPending || user.disabled} onClick={() => reset.mutate(undefined, { onSuccess: (delivery) => onLink(delivery, user.email, "Tautan kata sandi") })} className={smallButtonClass}>
+            {!ownAccount && <button type="button" disabled={reset.isPending || user.disabled} onClick={() => reset.mutate(undefined, { onSuccess: (delivery) => onLink(delivery, user.email, "Tautan kata sandi") })} className={smallButtonClass}>
               Atur ulang kata sandi
-            </button>
+            </button>}
             <button type="button" disabled={user.activeSessions === 0} onClick={() => setConfirming("sessions")} className={smallButtonClass}>
               Akhiri {user.activeSessions} sesi
             </button>

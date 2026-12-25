@@ -127,6 +127,18 @@ test.describe("Autentikasi dua langkah", () => {
     await card.getByLabel("Saya sudah menyimpan kode ini").check();
     await card.getByRole("button", { name: "Selesai" }).click();
     await expect(card).toContainText("Sisa kode pemulihan: 10");
+    await expect(card).not.toContainText("belum pernah dikonfirmasi");
+
+    // Leaving before the codes are written down is noticed later.
+    await card.getByRole("button", { name: "Buat kode pemulihan baru" }).click();
+    await card.getByLabel("Kode verifikasi").fill("123456");
+    await card.getByRole("button", { name: "Buat kode baru" }).click();
+    await expect(card.getByRole("list", { name: "Kode pemulihan" })).toBeVisible();
+    await page.getByRole("button", { name: "Peta Panas" }).first().click();
+    await expect(page).toHaveURL(/\/map/);
+    await page.getByRole("button", { name: /Menu akun/ }).click();
+    await page.getByRole("menuitem", { name: "Profil & keamanan" }).click();
+    await expect(card).toContainText("belum pernah dikonfirmasi");
 
     await card.getByRole("button", { name: "Matikan" }).click();
     await card.getByLabel("Kode verifikasi").fill("000000");

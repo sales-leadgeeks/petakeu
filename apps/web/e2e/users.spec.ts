@@ -44,6 +44,14 @@ test.describe("Pengguna", () => {
     await panel.getByRole("checkbox", { name: "Jawa Barat" }).check();
     await panel.getByRole("button", { name: "Simpan akses" }).click();
     await expect(row).toContainText("Jawa Barat");
+
+    await row.getByRole("button", { name: "Kelola Budi Santoso" }).click();
+    await panel.getByLabel("Email").fill("pengamat@contoh.go.id");
+    await panel.getByRole("button", { name: "Simpan akses" }).click();
+    await expect(panel.getByRole("alert")).toHaveText("Email ini sudah memiliki akun");
+    await panel.getByLabel("Email").fill("budi.santoso@contoh.go.id");
+    await panel.getByRole("button", { name: "Simpan akses" }).click();
+    await expect(row).toContainText("budi.santoso@contoh.go.id");
     await expect(page.getByText("operator dapat mengubah data semua wilayah")).toHaveCount(0);
 
     await row.getByRole("button", { name: "Kelola Budi Santoso" }).click();
@@ -58,6 +66,7 @@ test.describe("Pengguna", () => {
     const own = page.getByRole("dialog", { name: "Dewi Lestari" });
     await expect(own.getByRole("radio", { name: /Operator/ })).toBeDisabled();
     await expect(own.getByRole("button", { name: "Nonaktifkan akun" })).toHaveCount(0);
+    await expect(own.getByRole("button", { name: "Atur ulang kata sandi" })).toHaveCount(0);
   });
 
   test("a scoped operator sees the upload notice and gets the 403 message confirming an out-of-scope upload", async ({ page }) => {

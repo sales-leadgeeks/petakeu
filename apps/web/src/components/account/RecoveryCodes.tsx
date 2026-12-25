@@ -1,6 +1,8 @@
+import { useMutation } from "@tanstack/react-query";
 import { Copy, Download } from "lucide-react";
 import { useState } from "react";
 
+import { apiClient } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
 import { Notice, primaryButtonClass, secondaryButtonClass } from "../ui/form";
 
@@ -8,6 +10,12 @@ import { Notice, primaryButtonClass, secondaryButtonClass } from "../ui/form";
 export function RecoveryCodes({ codes, onDone, doneLabel }: { codes: readonly string[]; onDone: () => void; doneLabel: string }) {
   const { addToast } = useToast();
   const [kept, setKept] = useState(false);
+  const confirm = useMutation({ mutationFn: apiClient.confirmRecoveryCodes });
+  const done = () => {
+    // Not worth holding anyone up for: the profile page then keeps asking.
+    confirm.mutate();
+    onDone();
+  };
   const text = codes.join("\n");
   const copy = async () => {
     try {
@@ -43,7 +51,7 @@ export function RecoveryCodes({ codes, onDone, doneLabel }: { codes: readonly st
         <input type="checkbox" checked={kept} onChange={(event) => setKept(event.target.checked)} className="mt-1 h-4 w-4 accent-emerald-700" />
         Saya sudah menyimpan kode ini
       </label>
-      <button type="button" disabled={!kept} onClick={onDone} className={`${primaryButtonClass} w-full sm:w-auto`}>{doneLabel}</button>
+      <button type="button" disabled={!kept} onClick={done} className={`${primaryButtonClass} w-full sm:w-auto`}>{doneLabel}</button>
     </div>
   );
 }

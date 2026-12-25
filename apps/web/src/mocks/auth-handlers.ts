@@ -28,6 +28,7 @@ const uriFor = (email: string) => `otpauth://totp/Petakeu:${encodeURIComponent(e
 const RECOVERY_CODES = Array.from({ length: 10 }, (_, index) => `abcd-efgh-ijkl-${String(index + 22)}mn`);
 /** Null while the account has no second factor. */
 let recoveryCodesLeft: number | null = null;
+let recoveryCodesKept = false;
 const acceptsCode = (code: string) => code.trim() === MOCK_CODE || RECOVERY_CODES.includes(code.trim().toLowerCase());
 const weak = (password: string) => (password.length < 12 ? fail(422, "Kata sandi minimal 12 karakter", "WEAK_PASSWORD") : null);
 const INVITED = { sub: "invited-demo", role: "operator" as const, email: "undangan@contoh.go.id", name: "Rina Wulandari" };
@@ -66,6 +67,7 @@ export const authHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     if (!acceptsCode(code)) return wrongCode(401);
     sessions = seedSessions();
     recoveryCodesLeft = 10;
+    recoveryCodesKept = false;
     storeMockSession(account);
     return HttpResponse.json({ data: { ...sessionFor(account), ...(account.secondFactor === "setup" ? { recoveryCodes: RECOVERY_CODES } : {}) } });
   }),
@@ -80,8 +82,12 @@ export const authHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     return HttpResponse.json({ data: sessionFor(account) });
   }),
   http.get(`${prefix}/auth/two-factor`, () =>
-    HttpResponse.json({ data: { enabled: recoveryCodesLeft !== null, available: true, required: false, recoveryCodesLeft: recoveryCodesLeft ?? 0 } })
+    HttpResponse.json({ data: { enabled: recoveryCodesLeft !== null, available: true, required: false, recoveryCodesLeft: recoveryCodesLeft ?? 0, recoveryCodesKept } })
   ),
+  http.post(`${prefix}/auth/two-factor/recovery-codes/kept`, () => {
+    recoveryCodesKept = true;
+    return done();
+  }),
   http.post<never, { password: string }>(`${prefix}/auth/two-factor/setup`, async ({ request }) => {
     if ((await request.json()).password !== MOCK_PASSWORD) return fail(422, "Kata sandi saat ini salah", "WRONG_CREDENTIALS");
     return HttpResponse.json({ data: { secret: SECRET, uri: uriFor(mockSession().email), token: "setup" } });
@@ -89,11 +95,13 @@ export const authHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
   http.post<never, { code: string }>(`${prefix}/auth/two-factor/enable`, async ({ request }) => {
     if ((await request.json()).code !== MOCK_CODE) return wrongCode(422);
     recoveryCodesLeft = 10;
+    recoveryCodesKept = false;
     return HttpResponse.json({ data: { recoveryCodes: RECOVERY_CODES } });
   }),
   http.post<never, { code: string }>(`${prefix}/auth/two-factor/recovery-codes`, async ({ request }) => {
     if (!acceptsCode((await request.json()).code)) return wrongCode(422);
     recoveryCodesLeft = 10;
+    recoveryCodesKept = false;
     return HttpResponse.json({ data: { recoveryCodes: RECOVERY_CODES } });
   }),
   http.post<never, { code: string }>(`${prefix}/auth/two-factor/disable`, async ({ request }) => {
