@@ -6,9 +6,8 @@ import { normalizeAnalyticsPeriod } from "../components/analytics/analytics-util
 import type { AnalyticsOverviewParams } from "../types/analytics";
 import type { ComparisonMode } from "../types/comparison";
 
-/** `/analytics/overview` for a period, range and filters. The server applies the same defaults for absent filters. */
-export function useAnalytics(params: AnalyticsOverviewParams, options: { enabled?: boolean } = {}) {
-  const resolved = {
+const withDefaults = (params: AnalyticsOverviewParams) =>
+  ({
     period: normalizeAnalyticsPeriod(params.period),
     from: normalizeAnalyticsPeriod(params.from),
     to: normalizeAnalyticsPeriod(params.to),
@@ -17,12 +16,28 @@ export function useAnalytics(params: AnalyticsOverviewParams, options: { enabled
     ranking: params.ranking ?? "total",
     amountBasis: params.amountBasis ?? "gross",
     comparison: params.comparison ?? "yoy"
-  } satisfies AnalyticsOverviewParams;
+  }) satisfies AnalyticsOverviewParams;
 
+/** `/analytics/overview` for a period, range and filters. The server applies the same defaults for absent filters. */
+export function useAnalytics(params: AnalyticsOverviewParams, options: { enabled?: boolean } = {}) {
+  const resolved = withDefaults(params);
   return useQuery({
     queryKey: ["analytics-overview", resolved],
     queryFn: () => apiClient.getAnalyticsOverview(resolved),
     enabled: options.enabled ?? true,
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+    placeholderData: (previousData) => previousData
+  });
+}
+
+/** Every region and month of the same choice. Apart from the overview, because it is several times as large. */
+export function useReportingMatrix(params: AnalyticsOverviewParams) {
+  const { period, from, to, provinceIds, revenueTypes, amountBasis } = withDefaults(params);
+  const resolved = { period, from, to, provinceIds, revenueTypes, amountBasis };
+  return useQuery({
+    queryKey: ["reporting-matrix", resolved],
+    queryFn: () => apiClient.getReportingMatrix(resolved),
     staleTime: 5 * 60 * 1000,
     retry: 1,
     placeholderData: (previousData) => previousData

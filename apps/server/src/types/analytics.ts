@@ -276,6 +276,10 @@ export interface AnalyticsOverviewKpis {
   reportingExpected: number;
   /** How many of them arrived. */
   reportingSubmitted: number;
+  /** Months without a report, by what that means: late for good, late this month, or not due yet. */
+  reportsMissing: number;
+  reportsDelayed: number;
+  reportsPending: number;
   /** Reporting regencies/cities whose data is confirmed but not published yet. */
   unpublishedRegencies: number;
 }
@@ -292,5 +296,4 @@ export interface AnalyticsOverview {
   comparison: AnalyticsComparison;
   /** Amounts of the period that are far from usual, the furthest first. */
   anomalies: AnalyticsAnomaly[];
-  reportingMatrix: ReportingMatrix;
 }

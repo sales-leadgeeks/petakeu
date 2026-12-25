@@ -20,11 +20,13 @@ export function comparisonWindows(period: string, mode: ComparisonMode): Compari
 
 /** `series` with one region, or all regions of a group. */
 export function compare(series: readonly RegionSeries[], { current, previous }: ComparisonWindows, basis: AmountBasis): Comparison {
-  const reported = (range: PeriodRange) =>
-    series.flatMap((region) => listMonths(range.from, range.to).flatMap((month, offset) => {
+  const reported = (range: PeriodRange) => {
+    const months = listMonths(range.from, range.to);
+    return series.flatMap((region) => months.flatMap((month, offset) => {
       const amounts = region.months.get(month);
       return amounts ? [{ regionId: region.regionId, offset, types: amounts.types, amount: amounts[basis] }] : [];
     }));
+  };
   const [now, before] = [reported(current), reported(previous)];
   const [currentTotal, previousTotal] = [now, before].map((cells) => sumAmounts(cells.map((cell) => cell.amount)));
   const refuse = (reason: Comparison['reason'], differing?: number): Comparison =>

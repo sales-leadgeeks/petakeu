@@ -53,6 +53,8 @@ function instrumentQuery(pgPool: Pool): void {
 export function getPgPool(): Pool {
   if (!pool) {
     const config: PoolConfig = {
+      // Compiling a query first pays off when it runs for seconds. Ours take milliseconds, and compiling one took 60.
+      options: '-c jit=off',
       connectionString: process.env.DATABASE_URL,
       ssl: process.env.PGSSLMODE === "require" ? { rejectUnauthorized: false } : undefined
     };

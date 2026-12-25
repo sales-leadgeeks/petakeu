@@ -3,12 +3,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { getPgPool } from '../db/postgres';
 import { invalidateCaches } from '../db/redis';
 import { createApp } from '../server';
+import { refreshTargets } from '../services/revenue-read-model';
 import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts, requestJson, testAccount } from '../test-utils/integration';
 import { admin as importer, importRows, regionId, resetRevenue } from '../test-utils/revenue-fixtures';
 import { addMonths, listMonths } from '../utils/period';
 
 import type { AppServer, IntegrationGate, TestAccount } from '../test-utils/integration';
-import type { AnalyticsOverview } from '../types/analytics';
+import type { AnalyticsOverview, ReportingMatrix } from '../types/analytics';
 import type { Forecast } from '../types/forecast';
 import type { ChoroplethResponse } from '../types/geo';
 
@@ -115,8 +116,10 @@ describe('analysis', () => {
     // Exact sums; after the last report there is nothing to draw, not a flat line.
     expect(data.monthlyTrend.map((month) => month.cumulative)).toEqual([{ actual: 150.1, target: 200, targetedGross: 100.1 }, { actual: 250.3, target: 400, targetedGross: 200.3 }, { actual: 250.3, target: 600, targetedGross: 200.3 }, { actual: null, target: 600, targetedGross: null }]);
     expect(data.crossProvinceComparison).toMatchObject([{ provinceName: 'Jawa Tengah', grossAmount: 250.3, expectedReports: 140, submittedReports: 4, coveragePercentage: 2.86 }]);
-    expect(data.reportingMatrix.summary).toMatchObject({ expected: 140, reported: 4, missing: 136 });
-    expect(data.reportingMatrix.regions.filter((region) => region.total !== null).map((region) => [region.regionName, region.total])).toEqual([['Kabupaten Jepara', 50], ['Kabupaten Kudus', 200.3]]);
+    expect(data.kpis).toMatchObject({ reportsMissing: 136, reportsDelayed: 0, reportsPending: 0 });
+    const { data: matrix } = (await get<{ data: ReportingMatrix }>(`/analytics/reporting-matrix?period=2026-04&from=2026-01&to=2026-04&provinceIds=${jateng}`)).body;
+    expect(matrix.summary).toMatchObject({ expected: 140, reported: 4, missing: 136 });
+    expect(matrix.regions.filter((region) => region.total !== null).map((region) => [region.regionName, region.total])).toEqual([['Kabupaten Jepara', 50], ['Kabupaten Kudus', 200.3]]);
   });
 
   it('flags amounts that are far from usual', async () => {
@@ -146,7 +149,7 @@ describe('analysis', () => {
          SELECT $1, make_date(2026, m, 1), 'setoran', 250, 'it', 'it' FROM generate_series(1, $2::int) m`, [await regionId(code), months]);
     await setTargets('3319', 12);
     await setTargets('3320', 6);
-    await invalidateCaches();
+    await refreshTargets();
     const { data } = (await get<{ data: Forecast }>('/analytics/forecast?period=2026-06')).body;
     expect(data.regions).toMatchObject([
       { regionName: 'Kabupaten Jepara', target: null, projected: null, reason: 'incomplete_target' },
@@ -162,7 +165,7 @@ describe('analysis', () => {
     await getPgPool().query(
       `INSERT INTO revenue_targets(region_id, period, revenue_type, target, created_by, updated_by)
        SELECT $1, make_date(2026, m, 1), type, 100, 'it', 'it' FROM generate_series(1, 12) m, unnest(ARRAY['pkb', 'bphtb']) type`, [await regionId('3319')]);
-    await invalidateCaches();
+    await refreshTargets();
     const forecast = async (query = '') => (await get<{ data: Forecast }>(`/analytics/forecast?period=2026-06${query}`)).body.data.regions[0];
     expect(await forecast()).toMatchObject({ toDate: 700, target: 2400, projected: null, achievement: null, reason: 'missing_months', missing: ['2026-02', '2026-03', '2026-04', '2026-05', '2026-06'] });
     expect(await forecast('&revenueTypes=pkb')).toMatchObject({ projected: 1200, target: 1200, reason: null });

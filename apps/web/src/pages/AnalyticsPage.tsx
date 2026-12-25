@@ -16,7 +16,7 @@ import { MonthlyTrendChart } from "../components/analytics/MonthlyTrendChart";
 import { ProvinceComparison } from "../components/analytics/ProvinceComparison";
 import { RegionComparison } from "../components/analytics/RegionComparison";
 import { ReportingDetailDrawer } from "../components/analytics/ReportingDetailDrawer";
-import { ReportingMatrixTable, type SelectedReportingCell } from "../components/analytics/ReportingMatrixTable";
+import { ReportingMatrixSection, type SelectedReportingCell } from "../components/analytics/ReportingMatrixTable";
 import { TargetVarianceChart } from "../components/analytics/TargetVarianceChart";
 import { AnomalyList } from "../components/analytics/AnomalyList";
 import { ForecastSection } from "../components/analytics/ForecastSection";
@@ -107,7 +107,8 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
   const [selectedCell, setSelectedCell] = useState<SelectedReportingCell | null>(null);
   const provincesQuery = useRegions({ level: "province" });
   // Comparisons and unusual amounts are about the last month of the range.
-  const query = useAnalytics({ ...values, period: values.to || analyticsPeriod, from: values.from || undefined, to: values.to || undefined });
+  const chosen = { ...values, period: values.to || analyticsPeriod, from: values.from || undefined, to: values.to || undefined };
+  const query = useAnalytics(chosen);
   const filters = <AnalyticsFilters values={values} provinces={provincesQuery.data ?? []} provincesStatus={provincesQuery.status} onChange={updateFilters} />;
 
   const data = query.data;
@@ -172,7 +173,7 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
       <AnomalyList data={data.anomalies} period={data.filters.period} />
       <ForecastSection period={data.filters.period} provinceIds={values.provinceIds} revenueTypes={values.revenueTypes} />
       <ProvinceCoverage data={data.crossProvinceComparison} />
-      <ReportingMatrixTable data={data.reportingMatrix} onSelect={setSelectedCell} />
+      <ReportingMatrixSection params={chosen} onSelect={setSelectedCell} />
       <ReportingDetailDrawer selection={selectedCell} revenueTypes={values.revenueTypes} onClose={() => setSelectedCell(null)} />
     </div>
   );

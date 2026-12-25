@@ -87,6 +87,7 @@ describe("the mocks", () => {
     await call(viewer, "GET /meta/health");
     const range = `from=${period.slice(0, 4)}-01&to=${period}&period=${period}`;
     await call(viewer, "GET /analytics/overview", { query: `${range}&cmp=yoy` });
+    await call(viewer, "GET /analytics/reporting-matrix", { query: range });
     await call(viewer, "GET /analytics/overview", { query: `from=${period}&to=${period}&period=${period}&provinceIds=${province.id}` });
     await call(viewer, "GET /analytics/forecast", { query: `period=${period}` });
     await call(viewer, "GET /analytics/targets", { query: `period=${period}` });

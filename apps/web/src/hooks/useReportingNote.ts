@@ -10,14 +10,14 @@ export function reportingDetailQueryKey(regionId: string | null | undefined, per
 
 /**
  * Save or delete the note of one reporting-matrix cell (operator+). Both refresh
- * the cell detail and every analytics overview so the matrix indicator updates.
+ * the cell detail and every matrix, whose cells show which of them have one.
  */
 export function useReportingNoteMutations(regionId: string | null, period: string | null) {
   const queryClient = useQueryClient();
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: reportingDetailQueryKey(regionId, period) }),
-      queryClient.invalidateQueries({ queryKey: ["analytics-overview"] })
+      queryClient.invalidateQueries({ queryKey: ["reporting-matrix"] })
     ]);
 
   const save = useMutation({

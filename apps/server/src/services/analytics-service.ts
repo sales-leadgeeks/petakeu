@@ -17,6 +17,8 @@ import {
   filterKey,
   monthlyRevenueSql,
   monthlyTargetSql,
+  regionsSql,
+  refreshTargets,
   rankRegions,
   regionConditionSql,
   targetTotals,
@@ -32,6 +34,7 @@ import type {
   AnalyticsMonthlyTrendPoint,
   AnalyticsAnomaly,
   AnalyticsOverview,
+  AnalyticsOverviewKpis,
   AnalyticsOverviewParams,
   AnalyticsProvinceComparison,
   AnalyticsRankedRegion,
@@ -175,14 +178,13 @@ async function fetchTrend(filter: RevenueFilter, params: AnalyticsOverviewParams
   const { rows } = await getPgPool().query<TrendRow>(
     `WITH months AS (SELECT generate_series(${sql.month(params.from)}, ${sql.month(params.to)}, INTERVAL '1 month')::date AS period),
           scoped AS (SELECT r.id FROM regions r WHERE ${regionConditionSql(sql, filter)})
-     SELECT to_char(months.period, 'YYYY-MM') AS period,
-            SUM(m.${params.amountBasis}_amount) AS actual,
-            SUM(t.targeted_gross) AS targeted_gross,
-            SUM(t.target) AS target, COUNT(m.region_id)::int AS reported
-       FROM months CROSS JOIN scoped
-       LEFT JOIN ${monthlyRevenueSql(sql, filter, range)} m ON m.region_id = scoped.id AND m.period = months.period
-       LEFT JOIN ${monthlyTargetSql(sql, filter, range)} t ON t.region_id = scoped.id AND t.period = months.period
-      GROUP BY months.period ORDER BY months.period`,
+     SELECT to_char(months.period, 'YYYY-MM') AS period, revenue.actual, targets.targeted_gross, targets.target, COALESCE(revenue.reported, 0) AS reported
+       FROM months
+       LEFT JOIN (SELECT m.period, SUM(m.${params.amountBasis}_amount) AS actual, COUNT(*)::int AS reported
+                    FROM ${monthlyRevenueSql(sql, filter, range)} m JOIN scoped ON scoped.id = m.region_id GROUP BY m.period) revenue ON revenue.period = months.period
+       LEFT JOIN (SELECT t.period, SUM(t.targeted_gross) AS targeted_gross, SUM(t.target) AS target
+                    FROM ${monthlyTargetSql(sql, filter, range)} t JOIN scoped ON scoped.id = t.region_id GROUP BY t.period) targets ON targets.period = months.period
+      ORDER BY months.period`,
     sql.values,
   );
   let sums: AnalyticsMonthlyTrendPoint['cumulative'] = { actual: null, target: null, targetedGross: null };
@@ -211,22 +213,20 @@ async function fetchMatrix(filter: RevenueFilter, params: AnalyticsOverviewParam
               FROM payments p
              WHERE p.period BETWEEN ${sql.month(params.from)} AND (${sql.month(params.to)} + INTERVAL '1 month - 1 day')
                AND jsonb_typeof(p.meta->'validationWarnings') = 'array' AND p.meta->'validationWarnings' <> '[]'::jsonb)
-     SELECT r.id::text AS region_id, r.name AS region_name, p.id::text AS province_id, p.name AS province_name,
+     SELECT r.id::text AS region_id, r.name AS region_name, r.province_id::text, r.province_name,
             to_char(months.period, 'YYYY-MM') AS period,
             revenue.${params.amountBasis}_amount AS actual,
             revenue.gross_amount, revenue.share_amount, revenue.net_amount, revenue.is_published,
             targets.target AS target_amount,
             (warnings.region_id IS NOT NULL) AS has_validation_warnings,
             (note.id IS NOT NULL) AS has_note
-       FROM regions r
-       LEFT JOIN regions p ON p.id = r.parent_id
+       FROM ${regionsSql(sql, filter)}
       CROSS JOIN months
        LEFT JOIN revenue ON revenue.region_id = r.id AND revenue.period = months.period
        LEFT JOIN targets ON targets.region_id = r.id AND targets.period = months.period
        LEFT JOIN warnings ON warnings.region_id = r.id AND warnings.period = months.period
        LEFT JOIN reporting_matrix_notes note ON note.region_id = r.id AND note.period = months.period
-      WHERE ${regionConditionSql(sql, filter)}
-      ORDER BY r.name, r.code_bps, months.period`,
+      ORDER BY r.place, months.period`,
     sql.values,
   );
   return buildReportingMatrix(rows, params.from, params.to);
@@ -272,6 +272,13 @@ export function reportingStatus(period: string, hasReport: boolean, now: Date): 
   if (period > activePeriod) return 'pending';
   if (period === activePeriod) return Number(today.slice(8)) > REPORT_DUE_DAY ? 'delayed' : 'pending';
   return 'missing';
+}
+
+/** What the reporting matrix of these months would count, without its thousands of cells. */
+export function countNotReported(trend: readonly Pick<AnalyticsMonthlyTrendPoint, 'period' | 'reportedRegencies'>[], regions: number, now: Date = new Date()): Pick<AnalyticsOverviewKpis, 'reportsMissing' | 'reportsDelayed' | 'reportsPending'> {
+  const count = (status: ReportingMatrixStatus) =>
+    trend.filter(({ period }) => reportingStatus(period, false, now) === status).reduce((sum, { reportedRegencies }) => sum + regions - reportedRegencies, 0);
+  return { reportsMissing: count('missing'), reportsDelayed: count('delayed'), reportsPending: count('pending') };
 }
 
 function buildReportingMatrix(rows: MatrixRow[], from: string, to: string, now: Date = new Date()): ReportingMatrix {
@@ -342,7 +349,7 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
   const mode = params.comparison ?? 'yoy';
   const windows = comparisonWindows(params.period, mode);
   const yearToDate = { from: `${params.period.slice(0, 4)}-01`, to: params.period };
-  const [regions, series, monthlyTrend, reportingMatrix] = await Promise.all([
+  const [regions, series, monthlyTrend] = await Promise.all([
     fetchRegionWindows<OverviewWindow>(params, {
       range,
       previousRange: previousRange(range),
@@ -350,7 +357,6 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
     }),
     fetchRegionSeries(params, [windows.current, windows.previous, anomalyRange(params.period)]),
     fetchTrend(params, params),
-    fetchMatrix(params, params),
   ]);
   const basis = params.amountBasis;
   const total = (field: AnalyticsOverviewParams['amountBasis']) => sumAmounts(regions.map((region) => region.windows.range[field]));
@@ -385,6 +391,7 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
       reportingCoverage: coverage(submitted, regions.length * expectedMonths),
       reportingExpected: regions.length * expectedMonths,
       reportingSubmitted: submitted,
+      ...countNotReported(monthlyTrend, regions.length),
       unpublishedRegencies: regions.filter((region) => region.windows.range.isPublished === false).length,
     },
     yearToDate: {
@@ -422,7 +429,6 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
         return anomaly ? [{ regionId: region.regionId, regionName: region.regionName, provinceId: asOptionalString(region.provinceId), provinceName: asOptionalString(region.provinceName), ...anomaly }] : [];
       })
       .sort((left, right) => Math.abs(right.score) - Math.abs(left.score) || left.regionName.localeCompare(right.regionName, 'id')),
-    reportingMatrix,
   };
 }
 
@@ -715,7 +721,7 @@ export async function registerTarget(input: RevenueTargetInput, actor: ScopeActo
     throw new AppError('Wilayah tidak ditemukan', 404);
   }
 
-  await invalidateCaches();
+  await refreshTargets();
   const target = mapTarget(result.rows[0]);
   logger.info(
     { regionId: target.regionId, period: target.period, userId, target: target.target },

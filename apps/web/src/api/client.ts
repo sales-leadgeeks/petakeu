@@ -32,6 +32,7 @@ import type { RevenueType } from "../types/revenue";
 import type {
   AnalyticsOverview,
   AnalyticsOverviewParams,
+  AnalyticsReportingMatrix,
   ReportingMatrixDetail,
   ReportingMatrixNote,
   RevenueTarget,
@@ -433,6 +434,11 @@ export const apiClient = {
       cmp: params.comparison
     });
     return fetchJson<{ data: AnalyticsOverview }>(url, options).then((res) => res.data);
+  },
+  /** The report of every region and month. */
+  getReportingMatrix({ period, from, to, provinceIds, revenueTypes, amountBasis }: AnalyticsOverviewParams, options?: RequestOptions) {
+    const url = buildUrl("/analytics/reporting-matrix", { period, from, to, provinceIds: listParam(provinceIds), revenueTypes: listParam(revenueTypes), amountBasis });
+    return fetchJson<{ data: AnalyticsReportingMatrix }>(url, options).then((res) => res.data);
   },
   getForecast(period: string, { revenueTypes, provinceIds }: RevenueFilters = {}, options?: RequestOptions) {
     const url = buildUrl("/analytics/forecast", { period, revenueTypes: listParam(revenueTypes), provinceIds: listParam(provinceIds) });

@@ -15,6 +15,7 @@ import { userHandlers } from "./user-handlers";
 import { mockTemplateName, reportTemplateHandlers } from "./report-template-handlers";
 import {
   buildAnalyticsOverview,
+  buildMatrix,
   buildBoundaries,
   buildChoropleth,
   buildForecast,
@@ -963,6 +964,13 @@ const handleGetAnalyticsOverview: ResponseResolver<RestRequest, RestContext> = (
   return res(ctx.status(200), ctx.json({ data: buildAnalyticsOverview(dataset, params) }));
 };
 
+const handleGetMatrix: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
+  const dataset = getScenarioDataset(getScenarioKey(req));
+  const params = parseOverviewParams(req.url.searchParams, dataset);
+  if (params.from > params.to) return res(ctx.status(400), ctx.json({ error: "Rentang periode tidak valid" }));
+  return res(ctx.status(200), ctx.json({ data: buildMatrix(dataset, params) }));
+};
+
 const handleGetAnalyticsTargets: ResponseResolver<RestRequest, RestContext> = (req, res, ctx) => {
   const dataset = getScenarioDataset(getScenarioKey(req));
   const search = req.url.searchParams;
@@ -1364,6 +1372,7 @@ export const handlers = [
   ...["/api", "/api/v1"].flatMap((prefix) => [
     rest.get(`${prefix}/geo/boundaries`, handleGetBoundaries),
     rest.get(`${prefix}/analytics/forecast`, handleGetForecast),
+    rest.get(`${prefix}/analytics/reporting-matrix`, handleGetMatrix),
     rest.get(`${prefix}/defisitwatch/watchlist`, handleGetWatchlist),
     rest.get(`${prefix}/rankfin/league`, handleGetLeague)
   ])

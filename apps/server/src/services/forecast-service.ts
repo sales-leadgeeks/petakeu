@@ -3,7 +3,7 @@ import { getCached } from '../db/redis';
 import { percentOf, sumAmounts, toAmount } from '../utils/money';
 import { addMonths, listMonths } from '../utils/period';
 
-import { SqlParams, filterKey, regionConditionSql, typedRevenueSql, type RevenueFilter } from './revenue-read-model';
+import { SqlParams, filterKey, regionsSql, typedRevenueSql, type RevenueFilter } from './revenue-read-model';
 
 import type { Forecast, RegionForecast } from '../types/forecast';
 
@@ -86,21 +86,19 @@ async function queryForecast(period: string, filter: RevenueFilter): Promise<For
        SELECT region_id, revenue_type, SUM(target) AS target, COUNT(*) = 12 AS whole_year
          FROM target_facts WHERE target IS NOT NULL AND period BETWEEN ${params.month(year.from)} AND ${params.month(year.to)}${types}
         GROUP BY region_id, revenue_type),
-     targets AS (SELECT region_id, SUM(target) FILTER (WHERE whole_year) AS target FROM typed GROUP BY region_id),
+     targets AS (SELECT region_id, SUM(target) FILTER (WHERE whole_year) AS target, COUNT(*) FILTER (WHERE whole_year) AS types FROM typed GROUP BY region_id),
      revenue AS (
        SELECT v.region_id, v.period, SUM(v.gross_amount) AS gross,
               -- Without one of them the month would count as if that type had brought in nothing.
-              COUNT(*) = (SELECT COUNT(*) FROM typed t WHERE t.region_id = v.region_id AND t.whole_year) AS complete
+              COUNT(*) = MIN(targets.types) AS complete
          FROM ${typedRevenueSql(params, filter, [{ from: `${yearOf(period) - HISTORY_YEARS}-01`, to: period }])} v
-         JOIN typed USING (region_id, revenue_type) WHERE typed.whole_year GROUP BY v.region_id, v.period)
-     SELECT r.id::text AS region_id, r.name AS region_name, p.id::text AS province_id, p.name AS province_name,
+         JOIN typed USING (region_id, revenue_type) JOIN targets USING (region_id) WHERE typed.whole_year GROUP BY v.region_id, v.period)
+     SELECT r.id::text AS region_id, r.name AS region_name, r.province_id::text, r.province_name,
             targets.target, targets.region_id IS NOT NULL AS has_target, to_char(revenue.period, 'YYYY-MM') AS period, revenue.gross, revenue.complete
-       FROM regions r
-       LEFT JOIN regions p ON p.id = r.parent_id
+       FROM ${regionsSql(params, filter)}
        LEFT JOIN targets ON targets.region_id = r.id
        LEFT JOIN revenue ON revenue.region_id = r.id
-      WHERE ${regionConditionSql(params, filter)}
-      ORDER BY r.name, r.code_bps, revenue.period`,
+      ORDER BY r.place, revenue.period`,
     params.values,
   );
   return rows;

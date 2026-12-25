@@ -14,6 +14,7 @@ export function emptyOverview(period = "2025-08"): AnalyticsOverview {
     filters: { period, from: period, to: period, amountBasis: "gross", provinceIds: [], revenueTypes: [], rankingCriterion: "total" },
     kpis: {
       nationalTotal: null, grossTotal: null, shareTotal: null, netTotal: null, momGrowth: null, reportingCoverage: 0, reportingExpected: 514, reportingSubmitted: 0,
+      reportsMissing: 514, reportsDelayed: 0, reportsPending: 0,
       unpublishedRegencies: 0
     },
     yearToDate: { from: `${period.slice(0, 4)}-01`, to: period, totalActual: null, totalTarget: null, achievementPercentage: null },
@@ -26,7 +27,6 @@ export function emptyOverview(period = "2025-08"): AnalyticsOverview {
       mode: "yoy", current: { from: period, to: period }, previous: { from: "2024-08", to: "2024-08" },
       total: { current: null, previous: null, percentage: null, reason: "not_reported" }, regions: []
     },
-    anomalies: [],
-    reportingMatrix: { summary: { expected: 514, reported: 0, missing: 514, delayed: 0, pending: 0, coveragePercentage: 0 }, periods: [period], regions: [] }
+    anomalies: []
   };
 }

@@ -1,6 +1,6 @@
 import { anomalyConfig, type AnomalyConfig } from '../config/anomaly';
 import { toAmount } from '../utils/money';
-import { addMonths, listMonths } from '../utils/period';
+import { addMonths } from '../utils/period';
 
 import type { PeriodRange, RegionSeries } from './revenue-read-model';
 import type { Anomaly } from '../types/anomaly';
@@ -35,9 +35,9 @@ export function robustScore(value: number, history: readonly number[]): number |
 
 /** Months without a report count neither as history nor as zero. */
 export function findAnomaly({ months }: Pick<RegionSeries, 'months'>, period: string, basis: AmountBasis = 'gross', { threshold, minMonths }: AnomalyConfig = anomalyConfig()): Anomaly | null {
-  const amountOf = (month: string) => toAmount(months.get(month)?.[basis]);
-  const amount = amountOf(period);
-  const history = listMonths(addMonths(period, -HISTORY_MONTHS), addMonths(period, -1)).flatMap((month) => amountOf(month) ?? []);
+  const amount = toAmount(months.get(period)?.[basis]);
+  const first = addMonths(period, -HISTORY_MONTHS);
+  const history = [...months].flatMap(([month, amounts]) => (month >= first && month < period ? toAmount(amounts[basis]) ?? [] : []));
   if (amount === null || history.length < minMonths) return null;
   const score = robustScore(amount, history);
   if (score === null || Math.abs(score) < threshold) return null;

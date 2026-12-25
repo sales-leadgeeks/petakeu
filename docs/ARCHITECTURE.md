@@ -241,12 +241,13 @@ erDiagram
     }
 ```
 
-### Materialized View (`mv_payments_with_cut`)
+### Materialized Views (`mv_payments_with_cut`, `mv_monthly_figures`)
 
 `mv_payments_with_cut` sums the view `payment_facts` per region, month and revenue type: gross, share and net, once for all
 confirmed data and once for what is published. `services/revenue-read-model.ts` is the only reader, so the map, analytics,
 rankings, reports and exports cannot disagree ([ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md)). It is refreshed after an
-upload is confirmed or published, and every 15 minutes (`src/jobs/mv-refresh-cron.ts`).
+upload is confirmed or published, and every 15 minutes (`src/jobs/mv-refresh-cron.ts`). `mv_monthly_figures` adds the types up
+and puts the targets beside them, for all questions that name no type.
 
 ### Migration Management
 

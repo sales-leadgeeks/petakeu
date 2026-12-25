@@ -59,6 +59,10 @@ export interface AnalyticsKpis {
   /** One report per kabupaten/kota and month. */
   reportingExpected: number;
   reportingSubmitted: number;
+  /** Months without a report, by what that means: late for good, late this month, or not due yet. */
+  reportsMissing: number;
+  reportsDelayed: number;
+  reportsPending: number;
   /** Reporting kabupaten/kota whose data is confirmed but not published yet. */
   unpublishedRegencies: number;
 }
@@ -158,7 +162,6 @@ export interface AnalyticsOverview {
   comparison: AnalyticsComparison;
   /** The furthest from usual first. */
   anomalies: AnalyticsAnomaly[];
-  reportingMatrix: AnalyticsReportingMatrix;
 }
 
 export interface AnalyticsOverviewParams {

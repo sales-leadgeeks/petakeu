@@ -6,17 +6,21 @@ import { renderWithProviders } from "../../test/render";
 import { __resetFocusTrapStackForTests } from "../../hooks/useFocusTrap";
 import { emptyOverview, regionMetric } from "../../test/revenue-fixtures";
 
-import type { AnalyticsOverview } from "../../types/analytics";
+import type { AnalyticsOverview, AnalyticsReportingMatrix } from "../../types/analytics";
 import type { Forecast, RegionForecast } from "../../types/forecast";
 
-const analyticsState = vi.hoisted(() => ({ result: {} as Record<string, unknown>, params: undefined as unknown, forecast: {} as Record<string, unknown> }));
+const analyticsState = vi.hoisted(() => ({ result: {} as Record<string, unknown>, params: undefined as unknown, forecast: {} as Record<string, unknown>, matrix: {} as Record<string, unknown>, matrixParams: undefined as unknown }));
 
 vi.mock("../../hooks/useAnalytics", () => ({
   useAnalytics: (params: unknown) => {
     analyticsState.params = params;
     return analyticsState.result;
   },
-  useForecast: () => analyticsState.forecast
+  useForecast: () => analyticsState.forecast,
+  useReportingMatrix: (params: unknown) => {
+    analyticsState.matrixParams = params;
+    return analyticsState.matrix;
+  }
 }));
 const regions = vi.hoisted(() => ({ current: [] as Array<{ id: string; name: string }> }));
 vi.mock("../../hooks/useRegions", () => ({ useRegions: () => ({ data: regions.current, status: "success" }) }));
@@ -41,16 +45,16 @@ function overview(): AnalyticsOverview {
         provinceId: "p1", provinceName: "Bali", actual: null, grossAmount: null, shareAmount: null, netAmount: null, target: 500, variance: null,
         achievementPercentage: null, comparison: { current: null, previous: null, percentage: null, reason: "not_reported" }, expectedReports: 9, submittedReports: 0, coveragePercentage: 0
       }
-    ],
-    reportingMatrix: {
-      summary: { expected: 9, reported: 1, missing: 7, delayed: 1, pending: 0, coveragePercentage: 11.11 },
-      periods: ["2025-08"],
-      regions: [{ regionId: "r1", regionName: "Kota Contoh", total: 1000, months: [{ period: "2025-08", status: "reported", actual: 1000, isPublished: false }] }]
-    }
+    ]
   };
 }
+const MATRIX: AnalyticsReportingMatrix = {
+  summary: { expected: 9, reported: 1, missing: 7, delayed: 1, pending: 0, coveragePercentage: 11.11 },
+  periods: ["2025-08"],
+  regions: [{ regionId: "r1", regionName: "Kota Contoh", total: 1000, months: [{ period: "2025-08", status: "reported", actual: 1000, isPublished: false }] }]
+};
 
-const loaded = (data: AnalyticsOverview | Forecast) => ({ data, dataUpdatedAt: Date.UTC(2025, 8, 1), isLoading: false, isError: false, isFetching: false, error: null, refetch: vi.fn() });
+const loaded = (data: AnalyticsOverview | Forecast | AnalyticsReportingMatrix) => ({ data, dataUpdatedAt: Date.UTC(2025, 8, 1), isLoading: false, isError: false, isFetching: false, error: null, refetch: vi.fn() });
 function ready(data: AnalyticsOverview) {
   analyticsState.result = loaded(data);
 }
@@ -59,6 +63,7 @@ describe("AnalyticsPage", () => {
   beforeEach(() => {
     __resetFocusTrapStackForTests();
     ready(overview());
+    analyticsState.matrix = loaded(MATRIX);
     analyticsState.forecast = loaded({ period: "2025-08", regions: [], total: null, withoutTarget: 514 });
   });
 
@@ -96,6 +101,14 @@ describe("AnalyticsPage", () => {
     expect(screen.getByText("+12,5%")).toBeInTheDocument();
   });
 
+  it("loads the matrix of the same choice by itself, and shows the rest when that fails", () => {
+    analyticsState.matrix = { data: undefined, isLoading: false, isError: true, isFetching: false, error: new Error("boom"), refetch: vi.fn() };
+    renderWithProviders(<AnalyticsPage period="2025-08" />, { initialEntries: ["/analytics?types=pkb"] });
+    expect(analyticsState.matrixParams).toEqual(analyticsState.params);
+    expect(screen.getByRole("alert")).toHaveTextContent("Matriks pelaporan belum dapat dimuat");
+    expect(screen.getByRole("heading", { name: "Kinerja penerimaan daerah" })).toBeInTheDocument();
+  });
+
   it("puts the revenue type in the URL together with the other filters", () => {
     renderWithProviders(<AnalyticsPage period="2025-08" />, { initialEntries: ["/analytics?basis=net"] });
     fireEvent.change(screen.getByRole("combobox", { name: "Jenis penerimaan" }), { target: { value: "pkb" } });
@@ -106,7 +119,7 @@ describe("AnalyticsPage", () => {
     const base = overview();
     ready({
       ...base, filters: { ...base.filters, from: "2025-01" },
-      kpis: { ...base.kpis, nationalTotal: 12e9, reportingExpected: 9, reportingSubmitted: 1, reportingCoverage: 11.11, unpublishedRegencies: 2 },
+      kpis: { ...base.kpis, nationalTotal: 12e9, reportingExpected: 9, reportingSubmitted: 1, reportsMissing: 7, reportsDelayed: 1, reportingCoverage: 11.11, unpublishedRegencies: 2 },
       targetVsActual: { ...base.targetVsActual, totalActual: 9e9, totalTarget: 10e9, variance: -1e9, achievementPercentage: 90 }
     });
     renderWithProviders(<AnalyticsPage period="2025-08" />);

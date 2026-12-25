@@ -224,10 +224,10 @@ interface ReportJob {
 
 ---
 
-### 5. Materialized View: mv_payments_with_cut
+### 5. Materialized Views: mv_payments_with_cut and mv_monthly_figures
 
-Gross, share and net per region, month and revenue type, for all confirmed data and separately for what is published. See
-[Database Schema](database-schema.md#9-payment_facts-and-mv_payments_with_cut).
+Gross, share and net per region, month and revenue type, for all confirmed data and separately for what is published; and the
+same per region and month with the targets. See [Database Schema](database-schema.md#9-payment_facts-mv_payments_with_cut-and-mv_monthly_figures).
 
 ---
 

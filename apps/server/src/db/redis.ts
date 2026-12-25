@@ -88,11 +88,15 @@ export async function shutdownRedis(): Promise<void> {
 const GENERATION_KEY = 'petakeu:cache-generation';
 const DEFAULT_TTL_SECONDS = 300;
 
+/** Answers that this process is working on. */
+const underway = new Map<string, Promise<void>>();
+
 /**
  * Reads through the cache. An answer computed from data that has since changed
- * is stored under the old generation, where nobody looks for it any more.
+ * is stored under the old generation, where nobody looks for it any more. When
+ * many ask the same before it is there, one works it out and the others wait.
  */
-export async function getCached<T>(key: string, fetchFn: () => Promise<T>, options: { ttl?: number } = {}): Promise<T> {
+export async function getCached<T>(key: string, fetchFn: () => Promise<T>, options: { ttl?: number } = {}, waited = false): Promise<T> {
   const keyType = cacheKeyType(key);
   // One question for both: the name of the entry depends on the generation.
   const found = await timed('get', keyType, async (client) => {
@@ -109,10 +113,22 @@ export async function getCached<T>(key: string, fetchFn: () => Promise<T>, optio
     }
   }
 
+  const other = found && !waited ? underway.get(found.fullKey) : undefined;
+  if (other) {
+    await other;
+    return getCached(key, fetchFn, options, true);
+  }
+
   cacheMisses.inc({ cache_type: 'redis' });
-  const data = await fetchFn();
-  if (found) await timed('set_ex', keyType, (client) => client.setEx(found.fullKey, options.ttl ?? DEFAULT_TTL_SECONDS, JSON.stringify(data)));
-  return data;
+  // Without Redis nobody can tell whether the data has changed since, so everyone asks for themselves.
+  if (!found) return fetchFn();
+  const answer = fetchFn();
+  const stored = answer.then(async (data) => {
+    await timed('set_ex', keyType, (client) => client.setEx(found.fullKey, options.ttl ?? DEFAULT_TTL_SECONDS, JSON.stringify(data)));
+  }).catch(() => undefined).finally(() => underway.delete(found.fullKey));
+  underway.set(found.fullKey, stored);
+  await stored;
+  return answer;
 }
 
 /**

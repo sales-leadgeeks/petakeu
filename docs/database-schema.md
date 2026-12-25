@@ -404,7 +404,7 @@ Indexes: `report_templates_default_idx` (unique partial on `is_default = true`),
 characters of their id before the index is created). `report_jobs.template_id`
 references this table (`ON DELETE SET NULL`).
 
-### 9. `payment_facts` and `mv_payments_with_cut`
+### 9. `payment_facts`, `mv_payments_with_cut` and `mv_monthly_figures`
 
 `payment_facts` is a view with one row per payment of a kabupaten/kota. It is the only place that defines gross, share, net
 and published. `mv_payments_with_cut` sums it, and is read only through `services/revenue-read-model.ts`.
@@ -418,11 +418,15 @@ and published. `mv_payments_with_cut` sums it, and is read only through `service
 
 A region without a report has no row, which is different from a row with 0.
 
+`mv_monthly_figures` has one row per region and month: the same amounts with all types added up, `types` (which they are),
+and `target` with `targeted_gross`, the revenue of just the types that have a target; all of it once more with `public_`.
+Questions that name no type read this one. It is refreshed with the other, and by itself after a change to targets:
+`SELECT refresh_monthly_figures()`.
+
 **Refresh Function:**
 ```sql
+-- Both views, in one transaction
 SELECT refresh_mv_payments_with_cut();
--- Or manually:
-REFRESH MATERIALIZED VIEW CONCURRENTLY mv_payments_with_cut;
 ```
 
 **Refresh Triggers:**
@@ -573,6 +577,7 @@ ORDER BY month;
 | 035 | `api_keys`, `webhooks`, `webhook_deliveries` | Pending release |
 | 036 | `approval_workflows.figures_visible_at` | Pending release |
 | 037 | `backup_runs` | Pending release |
+| 038 | `mv_monthly_figures`; `payments_warnings_idx` | Pending release |
 
 ---
 
@@ -582,7 +587,9 @@ ORDER BY month;
 2. **GIST Index**: Essential for spatial queries on `regions.geom`.
 3. **Unique Index**: `payments_identity_idx` prevents duplicates and speeds upserts.
 4. **Partitioning**: Consider partitioning `payments` by `period` when >10M rows.
-5. **Connection Pooling**: Use PgBouncer in production (configure in `DATABASE_URL`).
+5. **Connections**: each process has a pool of its own, which turns JIT off with a startup option.
+
+What this gives with five years of figures is in [Performance](performance.md).
 
 ---
 

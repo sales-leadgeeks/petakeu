@@ -11,8 +11,7 @@ import type { AnalyticsOverview } from "../../types/analytics";
 
 /** The chosen months at a glance: received, target, achievement, reports that are missing, provinces that report. */
 export function Scorecards({ data }: { data: AnalyticsOverview }) {
-  const { kpis, targetVsActual: targets, crossProvinceComparison: provinces, filters, reportingMatrix } = data;
-  const { missing, delayed, pending } = reportingMatrix.summary;
+  const { kpis, targetVsActual: targets, crossProvinceComparison: provinces, filters } = data;
   const reporting = provinces.filter((province) => province.submittedReports > 0).length;
   const complete = provinces.filter((province) => province.submittedReports === province.expectedReports).length;
   const gap = targets.variance;
@@ -38,8 +37,8 @@ export function Scorecards({ data }: { data: AnalyticsOverview }) {
     {
       label: "Laporan belum masuk",
       term: "belum-lapor",
-      value: formatNumber(missing + delayed),
-      helper: `${formatNumber(kpis.reportingSubmitted)} dari ${formatNumber(kpis.reportingExpected)} sudah masuk (${formatPercent(kpis.reportingCoverage)})${pending > 0 ? `, ${formatNumber(pending)} belum jatuh tempo` : ""}`
+      value: formatNumber(kpis.reportsMissing + kpis.reportsDelayed),
+      helper: `${formatNumber(kpis.reportingSubmitted)} dari ${formatNumber(kpis.reportingExpected)} sudah masuk (${formatPercent(kpis.reportingCoverage)})${kpis.reportsPending > 0 ? `, ${formatNumber(kpis.reportsPending)} belum jatuh tempo` : ""}`
     },
     {
       label: "Provinsi melapor",

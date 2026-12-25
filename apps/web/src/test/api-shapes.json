@@ -507,6 +507,9 @@
          "reportingCoverage": "number",
          "reportingExpected": "number",
          "reportingSubmitted": "number",
+         "reportsDelayed": "number",
+         "reportsMissing": "number",
+         "reportsPending": "number",
          "shareTotal": "null|number",
          "unpublishedRegencies": "number"
         }
@@ -530,57 +533,6 @@
           "target": "null|number",
           "targetedGross": "null|number",
           "variance": "null|number"
-         }
-        }
-       },
-       "reportingMatrix": {
-        "is": "object",
-        "keys": {
-         "periods": {
-          "is": "list",
-          "items": "period"
-         },
-         "regions": {
-          "is": "list",
-          "items": {
-           "is": "object",
-           "keys": {
-            "months": {
-             "is": "list",
-             "items": {
-              "is": "object",
-              "keys": {
-               "actual": "null|number",
-               "grossAmount": "null|number",
-               "hasNote": "boolean",
-               "hasValidationWarnings": "boolean",
-               "isPublished": "boolean?",
-               "netAmount": "null|number",
-               "period": "period",
-               "shareAmount": "null|number",
-               "status": "string",
-               "target": "null|number"
-              }
-             }
-            },
-            "provinceId": "string",
-            "provinceName": "string",
-            "regionId": "string",
-            "regionName": "string",
-            "total": "null|number"
-           }
-          }
-         },
-         "summary": {
-          "is": "object",
-          "keys": {
-           "coveragePercentage": "number",
-           "delayed": "number",
-           "expected": "number",
-           "missing": "number",
-           "pending": "number",
-           "reported": "number"
-          }
          }
         }
        },

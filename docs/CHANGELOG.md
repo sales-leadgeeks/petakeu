@@ -48,6 +48,8 @@
 - Pages scroll with the mouse wheel and by touch. The frame around them used to cut them off. The map leaves the wheel and one finger to the page; with Ctrl or two fingers it zooms.
 
 ### Changed
+- **Faster** with five years of figures and 50 people at once on two processors: rankings and the reporting matrix answer 95% of the time within 200 ms, the overview within half a second instead of six. The app itself is a fifth smaller and shows after 1.8 seconds on a slow phone connection. See [Performance](performance.md).
+- API: `reportingMatrix` is no longer part of the analytics overview, of which it was four fifths. `kpis` counts the missing reports, and `GET /api/analytics/reporting-matrix` has every region and month.
 - Dark mode covers every page. Admin tables fit a phone, and every page is checked for accessibility in both themes.
 - The map takes the full width, with legend and region details beside it instead of on top of it, zoom buttons, hatching for regions without a report and colours of its own in dark mode. A reported Rp 0 has its own entry in the legend. Boundaries are loaded once instead of with every month.
 - API: `yoyComparison` of the analytics overview is now `comparison`, `kpis.outlierRegions` is `anomalies`; growth by month and per province is `null` when different regions reported. `crossProvinceComparison[].growthPercentage` is now a whole `comparison`. `GET /api/report-templates` lists names only.

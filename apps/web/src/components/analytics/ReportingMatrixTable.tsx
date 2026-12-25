@@ -6,11 +6,13 @@ import { SortableHeader } from "../ui/SortableHeader";
 import { TablePagination } from "../ui/TablePagination";
 import { paginate, sortRows, useSortState } from "../../lib/table";
 import { REPORTING_STATUS_LABELS, UNPUBLISHED_LABEL } from "../../lib/labels";
+import { QueryState, queryStateProps } from "../ui/QueryState";
+import { useReportingMatrix } from "../../hooks/useAnalytics";
 
 import { formatPeriod } from "./analytics-utils";
 import { AnalyticsSection } from "./AnalyticsSection";
 
-import type { AnalyticsReportingCell, AnalyticsReportingMatrix, AnalyticsReportingRow, ReportingStatus } from "../../types/analytics";
+import type { AnalyticsOverviewParams, AnalyticsReportingCell, AnalyticsReportingMatrix, AnalyticsReportingRow, ReportingStatus } from "../../types/analytics";
 
 export const REPORTING_MATRIX_PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 200;
@@ -68,7 +70,27 @@ interface MatrixRow {
 
 type MatrixSortKey = "region" | "reported" | "total" | `period:${string}`;
 
-export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReportingMatrix; onSelect: (selection: SelectedReportingCell) => void }) {
+interface ReportingMatrixProps {
+  onSelect: (selection: SelectedReportingCell) => void;
+}
+
+/** Who reported which month, for the choice of the page. */
+export function ReportingMatrixSection({ params, onSelect }: ReportingMatrixProps & { params: AnalyticsOverviewParams }) {
+  const query = useReportingMatrix(params);
+  return (
+    <AnalyticsSection
+      title="Matriks kepatuhan pelaporan"
+      description="Status pelaporan setiap kabupaten/kota. Garis putus-putus berarti datanya belum dipublikasikan, segitiga berarti ada peringatan saat impor. Pilih satu sel untuk rinciannya."
+      eyebrow="Kepatuhan"
+    >
+      <QueryState {...queryStateProps(query, query.data?.regions.length === 0)} loadingLabel="Memuat matriks pelaporan…" errorTitle="Matriks pelaporan belum dapat dimuat" emptyTitle="Tidak ada wilayah untuk pilihan ini">
+        {query.data && <ReportingMatrixTable data={query.data} onSelect={onSelect} />}
+      </QueryState>
+    </AnalyticsSection>
+  );
+}
+
+export function ReportingMatrixTable({ data, onSelect }: ReportingMatrixProps & { data: AnalyticsReportingMatrix }) {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -109,94 +131,84 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
   const current = paginate(visible, page, REPORTING_MATRIX_PAGE_SIZE);
 
   return (
-    <AnalyticsSection
-      title="Matriks kepatuhan pelaporan"
-      description="Status pelaporan setiap kabupaten/kota. Garis putus-putus berarti datanya belum dipublikasikan, segitiga berarti ada peringatan saat impor. Pilih satu sel untuk rinciannya."
-      eyebrow="Kepatuhan"
-    >
-      {data.regions.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">Matriks pelaporan belum tersedia.</p>
-      ) : (
-        <div className="space-y-3">
-          <label className="relative block max-w-sm text-xs font-bold text-slate-700 dark:text-slate-200">
-            <span className="sr-only">Cari wilayah</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari wilayah"
-              className="w-full rounded-xl border border-slate-200 bg-white py-2 dark:border-slate-700 dark:bg-slate-900 pl-9 pr-3 text-sm font-medium outline-none focus:border-emerald-500"
-            />
-          </label>
-          <div className="max-h-[70vh] overflow-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel matriks pelaporan">
-            <table data-wide className="w-full min-w-[760px] text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                <tr>
-                  <SortableHeader label="Wilayah" sortKey="region" sort={sort} onSort={toggleSort} className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 px-4 py-3 font-extrabold" />
-                  <SortableHeader label="Terlapor" sortKey="reported" sort={sort} onSort={toggleSort} firstDir="desc" align="center" className="px-3 py-3 text-center font-extrabold" />
-                  {data.periods.map((period) => (
-                    <SortableHeader
-                      key={period}
-                      label={formatPeriod(period)}
-                      sortKey={`period:${period}`}
-                      sort={sort}
-                      onSort={toggleSort}
-                      firstDir="desc"
-                      align="center"
-                      className="px-3 py-3 text-center font-extrabold"
-                    />
-                  ))}
-                  <SortableHeader label="Total" sortKey="total" sort={sort} onSort={toggleSort} firstDir="desc" align="right" className="px-3 py-3 text-right font-extrabold" />
-                  <th scope="col" className="px-3 py-3 font-extrabold">Status</th>
+    <div className="space-y-3">
+      <label className="relative block max-w-sm text-xs font-bold text-slate-700 dark:text-slate-200">
+        <span className="sr-only">Cari wilayah</span>
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Cari wilayah"
+          className="w-full rounded-xl border border-slate-200 bg-white py-2 dark:border-slate-700 dark:bg-slate-900 pl-9 pr-3 text-sm font-medium outline-none focus:border-emerald-500"
+        />
+      </label>
+      <div className="max-h-[70vh] overflow-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel matriks pelaporan">
+        <table data-wide className="w-full min-w-[760px] text-left text-xs">
+          <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+            <tr>
+              <SortableHeader label="Wilayah" sortKey="region" sort={sort} onSort={toggleSort} className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 px-4 py-3 font-extrabold" />
+              <SortableHeader label="Terlapor" sortKey="reported" sort={sort} onSort={toggleSort} firstDir="desc" align="center" className="px-3 py-3 text-center font-extrabold" />
+              {data.periods.map((period) => (
+                <SortableHeader
+                  key={period}
+                  label={formatPeriod(period)}
+                  sortKey={`period:${period}`}
+                  sort={sort}
+                  onSort={toggleSort}
+                  firstDir="desc"
+                  align="center"
+                  className="px-3 py-3 text-center font-extrabold"
+                />
+              ))}
+              <SortableHeader label="Total" sortKey="total" sort={sort} onSort={toggleSort} firstDir="desc" align="right" className="px-3 py-3 text-right font-extrabold" />
+              <th scope="col" className="px-3 py-3 font-extrabold">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {current.rows.length === 0 ? (
+              <tr>
+                <td colSpan={data.periods.length + 4} className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                  Tidak ada wilayah yang cocok.
+                </td>
+              </tr>
+            ) : (
+              current.rows.map((row) => (
+                <tr key={row.region.regionId}>
+                  <th scope="row" className="sticky left-0 min-w-36 bg-white sm:min-w-52 px-4 py-3 text-left font-bold text-slate-800 dark:bg-slate-900 dark:text-slate-100">{row.region.regionName}</th>
+                  <td className="px-3 py-2 text-center font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                    {row.reportedCount}/{data.periods.length}
+                  </td>
+                  {data.periods.map((period, index) => {
+                    const cell = row.cells[index];
+                    return (
+                      <td key={period} className="px-3 py-2 text-center">
+                        {cell ? (
+                          <button
+                            type="button"
+                            className="rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                            onClick={() => onSelect({ regionId: row.region.regionId, regionName: row.region.regionName, period, cell })}
+                            aria-label={`Lihat detail ${row.region.regionName} ${formatPeriod(period)}${cell.isPublished === false ? " (belum dipublikasikan)" : ""}${cell.hasValidationWarnings ? " (ada peringatan)" : ""}${cell.hasNote ? " (ada catatan)" : ""}`}
+                          >
+                            <StatusCell cell={cell} />
+                          </button>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className="px-3 py-2 text-right font-semibold text-slate-900 dark:text-slate-100">{row.region.total === null ? "—" : <Rupiah value={row.region.total} />}</td>
+                  <td className="px-3 py-2">
+                    <span className={`inline-flex whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-bold ${STATUS_CLASSES[row.status.tone]}`}>{row.status.label}</span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {current.rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={data.periods.length + 4} className="px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
-                      Tidak ada wilayah yang cocok.
-                    </td>
-                  </tr>
-                ) : (
-                  current.rows.map((row) => (
-                    <tr key={row.region.regionId}>
-                      <th scope="row" className="sticky left-0 min-w-36 bg-white sm:min-w-52 px-4 py-3 text-left font-bold text-slate-800 dark:bg-slate-900 dark:text-slate-100">{row.region.regionName}</th>
-                      <td className="px-3 py-2 text-center font-semibold tabular-nums text-slate-700 dark:text-slate-300">
-                        {row.reportedCount}/{data.periods.length}
-                      </td>
-                      {data.periods.map((period, index) => {
-                        const cell = row.cells[index];
-                        return (
-                          <td key={period} className="px-3 py-2 text-center">
-                            {cell ? (
-                              <button
-                                type="button"
-                                className="rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
-                                onClick={() => onSelect({ regionId: row.region.regionId, regionName: row.region.regionName, period, cell })}
-                                aria-label={`Lihat detail ${row.region.regionName} ${formatPeriod(period)}${cell.isPublished === false ? " (belum dipublikasikan)" : ""}${cell.hasValidationWarnings ? " (ada peringatan)" : ""}${cell.hasNote ? " (ada catatan)" : ""}`}
-                              >
-                                <StatusCell cell={cell} />
-                              </button>
-                            ) : (
-                              <span className="text-slate-300">—</span>
-                            )}
-                          </td>
-                        );
-                      })}
-                      <td className="px-3 py-2 text-right font-semibold text-slate-900 dark:text-slate-100">{row.region.total === null ? "—" : <Rupiah value={row.region.total} />}</td>
-                      <td className="px-3 py-2">
-                        <span className={`inline-flex whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-bold ${STATUS_CLASSES[row.status.tone]}`}>{row.status.label}</span>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          <TablePagination page={current} onPageChange={setPage} label="Navigasi halaman matriks pelaporan" />
-        </div>
-      )}
-    </AnalyticsSection>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <TablePagination page={current} onPageChange={setPage} label="Navigasi halaman matriks pelaporan" />
+    </div>
   );
 }

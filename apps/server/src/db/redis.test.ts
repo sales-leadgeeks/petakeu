@@ -64,6 +64,41 @@ describe('getCached', () => {
     expect(await getCached('fiscal:rank', async () => 2)).toBe(2);
   });
 
+  it('works an answer out once for all who ask before it is there, and gives each a copy of their own', async () => {
+    let finish!: (value: { list: number[] }) => void;
+    const compute = vi.fn(() => new Promise<{ list: number[] }>((resolve) => { finish = resolve; }));
+    const asking = Array.from({ length: 5 }, () => getCached('geo:busy', compute));
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    finish({ list: [1] });
+    const answers = await Promise.all(asking);
+    expect(compute).toHaveBeenCalledOnce();
+    answers[1].list.push(2);
+    expect(answers.map(({ list }) => list.length)).toEqual([1, 2, 1, 1, 1]);
+  });
+
+  it('lets the others try for themselves when that failed, or when the data changed meanwhile', async () => {
+    let calls = 0;
+    const failsFirst = async () => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (calls === 1) throw new Error('the database is away');
+      return calls;
+    };
+    const [first, second] = await Promise.allSettled([getCached('geo:fails', failsFirst), getCached('geo:fails', failsFirst)]);
+    expect([first.status, second.status]).toEqual(['rejected', 'fulfilled']);
+
+    let finish!: (value: string) => void;
+    const before = getCached('geo:changes', () => new Promise<string>((resolve) => { finish = resolve; }));
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    const waiting = getCached('geo:changes', async () => 'after the change');
+    await invalidateCaches();
+    const later = getCached('geo:changes', async () => 'asked after the change');
+    expect(await later).toBe('asked after the change');
+    finish('before the change');
+    expect(await before).toBe('before the change');
+    expect(await waiting).toBe('asked after the change');
+  });
+
   it('answers from the source while Redis is away', async () => {
     client.get.mockRejectedValueOnce(new Error('offline'));
     expect(await getCached('geo:x', async () => 7)).toBe(7);

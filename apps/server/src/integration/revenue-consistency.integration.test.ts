@@ -15,6 +15,7 @@ import { fiscalService } from "../services/fiscal-service";
 import { geoService } from "../services/geo-service";
 import { rankfinService } from "../services/rankfin-service";
 import { regionService } from "../services/region-service";
+import { fetchRegionSeries, fetchRegionWindows } from "../services/revenue-read-model";
 import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
 import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workbook } from "../test-utils/revenue-fixtures";
 import { sumAmounts } from "../utils/money";
@@ -95,7 +96,9 @@ describe("revenue figures", () => {
       expect(overview.kpis, `${name}: analytics`).toMatchObject({ nationalTotal: gross, grossTotal: gross, shareTotal: share, netTotal: net });
       expect(overview.monthlyTrend[0].actual, `${name}: trend`).toBe(gross);
       expect(sumAmounts(overview.crossProvinceComparison.map((province) => province.grossAmount)), `${name}: provinces`).toBe(gross);
-      const cells = overview.reportingMatrix.regions.flatMap((region) => region.months);
+      const matrix = await analyticsService.getReportingMatrix(params);
+      const cells = matrix.regions.flatMap((region) => region.months);
+      expect(overview.kpis, `${name}: missing reports`).toMatchObject({ reportsMissing: matrix.summary.missing, reportsDelayed: matrix.summary.delayed, reportsPending: matrix.summary.pending });
       expect(sumAmounts(cells.map((cell) => cell.grossAmount)), `${name}: matrix`).toBe(gross);
       const rankings = await analyticsService.getRankings({ ...params, limit: 100 });
       expect(sumAmounts(rankings.rankings.map((region) => region.actual)), `${name}: ranking`).toBe(gross);
@@ -332,6 +335,35 @@ describe("revenue figures", () => {
     });
     expect((await fiscalService.getSurplusDeficit("2026-02")).find((item) => item.regionId === makassar)).toMatchObject({ ytd: 380, surplus: 0, deficit: 10 });
     expect((await fiscalService.getRanking("2026-01", 5))[0]).toMatchObject({ realization: 290, percentage: 90 });
+  });
+
+  it("are the same whether all types were added up beforehand or are named one by one", async ({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    await resetRevenue();
+    await publish((await importRows([
+      HEADER,
+      ["3319", "Kab. Kudus", PERIOD, "PKB", 100.1, "", 50, "PAD"], ["3319", "Kab. Kudus", PERIOD, "BPHTB", 30.2, "", "", "PAD"], ["3319", "Kab. Kudus", "2026-01", "PKB", 7, "", "", "PAD"],
+      ["3371", "Kota Magelang", PERIOD, "PBB-P2", 0, "", 10, "PAD"], ["3578", "Kota Surabaya", PERIOD, "PKB", 5, "", "", "PAD"]
+    ])));
+    // Not published: a correction with another target, a new type, a region that is new, and a target without revenue.
+    await importRows([
+      HEADER,
+      ["3319", "Kab. Kudus", PERIOD, "PKB", 120.3, "", 70, "PAD"], ["3319", "Kab. Kudus", PERIOD, "PBB-P2", 9, "", 4, "PAD"],
+      ["3320", "Kab. Jepara", PERIOD, "PKB", 10, "", 20, "PAD"], ["3372", "Kota Surakarta", PERIOD, "PKB", "", "", 33, "PAD"]
+    ]);
+    const { rows: types } = await getPgPool().query<{ code: string }>("SELECT code FROM revenue_types");
+    const each = types.map(({ code }) => code);
+    const windows = { month: { from: PERIOD, to: PERIOD }, quarter: { from: "2026-01", to: PERIOD }, before: { from: "2025-10", to: "2025-12" } };
+    for (const publishedOnly of [false, true]) {
+      const [together, apart] = await Promise.all([{ publishedOnly }, { publishedOnly, revenueTypes: each }].map(async (filter) => ({
+        windows: await fetchRegionWindows(filter, windows), series: await fetchRegionSeries(filter, [windows.quarter]),
+        overview: (({ filters: _filters, ...rest }) => rest)(await analyticsService.getOverview({ ...overviewParams({ from: "2026-01" }), ...filter, revenueTypes: filter.revenueTypes ?? [] }))
+      })));
+      expect(together, publishedOnly ? "published" : "all").toEqual(apart);
+      const kudus = together.windows.find((region) => region.regionCode === "3319")!.windows;
+      expect(kudus.month).toMatchObject(publishedOnly ? { gross: "130.30", target: "50.00", targetedGross: "100.10" } : { gross: "159.50", target: "74.00", targetedGross: "129.30", isPublished: false });
+      expect(kudus.quarter.reportedMonths).toBe(2);
+    }
   });
 
   it("treat payments from before the approval workflow as published", async ({ skip }) => {

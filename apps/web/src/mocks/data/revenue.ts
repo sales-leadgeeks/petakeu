@@ -437,7 +437,10 @@ export function buildChoropleth(dataset: ScenarioDataset, period: string, filter
   };
 }
 
-function buildMatrix(dataset: ScenarioDataset, regions: Regency[], params: MockOverviewParams, now: Date): AnalyticsReportingMatrix {
+/** `GET /analytics/reporting-matrix`. */
+export function buildMatrix(dataset: ScenarioDataset, params: MockOverviewParams, now: Date = new Date()): AnalyticsReportingMatrix {
+  ensureSeeded(dataset);
+  const regions = regencies(params.provinceIds);
   const periods = listMonths(params.from, params.to);
   const rows = regions.flatMap(({ regionId }) => periods.map((period) => reportingStatus(period, windowOf(dataset, regionId, period, period, params).gross !== null, now)));
   const count = (status: ReportingStatus) => rows.filter((row) => row === status).length;
@@ -517,6 +520,7 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
     })
     .sort((left, right) => left.provinceName.localeCompare(right.provinceName, "id"));
 
+  const notReported = buildMatrix(dataset, params, now).summary;
   return {
     filters: { period: params.period, from: params.from, to: params.to, provinceIds: params.provinceIds, revenueTypes: params.revenueTypes, amountBasis: params.amountBasis, rankingCriterion: params.ranking },
     kpis: {
@@ -528,6 +532,9 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
       reportingCoverage: percentOf(submitted, regions.length * months) ?? 0,
       reportingExpected: regions.length * months,
       reportingSubmitted: submitted,
+      reportsMissing: notReported.missing,
+      reportsDelayed: notReported.delayed,
+      reportsPending: notReported.pending,
       unpublishedRegencies: range.filter((window) => window.isPublished === false).length
     },
     yearToDate: { from: january, to: params.period, totalActual: yearTargets.gross, totalTarget: yearTargets.target, achievementPercentage: yearTargets.achievementPercentage },
@@ -562,8 +569,7 @@ export function buildAnalyticsOverview(dataset: ScenarioDataset, params: MockOve
         const anomaly = anomalyOf(series[index], params.period, addPeriodMonths);
         return anomaly ? [{ regionId, regionName, provinceId, provinceName, ...anomaly }] : [];
       })
-      .sort((left, right) => Math.abs(right.score) - Math.abs(left.score)),
-    reportingMatrix: buildMatrix(dataset, regions, params, now)
+      .sort((left, right) => Math.abs(right.score) - Math.abs(left.score))
   };
 }
 

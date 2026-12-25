@@ -35,7 +35,7 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 ### Database
 - PostgreSQL 16 + PostGIS 3.4
 - Tables: `regions`, `payments`, `uploads`, `report_jobs`, `_migrations`, `fiscal_alert_events`, `reporting_matrix_notes`, `saved_views`, `user_region_scopes`, `users`, `user_sessions`, `refresh_tokens`, `password_reset_tokens`, `user_recovery_codes`, `user_invites`, `user_identities`, `login_attempts`, `revenue_types`, `fiscal_rules`, `api_keys`, `webhooks`, `webhook_deliveries`
-- Materialized view: `mv_payments_with_cut` over the view `payment_facts` (refreshed on confirm, on publish and every 15 minutes)
+- Materialized views: `mv_payments_with_cut` over the view `payment_facts`, and `mv_monthly_figures` with its types added up and the targets (refreshed on confirm, on publish and every 15 minutes; the second also after a change to targets)
 - Read revenue only through `services/revenue-read-model.ts`; `null` means not reported, `0` means a reported zero
 - Always create a new migration file for schema changes (never edit existing ones)
 - The server loads region data at start; `pnpm seed:regions` does it by hand
@@ -44,6 +44,7 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 - E2E tests: Playwright in `apps/web/e2e/`
 - Unit tests: Vitest
 - Run with `pnpm test` or workspace-specific commands
+- `pnpm test:performance` measures the budgets of [Performance](docs/performance.md)
 
 ## Key Documentation
 
