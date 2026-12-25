@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { startMvRefreshCron } from "../jobs/mv-refresh-cron";
+import { runMvRefreshTick } from "../jobs/mv-refresh-cron";
 
 import { getFreshness, MV_REFRESHED_AT_KEY, recordMvRefresh } from "./freshness-service";
 
-const { query, redisGet, redisSet, scheduled } = vi.hoisted(() => ({
+const { query, redisGet, redisSet } = vi.hoisted(() => ({
   query: vi.fn(),
   redisGet: vi.fn(),
   redisSet: vi.fn(),
-  scheduled: [] as Array<() => Promise<void>>,
 }));
 
 vi.mock("../db/postgres", () => ({
@@ -20,13 +19,6 @@ vi.mock("../db/redis", () => ({
   getCached: vi.fn(),
   invalidateCaches: vi.fn().mockResolvedValue(undefined),
 }));
-
-vi.mock("node-cron", () => ({
-  schedule: (_expression: string, task: () => Promise<void>) => {
-    scheduled.push(task);
-  },
-}));
-
 
 function mockDb(confirm: { id: string; confirmed_at: Date | null } | null, latestPayment: Date | null) {
   query.mockImplementation(async (sql: string) => {
@@ -139,17 +131,12 @@ describe("recordMvRefresh", () => {
 
 describe("MV refresh cron stamp", () => {
   it("stamps only after a refresh that did not throw", async () => {
-    scheduled.length = 0;
-    startMvRefreshCron();
-    const task = scheduled[0];
-    expect(task).toBeDefined();
-
     query.mockRejectedValueOnce(new Error("refresh failed"));
-    await task();
+    await runMvRefreshTick();
     expect(redisSet).not.toHaveBeenCalled();
 
     query.mockResolvedValueOnce({ rows: [] });
-    await task();
+    await runMvRefreshTick();
     expect(redisSet).toHaveBeenCalledTimes(1);
     expect(redisSet).toHaveBeenCalledWith(MV_REFRESHED_AT_KEY, expect.any(String));
   });

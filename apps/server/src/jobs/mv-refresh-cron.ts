@@ -1,5 +1,3 @@
-import { schedule } from 'node-cron';
-
 import { getPgPool } from '../db/postgres';
 import { refreshRevenue } from '../services/revenue-read-model';
 import { logger } from '../utils/logger';
@@ -43,8 +41,3 @@ export async function runMvRefreshTick(): Promise<void> {
   if (refreshed) await enqueueLatestAlertEvaluation();
 }
 
-export function startMvRefreshCron(): void {
-  // Refresh materialized view every 15 minutes
-  schedule('*/15 * * * *', runMvRefreshTick);
-  logger.info('[cron] Materialized view refresh scheduled (every 15 min)');
-}

@@ -107,47 +107,4 @@ export async function getRegionDetail(regionId: string, period: string, filter: 
   });
 }
 
-export interface RecentAlert {
-  id: string;
-  regionId: string;
-  regionName: string;
-  /** YYYY-MM */
-  period: string;
-  category: 'red' | 'orange';
-  irf: number;
-  reasons: string[];
-  createdAt: string;
-}
-
-function toIsoString(value: unknown): string {
-  if (value instanceof Date) return value.toISOString();
-  const parsed = new Date(String(value));
-  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toISOString();
-}
-
-/** Alert events recorded by the IRF evaluator, newest first (not cached: it must reflect new rows). */
-export async function listRecentAlerts(params: { since?: Date; limit?: number; scope?: readonly string[] } = {}): Promise<RecentAlert[]> {
-  const limit = Math.min(Math.max(Math.trunc(params.limit ?? 50), 1), 200);
-  const { rows } = await getPgPool().query(
-    `SELECT e.id::text AS id, e.region_id::text AS region_id, r.name AS region_name,
-            to_char(e.period, 'YYYY-MM') AS period, e.category, e.irf, e.reasons, e.created_at
-       FROM fiscal_alert_events e
-       JOIN regions r ON r.id = e.region_id
-      WHERE ($1::timestamptz IS NULL OR e.created_at > $1::timestamptz) AND ($3::uuid[] IS NULL OR e.region_id = ANY($3))
-      ORDER BY e.created_at DESC, e.id
-      LIMIT $2`,
-    [params.since ? params.since.toISOString() : null, limit, params.scope ?? null]
-  );
-  return rows.map((row: Record<string, unknown>) => ({
-    id: String(row.id),
-    regionId: String(row.region_id),
-    regionName: String(row.region_name),
-    period: String(row.period),
-    category: row.category === 'red' ? 'red' : 'orange',
-    irf: Number(row.irf),
-    reasons: Array.isArray(row.reasons) ? row.reasons.map(String) : [],
-    createdAt: toIsoString(row.created_at),
-  }));
-}
-
-export const defisitwatchService = { getWatchlist, getRegionDetail, listRecentAlerts };
+export const defisitwatchService = { getWatchlist, getRegionDetail };
