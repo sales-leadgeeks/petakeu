@@ -142,12 +142,14 @@ services:
           memory: 256M
           pids: 200
 
-  # Answers requests. More of them: `docker compose up --scale api=2`.
+  # Answers requests.
   api:
     <<: [*service, *server-image]
     command: [node, dist/index.js, api]
     environment:
       <<: *server-environment
+      # Saving the largest workbook that is accepted needs a third of it.
+      NODE_OPTIONS: --max-old-space-size=768
       SHUTDOWN_TIMEOUT_SECONDS: 25
     stop_grace_period: 30s
     secrets: *server-secrets
@@ -164,8 +166,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512M
+          memory: 1G
           pids: 200
+      replicas: ${API_REPLICAS:-1}
 
   # Reads uploads, makes reports, sends mail and webhooks, and does what runs by the clock.
   worker:
@@ -174,6 +177,8 @@ services:
     environment:
       <<: *server-environment
       SHUTDOWN_TIMEOUT_SECONDS: 80
+      # A workbook of the largest size that is accepted needs most of it; see workbook-guard.ts.
+      NODE_OPTIONS: --max-old-space-size=1200
     # Time to finish the upload or the report at hand.
     stop_grace_period: 90s
     secrets: *server-secrets
@@ -182,8 +187,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 768M
+          memory: 1536M
           pids: 200
+      replicas: ${WORKER_REPLICAS:-1}
 
   # Prepares database and storage for this version, then ends. Nothing starts before it has.
   migrate:
@@ -316,7 +322,8 @@ services:
         limits:
           memory: 1G
 
-  # Every night database and files, encrypted, to BACKUP_DIR or any other place that restic knows.
+  # Every night database and files, encrypted, to BACKUP_DIR or a bucket somewhere else. Whether it works is not a
+  # matter of health here, or a full backup disk would keep Petakeu from starting: administrators get a message.
   backup:
     <<: [*service, *backup-image]
     environment: &backup-environment
@@ -326,25 +333,25 @@ services:
       BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
       BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-5}
       BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-12}
-      # For a repository in object storage somewhere else.
+      # Whose backups these are, when several servers share a repository.
+      SERVER_ID: ${SERVER_ID:-petakeu}
+      # For a repository in a bucket. Its secret key is in secrets/backup_storage_key.
       AWS_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY:-}
-      AWS_SECRET_ACCESS_KEY: ${BACKUP_SECRET_KEY:-}
-    secrets: &backup-secrets [postgres_password, auth_secret, backup_password]
+      AWS_DEFAULT_REGION: ${BACKUP_REGION:-}
+    secrets: &backup-secrets [postgres_password, auth_secret, backup_password, backup_storage_key]
+    # The same after each update, so that restic recognises a lock that it left behind.
+    hostname: ${SERVER_ID:-petakeu}
     volumes:
       - backup-work:/work
       - ${BACKUP_DIR:-./backups}:/backups
       - storage-data:/storage:ro
-    healthcheck:
-      # The last good one is at most 26 hours old.
-      test: ["CMD-SHELL", "find /work/last-success -mmin -1560 | grep -q ."]
-      interval: 60s
-      timeout: 5s
-      retries: 3
-      start_period: 10m
-      start_interval: 2s
     init: true
+    # Time to give back the lock on the repository.
+    stop_grace_period: 60s
     depends_on:
       migrate:
+        condition: service_completed_successfully
+      backup-volumes:
         condition: service_completed_successfully
     # Out only for a repository somewhere else.
     networks: [edge, data]
@@ -360,6 +367,7 @@ services:
     restart: "no"
     environment: *backup-environment
     secrets: *backup-secrets
+    hostname: ${SERVER_ID:-petakeu}
     volumes:
       - backup-work:/work
       - ${BACKUP_DIR:-./backups}:/backups
@@ -371,23 +379,29 @@ services:
           memory: 512M
 
   # New volumes belong to root. This gives them to the users above, and ends.
-  volumes:
+  volumes: &volumes
     <<: *service
     image: *storage-image
     restart: "no"
     user: root
     cap_add: [CHOWN, DAC_READ_SEARCH]
-    entrypoint: [chown, -R, "1000:1000", /storage, /caddy, /work, /backups]
+    entrypoint: [chown, -R, "1000:1000", /storage, /caddy]
     network_mode: none
     volumes:
       - storage-data:/storage
       - caddy-data:/caddy
-      - backup-work:/work
-      - ${BACKUP_DIR:-./backups}:/backups
     deploy:
       resources:
         limits:
           memory: 128M
+
+  # By itself, because a backup disk that is read-only or has no owners must not keep visitors out.
+  backup-volumes:
+    <<: *volumes
+    entrypoint: [chown, -R, "1000:1000", /work, /backups]
+    volumes:
+      - backup-work:/work
+      - ${BACKUP_DIR:-./backups}:/backups
 
   # ── Monitoring: COMPOSE_PROFILES=monitoring in .env ──────────────────────────
 
@@ -430,7 +444,9 @@ services:
           # As in the server: never a password without encryption, and a server without an account may be plain.
           implicit=false; require=false
           if [ "$$SMTP_PORT" = 465 ] || [ "$$SMTP_SECURE" = true ]; then implicit=true; elif [ -n "$$SMTP_USER" ]; then require=true; fi
-          sed -e "s|@IMPLICIT_TLS@|$$implicit|; s|@REQUIRE_TLS@|$$require|" -e "s|@SMTP_HOST@|$$SMTP_HOST|; s|@SMTP_PORT@|$$SMTP_PORT|; s|@SMTP_USER@|$$SMTP_USER|; s|@EMAIL_FROM@|$$EMAIL_FROM|; s|@ALERT_EMAIL_TO@|$$ALERT_EMAIL_TO|" /etc/alertmanager/petakeu.yml > /tmp/alertmanager.yml
+          # The texts stand in single quotes there. & | and \ mean something to sed.
+          text() { printf %s "$$1" | sed -e "s/'/''/g" -e 's/[\\&|]/\\&/g'; }
+          sed -e "s|@IMPLICIT_TLS@|$$implicit|; s|@REQUIRE_TLS@|$$require|" -e "s|@SMTP_HOST@|$$(text "$$SMTP_HOST")|; s|@SMTP_PORT@|$$SMTP_PORT|; s|@SMTP_USER@|$$(text "$$SMTP_USER")|; s|@EMAIL_FROM@|$$(text "$$EMAIL_FROM")|; s|@ALERT_EMAIL_TO@|$$(text "$$ALERT_EMAIL_TO")|" /etc/alertmanager/petakeu.yml > /tmp/alertmanager.yml
         else
           printf 'route: { receiver: nobody }\nreceivers: [{ name: nobody }]\n' > /tmp/alertmanager.yml
         fi
@@ -554,6 +570,7 @@ secrets:
   smtp_password: { file: "${SECRETS_DIR:-./secrets}/smtp_password" }
   metrics_token: { file: "${SECRETS_DIR:-./secrets}/metrics_token" }
   backup_password: { file: "${SECRETS_DIR:-./secrets}/backup_password" }
+  backup_storage_key: { file: "${SECRETS_DIR:-./secrets}/backup_storage_key" }
   grafana_password: { file: "${SECRETS_DIR:-./secrets}/grafana_password" }
 
 volumes:
@@ -572,6 +589,8 @@ volumes:
 networks:
   # The outside: visitors come in, mail, single sign-on and webhooks go out.
   edge:
+    # Without it all visitors over IPv6 look like one: Docker then lets them in through a proxy of its own.
+    enable_ipv6: ${IPV6:-false}
   # Neither can be reached from outside, nor reach it.
   data:
     internal: true

@@ -8,19 +8,19 @@
 1. See which one, and why:
 
    ```bash
-   pk ps --all redis cache && pk logs --tail 30 redis cache
+   docker compose ps --all redis cache && docker compose logs --tail 30 redis cache
    ```
 
 2. Start it:
 
    ```bash
-   pk up -d --wait redis cache
+   docker compose up -d --wait redis cache
    ```
 
 3. `Bad file format reading the append only file`: the file was cut off, for example by a full disk. Repair it, or start with an empty one; nothing is lost with it:
 
    ```bash
-   pk stop redis && pk run --rm --no-deps --entrypoint sh redis -c 'rm -rf /data/appendonlydir' && pk up -d --wait redis
+   docker compose stop redis && docker compose run --rm --no-deps --entrypoint sh redis -c 'rm -rf /data/appendonlydir' && docker compose up -d --wait redis
    ```
 
 4. `OOM command not allowed when used memory > 'maxmemory'` in the log of `api`: the queue is full. Nothing works on it: see [Stuck queue](stuck-queue.md).

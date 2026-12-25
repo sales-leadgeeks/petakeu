@@ -52,6 +52,12 @@ export const NOTIFICATION_KINDS = {
     roles: ['admin'],
     defaults: { inApp: true, email: false },
   },
+  backup: {
+    label: 'Pencadangan berhenti',
+    description: 'Setiap hari selama tidak ada cadangan data yang berhasil dalam 26 jam terakhir.',
+    roles: ['admin'],
+    defaults: { inApp: true, email: true },
+  },
   integration: {
     label: 'Kunci API akan berakhir',
     description: 'Dua minggu sebelum kunci API yang dipakai sistem lain berakhir.',

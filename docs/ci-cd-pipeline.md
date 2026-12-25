@@ -11,7 +11,7 @@
 | Isolated migration and service integration gate | Migrations on an empty database, twice; all tests of the server against real PostgreSQL, Redis and storage, with their coverage | `pnpm test:integration` |
 | Browser contracts | The web app with a mocked API: every route, light and dark, phone and desktop, accessibility; the main pages against their pictures | `pnpm test:e2e`, `pnpm test:visual` |
 | Full-stack journey | The built app without mocks, from upload to published figures and reports; then workers that are killed and stopped halfway, and a database, Redis and storage that go away | `pnpm test:fullstack`, `pnpm test:processes` |
-| Production stack | The images and `docker-compose.prod.yml` from nothing over HTTPS; backup and restore; deployment, failure and rollback | `pnpm test:production`, `pnpm test:deploy` |
+| Production stack | The images and `docker-compose.prod.yml` from nothing over HTTPS; backups and restores that are broken in every way we know; deployment, failure and rollback | `pnpm test:production`, `pnpm test:backup`, `pnpm test:deploy` |
 
 The tests that need services start their own with Docker, on random ports, and remove them afterwards. What they saw is in `.r4-evidence/`, and with the run on GitHub for 14 days.
 

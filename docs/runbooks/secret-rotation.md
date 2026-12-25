@@ -15,15 +15,15 @@ It signs access tokens and encrypts authenticator secrets and webhook secrets. N
    ```
 
 2. ```bash
-   pk up -d --force-recreate --wait migrate api worker backup
+   docker compose up -d --force-recreate --wait migrate api worker backup
    ```
 
-   The log of `migrate` (`pk logs migrate`) says `Stored secrets moved to the new AUTH_SECRET`, and how many there were.
+   The log of `migrate` (`docker compose logs migrate`) says `Stored secrets moved to the new AUTH_SECRET`, and how many there were.
 
 3. A day later, or at once when the old one has leaked:
 
    ```bash
-   sudo truncate -s 0 secrets/auth_secret_previous && pk up -d --force-recreate --wait migrate api worker backup
+   sudo truncate -s 0 secrets/auth_secret_previous && docker compose up -d --force-recreate --wait migrate api worker backup
    ```
 
 ## `postgres_password`
@@ -33,17 +33,17 @@ It signs access tokens and encrypts authenticator secrets and webhook secrets. N
    ```
 
 2. ```bash
-   pk exec postgres psql -U petakeu -c "ALTER ROLE petakeu PASSWORD '$(sudo cat secrets/postgres_password)'"
+   docker compose exec postgres psql -U petakeu -c "ALTER ROLE petakeu PASSWORD '$(sudo cat secrets/postgres_password)'"
    ```
 
 3. ```bash
-   pk up -d --force-recreate --wait
+   docker compose up -d --force-recreate --wait
    ```
 
 ## `storage_password`
 
 ```bash
-random | sudo tee secrets/storage_password > /dev/null && pk up -d --force-recreate --wait
+random | sudo tee secrets/storage_password > /dev/null && docker compose up -d --force-recreate --wait
 ```
 
 ## `backup_password`
@@ -55,13 +55,13 @@ restic keeps the data and changes only the key. Add the new one, then remove the
    ```
 
 2. ```bash
-   pk run --rm --no-deps -v "$PWD/secrets/backup_password.new:/run/secrets/backup_password_new:ro" backup new-password
+   docker compose run --rm --no-deps -v "$PWD/secrets/backup_password.new:/run/secrets/backup_password_new:ro" backup new-password
    ```
 
    Go on **only** when it says `The backups open with the new password`. Otherwise the present password is still the right one, and replacing the file would lock you out of every backup.
 
 3. ```bash
-   sudo mv secrets/backup_password.new secrets/backup_password && pk up -d --force-recreate --wait backup && pk exec backup petakeu-backup run
+   sudo mv secrets/backup_password.new secrets/backup_password && docker compose up -d --force-recreate --wait backup && docker compose exec backup petakeu-backup run
    ```
 
    The last line must be `Backup finished:` with an ID.
@@ -70,7 +70,7 @@ restic keeps the data and changes only the key. Add the new one, then remove the
 
 ## Others
 
-- `smtp_password`, `oidc_client_secret`, `metrics_token`: change the file, then `pk up -d --force-recreate --wait api worker` (and `prometheus alertmanager` with monitoring).
+- `smtp_password`, `oidc_client_secret`, `metrics_token`: change the file, then `docker compose up -d --force-recreate --wait api worker` (and `prometheus alertmanager` with monitoring).
 - API keys and webhooks: on `/admin/integrations`. Make the new one first.
 
 ---

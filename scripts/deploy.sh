@@ -13,7 +13,7 @@ set -eu
 # Read as a whole before anything runs: the checkout below replaces this file.
 main() {
   cd "$(dirname "$0")/.."
-  settings=${ENV_FILE:-.env}
+  . scripts/lib/production.sh
   state=${DEPLOY_STATE_DIR:-.deploy}
   target=
   images=pull
@@ -39,19 +39,21 @@ main() {
   current=$(cat "$state/current" 2> /dev/null || true)
   if ! git rev-parse --quiet --verify "$target^{commit}" > /dev/null; then git fetch --quiet --tags origin; fi
   git rev-parse --quiet --verify "$target^{commit}" > /dev/null || fail "There is no version $target"
-  start_commit=$(git rev-parse HEAD)
+  # The files of the version that runs, not those that happen to be here: after an interrupted deployment
+  # or a "git pull" they are others. Written down when it was deployed, because a branch moves.
+  current_commit=$(cat "$state/current-commit" 2> /dev/null || git rev-parse "${current:-HEAD}^{commit}")
 
   say "From ${current:-nothing} to $target"
   use "$target" "$target"
   # Nothing that runs has changed yet.
   if ! prepare_images; then
-    use "$start_commit" "$current"
+    use "$current_commit" "$current"
     fail "The images of $target are not available. Nothing was changed"
   fi
-  if [ $save = 1 ] && [ -n "$(compose ps --quiet backup 2> /dev/null)" ]; then
+  if [ $save = 1 ] && [ -n "$current" ]; then
     say "Backing up"
-    if ! docker exec "$(compose ps --quiet backup)" petakeu-backup run; then
-      use "$start_commit" "$current"
+    if ! back_up; then
+      use "$current_commit" "$current"
       fail "The backup failed. Nothing was changed. --no-backup goes on without one"
     fi
   fi
@@ -59,6 +61,7 @@ main() {
   if start_and_check; then
     if [ -n "$current" ] && [ "$current" != "$target" ]; then echo "$current" > "$state/previous"; fi
     echo "$target" > "$state/current"
+    git rev-parse HEAD > "$state/current-commit"
     echo "$target" >> "$state/history"
     remove_old_images
     say "$target runs"
@@ -68,7 +71,7 @@ main() {
   compose logs --no-color --tail 40 migrate api worker web >&2 || true
   if [ -z "$current" ]; then fail "$target did not become healthy, and there is no version before it"; fi
   say "$target did not become healthy. Going back to $current"
-  use "$start_commit" "$current"
+  use "$current_commit" "$current"
   if start_and_check; then fail "Went back to $current. The log above shows what was wrong with $target"; fi
   fail "$current does not become healthy either. See docs/runbooks/rollback.md"
 }
@@ -76,8 +79,6 @@ main() {
 say() { echo "[deploy] $*"; }
 fail() { echo "[deploy] $*" >&2; exit 1; }
 usage() { sed -n '2,11p' "$0" >&2; exit 2; }
-compose() { docker compose --env-file "$settings" --file docker-compose.prod.yml "$@"; }
-setting() { sed -n "s/^$1=//p" "$settings" | tail -1; }
 
 # shellcheck disable=SC2016
 ASK_INSIDE='fetch("http://127.0.0.1:4000/healthz").then((r) => r.json()).then((b) => process.exit(b.status === "healthy" ? 0 : 1), () => process.exit(1))'
@@ -97,14 +98,24 @@ prepare_images() {
   esac
 }
 
+# In the container that is there, which has the version that runs. One of its own when it is not running.
+back_up() {
+  running=$(compose ps --quiet backup 2> /dev/null || true)
+  if [ -n "$running" ]; then docker exec "$running" petakeu-backup run; return; fi
+  compose up --detach --no-build --no-recreate --wait postgres && compose run --rm --no-deps -T backup run < /dev/null
+}
+
 start_and_check() {
   say "Starting"
-  compose up --detach --no-build --remove-orphans --wait --wait-timeout 300 || return 1
+  # Before the database that they use, so that they can finish what they are doing.
+  if [ -n "$current" ]; then compose stop web api worker || true; fi
+  start || return 1
   # Through the front door, with the certificate that visitors get.
-  site=${SITE_ADDRESS:-$(setting SITE_ADDRESS)}
+  site=$(setting SITE_ADDRESS)
+  http_port=$(setting HTTP_PORT); https_port=$(setting HTTPS_PORT)
   case "$site" in
-    "" | :*) address="http://127.0.0.1:${HTTP_PORT:-80}/healthz"; route= ;;
-    *) https_port=${HTTPS_PORT:-443}; address="https://$site:$https_port/healthz"; route="--connect-to $site:$https_port:127.0.0.1:$https_port" ;;
+    "" | :*) address="http://127.0.0.1:${http_port:-80}/healthz"; route= ;;
+    *) address="https://$site:${https_port:-443}/healthz"; route="--connect-to $site:${https_port:-443}:127.0.0.1:${https_port:-443}" ;;
   esac
   tries=30
   while [ $tries -gt 0 ]; do

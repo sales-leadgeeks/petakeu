@@ -6,7 +6,7 @@ CI does everything on this page with every commit: it starts the stack from noth
 
 ## What you need
 
-- A server with 2 processors, 8 GB of memory and 50 GB of disk. The containers may use up to 7 GB together.
+- A server with 2 processors, 8 GB of memory and 50 GB of disk. The containers may use up to 7.5 GB together.
 - Docker 27 or newer with the Compose plugin, `git`, `curl` and `openssl`.
 - A host name that points to the server, and ports 80 and 443 open to visitors. Nothing else needs to be open.
 - For invitations and notifications: an account at a mail server.
@@ -21,7 +21,7 @@ git clone https://github.com/sales-leadgeeks/petakeu.git /opt/petakeu
 cd /opt/petakeu && scripts/setup-production.sh petakeu.example.go.id
 ```
 
-This writes `.env` with the address of the site and `secrets/` with random values. **Keep a copy of `secrets/backup_password` somewhere else.** Without it nobody can read the backups.
+This writes `.env` with the address of the site and `secrets/` with random values. It changes nothing that is there, so run it again after an update that needs a new secret. **Keep a copy of `secrets/backup_password` somewhere else.** Without it nobody can read the backups.
 
 Add the mail server to `.env`, and its password to `secrets/smtp_password` (`sudo`, the files are read-only):
 
@@ -40,7 +40,7 @@ The first version is also accepted while the host name does not point to the ser
 The first administrator comes from the command line. It prints a link, valid once, to choose a password:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec api node dist/cli/create-admin.js --email nama@example.go.id --name "Nama Lengkap"
+docker compose exec api node dist/cli/create-admin.js --email nama@example.go.id --name "Nama Lengkap"
 ```
 
 Sign in, switch on two-step sign-in under "Profil & keamanan", and follow the three steps on the first page.
@@ -50,7 +50,7 @@ Sign in, switch on two-step sign-in under "Profil & keamanan", and follow the th
 All are in [Environment variables](environment-variables.md). They belong in `.env`; passwords belong in `secrets/`, one file each. After a change:
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --wait
+docker compose up -d --wait
 ```
 
 | File in `secrets/` | For |
@@ -61,6 +61,7 @@ docker compose -f docker-compose.prod.yml up -d --wait
 | `smtp_password`, `oidc_client_secret` | Mail server and [single sign-on](single-sign-on.md). Empty means not used |
 | `metrics_token` | For Prometheus |
 | `backup_password` | Encrypts the backups |
+| `backup_storage_key` | Secret key of the bucket in `BACKUP_REPOSITORY`. Empty means not used |
 | `grafana_password` | User `admin` of the dashboard |
 
 ## Updating
@@ -101,19 +102,37 @@ See [Restoring a backup](runbooks/restore.md). Try it once before you need it.
 | `backup` | Backs up every night | database, storage |
 | `postgres`, `storage` | Data | nothing |
 | `redis`, `cache` | Queues, which are never thrown away; cached figures, which may be | nothing |
-| `volumes` | Gives new volumes to the right users, then ends | nothing |
+| `volumes`, `backup-volumes` | Give new volumes to the right users, then end | nothing |
 
 All of them run without root and without capabilities on a read-only disk, with limits for memory and rotated logs.
 
 ## More of it
 
-- **More visitors, more reports**: `docker compose -f docker-compose.prod.yml up -d --scale api=2 --scale worker=2`. They share the work; what runs by the clock runs once.
+- **More visitors, more reports**: `API_REPLICAS=2` and `WORKER_REPLICAS=2` in `.env`. They share the work; what runs by the clock runs once.
 - **Behind a load balancer**: set `SITE_ADDRESS=:80` when it ends HTTPS itself, and name its address in `TRUSTED_PROXIES`. Otherwise everyone seems to come from one address and shares one request limit.
-- **Database or storage of a cloud provider**: set `DATABASE_URL` and the `STORAGE_*` settings in an override file, and use the provider's backups. PostgreSQL 16 with PostGIS 3.4 is what is tested.
+- **Visitors over IPv6**: `IPV6=true` in `.env`, which `setup-production.sh` sets by itself on a server that has such an address. Without it all of them seem to come from one address and share one request limit. Then do not give the host name an AAAA record. (Read from the documentation of Docker; there was no IPv6 to try it on.)
 - **Without the PDF browser**: `PDF_BROWSER_URL=` in `.env` gives PDFs with tables only and frees 1.5 GB.
+
+- **Not supported: a database or storage of a cloud provider.** The stack brings its own, and backup, restore and updates work with those only.
+
+## Changes of your own
+
+Files of this clone must stay as they are, or `deploy.sh` refuses to touch them. Put what you want different, such as more memory, into a file next to them:
+
+```yaml
+# docker-compose.own.yml
+services:
+  worker: { deploy: { resources: { limits: { memory: 2G } } } }
+```
+
+and name both files in `.env`. `docker compose`, `deploy.sh` and `restore.sh` then use them together:
+
+```bash
+sed -i 's/^COMPOSE_FILE=.*/COMPOSE_FILE=docker-compose.prod.yml:docker-compose.own.yml/' .env
+```
 
 ## Watching it
 
-`docker compose -f docker-compose.prod.yml ps` shows every service as `healthy`. `https://<site>/healthz` answers `{"status":"healthy"}` for an uptime check from outside. When something is wrong, start with the [runbooks](runbooks/README.md).
+`docker compose ps` shows every service as `healthy`, or as `Up` where there is nothing to ask. `https://<site>/healthz` answers `{"status":"healthy"}` for an uptime check from outside. When something is wrong, start with the [runbooks](runbooks/README.md).
 
 A dashboard, searchable logs and alerts by e-mail are part of the stack: see [Monitoring](error-handling-observability.md#monitoring).

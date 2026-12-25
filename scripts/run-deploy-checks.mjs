@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { cp, readFile, writeFile } from "node:fs/promises";
+import { appendFile, cp, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { createEvidence, rootDir } from "./lib/isolated-stack.mjs";
@@ -20,8 +20,7 @@ const [first, second, broken, sick] = VERSIONS;
 const evidence = await createEvidence("deploy");
 const clone = path.join(evidence.dir, "clone");
 const stack = await productionStack(evidence, { root: clone, version: first });
-// The script itself writes the version into the settings; one in the environment would win over it.
-delete stack.env.PETAKEU_VERSION;
+// The script itself writes the version into the settings.
 delete stack.settings.PETAKEU_VERSION;
 stack.env.DEPLOY_STATE_DIR = path.join(evidence.dir, "state");
 
@@ -59,7 +58,7 @@ try {
   await git("checkout", "--quiet", "--detach", first);
   for (const image of IMAGES) for (const version of VERSIONS) await evidence.run("docker", ["tag", `${image}:local`, `${image}:${version}`], { capture: true });
 
-  await stack.script("setup-production.sh", ["localhost"], { logFile: "setup.log" });
+  await stack.setUp();
   /** curl trusts the authority of the stack; before the first start there is none yet. */
   const trust = async () => {
     await stack.compose(["cp", "web:/data/caddy/pki/authorities/local/root.crt", path.join(evidence.dir, "root.crt")], { logFile: "cp.log" });
@@ -81,10 +80,17 @@ try {
   await stack.sql("INSERT INTO users(email, name, role) VALUES ('tetap@contoh.go.id', 'Tetap Ada', 'viewer')");
   const stillThere = async () => assert.equal(await stack.sql("SELECT COUNT(*) FROM users WHERE email = 'tetap@contoh.go.id'"), "1");
 
-  await check("the next version is deployed after a backup", async () => {
+  await check("the next version is deployed after a backup, with changes of one's own, although the backup container is broken", async () => {
     const backups = Number(await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE ok"));
-    await deploy("second.log", "--no-pull", second);
-    assert.deepEqual([...(await running())], [second]);
+    // Somebody needs more memory, and the backup disk does not let its owner be changed.
+    await writeFile(path.join(clone, "docker-compose.own.yml"), "services:\n  api: { deploy: { resources: { limits: { memory: 700M } } } }\n  backup-volumes: { entrypoint: [\"false\"] }\n");
+    await appendFile(stack.env.ENV_FILE, "COMPOSE_FILE=docker-compose.prod.yml:docker-compose.own.yml\n");
+    await stack.compose(["stop", "backup"], { logFile: "stop-backup.log" });
+    const { output } = await deploy("second.log", "--no-pull", second);
+    assert.match(output, /Not everything else starts/);
+    const { stdout: api } = await stack.compose(["ps", "--quiet", "api"], { capture: true });
+    assert.equal((await evidence.run("docker", ["inspect", "--format", "{{.HostConfig.Memory}}", api.trim()], { capture: true })).stdout.trim(), String(700 * 1024 * 1024));
+    assert.deepEqual([...(await running())].filter((version) => version !== first), [second]);
     assert.equal(await git("rev-parse", "HEAD"), await git("rev-parse", `${second}^{commit}`));
     assert.ok(Number(await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE ok")) > backups);
     await stillThere();
@@ -92,6 +98,8 @@ try {
 
   for (const [name, version] of [["ends at once", broken], ["cannot be reached", sick]]) {
     await check(`a version that ${name} is replaced by the one before`, async () => {
+      // As after a "git pull": the way back leads to the version that ran, not to what happened to be here.
+      await git("checkout", "--quiet", "--detach", first);
       await assert.rejects(deploy(`${version}.log`, "--no-pull", version), new RegExp(`Went back to ${second}`));
       assert.deepEqual([...(await running())], [second]);
       assert.equal(await git("rev-parse", "HEAD"), await git("rev-parse", `${second}^{commit}`));

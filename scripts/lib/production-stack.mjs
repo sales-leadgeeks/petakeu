@@ -1,6 +1,6 @@
 /** docker-compose.prod.yml with a project name, ports, secrets and backups of its own, for the tests. */
 
-import { mkdir } from "node:fs/promises";
+import { appendFile, mkdir } from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
 
@@ -10,28 +10,33 @@ import { freePort } from "./processes.mjs";
 export async function productionStack(evidence, { root = rootDir, version = "local", monitoring = false } = {}) {
   const [httpPort, httpsPort, grafanaPort] = [await freePort(), await freePort(), await freePort()];
   const origin = `https://localhost:${httpsPort}`;
-  /** What scripts/ and Compose need to know. */
+  /** In the settings file and nowhere else, as an operator has them. Scripts that look for them in their environment only would find nothing. */
   const settings = {
     COMPOSE_PROJECT_NAME: `petakeu-prod-${evidence.runId}`,
     SECRETS_DIR: path.join(evidence.dir, "secrets"),
     BACKUP_DIR: path.join(evidence.dir, "backups"),
-    ENV_FILE: path.join(evidence.dir, "production.env"),
     HTTP_PORT: String(httpPort),
     HTTPS_PORT: String(httpsPort),
     APP_PUBLIC_URL: origin,
     PETAKEU_VERSION: version,
     ...(monitoring ? { COMPOSE_PROFILES: "monitoring", GRAFANA_PORT: String(grafanaPort), OTEL_EXPORTER_OTLP_ENDPOINT: "http://tempo:4318" } : {})
   };
-  const env = { ...process.env, ...settings };
-  const args = ["compose", "--env-file", settings.ENV_FILE, "--file", path.join(root, "docker-compose.prod.yml")];
+  const envFile = path.join(evidence.dir, "production.env");
+  const env = { ...process.env, ENV_FILE: envFile };
+  const args = ["compose", "--env-file", envFile, "--file", path.join(root, "docker-compose.prod.yml")];
   const compose = (rest, options = {}) => evidence.run("docker", [...args, ...rest], { env, ...options });
   await mkdir(settings.BACKUP_DIR, { recursive: true });
 
   return {
     origin, settings, env, compose,
+    /** scripts/setup-production.sh, and then the settings above. */
+    async setUp(logFile = "setup.log") {
+      await evidence.run(path.join(root, "scripts/setup-production.sh"), ["localhost"], { env: { ...env, SECRETS_DIR: settings.SECRETS_DIR }, logFile });
+      await appendFile(envFile, Object.entries(settings).map(([name, value]) => `${name}=${value}\n`).join(""));
+    },
     script: (name, rest, options = {}) => evidence.run(path.join(root, "scripts", name), rest, { env, ...options }),
     /** Runs `node …` in the api container, for tools that want a command. */
-    serverCommand: ["env", ...Object.entries(settings).map(([name, value]) => `${name}=${value}`), "docker", ...args, "exec", "-T", "api", "node"],
+    serverCommand: ["docker", ...args, "exec", "-T", "api", "node"],
     up: (logFile) => compose(["up", "--detach", "--wait", "--wait-timeout", "300", "--no-build"], { logFile }),
     sql: async (query) => (await compose(["exec", "-T", "postgres", "psql", "-U", "petakeu", "-At", "-c", query], { capture: true })).stdout.trim(),
     async remove() {

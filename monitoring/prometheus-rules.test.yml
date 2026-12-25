@@ -75,10 +75,28 @@ tests:
               description: The log of the container backup tells why.
               runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/restore.md
 
+  - name: the disk of the volumes is full, and that of the system is not
+    interval: 1m
+    input_series:
+      - { series: 'node_filesystem_avail_bytes{device="/dev/sda1",mountpoint="/",fstype="ext4"}', values: "50x40" }
+      - { series: 'node_filesystem_size_bytes{device="/dev/sda1",mountpoint="/",fstype="ext4"}', values: "100x40" }
+      - { series: 'node_filesystem_avail_bytes{device="/dev/sdb1",mountpoint="/var",fstype="xfs"}', values: "10x40" }
+      - { series: 'node_filesystem_size_bytes{device="/dev/sdb1",mountpoint="/var",fstype="xfs"}', values: "100x40" }
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ServerDiskAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: critical, device: /dev/sdb1 }
+            exp_annotations:
+              summary: Only 10% of the disk /dev/sdb1 is free
+              description: When it is full the database stops, and with it everything else.
+              runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/storage-full.md
+
   - name: there has never been a backup
     interval: 1m
     input_series:
-      - { series: 'up{job="petakeu-api",instance="a"}', values: "1x3000" }
+      # Restarted now and then, with nothing to ask for a while.
+      - { series: "petakeu_in_use_since_timestamp_seconds", values: "0x700 _x9 0x700 _x9 0x1600" }
     alert_rule_test:
       - { eval_time: 25h, alertname: PetakeuNeverBackedUp }
       - eval_time: 27h

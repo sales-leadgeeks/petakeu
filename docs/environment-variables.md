@@ -57,6 +57,24 @@ Each secret can also come from a file: `AUTH_SECRET_FILE=/run/secrets/auth_secre
 
 ---
 
+## Production stack (`.env` next to `docker-compose.prod.yml`)
+
+`scripts/setup-production.sh` writes the first five. The settings of the server below belong there too.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `COMPOSE_FILE` | `docker-compose.prod.yml` | Files of the stack, with [changes of your own](deployment-guide.md#changes-of-your-own) after a `:` |
+| `SITE_ADDRESS` | `:80` | Host name of the site. See the web container below |
+| `APP_PUBLIC_URL` | — | Its full address, for links in e-mails |
+| `SERVER_ID` | `petakeu` | Whose backups are whose, when servers share a repository. Leave it as it is |
+| `IPV6` | `false` | `true` when visitors come over IPv6 |
+| `PETAKEU_VERSION` | — | Written by `deploy.sh` |
+| `HTTP_PORT`, `HTTPS_PORT` | `80`, `443` | Other ports, when something else stands in front |
+| `SECRETS_DIR` | `./secrets` | Where the files with passwords are |
+| `API_REPLICAS`, `WORKER_REPLICAS` | `1` | How many containers answer requests and do the work |
+
+---
+
 ## Web (`apps/web`)
 
 | Variable | Required | Default | Description |
@@ -123,8 +141,8 @@ The following are set automatically in the development Docker Compose:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BACKUP_DIR` | `./backups` | Where backups go on the server |
-| `BACKUP_REPOSITORY` | that directory | Any other place that [restic](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html) knows, such as `s3:https://s3.example.com/petakeu` |
-| `BACKUP_ACCESS_KEY` / `BACKUP_SECRET_KEY` | — | For a repository in S3 storage |
+| `BACKUP_REPOSITORY` | that directory | A bucket in S3 storage instead, such as `s3:https://s3.example.com/petakeu`. The bucket must exist. Its secret key belongs in `secrets/backup_storage_key` |
+| `BACKUP_ACCESS_KEY`, `BACKUP_REGION` | — | For that bucket |
 | `BACKUP_TIME`, `BACKUP_TIME_ZONE` | `02:30`, `Asia/Jakarta` | When |
 | `BACKUP_KEEP_DAILY`, `_WEEKLY`, `_MONTHLY` | `7`, `5`, `12` | How many are kept, besides everything of the last three days |
 

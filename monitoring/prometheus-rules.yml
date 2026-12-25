@@ -76,10 +76,11 @@ groups:
           description: The log of the container backup tells why.
           runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/restore.md
 
-      # Without a first one there is nothing whose age could be told.
+      # Without a first one there is nothing whose age could be told. Counted from the first account, so that
+      # restarts in between do not begin it anew.
       - alert: PetakeuNeverBackedUp
-        expr: absent(petakeu_backup_last_success_timestamp_seconds) and on() max(up{job="petakeu-api"}) == 1
-        for: 26h
+        expr: time() - max(petakeu_in_use_since_timestamp_seconds) > 26 * 3600 unless on() max(petakeu_backup_last_success_timestamp_seconds)
+        for: 10m
         labels: { severity: critical }
         annotations:
           summary: There is no backup yet
@@ -97,12 +98,13 @@ groups:
 
   - name: server
     rules:
+      # Every disk, not only the one of "/": the volumes of Docker are often on another, and so should the backups be.
       - alert: ServerDiskAlmostFull
-        expr: node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} < 0.15
+        expr: min by (device) (node_filesystem_avail_bytes{fstype=~"ext[234]|xfs|btrfs|zfs|nfs4?",mountpoint!~"/boot.*"} / node_filesystem_size_bytes{fstype=~"ext[234]|xfs|btrfs|zfs|nfs4?",mountpoint!~"/boot.*"}) < 0.15
         for: 15m
         labels: { severity: critical }
         annotations:
-          summary: "Only {{ $value | humanizePercentage }} of the disk is free"
+          summary: "Only {{ $value | humanizePercentage }} of the disk {{ $labels.device }} is free"
           description: When it is full the database stops, and with it everything else.
           runbook_url: https://github.com/sales-leadgeeks/petakeu/blob/main/docs/runbooks/storage-full.md
 

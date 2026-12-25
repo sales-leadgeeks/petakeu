@@ -55,6 +55,10 @@ export const operationalMetrics = [
     );
     for (const [kind, count] of Object.entries(rows[0])) set({ kind }, count);
   }),
+  gauge('petakeu_in_use_since_timestamp_seconds', 'When the first account was made: from then on there is something to lose', [], async (set) => {
+    const { rows } = await getPgPool().query<{ at: Date | null }>('SELECT MIN(created_at) AS at FROM users');
+    if (rows[0].at) set({}, rows[0].at.getTime() / 1000);
+  }),
   gauge('petakeu_backup_last_success_timestamp_seconds', 'When the last good backup was finished; absent until there is one', [], async (set) => {
     const { rows } = await getPgPool().query<{ at: Date | null }>('SELECT MAX(finished_at) AS at FROM backup_runs WHERE ok');
     if (rows[0].at) set({}, rows[0].at.getTime() / 1000);

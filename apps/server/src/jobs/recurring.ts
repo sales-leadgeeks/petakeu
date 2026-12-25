@@ -3,6 +3,7 @@ import { schedule, type ScheduledTask } from 'node-cron';
 import { sendAlertDigest } from '../services/alert-service';
 import { warnAboutExpiringKeys } from '../services/api-key-service';
 import { purgeAuditLogs } from '../services/audit-retention-service';
+import { warnAboutMissingBackup } from '../services/backup-service';
 import { purgeOldMessages } from '../services/notification-service';
 import { purgeExpiredReportFiles } from '../services/report-file-service';
 import { runDueSchedules } from '../services/report-schedule-service';
@@ -25,6 +26,7 @@ const TASKS: ReadonlyArray<readonly [name: string, cron: string, run: () => Prom
   ['lost reports', '*/5 * * * *', requeueLostReports],
   ['alert summary', '0 7 * * *', sendAlertDigest],
   ['expiring API keys', '10 7 * * *', warnAboutExpiringKeys],
+  ['missing backup', '20 7 * * *', warnAboutMissingBackup],
   ['expired credentials', '17 1 * * *', purgeExpiredCredentials],
   ['expired reports', '27 1 * * *', purgeExpiredReportFiles],
   ['old messages', '37 1 * * *', purgeOldMessages],

@@ -3,12 +3,12 @@
 **Alert**: `PetakeuDependencyDown` for `storage`. Figures, map and accounts work. Uploading files, and downloading or making reports, do not. An upload is refused with "Penyimpanan berkas sedang tidak dapat dihubungi", so whoever sent it has to do so again.
 
 1. ```bash
-   pk ps --all storage && pk logs --tail 50 storage
+   docker compose ps --all storage && docker compose logs --tail 50 storage
    ```
 
-2. - The container has stopped: `pk up -d --wait storage`.
+2. - The container has stopped: `docker compose up -d --wait storage`.
    - `drive is full`, `Storage reached its minimum free drive threshold`: [Disk full](storage-full.md).
-   - `file access denied`: the volume belongs to somebody else. `pk up -d --wait` sets that right; the service `volumes` does it.
+   - `file access denied`: the volume belongs to somebody else. `docker compose up -d --wait` sets that right; the service `volumes` does it.
 
 3. Check that a file can be read: open "Laporan" and download an old report.
 

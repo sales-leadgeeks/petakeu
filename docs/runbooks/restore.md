@@ -7,14 +7,16 @@ A restore replaces **all** figures, accounts and files. The database from before
 1. See what there is. Times are WIB:
 
    ```bash
-   pk run --rm backup list
+   docker compose run --rm backup list
    ```
 
 2. ```bash
    scripts/restore.sh 1a2b3c4d
    ```
 
-   Without an ID it takes the latest. It shows what is in the backup, asks you to type `restore`, backs up the present state, restores, compares rows and sums with the backup, and starts everything.
+   Without an ID it takes the latest of this server. It shows what is in the backup, asks you to type `restore`, and reads and compares all of it while people go on working. Only then does it stop Petakeu, back up the present state, exchange the data and start again. That takes about half a minute.
+
+   When a step fails before the exchange, nothing is replaced and Petakeu runs on with the data it had. The last lines say so, and the reason is above them.
 
 3. Sign in and look at the figures of the last month. Tell people that work since that backup must be done again.
 
@@ -23,6 +25,8 @@ A restore replaces **all** figures, accounts and files. The database from before
 ## On a new server
 
 You need the backups and `backup_password`. Nothing else.
+
+To try this without giving up the present server, give the new one a **copy** of the backups. Its own `SERVER_ID` keeps the two apart, but a trial has no business in the backups of the real one.
 
 1. Follow "First start" in the [deployment guide](../deployment-guide.md) up to `scripts/setup-production.sh`.
 
@@ -44,17 +48,20 @@ You need the backups and `backup_password`. Nothing else.
 
 ## When backups fail
 
-**Alerts**: `PetakeuBackupTooOld`, `PetakeuNeverBackedUp`.
+**Alerts**: `PetakeuBackupTooOld`, `PetakeuNeverBackedUp`. Administrators also get a message in Petakeu every morning while the last good backup is older than 26 hours.
 
 ```bash
-pk logs --tail 50 backup
+docker compose logs --tail 50 backup
 ```
 
+- `is empty, although there have been backups. Is the disk mounted?`: the directory in `BACKUP_DIR` has nothing in it. Mount the disk, then `docker compose up -d --force-recreate backup`. Only if the former backups are really gone, begin anew with `docker compose exec backup petakeu-backup init`.
 - `wrong password or no key found`: `secrets/backup_password` is not the one the repository was made with.
-- `repository is already locked`: a backup was cut off. `pk exec backup petakeu-backup unlock`
+- `repository is already locked`: another server that shares the repository was cut off. After half an hour this goes away by itself; `docker compose exec backup petakeu-backup unlock` does it now. Make sure that the other one is not backing up at this moment.
+- `The dump of the database broke off`, `invalid page`: the database cannot be read completely. See [Database down](database-down.md), and keep the older backups: they may be the last good ones.
 - `no space left`: [Disk full](storage-full.md).
+- `does not answer`: the bucket in `BACKUP_REPOSITORY` cannot be reached.
 
-Then make one now: `pk exec backup petakeu-backup run`. Once in a while read all of it back: `pk exec backup petakeu-backup check`.
+A backup counts only when every step of it worked and the dump was read to its end. Make one now: `docker compose exec backup petakeu-backup run`. Once in a while read all of them back: `docker compose exec backup petakeu-backup check`.
 
 ---
 

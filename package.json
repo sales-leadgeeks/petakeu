@@ -25,6 +25,7 @@
     "test:fullstack": "node scripts/run-fullstack-e2e.mjs",
     "test:processes": "node scripts/run-process-checks.mjs",
     "test:production": "node scripts/run-production-e2e.mjs",
+    "test:backup": "node scripts/run-backup-checks.mjs",
     "test:deploy": "node scripts/run-deploy-checks.mjs",
     "test:visual": "node scripts/run-visual-checks.mjs"
   },

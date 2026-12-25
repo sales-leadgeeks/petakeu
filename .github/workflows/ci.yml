@@ -38,7 +38,7 @@ jobs:
         run: pnpm --filter @petakeu/web exec vitest run --coverage
       - name: Check the shell scripts and the production settings
         run: |
-          shellcheck scripts/*.sh docker/backup/*.sh
+          shellcheck --external-sources scripts/*.sh docker/backup/*.sh
           APP_PUBLIC_URL=https://petakeu.invalid docker compose --file docker-compose.prod.yml --profile monitoring config --quiet
           docker run --rm --entrypoint promtool --volume "$PWD/monitoring:/m:ro" --workdir /m prom/prometheus:v3.17.0 test rules prometheus-rules.test.yml
       - run: pnpm build
@@ -144,7 +144,7 @@ jobs:
     name: Production stack (images, HTTPS, journey)
     runs-on: ubuntu-24.04
     needs: quality
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -152,6 +152,8 @@ jobs:
         run: pnpm --filter @petakeu/web exec playwright install --with-deps chromium
       - name: Build docker-compose.prod.yml, start it from nothing and use it
         run: pnpm test:production
+      - name: Break backups and restores
+        run: pnpm test:backup
       - name: Deploy, break and roll back with scripts/deploy.sh
         run: pnpm test:deploy
       - name: Remove the secrets and backups of the test from the evidence

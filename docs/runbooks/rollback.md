@@ -13,13 +13,13 @@
 3. Keep the log of the version that did not work before it is gone:
 
    ```bash
-   pk logs --no-color api worker > ../petakeu-problem.log
+   docker compose logs --no-color api worker > ../petakeu-problem.log
    ```
 
 ## When neither version becomes healthy
 
 1. See why: [Site down](site-down.md).
-2. When it is the data: [restore the backup](restore.md) that was made before the deployment. `pk run --rm backup list` shows it with its time.
+2. When it is the data: [restore the backup](restore.md) that was made before the deployment. `docker compose run --rm backup list` shows it with its time.
 
 ## Further back
 

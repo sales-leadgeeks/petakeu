@@ -817,8 +817,8 @@
         },
         {
           "refId": "C",
-          "expr": "1 - node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay\"}",
-          "legendFormat": "disk"
+          "expr": "1 - min by (device) (node_filesystem_avail_bytes{fstype=~\"ext[234]|xfs|btrfs|zfs|nfs4?\",mountpoint!~\"/boot.*\"} / node_filesystem_size_bytes{fstype=~\"ext[234]|xfs|btrfs|zfs|nfs4?\",mountpoint!~\"/boot.*\"})",
+          "legendFormat": "{{device}}"
         }
       ],
       "fieldConfig": {

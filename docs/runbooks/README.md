@@ -1,10 +1,6 @@
 # Runbooks
 
-What to do when something is wrong with a running Petakeu, step by step. All commands are for the directory of the clone on the server, such as `/opt/petakeu`. This short form saves typing:
-
-```bash
-alias pk='docker compose -f docker-compose.prod.yml'
-```
+What to do when something is wrong with a running Petakeu, step by step. All commands are for the directory of the clone on the server, such as `/opt/petakeu`. `.env` there has the line `COMPOSE_FILE=docker-compose.prod.yml`, so that `docker compose` knows which stack is meant.
 
 | What you see | Runbook |
 |---|---|
@@ -25,13 +21,13 @@ Installing and updating are in the [deployment guide](../deployment-guide.md).
 ## First look
 
 ```bash
-pk ps --all
+docker compose ps --all
 ```
 
 Every service should be `healthy`; `migrate` and `volumes` have ended with code 0. Then the log of whatever is not:
 
 ```bash
-pk logs --tail 100 api
+docker compose logs --tail 100 api
 ```
 
 Each runbook ends with the day it was last followed on a running stack, and what came of it. Follow them again after larger changes, and write that down there.

@@ -1,7 +1,7 @@
 global:
-  smtp_smarthost: "@SMTP_HOST@:@SMTP_PORT@"
-  smtp_from: "@EMAIL_FROM@"
-  smtp_auth_username: "@SMTP_USER@"
+  smtp_smarthost: '@SMTP_HOST@:@SMTP_PORT@'
+  smtp_from: '@EMAIL_FROM@'
+  smtp_auth_username: '@SMTP_USER@'
   smtp_auth_password_file: /run/secrets/smtp_password
   smtp_require_tls: @REQUIRE_TLS@
   smtp_force_implicit_tls: @IMPLICIT_TLS@
@@ -21,7 +21,7 @@ inhibit_rules:
 receivers:
   - name: administrators
     email_configs:
-      - to: "@ALERT_EMAIL_TO@"
+      - to: '@ALERT_EMAIL_TO@'
         send_resolved: true
         headers:
           Subject: '[Petakeu] {{ if eq .Status "resolved" }}Over: {{ end }}{{ (index .Alerts 0).Annotations.summary }}'

@@ -21,7 +21,7 @@ The built web app reports its own mistakes to `POST /api/client-errors`: message
 
 ## Logs
 
-Every process writes one JSON object per line. `docker compose -f docker-compose.prod.yml logs api` shows them; Docker keeps 50 MB per container.
+Every process writes one JSON object per line. `docker compose logs api` shows them; Docker keeps 50 MB per container.
 
 | Field | |
 |---|---|
@@ -54,7 +54,7 @@ printf 'COMPOSE_PROFILES=monitoring\nOTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:43
 ```
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --wait
+docker compose up -d --wait
 ```
 
 Grafana listens on port 3000 of the server itself only. Open it through SSH, with the user `admin` and the password in `secrets/grafana_password`:
@@ -85,7 +85,7 @@ They go by e-mail to `ALERT_EMAIL_TO`, through the mail server of Petakeu. Each 
 See once that they arrive. This one is about nothing, and ends by itself after five minutes:
 
 ```bash
-docker compose -f docker-compose.prod.yml exec alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 alert add PetakeuTest severity=critical --annotation='summary="This is only a test"'
+docker compose exec alertmanager amtool --alertmanager.url=http://127.0.0.1:9093 alert add PetakeuTest severity=critical --annotation='summary="This is only a test"'
 ```
 
 The server that is watched also does the watching. When it is gone, nobody sends mail. An uptime check from outside on `https://<site>/healthz` covers that.

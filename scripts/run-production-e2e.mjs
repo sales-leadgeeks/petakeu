@@ -10,7 +10,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { createEvidence } from "./lib/isolated-stack.mjs";
@@ -20,7 +20,7 @@ const MAILPIT = "axllent/mailpit:v1.31@sha256:23fe39e81bde596a918000b3135c0f85dc
 
 const evidence = await createEvidence("production");
 const stack = await productionStack(evidence, { monitoring: true });
-const { origin, env, compose, up, script } = stack;
+const { origin, env, settings, compose, up, script } = stack;
 
 async function inspect() {
   const { stdout } = await compose(["ps", "--all", "--quiet"], { capture: true });
@@ -30,7 +30,7 @@ async function inspect() {
 
 let exitCode = 0;
 try {
-  await script("setup-production.sh", ["localhost"], { logFile: "setup.log" });
+  await stack.setUp();
   if (process.env.PETAKEU_SKIP_BUILD !== "1") {
     await check("the images are built", () => compose(["build"], { logFile: "build.log" }));
   }
@@ -49,7 +49,7 @@ try {
 
   await check("only the web container is published, and none is privileged", async () => {
     const containers = await inspect();
-    const secrets = await Promise.all(["postgres_password", "storage_password", "auth_secret", "metrics_token", "backup_password"].map((name) => readFile(path.join(env.SECRETS_DIR, name), "utf8")));
+    const secrets = await Promise.all(["postgres_password", "storage_password", "auth_secret", "metrics_token", "backup_password"].map((name) => readFile(path.join(settings.SECRETS_DIR, name), "utf8")));
     for (const { service, container } of containers) {
       const { HostConfig: host, Config: config } = container;
       const published = Object.values(container.NetworkSettings.Ports ?? {}).flatMap((bindings) => bindings ?? []);
@@ -89,9 +89,9 @@ try {
     }));
 
   await check("the dashboard shows it: metrics, logs, traces and alerts", async () => {
-    const password = await readFile(path.join(env.SECRETS_DIR, "grafana_password"), "utf8");
+    const password = await readFile(path.join(settings.SECRETS_DIR, "grafana_password"), "utf8");
     const grafana = async (address, body) => {
-      const response = await fetch(`http://127.0.0.1:${env.GRAFANA_PORT}${address}`, {
+      const response = await fetch(`http://127.0.0.1:${settings.GRAFANA_PORT}${address}`, {
         headers: { Authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}`, "Content-Type": "application/json" },
         ...(body ? { method: "POST", body: JSON.stringify(body) } : {})
       });
@@ -167,8 +167,8 @@ try {
   assert.ok(before.rows.length === 6 && before.files.length >= 4, JSON.stringify(before));
 
   await check("an alert arrives by e-mail, and never with a password in the open", async () => {
-    const catcher = `${env.COMPOSE_PROJECT_NAME}-catcher`;
-    await evidence.run("docker", ["run", "--detach", "--name", catcher, "--network", `${env.COMPOSE_PROJECT_NAME}_edge`, "--network-alias", "catcher", MAILPIT], { capture: true });
+    const catcher = `${settings.COMPOSE_PROJECT_NAME}-catcher`;
+    await evidence.run("docker", ["run", "--detach", "--name", catcher, "--network", `${settings.COMPOSE_PROJECT_NAME}_edge`, "--network-alias", "catcher", MAILPIT], { capture: true });
     try {
       const mail = { SMTP_HOST: "catcher", SMTP_PORT: "1025", EMAIL_FROM: "Petakeu <no-reply@contoh.go.id>", ALERT_EMAIL_TO: "it@contoh.go.id" };
       const restart = (more = {}) => compose(["up", "--detach", "--force-recreate", "--no-deps", "--wait", "alertmanager"], { env: { ...env, ...mail, ...more }, logFile: "up-alertmanager.log" });
@@ -204,43 +204,14 @@ try {
     await compose(["exec", "-T", "backup", "petakeu-backup", "run"], { logFile: "backup.log" });
     await compose(["exec", "-T", "backup", "petakeu-backup", "check"], { logFile: "backup-check.log" });
     assert.equal(await stack.sql("SELECT bool_and(ok), COUNT(*) > 0 FROM backup_runs"), "t|t");
-    const { stdout: readable } = await evidence.run("sh", ["-c", `grep -rl -e "Kota Makassar" -e "operator@contoh.go.id" "${env.BACKUP_DIR}" | wc -l`], { capture: true });
+    const { stdout: readable } = await evidence.run("sh", ["-c", `grep -rl -e "Kota Makassar" -e "operator@contoh.go.id" "${settings.BACKUP_DIR}" | wc -l`], { capture: true });
     assert.equal(readable.trim(), "0");
-  });
-
-  const wrong = path.join(evidence.dir, "wrong-password");
-  await writeFile(wrong, "not-the-password", { mode: 0o444 });
-  const inBackup = (...rest) => compose(["run", "--rm", "--no-deps", "-T", ...rest], { capture: true });
-  await check("a backup that fails, at the start or halfway, is never taken for a good one", async () => {
-    const good = await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE ok");
-    const { stdout: snapshots } = await inBackup("backup", "list");
-    for (const [what, target] of [["password", "/run/secrets/backup_password"], ["tool for the dump", "/usr/lib/postgresql/16/bin/pg_dump"]]) {
-      await assert.rejects(inBackup("--volume", `${wrong}:${target}:ro`, "backup", "run"), /Backup FAILED/, `with a wrong ${what}`);
-    }
-    assert.equal(await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE ok"), good);
-    assert.equal(await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE NOT ok"), "2");
-    assert.equal((await inBackup("backup", "list")).stdout, snapshots);
-  });
-
-  await check("the password of the backups can be replaced", async () => {
-    const present = path.join(env.SECRETS_DIR, "backup_password");
-    const next = path.join(evidence.dir, "next-password");
-    await writeFile(next, "the-next-password-of-the-backups", { mode: 0o444 });
-    const change = () => inBackup("--volume", `${next}:/run/secrets/backup_password_new:ro`, "backup", "new-password");
-    assert.match((await change()).stdout, /open with the new password/);
-    // The file still holds the one before, which opens nothing any more.
-    await assert.rejects(inBackup("backup", "list"));
-    await assert.rejects(change());
-    await rename(next, present);
-    await compose(["up", "--detach", "--force-recreate", "--no-deps", "--wait", "backup"], { logFile: "up-backup.log" });
-    const { stdout } = await compose(["exec", "-T", "backup", "petakeu-backup", "run"], { capture: true });
-    assert.match(stdout, /Backup finished: [0-9a-f]{8}/);
   });
 
   await check("an empty server with other secrets gets everything back from it", async () => {
     await compose(["down", "--volumes"], { logFile: "down-volumes.log" });
-    const former = await readFile(path.join(env.SECRETS_DIR, "auth_secret"), "utf8");
-    for (const name of await readdir(env.SECRETS_DIR)) if (name !== "backup_password") await rm(path.join(env.SECRETS_DIR, name), { force: true });
+    const former = await readFile(path.join(settings.SECRETS_DIR, "auth_secret"), "utf8");
+    for (const name of await readdir(settings.SECRETS_DIR)) if (name !== "backup_password") await rm(path.join(settings.SECRETS_DIR, name), { force: true });
     await script("setup-production.sh", ["localhost"], { logFile: "setup-again.log" });
     await up("up-empty.log");
     assert.equal(await stack.sql("SELECT COUNT(*) FROM users"), "0");
@@ -248,7 +219,7 @@ try {
     assert.deepEqual(await contents(), before);
     // The former database stays until somebody removes it.
     assert.match(await stack.sql("SELECT string_agg(datname, ',') FROM pg_database"), /petakeu_before_\d{14}/);
-    assert.equal(await readFile(path.join(env.SECRETS_DIR, "auth_secret_previous"), "utf8"), former);
+    assert.equal(await readFile(path.join(settings.SECRETS_DIR, "auth_secret_previous"), "utf8"), former);
     const health = await compose(["exec", "-T", "api", "node", "-e", "fetch('http://127.0.0.1:4000/healthz').then(async (r) => console.log(await r.text()))"], { capture: true });
     assert.match(health.stdout, /"healthy"/);
   });
