@@ -103,7 +103,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       CORS_ORIGIN: ${CORS_ORIGIN:-}
       # Caddy in the web container is the one proxy in front.
-      TRUST_PROXY: ${TRUST_PROXY:-1}
+      TRUST_PROXY: "1"
       RATE_LIMIT_FACTOR: ${RATE_LIMIT_FACTOR:-1}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     depends_on:
@@ -135,7 +135,9 @@ services:
       # A host name such as petakeu.example.go.id turns on HTTPS with a certificate of its own.
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
       API_UPSTREAM: api:4000
-      CSP_IMG_SOURCES: ${CSP_IMG_SOURCES:-}
+      # Caddy takes its own default only when a variable is missing, not when it is empty.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+      CSP_IMG_SOURCES: ${CSP_IMG_SOURCES:-https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com}
       CSP_CONNECT_SOURCES: ${CSP_CONNECT_SOURCES:-}
     volumes:
       - caddy-data:/data

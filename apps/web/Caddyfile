@@ -4,6 +4,18 @@
 # same headers as (web) below.
 {
 	admin off
+	servers {
+		# Proxies in front of this one, such as a load balancer. Only they may say who the visitor is.
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies_strict
+	}
+}
+
+(api) {
+	reverse_proxy {$API_UPSTREAM:api:4000} {
+		# One address, already judged: the server always has exactly one proxy in front.
+		header_up X-Forwarded-For {client_ip}
+	}
 }
 
 (web) {
@@ -26,12 +38,12 @@
 		request_body {
 			max_size 12MB
 		}
-		reverse_proxy {$API_UPSTREAM:api:4000}
+		import api
 	}
 
 	# For uptime checks from outside: whether the server and its services work.
 	handle /healthz {
-		reverse_proxy {$API_UPSTREAM:api:4000}
+		import api
 	}
 
 	# These names change with their content.

@@ -261,7 +261,7 @@ function devMockServerPlugin(): Plugin {
 /** The headers that Caddy sends in production, so that tests of the built app notice what they block. */
 function productionHeaders(env: Record<string, string | undefined>): Record<string, string> {
   const caddyfile = readFileSync(new URL("./Caddyfile", import.meta.url), "utf8")
-    .replace(/\{\$(\w+):([^}]*)\}/g, (_whole, name: string, fallback: string) => env[name] || fallback);
+    .replace(/\{\$(\w+):([^}]*)\}/g, (_whole, name: string, fallback: string) => env[name] ?? fallback);
   const block = /^\(web\) \{\n\theader \{\n([\s\S]*?)\n\t\}/m.exec(caddyfile)![1];
   return Object.fromEntries([...block.matchAll(/^\t\t([\w-]+) "(.*)"$/gm)].map(([, name, value]) => [name, value]));
 }
@@ -274,6 +274,8 @@ export default defineConfig(({ mode }) => {
   return {
     server: { port: 5175, proxy: useMsw ? undefined : proxy },
     preview: { proxy, headers: productionHeaders(env) },
+    // Small files would otherwise become data: addresses, which the content policy refuses for fonts.
+    build: { assetsInlineLimit: 0 },
     plugins: [react(), useMsw && devMockServerPlugin()],
     test: {
       globals: true,

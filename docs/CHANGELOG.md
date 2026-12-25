@@ -11,10 +11,11 @@
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Security
+- Accounts limited to some regions learn nothing about others from upload findings, approvals, fiscal rules or the time of the last change.
 - Requests are limited per visitor and account, uploaded workbooks are checked for what they unpack to, `/metrics` needs a token, and the public health answers no longer describe the server. See [Security](security.md).
 - The web container is now Caddy. It serves the app and passes `/api` on, obtains certificates itself, and sends a content policy without inline scripts. Fonts come from the app itself.
 - Nobody can change or remove entries of the audit trail and of the approval and lock history, not even with direct access as the application. `AUDIT_RETENTION_DAYS` removes old ones.
-- **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Set `TRUST_PROXY` (1 in the supplied Compose file), and point the site at the web container only: the API port is no longer published.
+- **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Point the site at the web container only: the API port is no longer published. With a load balancer in front, name it in `TRUSTED_PROXIES`.
 
 ### Changed
 - **Breaking:** tokens from other issuers are no longer accepted, the server does not start without `AUTH_SECRET`, and `AUTH_DISABLED=true` is refused in production. See [ADR-013](adr/013-own-accounts-and-sessions.md).
@@ -30,7 +31,7 @@
 ### Fixed
 - A fiscal rule entered by mistake no longer returns when its correction ends.
 - Publishing an upload keeps its figures public even while a correction is being saved, and respects locks on every month in the file.
-- Operators limited to some regions can leave out the other rows of a file and submit the rest.
+- For operators limited to some regions, the rows of a file about other regions are left out by themselves, so a file for the whole province works for each kabupaten/kota.
 
 ## 2026-08-12
 ### Added

@@ -53,7 +53,7 @@ export function useUploadRows(uploadId: string | null, page = 1, pageSize = 25, 
  * for rendering/pagination; this query is the authoritative aggregate used
  * by the confirmation workflow.
  */
-export function useAllUploadRows(uploadId: string | null, pollEmpty = true, pageSize = 200) {
+export function useAllUploadRows(uploadId: string | null, pollEmpty = true, pageSize = 1000) {
   return useQuery({
     queryKey: ["upload-rows-all", uploadId, pageSize],
     queryFn: async () => {
@@ -79,6 +79,8 @@ export function useAllUploadRows(uploadId: string | null, pollEmpty = true, page
     },
     enabled: Boolean(uploadId),
     placeholderData: (previousData) => previousData,
+    // Only edits change these rows, and every edit asks for them again. Coming back to the window should not.
+    refetchOnWindowFocus: false,
     refetchInterval: (query) => pollEmpty && (query.state.data?.meta.total ?? 0) === 0 ? 1500 : false
   });
 }

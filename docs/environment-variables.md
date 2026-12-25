@@ -31,7 +31,7 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `MAP_TILE_KEY` | No | — | Mapbox/Carto API key for custom map tiles |
 | `LOG_LEVEL` | No | `debug` | Log level (`debug`, `info`, `warn`, `error`) |
 | `CORS_ORIGIN` | No | — | More addresses whose pages may use the API, separated by commas. The address in `APP_PUBLIC_URL` is always allowed. Serving the API and the web app from one address needs neither |
-| `TRUST_PROXY` | With a proxy in front | — | How many proxies stand in front of the API (`1` for the supplied Compose file), or their addresses, separated by commas. Only then does `X-Forwarded-For` count. See [Security](security.md#requests) |
+| `TRUST_PROXY` | With a proxy in front | — | How many proxies stand in front of the API, or their addresses, separated by commas. Only then does `X-Forwarded-For` count. The supplied Compose file sets `1`, for Caddy; name proxies in front of Caddy in `TRUSTED_PROXIES`. See [Security](security.md#requests) |
 | `RATE_LIMIT_FACTOR` | No | `1` | Multiplies all [request limits](security.md#requests). `0` switches them off, but not in production |
 | `AUDIT_RETENTION_DAYS` | No | keep everything | Entries of the audit trail older than this are removed every night; at least `365` |
 | `METRICS_TOKEN` | For `/metrics` in production | — | Bearer token that Prometheus sends. Without it production does not serve `/metrics` |
@@ -79,6 +79,7 @@ The web container (Caddy) reads these when it starts:
 |----------|---------|-------------|
 | `SITE_ADDRESS` | `:80` | Host name of the site, e.g. `petakeu.contoh.go.id`. With one, Caddy serves HTTPS and obtains the certificate itself |
 | `API_UPSTREAM` | `api:4000` | Where `/api` goes |
+| `TRUSTED_PROXIES` | — | Addresses or networks of proxies in front of Caddy, such as a load balancer, separated by spaces. Without it everyone behind that proxy shares one request limit |
 | `CSP_IMG_SOURCES` | OpenStreetMap and CARTO | Servers that images and map tiles may come from, separated by spaces |
 | `CSP_CONNECT_SOURCES` | — | More servers that the app may call |
 
@@ -123,7 +124,7 @@ Before deploying to production, ensure all **required** variables are set:
 - [ ] `NODE_ENV=production`
 - [ ] `LOG_LEVEL=info` or `warn`
 - [ ] `APP_PUBLIC_URL` - Address of the web app, with `https://`
-- [ ] `TRUST_PROXY` - `1` with the supplied Compose file
+- [ ] `TRUSTED_PROXIES` - Only with a load balancer or CDN in front of the supplied Compose file
 - [ ] `CORS_ORIGIN` - Only when more than one address serves the web app
 
 ### Web (Required for Production)
