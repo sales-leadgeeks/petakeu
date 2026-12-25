@@ -30,7 +30,7 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `PUBLIC_REQUIRES_PUBLISHED` | No | `true` | Visitors see only data whose upload was published. Set to `false` to show them all confirmed data |
 | `MAP_TILE_KEY` | No | — | Mapbox/Carto API key for custom map tiles |
 | `LOG_LEVEL` | No | `debug` | Log level (`debug`, `info`, `warn`, `error`) |
-| `CORS_ORIGIN` | No | `*` | Allowed CORS origin(s) |
+| `CORS_ORIGIN` | No | — | More addresses whose pages may use the API, separated by commas. The address in `APP_PUBLIC_URL` is always allowed. Serving the API and the web app from one address needs neither |
 | `REPORT_SCHEDULE_ENABLED` | No | Enabled only with complete config | Set to `false` to disable automated report schedules. Missing schedule, SMTP, recipient, or region configuration also disables them safely. |
 | `REPORT_SCHEDULE_WEEKLY_CRON` | No | — | Optional 5-field cron expression for weekly executive PDF reports |
 | `REPORT_SCHEDULE_MONTHLY_CRON` | No | — | Optional 5-field cron expression for monthly executive PDF reports |
@@ -109,7 +109,7 @@ Before deploying to production, ensure all **required** variables are set:
 - [ ] `AUTH_SECRET` - Strong JWT secret (generate with `openssl rand -base64 32`)
 - [ ] `NODE_ENV=production`
 - [ ] `LOG_LEVEL=info` or `warn`
-- [ ] `CORS_ORIGIN` - Restrict to your frontend domain
+- [ ] `CORS_ORIGIN` - Only when more than one address serves the web app
 
 ### Web (Required for Production)
 - [ ] `VITE_API_BASE_URL` - Full production API URL

@@ -40,11 +40,11 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 
 | ID | Item | Status | Commit | Evidence |
 |---|---|---|---|---|
-| 2.1 | Accounts and sessions | done | `23f2295`, `b772470` | 26 HTTP tests in `accounts.integration.test.ts`: lockout with parallel guesses, token rotation and copied tokens, reset, invitations, races between password changes, requests from other websites, same answer for unknown addresses. A separate review of the first version led to `b772470`. [Run 51685548681](https://github.com/sales-leadgeeks/petakeu/actions/runs/51685548681) green |
+| 2.1 | Accounts and sessions | done | `23f2295`, `b772470`, `63ab66b` | 36 HTTP tests in `accounts.integration.test.ts`: lockout with parallel guesses, token rotation and copied tokens, reset, invitations, races between password changes and sign-outs, requests from other websites, same answer for unknown addresses. Two separate reviews led to `b772470` and `63ab66b`; the race tests were seen to fail on the code before |
 | 2.2 | Web sign-in | done | `125e8b1`, `4032bbe` | `e2e/sign-in.spec.ts` (return path, other tabs, unreachable server), `lib/__tests__/auth.test.ts` (slow and hanging renewals, change of person), screenshots at 360 and 1440 px in both themes; `pnpm test:fullstack` signs everyone in for real |
 | 2.3 | User management | done | `23f2295`, `125e8b1` | `users.integration.test.ts`: two admins demoting each other leave one, disabling ends access at once, links sent through a local mail server; `e2e/users.spec.ts` |
-| 2.4 | TOTP two-factor | done | `f2ffffb`, `f4c5bf8` | `two-factor.integration.test.ts` (12 tests): replayed codes, parallel use, guessing limits, recovery codes, compulsory for admins, secret rotation; codes checked against the RFC 6238 vectors; `e2e/sign-in.spec.ts`; the QR code on the screenshots decodes to the right address |
-| 2.5 | OIDC | todo | | |
+| 2.4 | TOTP two-factor | done | `f2ffffb`, `f4c5bf8`, `63ab66b` | `two-factor.integration.test.ts` (15 tests): replayed codes, parallel use, guessing limits, recovery codes, compulsory for admins, secret rotation; codes checked against the RFC 6238 vectors; `e2e/sign-in.spec.ts`; the QR code on the screenshots decodes to the right address |
+| 2.5 | OIDC | done | `f484227`, `24666a5` | `oidc.integration.test.ts` (13 cases) against `oidc-provider`, a real provider on this machine: PKCE, state, nonce, replayed and foreign answers, claims to role and region, last administrator kept; `e2e-fullstack/sso.spec.ts` signs in with a browser across two sites. SAML through a broker is documented in `docs/single-sign-on.md` |
 | 2.6 | No accidental admin (F4) | done | `23f2295` | `config/env.test.ts`, `middleware/auth.test.ts`: no secret, no start; `AUTH_DISABLED=true` refused in production |
 | 2.7 | Scope everywhere (F5) | todo | | |
 | 2.8 | Hardening (F6) | todo | | |
@@ -123,6 +123,8 @@ Choices made where the mission left room. Newest last.
 | 2026-12-24 | A row without a type next to typed rows is an error, as is a total next to its parts | Both would count money twice without anyone noticing |
 | 2026-12-24 | Upload warnings are approved one by one, by id | Approving "all" could include warnings that appeared after the reviewer looked |
 | 2026-12-24 | A signed device cookie gives known browsers their own count of wrong passwords | Otherwise anyone who knows an address could keep its owner locked out |
+| 2026-12-24 | New people from the identity provider become `viewer`; `OIDC_ALLOWED_DOMAINS` is compulsory | Without it, a public provider such as Google would let in anyone with an account there |
+| 2026-12-24 | A region claim that is missing or unknown refuses the sign-in | An account without regions may work on all of them, so a typing error at the provider would widen access |
 
 ## Differences from the mission text
 

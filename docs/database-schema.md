@@ -559,7 +559,8 @@ ORDER BY month;
 | 024 | Who made a password link; which refresh token replaced which | Pending release |
 | 025 | `users.totp_*`, `user_sessions.second_factor`, `user_recovery_codes` | Pending release |
 | 026 | `user_identities`; `user_sessions.ends_at` | Pending release |
-| 027+ | Optional historical boundary and payment partitioning work | Future |
+| 027 | `users.recovery_codes_kept_at` | Pending release |
+| 028+ | Optional historical boundary and payment partitioning work | Future |
 
 ---
 
