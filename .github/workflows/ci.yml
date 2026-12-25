@@ -26,7 +26,7 @@ jobs:
       matrix:
         node-version: [22.x, 24.x]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ matrix.node-version }}
@@ -46,7 +46,7 @@ jobs:
         run: node scripts/check-bundle-size.mjs
       - name: Upload build output
         if: matrix.node-version == '24.x'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: |
@@ -58,10 +58,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       - name: Require zero high or critical production advisories
         run: pnpm audit --prod --audit-level high
+      - name: Look for secrets in the whole history
+        run: |
+          docker run --rm --volume "$PWD:/repo:ro" --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/repo \
+            zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --no-banner --redact --verbose
 
   integration-services:
     name: Isolated migration and service integration gate
@@ -69,7 +75,7 @@ jobs:
     needs: quality
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - name: Install Chromium, which draws the PDF reports
         run: pnpm --filter @petakeu/server exec playwright-core install --with-deps chromium
@@ -77,7 +83,7 @@ jobs:
         run: pnpm test:integration
       - name: Upload integration evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: isolated-integration-${{ github.run_id }}
           path: .r4-evidence
@@ -96,7 +102,7 @@ jobs:
       PLAYWRIGHT_REPORT_DIR: ${{ github.workspace }}/apps/web/playwright-report
       PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/apps/web/playwright-report/results.json
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - name: Install Chromium and system dependencies
         run: pnpm --filter @petakeu/web exec playwright install --with-deps chromium
@@ -109,7 +115,7 @@ jobs:
         run: node scripts/assert-playwright-no-skips.mjs "$PLAYWRIGHT_JSON_OUTPUT_FILE"
       - name: Upload Playwright reports and failure artifacts
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-contracts-${{ github.run_id }}
           path: |
@@ -124,7 +130,7 @@ jobs:
     needs: quality
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - name: Install Chromium and system dependencies
         run: pnpm --filter @petakeu/web exec playwright install --with-deps chromium
@@ -134,7 +140,7 @@ jobs:
         run: pnpm test:processes
       - name: Upload evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fullstack-journey-${{ github.run_id }}
           path: .r4-evidence
@@ -148,7 +154,7 @@ jobs:
     needs: quality
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - name: Install Chromium and system dependencies
         run: pnpm --filter @petakeu/web exec playwright install --with-deps chromium
@@ -163,7 +169,7 @@ jobs:
         run: sudo rm -rf '.r4-evidence/'{production,backup,deploy}-*/{secrets,backups,backups-away,clone}
       - name: Upload evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: production-stack-${{ github.run_id }}
           path: .r4-evidence

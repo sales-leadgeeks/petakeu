@@ -1,0 +1,7 @@
+# For the search for secrets in CI: what looks like one and is none.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Hashes of files, written by graphify"
+paths = ['''^graphify-out/''']
