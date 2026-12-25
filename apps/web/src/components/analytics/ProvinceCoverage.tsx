@@ -25,7 +25,7 @@ export function ProvinceCoverage({ data }: { data: AnalyticsProvinceMetric[] }) 
   const rows = useMemo(() => sortRows(data, sort.key, sort.dir, (province, key) => SORT_VALUES[key](province)), [data, sort.key, sort.dir]);
   const numbers = [["Diharapkan", "expected"], ["Masuk", "submitted"], ["Belum", "missing"]] as const;
   return (
-    <AnalyticsSection title="Kelengkapan laporan per provinsi" description="Satu laporan untuk setiap kabupaten/kota dan bulan pada rentang terpilih. Laporan Rp 0 dihitung sebagai laporan." eyebrow="Kepatuhan">
+    <AnalyticsSection title="Kelengkapan laporan per provinsi" term="kelengkapan" description="Satu laporan untuk setiap kabupaten/kota dan bulan pada rentang terpilih. Laporan Rp 0 dihitung sebagai laporan." eyebrow="Kepatuhan">
       <div className="max-h-96 overflow-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} role="region" aria-label="Tabel kelengkapan laporan">
         <table className="w-full min-w-[520px] text-left text-xs">
           <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">

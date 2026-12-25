@@ -10,6 +10,7 @@ describe("application route registry", () => {
       "/alerts",
       "/reports",
       "/uploads",
+      "/bantuan",
       "/about",
       "/admin/audit",
       "/admin/report-builder",

@@ -2,6 +2,7 @@ import classNames from "clsx";
 
 import { ClassificationToggle } from "../map/ClassificationToggle";
 import { UNREPORTED_PATTERN } from "../map/region-stat";
+import { Term } from "../ui/Term";
 
 import type { ClassificationMethod } from "../../lib/classify";
 
@@ -31,7 +32,10 @@ export function LegendCard({ items, onHoverItem, active, classification = "quant
   return (
     <section aria-labelledby="map-legend-heading" className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="map-legend-heading" className="text-sm font-bold text-slate-900 dark:text-slate-100">Legenda</h3>
+        <div className="flex items-center gap-1">
+          <h3 id="map-legend-heading" className="text-sm font-bold text-slate-900 dark:text-slate-100">Legenda</h3>
+          <Term id="kuantil" />
+        </div>
         {onClassificationChange && (
           <ClassificationToggle
             value={classification}

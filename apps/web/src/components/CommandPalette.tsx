@@ -28,7 +28,7 @@ type ResultItem = {
 };
 
 const QUICK_ACTIONS: ResultItem[] = [
-  { id: 'action-download-template', label: 'Unduh Templat CSV', description: 'Unduh templat laporan', icon: Download, path: '/uploads', actionId: 'download-template', category: 'action' },
+  { id: 'action-download-template', label: 'Unduh Templat Excel', description: 'Berkas kosong dengan petunjuk dan kode wilayah', icon: Download, path: '/uploads', actionId: 'download-template', category: 'action' },
   { id: 'action-new-report', label: 'Buat Laporan Baru', description: 'Ekspor laporan PDF/Excel', icon: Plus, path: '/reports', actionId: 'new-report', category: 'action' },
   { id: 'action-view-analytics', label: 'Lihat Analitik', description: 'Dasbor analitik eksekutif', icon: FileText, path: '/analytics', actionId: 'view-analytics', category: 'action' }
 ];

@@ -5,6 +5,7 @@ import {
   FileEdit,
   FileText,
   Info,
+  LifeBuoy,
   Map as MapIcon,
   Percent,
   RotateCw,
@@ -19,7 +20,7 @@ import {
 import type { UserRole } from "../lib/auth";
 
 /** Stable page identifiers used by the sidebar, route guards, and page titles. */
-export type AppRouteKey = "map" | "analytics" | "alerts" | "reports" | "upload" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "users" | "region-aliases" | "failed-work";
+export type AppRouteKey = "map" | "analytics" | "alerts" | "reports" | "upload" | "help" | "about" | "audit" | "report-builder" | "approvals" | "targets" | "fiscal-rules" | "users" | "region-aliases" | "failed-work";
 
 export interface AppRouteDefinition {
   key: AppRouteKey;
@@ -81,6 +82,15 @@ export const APP_ROUTES: readonly AppRouteDefinition[] = [
     icon: UploadCloud,
     section: "tools",
     minimumRole: "operator"
+  },
+  {
+    key: "help",
+    path: "/bantuan",
+    label: "Bantuan",
+    title: "Bantuan — Panduan & Istilah",
+    icon: LifeBuoy,
+    section: "tools",
+    minimumRole: "public"
   },
   {
     key: "about",

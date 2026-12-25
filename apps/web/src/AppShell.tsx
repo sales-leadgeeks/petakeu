@@ -26,6 +26,7 @@ const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage").then((m) => ({ 
 const ReportsPage = lazy(() => import("./pages/ReportsPage").then((m) => ({ default: m.ReportsPage })));
 const AlertsPage = lazy(() => import("./pages/AlertsPage").then((m) => ({ default: m.AlertsPage })));
 const UploadPage = lazy(() => import("./pages/UploadPage").then((m) => ({ default: m.UploadPage })));
+const HelpPage = lazy(() => import("./pages/HelpPage").then((m) => ({ default: m.HelpPage })));
 const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
 const ReportBuilderPage = lazy(() => import("./pages/ReportBuilderPage").then((m) => ({ default: m.ReportBuilderPage })));
 const AuditLogInspector = lazy(() => import("./components/admin/AuditLogInspector").then((m) => ({ default: m.AuditLogInspector })));
@@ -356,6 +357,14 @@ export function AppShell() {
                 element={
                   <RouteGate route={getRouteByKey("about")}>
                     <AboutPage />
+                  </RouteGate>
+                }
+              />
+              <Route
+                path="/bantuan"
+                element={
+                  <RouteGate route={getRouteByKey("help")}>
+                    <HelpPage />
                   </RouteGate>
                 }
               />

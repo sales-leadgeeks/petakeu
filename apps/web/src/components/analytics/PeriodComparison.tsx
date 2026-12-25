@@ -29,7 +29,7 @@ export function PeriodComparison({ data, onModeChange }: PeriodComparisonProps) 
   ];
   return (
     <AnalyticsSection
-      title="Perbandingan periode"
+      title="Perbandingan periode" term="yoy"
       description={`${describeWindows(data)}. Persentase hanya dihitung bila wilayah yang melapor sama pada kedua periode.`}
       eyebrow="Historis"
       action={

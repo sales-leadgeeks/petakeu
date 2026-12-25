@@ -4,6 +4,7 @@ import { ClipboardCheck, Lock, LockOpen, X } from "lucide-react";
 
 import { formatPeriod } from "../../components/analytics/analytics-utils";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { Term } from "../../components/ui/Term";
 import { QueryState, queryStateProps } from "../../components/ui/QueryState";
 import { useApprovalActions, useApprovals, usePeriodLockActions, usePeriodLocks } from "../../hooks/useApprovals";
 import { formatDateTime } from "../../lib/format";
@@ -173,6 +174,7 @@ function PeriodLocksPanel() {
       <h2 id="period-locks-title" className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-slate-100">
         <Lock className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
         Kunci periode
+        <Term id="kunci-periode" />
       </h2>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Periode terkunci menolak unggahan dan perubahan target. Laporan tetap dapat dibuat.</p>
 

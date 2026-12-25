@@ -25,7 +25,7 @@ const PAGE_LABELS = {
 } as const;
 
 const ACTION_LABELS = {
-  template: "Unduh Templat CSV",
+  template: "Unduh Templat Excel",
   newReport: "Buat Laporan Baru",
   analytics: "Lihat Analitik"
 } as const;

@@ -1,8 +1,10 @@
 import { COMPARISON_LABELS, comparisonGap, describeWindows } from "../../lib/comparison";
 import { formatNumber } from "../../lib/format";
+import { Term } from "../ui/Term";
 import { formatAmount, formatPercent, portionOf } from "../analytics/analytics-utils";
 
 import type { ReactNode } from "react";
+import type { GlossaryId } from "../../lib/glossary";
 import type { MapStatus } from "./region-stat";
 import type { ChoroplethResponse } from "../../types/geo";
 
@@ -24,10 +26,10 @@ interface KpiRowProps {
   title?: string;
 }
 
-function LightCard({ label, value, testId, title, children }: { label: string; value: string; testId: string; title?: string; children: ReactNode }) {
+function LightCard({ label, term, value, testId, title, children }: { label: string; term: GlossaryId; value: string; testId: string; title?: string; children: ReactNode }) {
   return (
     <div className={LIGHT_CARD} title={title}>
-      <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200">{label}</span>
+      <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200">{label} <Term id={term} /></span>
       <span className={`${VALUE} text-slate-900 dark:text-slate-100`} data-testid={testId}>{value}</span>
       <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">{children}</div>
     </div>
@@ -47,7 +49,7 @@ export function KpiRow({ status, isPublic, totals, comparison, area, periodLabel
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5" data-testid="kpi-grid">
       <div className={`${CARD} relative overflow-hidden bg-brand-primary text-white shadow-md`} title={title}>
-        <span className="text-xs sm:text-sm font-semibold text-emerald-100/90">Total Realisasi Bruto</span>
+        <span className="text-xs sm:text-sm font-semibold text-emerald-100/90">Total Realisasi Bruto <Term id="bruto" /></span>
         <span className={VALUE} data-testid="kpi-gross">{amount(totals?.gross)}</span>
         <div className="flex flex-wrap items-center gap-2">
           {comparison && (
@@ -70,7 +72,8 @@ export function KpiRow({ status, isPublic, totals, comparison, area, periodLabel
         </div>
       </div>
 
-      <LightCard label="Setoran Bersih" value={amount(totals?.net)} testId="kpi-net" title={title}>
+      <LightCard label="Setoran Bersih"
+        term="netto" value={amount(totals?.net)} testId="kpi-net" title={title}>
         {netPortion !== null && (
           <span className={`${PILL} border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300`}>
             {formatPercent(netPortion)}
@@ -79,7 +82,8 @@ export function KpiRow({ status, isPublic, totals, comparison, area, periodLabel
         <span>setelah bagian provinsi</span>
       </LightCard>
 
-      <LightCard label="Bagian Provinsi" value={amount(totals?.share)} testId="kpi-cut" title={title}>
+      <LightCard label="Bagian Provinsi"
+        term="bagi-hasil" value={amount(totals?.share)} testId="kpi-cut" title={title}>
         {sharePortion !== null && (
           <span className={`${PILL} border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-300`}>
             {formatPercent(sharePortion)}
@@ -90,6 +94,7 @@ export function KpiRow({ status, isPublic, totals, comparison, area, periodLabel
 
       <LightCard
         label="Wilayah Melapor"
+        term="belum-lapor"
         value={statusText ?? `${formatNumber(totals!.reportedRegencies)}/${formatNumber(totals!.expectedRegencies)}`}
         testId="kpi-regions"
         title={title}

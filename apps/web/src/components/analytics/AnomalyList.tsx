@@ -17,7 +17,7 @@ export function AnomalyList({ data, period }: { data: AnalyticsAnomaly[]; period
   const [showAll, setShowAll] = useState(false);
   return (
     <AnalyticsSection
-      title="Nilai tidak biasa"
+      title="Nilai tidak biasa" term="anomali"
       description={`Setoran ${formatPeriod(period)} yang jauh dari kebiasaan wilayah itu dalam 12 bulan sebelumnya. Periksa apakah angkanya benar; penyebabnya bisa saja wajar.`}
       eyebrow="Perlu dicek"
     >

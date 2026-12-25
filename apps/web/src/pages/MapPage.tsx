@@ -7,6 +7,7 @@ import { formatPeriod, formatUpdatedAt } from "../components/analytics/analytics
 import { YtdTargetGauge } from "../components/analytics/YtdTargetGauge";
 import { AlertBanner } from "../components/dashboard/AlertBanner";
 import { SavedViewsMenu } from "../components/dashboard/SavedViewsMenu";
+import { StartCard } from "../components/help/StartCard";
 import { AchievementPanel } from "../components/map/AchievementPanel";
 import { DataStatusPanel } from "../components/map/DataStatusPanel";
 import { DefisitWatchPanel } from "../components/map/DefisitWatchPanel";
@@ -162,6 +163,8 @@ export function MapPage({
           )}
         </div>
       </div>
+
+      <StartCard />
 
       {/* New red IRF alerts (viewer+ only; the banner gates itself on role) */}
       <AlertBanner isPublic={isPublic} />

@@ -53,6 +53,7 @@ export function ForecastSection({ period, provinceIds, revenueTypes }: ForecastS
   return (
     <AnalyticsSection
       title={`Proyeksi akhir tahun${period ? ` ${period.slice(0, 4)}` : ""}`}
+      term="proyeksi"
       description={`Setoran sampai ${formatPeriod(period)} dibagi dengan bagian setahun yang biasanya sudah masuk pada bulan ini di wilayah tersebut. Ini perkiraan, bukan realisasi.`}
       eyebrow="Proyeksi"
     >

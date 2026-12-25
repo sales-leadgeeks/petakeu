@@ -1,6 +1,7 @@
 import { Trophy } from "lucide-react";
 
 import { LEAGUE_TIER_LABELS } from "../../lib/labels";
+import { Term } from "../ui/Term";
 
 import { PANEL_CARD, PanelBody, PanelMessage } from "./MapPanel";
 
@@ -25,6 +26,7 @@ export function LeaguePanel({ status, onRetry, league }: { status: MapStatus; on
         <div className="flex items-center gap-2">
           <Trophy className="h-5 w-5 text-amber-500" aria-hidden="true" />
           <h2 className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">RankFin Liga</h2>
+          <Term id="liga" />
         </div>
         {status === "success" && league.data && (
           <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-extrabold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">

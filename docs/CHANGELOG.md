@@ -19,6 +19,8 @@
 - **Comparisons** with last year, last month or the last quarter on map and analytics. When both sides do not cover the same regions, the page says so instead of showing a percentage.
 - **Nilai tidak biasa**: amounts far from what a region usually reports, explained in a sentence.
 - **Proyeksi akhir tahun**: expected achievement per region with its range and the error the method made in earlier years. See [ADR-015](adr/015-explainable-analysis.md).
+- **Executive dashboard**: analytics now covers January to the chosen month, with scorecards, a running total against target, coverage per province, and totals and status in the reporting matrix.
+- **Bantuan** (`/bantuan`): guides in Indonesian for viewers, operators and administrators, a list of terms, explanations beside the figures, and three first steps for each role. The guides are in [`apps/web/src/help`](../apps/web/src/help).
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Security
@@ -29,6 +31,7 @@
 - **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Point the site at the web container only: the API port is no longer published. With a load balancer in front, name it in `TRUSTED_PROXIES`.
 
 ### Changed
+- Dark mode covers every page. Admin tables fit a phone, and every page is checked for accessibility in both themes.
 - The map takes the full width, with legend and region details beside it instead of on top of it, zoom buttons, hatching for regions without a report and colours of its own in dark mode. A reported Rp 0 has its own entry in the legend. Boundaries are loaded once instead of with every month.
 - API: `yoyComparison` of the analytics overview is now `comparison`, `kpis.outlierRegions` is `anomalies`; growth by month and per province is `null` when different regions reported. `GET /api/report-templates` lists names only.
 - The map uses one colour from light to dark instead of five unrelated ones, so that more and less can be told apart, also by colour-blind readers and in print.
