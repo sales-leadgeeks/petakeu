@@ -7,6 +7,8 @@ import { processUpload } from "../jobs/upload-worker";
 import { refreshRevenue } from "../services/revenue-read-model";
 import { confirmUpload, getUploadRows } from "../services/upload-service";
 
+import { withoutAuditGuard } from "./integration";
+
 import type { ScopeActor } from "../types/approval";
 import type { Job } from "bullmq";
 
@@ -50,7 +52,7 @@ export async function confirmSeen(uploadId: string, actor: ScopeActor = operator
 export async function resetRevenue(): Promise<void> {
   if (process.env.PETAKEU_INTEGRATION !== "1") throw new Error("resetRevenue is for integration tests only");
   const pool = getPgPool();
-  await pool.query(
+  await withoutAuditGuard(
     "TRUNCATE uploads, payments, approval_workflows, approval_workflow_events, staged_upload_rows, upload_validation_findings, revenue_targets, fiscal_period_locks, fiscal_alert_events, report_jobs CASCADE"
   );
   await pool.query("DELETE FROM fiscal_rules WHERE created_by <> 'system:migration'");

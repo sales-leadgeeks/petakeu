@@ -1,0 +1,76 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { auditRetentionDays } from '../config/audit-retention';
+import { getPgPool } from '../db/postgres';
+import { purgeAuditLogs } from '../services/audit-retention-service';
+import { logAudit } from '../services/audit-service';
+import { closeIntegrationClients, probeIntegrationInfrastructure, withoutAuditGuard } from '../test-utils/integration';
+
+import type { IntegrationGate } from '../test-utils/integration';
+
+const EVENT = `it.audit-integrity.${process.pid}`;
+
+describe('audit trail in the database', () => {
+  let gate: IntegrationGate = { available: false };
+  const run = (sql: string, values: unknown[] = []) => getPgPool().query(sql, values);
+  const ages = async () =>
+    (await run("SELECT EXTRACT(DAY FROM NOW() - timestamp)::int AS age FROM audit_logs WHERE event = $1 ORDER BY 1", [EVENT])).rows.map((row) => row.age as number);
+
+  beforeAll(async () => {
+    gate = await probeIntegrationInfrastructure();
+    if (!gate.available) return;
+    for (const age of [1, 380, 450, 800]) {
+      await run("INSERT INTO audit_logs(timestamp, event, action, endpoint, method) VALUES (NOW() - make_interval(days => $1), $2, 'x', 'x', 'x')", [age, EVENT]);
+    }
+  });
+  beforeEach(({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    vi.unstubAllEnvs();
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    if (gate.available) await withoutAuditGuard("DELETE FROM audit_logs WHERE event = $1 OR event = 'audit_logs.retention'", [EVENT]);
+    await closeIntegrationClients();
+  });
+
+  it('takes new entries, and lets nobody change or remove one', async () => {
+    await logAudit({ event: EVENT, action: 'x', endpoint: 'x', method: 'x' });
+    const refused = { code: '42501' };
+    await expect(run("UPDATE audit_logs SET user_id = 'orang lain' WHERE event = $1", [EVENT])).rejects.toMatchObject(refused);
+    await expect(run('DELETE FROM audit_logs WHERE event = $1', [EVENT])).rejects.toMatchObject(refused);
+    for (const table of ['audit_logs', 'approval_workflow_events', 'fiscal_period_lock_events']) {
+      await expect(run(`TRUNCATE ${table}`), table).rejects.toMatchObject(refused);
+    }
+    await run("INSERT INTO fiscal_period_lock_events(period, event_type, actor_id) VALUES ('2031-01-01', 'locked', $1)", [EVENT]);
+    await expect(run("UPDATE fiscal_period_lock_events SET actor_id = 'x' WHERE actor_id = $1", [EVENT])).rejects.toMatchObject(refused);
+    await expect(run('DELETE FROM fiscal_period_lock_events WHERE actor_id = $1', [EVENT])).rejects.toMatchObject(refused);
+    await withoutAuditGuard('DELETE FROM fiscal_period_lock_events WHERE actor_id = $1', [EVENT]);
+    expect(await ages()).toEqual([0, 1, 380, 450, 800]);
+  });
+
+  it('keeps entries of the last year even from the retention job', async () => {
+    const client = await getPgPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL petakeu.audit_retention = 'on'");
+      await expect(client.query("DELETE FROM audit_logs WHERE event = $1 AND timestamp > NOW() - INTERVAL '10 days'", [EVENT])).rejects.toMatchObject({ code: '42501' });
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
+
+  it('loses only what is past its retention, and says so', async () => {
+    expect(await purgeAuditLogs()).toBe(0);
+    vi.stubEnv('AUDIT_RETENTION_DAYS', '400');
+    expect(await purgeAuditLogs()).toBeGreaterThanOrEqual(2);
+    expect(await ages()).toEqual([0, 1, 380]);
+    const { rows } = await run("SELECT user_id, details FROM audit_logs WHERE event = 'audit_logs.retention' ORDER BY timestamp DESC LIMIT 1");
+    expect(rows[0]).toMatchObject({ user_id: 'system:maintenance', details: { retentionDays: 400 } });
+    expect(await purgeAuditLogs()).toBe(0);
+  });
+
+  it.each(['30', '364', '1.5', 'selamanya'])('refuses a retention of %s days', (value) => {
+    expect(() => auditRetentionDays({ AUDIT_RETENTION_DAYS: value })).toThrow(/at least 365/);
+  });
+});

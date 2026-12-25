@@ -7,6 +7,7 @@ import { iterateAuditLogs, type AuditLogItem } from '../services/audit-service';
 import {
   closeIntegrationClients,
   probeIntegrationInfrastructure,
+  withoutAuditGuard,
   type IntegrationGate,
 } from '../test-utils/integration';
 
@@ -66,7 +67,7 @@ describe('audit-log export keyset paging (real PostgreSQL)', () => {
   afterAll(async () => {
     if (gate.available) {
       try {
-        await getPgPool().query('DELETE FROM audit_logs WHERE event = $1', [event]);
+        await withoutAuditGuard('DELETE FROM audit_logs WHERE event = $1', [event]);
       } catch (error) {
         console.warn(`[integration cleanup] audit_logs delete failed: ${String(error)}`);
       }

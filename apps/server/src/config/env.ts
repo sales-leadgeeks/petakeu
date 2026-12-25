@@ -5,6 +5,7 @@ import {
 
 import { envFlag } from './env-flag';
 import { loadOidcConfig } from './oidc';
+import { auditRetentionDays } from './audit-retention';
 import { rateLimitFactor } from './rate-limit-factor';
 import { allowedOrigins } from './origins';
 import { trustedProxies } from './trust-proxy';
@@ -78,6 +79,7 @@ const KNOWN_PASSWORDS = new Set(['password123', 'minioadmin', 'password', 'petak
 export function assertProductionConfig(env: EnvConfig): void {
   trustedProxies();
   rateLimitFactor();
+  auditRetentionDays();
   if (env.nodeEnv !== 'production') return;
   if (!env.storageAccessKey || !env.storageSecretKey) throw new Error('STORAGE_ACCESS_KEY and STORAGE_SECRET_KEY must be set in production');
   if (KNOWN_PASSWORDS.has(env.storageSecretKey)) throw new Error('STORAGE_SECRET_KEY is a well-known password. Choose another one');

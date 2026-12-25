@@ -95,6 +95,11 @@ leaked, remove it right after the first start.
 Sign-ins, failures, account changes, uploads, approvals, publications, rules, locks and exports are recorded with who, when and
 from which address, and shown at `/admin/audit`. Passwords, links and codes are never in it.
 
+The database refuses to change or remove these rows, and those of the approval and lock history (migration 029).
+`AUDIT_RETENTION_DAYS` (at least 365) lets a nightly job remove older entries of the trail; it records how many. Without it
+nothing is ever removed. Whoever administers the database can still take the triggers away. If that matters to you, also send
+the server's log, which holds the same requests, to a system they do not manage.
+
 ## Personal data
 
 Petakeu stores names, office e-mail addresses, sign-in times and network addresses of the people who work with it. It stores

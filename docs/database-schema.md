@@ -561,7 +561,8 @@ ORDER BY month;
 | 026 | `user_identities`; `user_sessions.ends_at` | Pending release |
 | 027 | `users.recovery_codes_kept_at` | Pending release |
 | 028 | `report_jobs.scope_region_ids` | Pending release |
-| 029+ | Optional historical boundary and payment partitioning work | Future |
+| 029 | Triggers `append_only_rows` and `append_only_table` on `audit_logs`, `approval_workflow_events`, `fiscal_period_lock_events` | Pending release |
+| 030+ | Optional historical boundary and payment partitioning work | Future |
 
 ---
 

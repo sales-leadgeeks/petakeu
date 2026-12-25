@@ -13,6 +13,7 @@
 ### Security
 - Requests are limited per visitor and account, uploaded workbooks are checked for what they unpack to, `/metrics` needs a token, and the public health answers no longer describe the server. See [Security](security.md).
 - The web container is now Caddy. It serves the app and passes `/api` on, obtains certificates itself, and sends a content policy without inline scripts. Fonts come from the app itself.
+- Nobody can change or remove entries of the audit trail and of the approval and lock history, not even with direct access as the application. `AUDIT_RETENTION_DAYS` removes old ones.
 - **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Set `TRUST_PROXY` (1 in the supplied Compose file), and point the site at the web container only: the API port is no longer published.
 
 ### Changed

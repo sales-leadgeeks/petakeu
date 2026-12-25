@@ -338,3 +338,19 @@ export async function cleanupBullMqJobs(
     await queue.close();
   }
 }
+
+/** Test databases are cleaned with the triggers of migration 029 out of the way, which needs a superuser. */
+export async function withoutAuditGuard(sql: string, values: unknown[] = []): Promise<void> {
+  const client = await getPgPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL session_replication_role = replica');
+    await client.query(sql, values);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}

@@ -33,6 +33,7 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `CORS_ORIGIN` | No | — | More addresses whose pages may use the API, separated by commas. The address in `APP_PUBLIC_URL` is always allowed. Serving the API and the web app from one address needs neither |
 | `TRUST_PROXY` | With a proxy in front | — | How many proxies stand in front of the API (`1` for the supplied Compose file), or their addresses, separated by commas. Only then does `X-Forwarded-For` count. See [Security](security.md#requests) |
 | `RATE_LIMIT_FACTOR` | No | `1` | Multiplies all [request limits](security.md#requests). `0` switches them off, but not in production |
+| `AUDIT_RETENTION_DAYS` | No | keep everything | Entries of the audit trail older than this are removed every night; at least `365` |
 | `METRICS_TOKEN` | For `/metrics` in production | — | Bearer token that Prometheus sends. Without it production does not serve `/metrics` |
 | `REPORT_SCHEDULE_ENABLED` | No | Enabled only with complete config | Set to `false` to disable automated report schedules. Missing schedule, SMTP, recipient, or region configuration also disables them safely. |
 | `REPORT_SCHEDULE_WEEKLY_CRON` | No | — | Optional 5-field cron expression for weekly executive PDF reports |
