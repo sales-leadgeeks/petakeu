@@ -11,7 +11,8 @@ services:
     ports:
       - "127.0.0.1::5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U petakeu -d petakeu"]
+      # Over the network: the server that sets up a new volume answers on its socket only, and then stops.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U petakeu -d petakeu"]
       interval: 2s
       timeout: 5s
       retries: 30
