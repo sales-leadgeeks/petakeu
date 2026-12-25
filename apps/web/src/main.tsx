@@ -12,8 +12,11 @@ import { ToastProvider } from "./hooks/useToast";
 import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/outfit";
 import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource/fraunces/latin-600-italic.css";
 import "./styles/theme.css";
 import "./styles/global.css";
+import "./styles/living-surface.css";
+import "./styles/living-surface-app.css";
 import "leaflet/dist/leaflet.css";
 
 // Also without a connection: requests then answer from what was kept, and changes fail at once instead of waiting in silence.

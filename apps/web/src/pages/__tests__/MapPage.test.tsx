@@ -187,15 +187,24 @@ describe("MapPage", () => {
   });
 
   describe("mobile + touch + dark tiles (C.4)", () => {
-    it("lifts the map card above the KPIs below lg and uses a 2×2 KPI grid", () => {
+    it("shows the total first and then the map, on every screen in the order of the page", () => {
       renderPage();
-      const mapCard = screen.getByTestId("map-card");
-      expect(mapCard).toHaveClass("order-first", "lg:order-none");
-      expect(screen.getByTestId("kpi-grid")).toHaveClass("grid-cols-2", "lg:grid-cols-4");
-      const layout = screen.getByTestId("map-layout");
-      expect(layout).toHaveClass("flex", "flex-col");
-      expect(mapCard.parentElement).toBe(layout);
-      expect(layout.contains(screen.getByTestId("kpi-grid"))).toBe(true);
+      const [figures, mapCard] = [screen.getByTestId("kpi-grid"), screen.getByTestId("map-card")];
+      expect(screen.getByTestId("map-layout").firstElementChild).toBe(figures);
+      expect(figures.compareDocumentPosition(mapCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // No class may show them in another order than the one in which they are read out.
+      for (let element = mapCard.parentElement; element && element.dataset.testid !== "map-layout"; element = element.parentElement) expect(element.className).not.toMatch(/\border-/);
+      expect(mapCard.className).not.toMatch(/\border-(first|last|\d)/);
+    });
+
+    it("shows the parts of the total within its card, and no tube when they are unknown", () => {
+      const { unmount } = renderPage();
+      const hero = screen.getByTestId("kpi-hero");
+      for (const id of ["kpi-gross", "kpi-net", "kpi-cut"]) expect(hero).toContainElement(screen.getByTestId(id));
+      expect(hero.querySelector<HTMLElement>(".ls-tube > i")?.style.width).toMatch(/^\d+(\.\d+)?%$/);
+      unmount();
+      renderPage({ isPublic: true });
+      expect(screen.getByTestId("kpi-hero").querySelector(".ls-tube")).toBeNull();
     });
 
     it("keeps legend and region details off the map, so they never cover it", () => {

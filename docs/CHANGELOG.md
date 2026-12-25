@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+### Changed
+- **The map page has a new look**: the total of the month on one large card with its two parts, the map sunk into its card, and legend and selected region together on a dark panel. On a phone the total now comes before the map. Navigation, top bar, menus and messages match it on every page. See [Design](DESIGN.md#10-surfaces-of-the-map-page-and-the-frame).
+
 ## 1.0.0-rc.1 (25 December 2026)
 ### Added
 - **Accounts**: sign-in, invitations, password reset, sessions per device, and user administration (`/admin/users`). The first administrator comes from the `create-admin` command.

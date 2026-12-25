@@ -5,6 +5,8 @@
   --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
   --font-heading: "Outfit Variable", "Plus Jakarta Sans Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  /* One word of a title. */
+  --font-serif: "Fraunces", Georgia, serif;
   --color-brand-primary: #044e3a;
   --color-brand-primary-hover: #066149;
   --color-brand-primary-active: #033b2c;
@@ -141,35 +143,43 @@ body {
 
 /* Leaflet Overrides for Donezo Light Map Theme */
 .leaflet-container {
-  background: #f8fafc !important;
+  background: color-mix(in srgb, var(--c3) 26%, #fff) !important;
   font-family: var(--font-sans) !important;
 }
 
-.leaflet-popup-content-wrapper {
-  background: #ffffff !important;
-  color: #0f172a !important;
-  border: 1px solid #10b981 !important;
-  border-radius: 16px !important;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12) !important;
-  padding: 4px 6px !important;
-}
-
-.leaflet-popup-tip {
-  background: #ffffff !important;
-  border: 1px solid #10b981 !important;
-}
-
+.leaflet-popup-content-wrapper,
 .leaflet-tooltip {
-  background: #ffffff !important;
-  color: #0f172a !important;
-  border: 1px solid #10b981 !important;
-  border-radius: 12px !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1) !important;
+  background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--c3) 7%, #fff)) !important;
+  color: var(--ink) !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  box-shadow: inset 0 1.5px 0 #fff, 0 0 0 1px rgb(var(--tint) / 0.08), 0 14px 28px -10px rgb(var(--tint) / 0.45) !important;
   padding: 8px 12px !important;
 }
 
+.leaflet-popup-tip {
+  background: #fff !important;
+}
+
+/* The colour of the arrow, where it points down to the region. */
 .leaflet-tooltip-top:before {
-  border-top-color: #10b981 !important;
+  border-top-color: #fff !important;
+}
+
+.leaflet-bar {
+  overflow: hidden;
+  border: 0 !important;
+  border-radius: 16px !important;
+  box-shadow: 0 2px 4px rgb(var(--tint) / 0.12), 0 12px 22px -8px rgb(var(--tint) / 0.5) !important;
+}
+
+.leaflet-bar a {
+  width: 38px !important;
+  height: 38px !important;
+  line-height: 38px !important;
+  background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--c3) 14%, #fff));
+  color: var(--ink);
+  border-bottom-color: rgb(var(--tint) / 0.12) !important;
 }
 
 /* Striped Bar Pattern for Project Analytics Chart */
@@ -181,35 +191,6 @@ body {
     #e2e8f0 4px,
     #e2e8f0 8px
   );
-}
-
-/* Animations */
-@keyframes spinSlow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-spin-slow {
-  animation: spinSlow 20s linear infinite;
-}
-
-@keyframes pulseGlow {
-  0%, 100% {
-    opacity: 0.8;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.05);
-  }
-}
-
-.animate-pulse-glow {
-  animation: pulseGlow 3s ease-in-out infinite;
 }
 
 .dark body {
@@ -248,33 +229,27 @@ body {
 }
 
 .dark .leaflet-container {
-  background: rgb(15 23 42) !important;
+  background: #0a1219 !important;
 }
 .dark .leaflet-control-attribution,
 .dark .leaflet-bar a {
-  background: rgb(15 23 42) !important;
-  color: rgb(203 213 225) !important;
-  border-color: rgb(51 65 85) !important;
+  background: #120f20 !important;
+  color: rgb(226 232 240) !important;
+  border-color: rgb(255 255 255 / 0.14) !important;
 }
 .dark .leaflet-control-attribution a {
   color: rgb(125 211 252);
 }
-.dark .leaflet-popup-content-wrapper {
-  background: rgb(15 23 42) !important;
-  color: rgb(241 245 249) !important;
-  border-color: rgb(52 211 153) !important;
+.dark .leaflet-popup-content-wrapper,
+.dark .leaflet-tooltip {
+  background: linear-gradient(180deg, #1c1630, #0b0815) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 14px 28px -8px #000 !important;
 }
 .dark .leaflet-popup-tip {
-  background: rgb(15 23 42) !important;
-  border-color: rgb(52 211 153) !important;
-}
-.dark .leaflet-tooltip {
-  background: rgb(15 23 42) !important;
-  color: rgb(241 245 249) !important;
-  border-color: rgb(52 211 153) !important;
+  background: #0b0815 !important;
 }
 .dark .leaflet-tooltip-top:before {
-  border-top-color: rgb(52 211 153) !important;
+  border-top-color: #0b0815 !important;
 }
 
 .dark :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {

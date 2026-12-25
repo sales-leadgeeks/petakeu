@@ -1,5 +1,7 @@
 # UI/UX Design System - Petakeu Dashboard
 
+> Halaman peta dan bingkai aplikasi (latar, navigasi, bilah atas, menu) memakai bahan dari `living-surface.css`: lihat [DESIGN.md, bagian 10](DESIGN.md#10-surfaces-of-the-map-page-and-the-frame). Halaman lain masih mengikuti uraian di bawah ini.
+
 ## Design Philosophy
 
 Desain Petakeu mengadopsi aesthetic **Donezo Executive Dashboard** dengan best practices dari admin panel terkemuka:

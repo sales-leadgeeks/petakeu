@@ -39,8 +39,8 @@ export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPubl
   return (
     <div className="relative" data-testid="saved-views-menu">
       <Popover.Root open={open} onOpenChange={(next) => { setOpen(next); if (!next) setEditing(null); }}>
-        <Popover.Trigger className="flex items-center gap-2 rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-xs transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700">
-          <Bookmark className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+        <Popover.Trigger className="ls-card ls-pill ls-lift inline-flex min-h-11 items-center gap-2 px-5 text-sm font-semibold">
+          <Bookmark className="h-4 w-4" aria-hidden="true" />
           Tampilan tersimpan
         </Popover.Trigger>
         <Popover.Content
@@ -50,7 +50,7 @@ export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPubl
           onInteractOutside={stayOpen}
           onEscapeKeyDown={stayOpen}
           aria-label="Tampilan tersimpan"
-          className="z-[70] w-[min(20rem,calc(100vw-1rem))] rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-xl outline-none dark:border-slate-700 dark:bg-slate-900"
+          className="z-[70] w-[min(20rem,calc(100vw-1rem))] ls-card p-4 text-left outline-none [--r:24px]"
         >
           {editing ? (
             <ViewForm key={editing === "new" ? "new" : editing.id} page={page} view={editing === "new" ? null : editing} onDone={() => setEditing(null)} />
@@ -58,7 +58,7 @@ export function SavedViewsMenu({ page, isPublic }: { page: SavedViewPage; isPubl
             <button
               type="button"
               onClick={() => setEditing("new")}
-              className="w-full rounded-xl bg-emerald-50 px-3 py-2.5 text-left text-xs font-bold text-emerald-800 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950"
+              className="ls-well ls-pill min-h-11 w-full px-4 text-left text-sm font-semibold"
             >
               Simpan tampilan ini
             </button>

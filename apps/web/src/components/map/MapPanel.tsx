@@ -1,16 +1,19 @@
+import { cn } from "../../lib/utils";
+
 import type { ReactNode } from "react";
 import type { MapStatus } from "./region-stat";
 
-export const PANEL_CARD = "rounded-[24px] bg-white border border-slate-100 p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900";
+export const PANEL_CARD = "ls-card p-5 sm:p-6";
+/** Quiet buttons of the page. */
+export const PILL_BUTTON =
+  "ls-card ls-pill ls-lift inline-flex min-h-11 items-center justify-center gap-2 px-5 text-sm font-semibold text-(--ink) disabled:cursor-not-allowed disabled:opacity-60";
+/** Small facts beside a heading. */
+export const CHIP = "ls-well ls-pill inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1 text-xs font-semibold";
 
 export function PanelMessage({ tone = "muted", children, onRetry }: { tone?: "muted" | "error"; children: ReactNode; onRetry?: () => void }) {
   return (
     <div
-      className={`rounded-2xl border p-4 text-center text-xs font-semibold ${
-        tone === "error"
-          ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
-          : "border-slate-100 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400"
-      }`}
+      className={cn("ls-well p-4 text-center text-sm font-medium", tone === "error" ? "text-rose-800 dark:text-rose-200" : "text-(--ink)/80")}
       role={tone === "error" ? "alert" : undefined}
     >
       <p>{children}</p>
@@ -18,7 +21,7 @@ export function PanelMessage({ tone = "muted", children, onRetry }: { tone?: "mu
         <button
           type="button"
           onClick={onRetry}
-          className="mt-2 rounded-full bg-rose-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-rose-500"
+          className={cn(PILL_BUTTON, "mt-3")}
         >
           Coba lagi
         </button>

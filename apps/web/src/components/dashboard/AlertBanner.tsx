@@ -19,23 +19,23 @@ export function AlertBanner({ isPublic }: { isPublic: boolean }) {
 
   return (
     <section
-      className="flex flex-col gap-3 rounded-[20px] border border-rose-200 bg-rose-50 p-4 text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-100 sm:flex-row sm:items-start sm:justify-between"
+      className="ls-card flex flex-col gap-3 p-4 [--r:26px] sm:flex-row sm:items-center sm:justify-between sm:p-5"
       role="status"
       aria-label="Peringatan risiko fiskal"
       data-testid="alert-banner"
     >
-      <div className="flex items-start gap-3">
-        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+      <div className="flex items-start gap-3 sm:gap-4">
+        <span className="ls-icon is-fluid shrink-0 [--a:#ffc2b8] [--b:#ff7d86]" aria-hidden="true"><AlertTriangle className="h-5 w-5 sm:h-6 sm:w-6" /></span>
         <div>
-          <p className="text-sm font-bold">
+          <p className="text-base font-bold text-rose-900 dark:text-rose-100">
             {formatNumber(meta.total)} daerah baru berstatus Merah sejak {formatDate(since)}
           </p>
-          <ul className="mt-2 flex flex-wrap gap-2" aria-label="Daerah berstatus Merah">
+          <ul className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1" aria-label="Daerah berstatus Merah">
             {unseen.map((alert) => (
               <li key={alert.id}>
                 <Link
                   to={`/map?${new URLSearchParams({ period: alert.period, region: alert.regionName }).toString()}`}
-                  className="inline-flex items-center rounded-full border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-rose-800 dark:bg-transparent dark:text-rose-200 dark:hover:bg-rose-900/50"
+                  className="ls-well ls-pill inline-flex items-center px-3 py-1 text-sm font-semibold text-rose-900 dark:text-rose-100"
                   title={alert.reasons.join(", ") || undefined}
                 >
                   {alert.regionName}
@@ -43,7 +43,7 @@ export function AlertBanner({ isPublic }: { isPublic: boolean }) {
               </li>
             ))}
             <li>
-              <Link to="/alerts?kategori=red" className="inline-flex items-center px-1 py-1 text-xs font-bold text-rose-800 underline dark:text-rose-200 underline-offset-2">Lihat semua peringatan</Link>
+              <Link to="/alerts?kategori=red" className="inline-flex items-center px-1 py-1 text-sm font-semibold text-rose-900 underline underline-offset-4 dark:text-rose-100">Lihat semua peringatan</Link>
             </li>
           </ul>
         </div>
@@ -52,9 +52,9 @@ export function AlertBanner({ isPublic }: { isPublic: boolean }) {
         type="button"
         onClick={() => markRead.mutate(unseen.map((alert) => alert.id))}
         disabled={markRead.isPending}
-        className="inline-flex shrink-0 items-center gap-1 self-start rounded-full border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-800 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:border-rose-800 dark:bg-transparent dark:text-rose-200 dark:hover:bg-rose-900/50"
+        className="ls-card ls-pill ls-lift inline-flex min-h-11 shrink-0 items-center gap-1.5 self-start px-5 text-sm font-semibold disabled:opacity-60 sm:self-center"
       >
-        <X className="h-3.5 w-3.5" aria-hidden="true" />
+        <X className="h-4 w-4" aria-hidden="true" />
         Tandai dibaca
       </button>
     </section>

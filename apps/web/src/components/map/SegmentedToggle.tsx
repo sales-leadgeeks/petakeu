@@ -66,7 +66,7 @@ export function SegmentedToggle<V extends string>({
       aria-disabled={disabled || undefined}
       title={disabled ? disabledReason : undefined}
       className={cn(
-        "inline-flex items-center rounded-full border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800",
+        "ls-well ls-pill inline-flex items-center p-1",
         disabled && "opacity-60",
         className
       )}
@@ -87,11 +87,9 @@ export function SegmentedToggle<V extends string>({
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
-              "rounded-full font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 disabled:cursor-not-allowed",
-              size === "sm" ? "px-2.5 py-0.5 text-[10px]" : "min-h-9 px-3 py-1 text-xs",
-              checked
-                ? "bg-white text-emerald-800 shadow-xs dark:bg-slate-950 dark:text-emerald-300"
-                : "text-slate-600 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100"
+              "rounded-full font-semibold disabled:cursor-not-allowed",
+              size === "sm" ? "min-h-7 px-3 text-xs" : "min-h-9 px-4 text-sm",
+              checked ? "ls-card ls-pill text-(--ink)" : "text-(--ink)/75 hover:text-(--ink)"
             )}
           >
             {option.label}

@@ -74,9 +74,9 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
               type="button"
               data-testid="data-freshness"
               aria-label={`${label}. ${REFRESH_NOTE}`}
-              className="hidden sm:inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
+              className="hidden sm:inline-flex min-h-8 items-center gap-1.5 ls-well ls-pill whitespace-nowrap px-3 py-2 text-xs font-semibold text-(--ink)/85"
             >
-              <Clock className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+              <Clock className="h-4 w-4" aria-hidden="true" />
               {/* Where the bar is too narrow for it, the tooltip has it. */}
               <span className="hidden @min-[66rem]/topbar:inline">{label}</span>
             </button>
@@ -101,10 +101,10 @@ export function DataFreshness({ period, role = null }: DataFreshnessProps) {
           data-kind={badge.kind}
           title={badge.kind === "incomplete" ? `${badge.label}: ${badge.title}` : badge.label}
           className={classNames(
-            "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full sm:border sm:px-2.5 sm:py-1 text-[11px] font-bold",
+            "ls-well ls-pill inline-flex items-center gap-1.5 whitespace-nowrap px-1.5 py-1.5 text-xs font-bold sm:px-3",
             badge.kind === "incomplete"
-              ? "sm:border-amber-300 sm:bg-amber-50 text-amber-900 dark:sm:border-amber-700 dark:sm:bg-amber-900/30 dark:text-amber-300"
-              : "sm:border-slate-200 sm:bg-slate-50 text-slate-600 dark:sm:border-slate-700 dark:sm:bg-slate-800 dark:text-slate-400"
+              ? "text-amber-900 dark:text-amber-200"
+              : "text-(--ink)/80"
           )}
         >
           <span

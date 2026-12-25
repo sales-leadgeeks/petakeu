@@ -22,8 +22,9 @@ export function RevenueTypeSelect({ value, onChange, className, labelHidden = fa
         value={selected}
         onChange={(event) => onChange(event.target.value ? event.target.value.split(",") : [])}
         className={cn(
-          "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900",
-          !labelHidden && "mt-1"
+          labelHidden
+            ? "ls-well ls-pill well-select min-h-11 w-full text-sm font-semibold text-(--ink)"
+            : "mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900"
         )}
       >
         <option value="">Semua jenis</option>

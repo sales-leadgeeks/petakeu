@@ -7,8 +7,8 @@ export function DemoNotice() {
   const { data } = useFreshness();
   if (!data?.demo) return null;
   return (
-    <p role="note" data-testid="demo-notice" className="mb-4 flex items-center gap-2.5 rounded-2xl border border-sky-300 bg-sky-50 px-4 py-2.5 text-sm text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100">
-      <FlaskConical className="h-4 w-4 shrink-0" aria-hidden="true" />
+    <p role="note" data-testid="demo-notice" className="ls-well mb-6 flex items-center gap-3.5 px-5 py-3 text-sm">
+      <span className="ls-icon is-small shrink-0 [--a:#bfe9ff] [--b:#5cc3f0]" aria-hidden="true"><FlaskConical className="h-4.5 w-4.5" /></span>
       <span><strong>Data contoh.</strong> Semua angka di sini dibuat-buat untuk mencoba Petakeu, bukan penerimaan yang sebenarnya. Jangan unggah data yang sebenarnya ke sini.</span>
     </p>
   );

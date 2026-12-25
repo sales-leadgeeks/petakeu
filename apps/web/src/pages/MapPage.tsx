@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { AlertTriangle, FileText, UploadCloud } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,13 +15,18 @@ import { FiscalRankingPanel } from "../components/map/FiscalRankingPanel";
 import { KpiRow } from "../components/map/KpiRow";
 import { LeaguePanel } from "../components/map/LeaguePanel";
 import { MapCard } from "../components/map/MapCard";
+import { PILL_BUTTON } from "../components/map/MapPanel";
 import { toRegionStat, type MapStatus, type RegionStat } from "../components/map/region-stat";
 import { hasMinimumRouteRole } from "../config/routes";
 import { useMonthOverview } from "../hooks/useAnalytics";
+import { useIntro } from "../hooks/useIntro";
 import { useLeague, useWatchlist } from "../hooks/useMapPanels";
 import { useRegions } from "../hooks/useRegions";
 import { useAuth } from "../lib/auth";
+import { lastContact } from "../lib/kept-data";
+import { cn } from "../lib/utils";
 import { refreshRevenueQueries } from "../lib/revenue-queries";
+import { PressRing } from "../components/ui/PressRing";
 import { ScopeNotice } from "../components/ui/ScopeNotice";
 
 import type { LegendItem } from "../components/dashboard/LegendCard";
@@ -80,9 +85,12 @@ export function MapPage({
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const { role } = useAuth();
+  const { role, status: session } = useAuth();
   const canUpload = hasMinimumRouteRole(role, "operator");
   const canReport = hasMinimumRouteRole(role, "viewer");
+  const intro = useIntro();
+  // Whoever was here before most likely gets the buttons back in a moment, so their place is kept.
+  const [expectsButtons] = useState(() => Boolean(lastContact()?.user));
 
   // Inside a province every panel is about that province.
   const provinceIds = useMemo(() => (mapView.parent ? [mapView.parent] : undefined), [mapView.parent]);
@@ -128,39 +136,46 @@ export function MapPage({
   const lastLoaded = dataUpdatedAt > 0 ? formatUpdatedAt(new Date(dataUpdatedAt).toISOString()) : null;
   const panel = { status, onRetry };
 
+  /** The cards land in reading order. A frame around each, because a card with sheets behind it must not move itself. */
+  const landing = (order: number, children: ReactNode) => (
+    <div className={cn("isolate min-w-0", intro && "is-landing")} style={{ "--i": order } as CSSProperties}>{children}</div>
+  );
+  const watch = <DefisitWatchPanel {...panel} watchlist={watchlist} onOpenDetails={isPublic ? undefined : () => openPage("/analytics")} />;
+  const reportButton = canReport && (
+    <button
+      type="button"
+      onClick={() => openPage("/reports")}
+      aria-label="Buka halaman laporan untuk periode ini"
+      className={canUpload ? PILL_BUTTON : "ls-btn is-compact inline-flex items-center gap-2 text-sm"}
+    >
+      <FileText className="h-4 w-4" aria-hidden="true" />
+      <span>Buat Laporan</span>
+    </button>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[100rem] space-y-7">
       <ScopeNotice />
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight font-heading dark:text-slate-100">Dasbor Intelijen Fiskal Daerah</h1>
-          <p className="text-sm text-slate-500 font-medium mt-1 dark:text-slate-400">
+      <div>
+        <h1 className="font-heading text-[clamp(2.25rem,4.4vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.035em]">
+          Dasbor Intelijen Fiskal <em className="ls-ink word-serif">Daerah</em>
+        </h1>
+        <div className="mt-3 flex flex-col justify-between gap-5 xl:flex-row xl:items-center">
+          <p className="max-w-xl text-base leading-6 text-(--ink)/80">
             Realisasi penerimaan kabupaten/kota, bagian provinsi, dan setoran bersih {isPublic ? "dari data yang sudah dipublikasikan" : "dari unggahan yang sudah dikonfirmasi"}.
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <SavedViewsMenu page="map" isPublic={isPublic} />
-          {canUpload && (
-            <button
-              type="button"
-              onClick={() => openPage("/uploads")}
-              className="rounded-full bg-brand-primary hover:bg-brand-primary-active text-white px-5 py-2.5 text-sm font-semibold shadow-xs transition active:scale-95 flex items-center gap-2"
-            >
-              <UploadCloud className="h-4 w-4" aria-hidden="true" />
-              <span>Unggah Data</span>
-            </button>
-          )}
-          {canReport && (
-            <button
-              type="button"
-              onClick={() => openPage("/reports")}
-              aria-label="Buka halaman laporan untuk periode ini"
-              className="rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 px-5 py-2.5 text-sm font-semibold shadow-xs transition active:scale-95 flex items-center gap-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-            >
-              <FileText className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-              <span>Buat Laporan</span>
-            </button>
-          )}
+          <div className={cn("flex shrink-0 flex-wrap items-center gap-3", session === "loading" && expectsButtons && "min-h-25 sm:min-h-11")}>
+            {canUpload && (
+              <PressRing>
+                <button type="button" onClick={() => openPage("/uploads")} className="ls-btn is-compact inline-flex items-center gap-2 text-sm">
+                  <UploadCloud className="h-4.5 w-4.5" aria-hidden="true" />
+                  <span>Unggah Data</span>
+                </button>
+              </PressRing>
+            )}
+            {canUpload ? reportButton : reportButton && <PressRing>{reportButton}</PressRing>}
+            <SavedViewsMenu page="map" isPublic={isPublic} />
+          </div>
         </div>
       </div>
 
@@ -170,27 +185,19 @@ export function MapPage({
       <AlertBanner isPublic={isPublic} />
 
       {staleError && (
-        <div
-          role="alert"
-          data-testid="map-stale-banner"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-        >
-          <span className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+        <div role="alert" data-testid="map-stale-banner" className="ls-card flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm font-medium [--r:26px]">
+          <span className="flex items-center gap-3.5">
+            <span className="ls-icon is-small shrink-0 [--a:#ffe08a] [--b:#ffa94d]" aria-hidden="true"><AlertTriangle className="h-4.5 w-4.5" /></span>
             Pembaruan gagal; menampilkan data sebelumnya{lastLoaded ? ` (data terakhir berhasil dimuat: ${lastLoaded})` : ""}.
           </span>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="rounded-full border border-amber-300 bg-white px-3 py-1 font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/50"
-          >
+          <button type="button" onClick={onRetry} className="ls-well ls-pill min-h-11 px-5 text-sm font-semibold">
             Coba lagi
           </button>
         </div>
       )}
 
-      {/* Below lg the map card is lifted above the KPI cards. */}
-      <div className="flex flex-col gap-6" data-testid="map-layout">
+      {/* On every screen in the order in which it is read: the total, where it comes from, then the details. */}
+      <div className="flex flex-col gap-7" data-testid="map-layout">
         <KpiRow
           status={status}
           isPublic={isPublic}
@@ -199,48 +206,49 @@ export function MapPage({
           area={area}
           periodLabel={periodLabel}
           title={staleError && lastLoaded ? `Data terakhir berhasil dimuat: ${lastLoaded}` : undefined}
+          intro={intro}
         />
-        <MapCard
-          status={status}
-          data={featureCollection}
-          regions={regions}
-          isPublic={isPublic}
-          period={period}
-          periodLabel={periodLabel}
-          legend={legend}
-          legendHighlight={legendHighlight}
-          onHoverLegend={onHoverLegend}
-          classification={classification}
-          onClassificationChange={onClassificationChange}
-          classificationDisabledReason={classificationDisabledReason}
-          revenueTypes={revenueTypes}
-          onRevenueTypesChange={onRevenueTypesChange}
-          activeRegion={activeRegion}
-          selectedRegionName={selectedName}
-          onRegionHover={setHoveredRegion}
-          onSelectRegion={selectRegion}
-          mapView={mapView}
-          parentName={parentName}
-          onRetry={onRetry}
-          onUpload={canUpload ? () => openPage("/uploads") : undefined}
-        />
-        <div className={isPublic ? "grid gap-5 md:grid-cols-2" : "grid gap-5 md:grid-cols-2 min-[1800px]:grid-cols-4"}>
-          {!isPublic && <div className="min-w-0 md:col-span-2"><FiscalRankingPanel {...panel} analytics={analytics} periodLabel={periodLabel} /></div>}
-          <div className="min-w-0 space-y-5">
-            <DefisitWatchPanel {...panel} watchlist={watchlist} onOpenDetails={isPublic ? undefined : () => openPage("/analytics")} />
-            {!isPublic && <AchievementPanel {...panel} analytics={analytics} periodLabel={periodLabel} />}
-            {!isPublic && analytics.data && !analytics.isPlaceholderData && <YtdTargetGauge yearToDate={analytics.data.yearToDate} />}
-          </div>
-          <div className="min-w-0 space-y-5">
-            <LeaguePanel {...panel} league={league} />
-            <DataStatusPanel
-              periodLabel={periodLabel}
-              totals={totals}
-              dataUpdatedAt={dataUpdatedAt}
-              onReload={() => void refreshRevenueQueries(queryClient)}
-            />
-          </div>
+        {landing(2,
+          <MapCard
+            status={status}
+            data={featureCollection}
+            regions={regions}
+            isPublic={isPublic}
+            period={period}
+            periodLabel={periodLabel}
+            legend={legend}
+            legendHighlight={legendHighlight}
+            onHoverLegend={onHoverLegend}
+            classification={classification}
+            onClassificationChange={onClassificationChange}
+            classificationDisabledReason={classificationDisabledReason}
+            revenueTypes={revenueTypes}
+            onRevenueTypesChange={onRevenueTypesChange}
+            activeRegion={activeRegion}
+            selectedRegionName={selectedName}
+            onRegionHover={setHoveredRegion}
+            onSelectRegion={selectRegion}
+            mapView={mapView}
+            parentName={parentName}
+            onRetry={onRetry}
+            onUpload={canUpload ? () => openPage("/uploads") : undefined}
+          />
+        )}
+        {landing(3, <DataStatusPanel periodLabel={periodLabel} totals={totals} dataUpdatedAt={dataUpdatedAt} onReload={() => void refreshRevenueQueries(queryClient)} />)}
+        {!isPublic && landing(4, <FiscalRankingPanel {...panel} analytics={analytics} periodLabel={periodLabel} />)}
+        {/* Room above for the sheets behind the league. */}
+        <div className={cn("grid gap-x-7 gap-y-11 pt-4", isPublic ? "items-start md:grid-cols-2" : "xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]")}>
+          {isPublic
+            ? landing(4, watch)
+            : landing(5,
+              <div className="ls-well grid h-full content-center gap-x-10 gap-y-8 p-6 [--r:42px] sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+                <AchievementPanel {...panel} analytics={analytics} periodLabel={periodLabel} />
+                {analytics.data && !analytics.isPlaceholderData && <YtdTargetGauge yearToDate={analytics.data.yearToDate} />}
+              </div>
+            )}
+          {landing(6, <LeaguePanel {...panel} league={league} />)}
         </div>
+        {!isPublic && landing(7, watch)}
       </div>
     </div>
   );

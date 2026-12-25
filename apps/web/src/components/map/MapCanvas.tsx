@@ -144,10 +144,10 @@ function tooltipHtml(region: RegionStat, isPublic: boolean, comparison: Comparis
       : region.reported ? "Klik untuk memilih wilayah" : "Tidak ada laporan pada periode ini";
   const change = region.comparison?.percentage ?? null;
   return `<div class="p-1.5">
-    <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-heading">${escapeHtml(region.name)}</div>
-    <div class="text-sm font-extrabold text-slate-900 font-mono mt-0.5">${escapeHtml(value)}${change === null ? "" : ` <span class="text-xs font-bold">(${comparison ? `${COMPARISON_LABELS[comparison].short} ` : ""}${escapeHtml(formatPercent(change, true))})</span>`}</div>
+    <div class="text-sm font-bold font-heading">${escapeHtml(region.name)}</div>
+    <div class="text-base font-extrabold font-heading tabular-nums mt-0.5">${escapeHtml(value)}${change === null ? "" : ` <span class="text-xs font-bold">(${comparison ? `${COMPARISON_LABELS[comparison].short} ` : ""}${escapeHtml(formatPercent(change, true))})</span>`}</div>
     ${region.anomaly ? `<div class="mt-1 max-w-56 whitespace-normal text-[11px] font-semibold text-amber-800 dark:text-amber-300">${escapeHtml(describeAnomaly(region.anomaly))}</div>` : ""}
-    <div class="text-[10px] text-slate-500 mt-1 border-t border-slate-200 pt-1">${escapeHtml(note)}</div>
+    <div class="text-xs opacity-80 mt-1">${escapeHtml(note)}</div>
   </div>`;
 }
 
@@ -281,7 +281,7 @@ export function MapCanvas({ data, layerKey, fitKey, isPublic, legend, legendHigh
       <WatchZoom onClose={() => setClose(true)} />
     </MapContainer>
     {!boundaries.data && (
-      <div role={boundaries.isError ? "alert" : "status"} className="absolute inset-x-0 bottom-8 z-[1000] mx-auto flex w-fit items-center gap-3 rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow dark:bg-slate-800 dark:text-slate-200">
+      <div role={boundaries.isError ? "alert" : "status"} className="absolute inset-x-0 bottom-8 z-[1000] mx-auto flex w-fit items-center gap-3 ls-card ls-pill px-5 py-2.5 text-sm font-semibold">
         {boundaries.isError ? "Batas wilayah gagal dimuat." : "Memuat batas wilayah…"}
         {boundaries.isError && <button type="button" className="font-bold text-emerald-700 underline dark:text-emerald-400" onClick={() => void boundaries.refetch()}>Coba lagi</button>}
       </div>

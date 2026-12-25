@@ -1,7 +1,8 @@
-import { formatPercent, gaugeArcPath } from "../analytics/analytics-utils";
+import { formatPercent } from "../analytics/analytics-utils";
 
-import { PANEL_CARD, PanelBody } from "./MapPanel";
+import { PanelBody } from "./MapPanel";
 
+import type { CSSProperties } from "react";
 import type { useAnalytics } from "../../hooks/useAnalytics";
 import type { MapStatus } from "./region-stat";
 
@@ -16,27 +17,21 @@ interface AchievementPanelProps {
 export function AchievementPanel({ status, onRetry, analytics, periodLabel }: AchievementPanelProps) {
   const { achievementPercentage: achievement = null, totalTarget = null } = analytics.data?.targetVsActual ?? {};
   return (
-    <div className={`${PANEL_CARD} flex flex-col items-center text-center justify-between space-y-4`}>
-      <div className="w-full text-left">
-        <h2 className="text-lg font-bold text-slate-900 font-heading dark:text-slate-100">Capaian Realisasi Bulan Ini</h2>
-        <p className="text-xs text-slate-500 font-medium dark:text-slate-400">Realisasi dibanding target, {periodLabel}</p>
+    <section aria-labelledby="month-achievement-heading">
+      <h2 id="month-achievement-heading" className="font-heading text-xl font-bold tracking-tight">Capaian Realisasi Bulan Ini</h2>
+      <p className="mt-0.5 text-sm text-(--ink)/80">Realisasi dibanding target, {periodLabel}</p>
+      <div className="mt-5">
+        <PanelBody status={status} onRetry={onRetry} query={analytics}>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+            <div className="ls-dial w-44 shrink-0" style={{ "--p": Math.max(0, Math.min(100, achievement ?? 0)) } as CSSProperties}>
+              <span className="font-heading text-3xl font-extrabold tracking-tight tabular-nums" data-testid="gauge-value">{formatPercent(achievement)}</span>
+            </div>
+            <p className="max-w-40 text-sm font-medium">
+              {achievement !== null ? "Tercapai dari target" : totalTarget === null ? "Belum ada target untuk periode ini" : "Wilayah yang bertarget belum melapor"}
+            </p>
+          </div>
+        </PanelBody>
       </div>
-      <PanelBody status={status} onRetry={onRetry} query={analytics}>
-        <div className="flex flex-col items-center py-2">
-          <svg className="w-44 h-24" viewBox="0 0 100 50" aria-hidden="true">
-            <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="var(--color-chart-grid)" strokeWidth="12" strokeLinecap="round" />
-            {achievement !== null && achievement > 0 && (
-              <path d={gaugeArcPath(achievement)} fill="none" stroke="var(--color-brand-primary)" strokeWidth="12" strokeLinecap="round" />
-            )}
-          </svg>
-          <span className="-mt-7 text-3xl font-extrabold text-slate-900 tracking-tight font-heading tabular-nums dark:text-slate-100" data-testid="gauge-value">
-            {formatPercent(achievement)}
-          </span>
-          <p className="text-[11px] text-slate-500 font-semibold dark:text-slate-400">
-            {achievement !== null ? "Tercapai dari target" : totalTarget === null ? "Belum ada target untuk periode ini" : "Wilayah yang bertarget belum melapor"}
-          </p>
-        </div>
-      </PanelBody>
-    </div>
+    </section>
   );
 }

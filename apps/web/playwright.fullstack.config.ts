@@ -18,6 +18,8 @@ export default defineConfig({
     baseURL: process.env.PETAKEU_E2E_BASE_URL,
     actionTimeout: 10_000,
     viewport: { width: 1440, height: 900 },
+    // The total counts up when the map opens; these tests compare figures, not what is on its way to one.
+    contextOptions: { reducedMotion: "reduce" },
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined,
       // The production stack signs its own certificate for localhost.

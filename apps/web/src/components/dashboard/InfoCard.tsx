@@ -30,40 +30,40 @@ export function InfoCard({ region, restricted = false, comparison }: InfoCardPro
   const parts = region?.reported && !restricted ? [["Bagian provinsi", region.shareAmount], ["Setoran bersih", region.netAmount]] as const : [];
 
   return (
-    <section aria-labelledby="map-region-heading" className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700">
-      <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Wilayah dipilih</p>
-      <h3 id="map-region-heading" className="text-base font-bold text-slate-900 dark:text-slate-100">{region?.name ?? "—"}</h3>
+    <section aria-labelledby="map-region-heading" className="night-line lg:border-t lg:pt-5">
+      <p className="text-xs font-medium text-(--ink)/80">Wilayah dipilih</p>
+      <h3 id="map-region-heading" className="font-heading text-2xl font-bold leading-tight tracking-tight">{region?.name ?? "—"}</h3>
       <dl className="mt-3 space-y-2" data-testid="region-info">
         <div>
-          <dt className="text-xs text-slate-600 dark:text-slate-300">Realisasi bruto</dt>
-          <dd className="text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">{amountText(region?.value ?? null)}</dd>
+          <dt className="text-xs text-(--ink)/80">Realisasi bruto</dt>
+          <dd className="font-heading text-xl font-bold tabular-nums">{amountText(region?.value ?? null)}</dd>
           {region?.reported && region.comparison && comparison && (
-            <dd className="text-xs text-slate-700 dark:text-slate-200">
+            <dd className="text-xs text-(--ink)/85">
               {COMPARISON_LABELS[comparison].short}: <ChangeValue value={region.comparison} explain />
             </dd>
           )}
           {region?.coverage && region.reported && (
-            <dd className="text-xs text-slate-700 dark:text-slate-200">
+            <dd className="text-xs text-(--ink)/85">
               {formatNumber(region.coverage.reported)} dari {formatNumber(region.coverage.expected)} kabupaten/kota melapor
             </dd>
           )}
         </div>
         {parts.map(([label, amount]) => (
-          <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-slate-100 pt-2 text-xs dark:border-slate-800">
-            <dt className="text-slate-600 dark:text-slate-300">{label}{portionText(amount)}</dt>
-            <dd className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">{amountText(amount)}</dd>
+          <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-3 night-line border-t pt-2 text-xs">
+            <dt className="text-(--ink)/80">{label}{portionText(amount)}</dt>
+            <dd className="font-semibold tabular-nums">{amountText(amount)}</dd>
           </div>
         ))}
       </dl>
-      {region?.reported && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{region.classLabel}</p>}
+      {region?.reported && <p className="mt-2 text-xs text-(--ink)/80">{region.classLabel}</p>}
       {region?.anomaly && !restricted && (
-        <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+        <p className="ls-well mt-3 px-3.5 py-2.5 text-xs leading-5 text-amber-100">
           <span className="block font-bold">Nilai tidak biasa</span>
           {describeAnomaly(region.anomaly)}
         </p>
       )}
       {region?.unpublished && (
-        <p className="mt-3 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">{UNPUBLISHED_LABEL}</p>
+        <p className="ls-well ls-pill mt-3 inline-flex px-3 py-1 text-xs font-semibold text-amber-200">{UNPUBLISHED_LABEL}</p>
       )}
     </section>
   );
