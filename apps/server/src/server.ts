@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import express, { Express, Request, Response, NextFunction } from "express";
 import cors from "cors";
-import morgan from "morgan";
 import helmet from "helmet";
 import pinoHttp from "pino-http";
 
@@ -15,11 +14,16 @@ import { register, httpRequestsTotal, httpRequestDuration, geoJsonBytes } from "
 import { performHealthChecks, performReadinessChecks, performLivenessCheck } from "./utils/health";
 import { loadEnv } from "./config/env";
 import { allowedOrigins } from "./config/origins";
+import { noticeUnknownProxy, trustedProxies } from "./config/trust-proxy";
+import { metricsAccess } from "./middleware/metrics-access";
+import { apiLimit } from "./middleware/rate-limit";
 
 const env = loadEnv();
 
 export async function createApp(): Promise<Express> {
   const app = express();
+  const isProduction = env.nodeEnv === "production";
+  app.set("trust proxy", trustedProxies());
 
   // Establish correlation before any parser or application middleware can fail.
   app.use(requestContextMiddleware);
@@ -58,87 +62,57 @@ export async function createApp(): Promise<Express> {
     next();
   });
 
+  // The API serves data, not pages; the web server sets the policy for the app itself.
   app.use(
     helmet({
       crossOriginResourcePolicy: false,
-      contentSecurityPolicy: {
-        directives: {
-          defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", "'unsafe-inline'"],
-          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com"],
-          fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
-          imgSrc: [
-            "'self'",
-            "data:",
-            "blob:",
-            "https://*.tile.openstreetmap.org",
-            "https://*.basemaps.cartocdn.com",
-            "https://unpkg.com",
-            "https://*.openstreetmap.org",
-            "http://localhost:9000",
-            "https://storage.petakeu.local"
-          ],
-          connectSrc: [
-            "'self'",
-            "http://localhost:*",
-            "ws://localhost:*",
-            "http://127.0.0.1:*",
-            "ws://127.0.0.1:*",
-            "https://api.petakeu.go.id",
-            "https://*.petakeu.go.id",
-            "http://localhost:9000",
-            "https://storage.petakeu.local",
-            "https://*.tile.openstreetmap.org",
-            "https://*.basemaps.cartocdn.com"
-          ],
-          workerSrc: ["'self'", "blob:"],
-          objectSrc: ["'none'"],
-          baseUri: ["'self'"],
-          frameAncestors: ["'none'"]
-        }
-      }
+      contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
+      // Swagger's own page needs scripts and styles; it is not there in production.
+      ...(isProduction ? {} : { contentSecurityPolicy: false })
     })
   );
   app.use(cors({ origin: allowedOrigins(), credentials: true, exposedHeaders: ["Content-Disposition", "Retry-After", "X-Request-Id"] }));
-  app.use(express.json({ limit: "5mb" }));
-
-  app.use(morgan("dev"));
+  app.use("/api", (_req: Request, res: Response, next: NextFunction) => {
+    // Figures depend on who asks. Browsers may keep them, but must ask again; proxies may not keep them at all.
+    res.setHeader("Cache-Control", "private, no-cache");
+    next();
+  });
+  app.use("/api", noticeUnknownProxy, apiLimit);
+  // Confirming a large file names thousands of warnings.
+  app.use("/api/uploads", express.json({ limit: "5mb" }));
+  app.use(express.json({ limit: "1mb" }));
 
   // Swagger API Documentation (only in non-production)
-  if (process.env.NODE_ENV !== "production") {
+  if (!isProduction) {
     setupSwagger(app);
   }
 
   // Health & Readiness Endpoints
-  app.get("/health", async (_req: Request, res: Response) => {
-    const health = await performHealthChecks(env);
-    const statusCode = health.status === 'healthy' ? 200 : health.status === 'degraded' ? 200 : 503;
-    res.status(statusCode).json(health);
-  });
-
-  app.get("/healthz", async (_req: Request, res: Response) => {
-    const health = await performHealthChecks(env);
-    const statusCode = health.status === 'healthy' ? 200 : health.status === 'degraded' ? 200 : 503;
-    res.status(statusCode).json(health);
-  });
+  // Anyone may call these, so they say whether the server works and nothing about what it consists of.
+  const publicHealth = async (_req: Request, res: Response) => {
+    const { status } = await performHealthChecks(env);
+    res.status(status === "unhealthy" ? 503 : 200).json({ status });
+  };
+  app.get("/health", publicHealth);
+  app.get("/healthz", publicHealth);
 
   app.get("/live", (_req: Request, res: Response) => {
-    const liveness = performLivenessCheck();
-    res.status(liveness.alive ? 200 : 500).json(liveness);
+    const { alive } = performLivenessCheck();
+    res.status(alive ? 200 : 500).json({ alive });
   });
 
   app.get("/ready", async (_req: Request, res: Response) => {
-    const readiness = await performReadinessChecks(env);
-    res.status(readiness.ready ? 200 : 503).json(readiness);
+    const { ready } = await performReadinessChecks(env);
+    res.status(ready ? 200 : 503).json({ ready });
   });
 
-  // Prometheus metrics endpoint
-  app.get("/metrics", async (_req: Request, res: Response) => {
+  app.get("/metrics", metricsAccess, async (_req: Request, res: Response) => {
     try {
       res.set('Content-Type', register.contentType);
       res.end(await register.metrics());
     } catch (error) {
-      res.status(500).end('Error generating metrics');
+      logger.error({ err: error }, "Metrics could not be produced");
+      res.status(500).end("Error generating metrics");
     }
   });
 

@@ -273,12 +273,28 @@ describe('Health Probes Unit & Integration Tests', () => {
     it('GET /healthz returns 200 when overall status is healthy', async () => {
       const res = await fetch(`${baseUrl}/healthz`);
       expect(res.status).toBe(200);
-      const data = (await res.json()) as HealthResponse;
-      expect(data.status).toBe('healthy');
-      expect(data.checks.database.status).toBe('healthy');
-      expect(data.checks.redis.status).toBe('healthy');
-      expect(data.checks.storage.status).toBe('healthy');
-      expect(data.checks.queue.status).toBe('healthy');
+      // Anyone may ask, so the answer names no components.
+      expect(await res.json()).toEqual({ status: 'healthy' });
+      expect(await (await fetch(`${baseUrl}/live`)).json()).toEqual({ alive: true });
+      expect(await (await fetch(`${baseUrl}/ready`)).json()).toEqual({ ready: true });
+    });
+
+    it('serves metrics only with the token, and never without one in production', async () => {
+      const metrics = (token?: string) => fetch(`${baseUrl}/metrics`, { headers: token ? { authorization: `Bearer ${token}` } : {} }).then((res) => res.status);
+      expect(await metrics()).toBe(200);
+      vi.stubEnv('NODE_ENV', 'production');
+      expect(await metrics()).toBe(404);
+      vi.stubEnv('METRICS_TOKEN', 'token-untuk-prometheus');
+      expect(await Promise.all([metrics(), metrics('salah'), metrics('token-untuk-prometheu'), metrics('token-untuk-prometheus')])).toEqual([401, 401, 401, 200]);
+      vi.unstubAllEnvs();
+    });
+
+    it('tells browsers not to share answers, and runs no scripts of its own', async () => {
+      const res = await fetch(`${baseUrl}/api/auth/options`);
+      expect(res.headers.get('cache-control')).toBe('private, no-cache');
+      expect(res.headers.get('x-powered-by')).toBeNull();
+      const tooLong = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'x'.repeat(1_100_000) }) });
+      expect(tooLong.status).toBe(413);
     });
 
     it('GET /healthz returns 200 when overall status is degraded', async () => {

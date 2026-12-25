@@ -29,7 +29,8 @@ const UNSTORABLE_TEXT = new Set(["22021", "22P05"]);
 /** Mistakes in the request itself that surface as errors of the body parser or the database. */
 function asClientError(err: unknown): { status: number; message: string } | null {
   if (!err || typeof err !== "object") return null;
-  const { status, code } = err as { status?: unknown; code?: unknown };
+  const { status, code, name } = err as { status?: unknown; code?: unknown; name?: unknown };
+  if (name === 'MulterError') return code === 'LIMIT_FILE_SIZE' ? { status: 413, message: 'Ukuran berkas melebihi 10 MB' } : { status: 400, message: 'Berkas tidak dapat diterima' };
   if (typeof status === "number" && BODY_ERRORS[status]) return { status, message: BODY_ERRORS[status] };
   return UNSTORABLE_TEXT.has(String(code)) ? { status: 400, message: "Isian berisi karakter yang tidak dapat disimpan" } : null;
 }

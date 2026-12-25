@@ -8,7 +8,8 @@ import { performHealthChecks, type ComponentHealth, type HealthCheckResult } fro
 
 // Contains timestamps and an upload id only (no rupiah), so every role may read it.
 const getFreshness = asyncHandler(async (req: Request, res: Response) => {
-  const data = await freshnessService.getFreshness({ publishedOnly: revenueFilter(req).publishedOnly });
+  const { publishedOnly } = await revenueFilter(req);
+  const data = await freshnessService.getFreshness({ publishedOnly });
   res.json({ data });
 });
 
@@ -22,7 +23,8 @@ function withoutDetails(result: HealthCheckResult): PublicHealthResult {
     checks[name] = {
       status: check.status,
       ...(check.latencyMs === undefined ? {} : { latencyMs: check.latencyMs }),
-      ...(check.error === undefined ? {} : { error: check.error }),
+      // The cause may name hosts and accounts; the log has it.
+      ...(check.error === undefined ? {} : { error: 'Tidak dapat dihubungi' }),
     };
   }
   return { ...result, checks };

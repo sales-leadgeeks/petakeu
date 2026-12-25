@@ -5,7 +5,9 @@ import {
 
 import { envFlag } from './env-flag';
 import { loadOidcConfig } from './oidc';
+import { rateLimitFactor } from './rate-limit-factor';
 import { allowedOrigins } from './origins';
+import { trustedProxies } from './trust-proxy';
 
 export interface EnvConfig {
   port: number;
@@ -33,6 +35,15 @@ export interface EnvConfig {
   scheduledReports: ScheduledReportConfig;
 }
 
+/** Development falls back to what docker-compose.dev.yml uses; production must say it. */
+function storageCredentials(env: NodeJS.ProcessEnv = process.env): Pick<EnvConfig, 'storageAccessKey' | 'storageSecretKey'> {
+  const production = env.NODE_ENV === 'production';
+  return {
+    storageAccessKey: env.STORAGE_ACCESS_KEY || (production ? '' : 'admin'),
+    storageSecretKey: env.STORAGE_SECRET_KEY || (production ? '' : 'password123'),
+  };
+}
+
 export function loadEnv(): EnvConfig {
   return {
     port: Number(process.env.PORT ?? 4000),
@@ -47,8 +58,7 @@ export function loadEnv(): EnvConfig {
     authAudience: process.env.AUTH_AUDIENCE || 'petakeu-api',
     appPublicUrl: (process.env.APP_PUBLIC_URL || 'http://localhost:5173').replace(/\/+$/, ''),
     storageEndpoint: process.env.STORAGE_ENDPOINT ?? 'http://localhost:9000',
-    storageAccessKey: process.env.STORAGE_ACCESS_KEY ?? 'admin',
-    storageSecretKey: process.env.STORAGE_SECRET_KEY ?? 'password123',
+    ...storageCredentials(),
     storageRegion: process.env.STORAGE_REGION ?? 'us-east-1',
     storageBucket: process.env.STORAGE_BUCKET ?? 'uploads',
     storageReportsBucket: process.env.STORAGE_REPORTS_BUCKET ?? 'reports',
@@ -60,6 +70,22 @@ export function loadEnv(): EnvConfig {
 
 /** The identity everyone has while AUTH_DISABLED=true. */
 export const DEV_USER_ID = 'dev-user';
+
+/** Passwords that are in every tutorial, this repository's development setup included. */
+const KNOWN_PASSWORDS = new Set(['password123', 'minioadmin', 'password', 'petakeu', 'admin', 'postgres', 'changeme']);
+
+/** Refuses to start in production with missing or well-known credentials, or with settings that cannot work. */
+export function assertProductionConfig(env: EnvConfig): void {
+  trustedProxies();
+  rateLimitFactor();
+  if (env.nodeEnv !== 'production') return;
+  if (!env.storageAccessKey || !env.storageSecretKey) throw new Error('STORAGE_ACCESS_KEY and STORAGE_SECRET_KEY must be set in production');
+  if (KNOWN_PASSWORDS.has(env.storageSecretKey)) throw new Error('STORAGE_SECRET_KEY is a well-known password. Choose another one');
+  if (!env.databaseUrl) throw new Error('DATABASE_URL must be set in production');
+  const databasePassword = URL.canParse(env.databaseUrl) ? decodeURIComponent(new URL(env.databaseUrl).password) : '';
+  if (KNOWN_PASSWORDS.has(databasePassword)) throw new Error('DATABASE_URL uses a well-known password. Choose another one');
+  if (rateLimitFactor() === 0) throw new Error('RATE_LIMIT_FACTOR=0 is not allowed in production');
+}
 
 const MIN_SECRET_LENGTH = 32;
 

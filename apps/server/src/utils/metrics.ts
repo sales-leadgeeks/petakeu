@@ -50,6 +50,13 @@ export const workerJobDuration = new Histogram({
   registers: [register]
 });
 
+export const rateLimitedTotal = new Counter({
+  name: 'petakeu_rate_limited_total',
+  help: 'Requests refused because a limit was reached',
+  labelNames: ['limit'],
+  registers: [register]
+});
+
 export const uploadParseErrorsTotal = new Counter({
   name: 'petakeu_upload_parse_errors_total',
   help: 'Total number of row or file parsing errors encountered during uploads',

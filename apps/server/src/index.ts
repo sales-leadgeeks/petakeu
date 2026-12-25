@@ -13,12 +13,13 @@ import { startAlertEvaluationWorker } from './jobs/alert-evaluation-queue';
 import { startMaintenanceCron } from './jobs/maintenance-cron';
 import { startMvRefreshCron } from './jobs/mv-refresh-cron';
 import { startScheduledReportJobs } from './jobs/scheduled-report-cron';
-import { assertAuthConfig, loadEnv } from './config/env';
+import { assertAuthConfig, assertProductionConfig, loadEnv } from './config/env';
 import { startTracing, shutdownTracing } from './utils/tracing';
 import { logger } from './utils/logger';
 
 const env = loadEnv();
 assertAuthConfig(env);
+assertProductionConfig(env);
 
 async function main() {
   // Start OpenTelemetry tracing

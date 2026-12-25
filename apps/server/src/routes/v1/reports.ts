@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import { requireAnyRole, requireAuth } from "../../middleware/auth";
+import { exportLimit } from "../../middleware/rate-limit";
 import { reportController } from "../../controllers/report-controller";
 import { assertFiscalPeriodUnlocked } from "../../services/approval-service";
 import { asyncHandler } from "../../utils/async-handler";
@@ -112,6 +113,7 @@ reportRouter.post(
   "/export",
   requireAuth,
   canReadReports,
+  exportLimit,
   rejectLockedReportPeriod,
   reportController.enqueueReport
 );

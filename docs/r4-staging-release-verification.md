@@ -328,6 +328,7 @@ R4_API_URL="$STAGING_API_URL" \
 
 for endpoint in live ready healthz metrics; do
   curl --fail-with-body --silent --show-error \
+    -H "Authorization: Bearer ${METRICS_TOKEN:-}" \
     "$STAGING_API_URL/$endpoint" \
     | tee "$EVIDENCE_DIR/http-$endpoint-baseline.json"
   printf '\n' >> "$EVIDENCE_DIR/http-$endpoint-baseline.json"
@@ -336,8 +337,9 @@ done
 
 The release gate requires `/live` 200 with `alive: true`, `/ready` 200 with
 `ready: true`, `/healthz` 200 with `status: healthy`, and `/metrics` 200 with
-Petakeu metrics. Health components `database`, `redis`, `storage`, and `queue`
-must all be `healthy`; a degraded queue or storage is not a release pass. If
+Petakeu metrics (in production it needs `METRICS_TOKEN`). `healthy` means that the
+database, Redis, storage, and queues all answer; `degraded` is not a release pass.
+Which one failed is in the server log and, for administrators, on the dashboard. If
 `R4_STORAGE_HEALTH_URL` is set, the MinIO liveness endpoint must return 200.
 
 The API health implementation checks Postgres/PostGIS, Redis `PING`, both

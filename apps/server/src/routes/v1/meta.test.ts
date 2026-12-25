@@ -122,7 +122,7 @@ describe("GET /api/meta/health", () => {
 
     expect(response.status).toBe(503);
     expect(body.data.status).toBe("unhealthy");
-    expect(body.data.checks.database).toEqual({ status: "unhealthy", latencyMs: 5000, error: "connection refused" });
-    expect(JSON.stringify(body)).not.toContain("db.internal");
+    expect(body.data.checks.database).toEqual({ status: "unhealthy", latencyMs: 5000, error: "Tidak dapat dihubungi" });
+    expect(JSON.stringify(body)).not.toMatch(/db\.internal|refused/);
   });
 });

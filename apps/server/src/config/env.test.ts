@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { assertAuthConfig, loadEnv } from './env';
+import { assertAuthConfig, assertProductionConfig, loadEnv } from './env';
+import { trustedProxies } from './trust-proxy';
 
 const MESSAGE = /AUTH_SECRET must be set to at least 32 characters/;
 
@@ -44,5 +45,37 @@ describe('assertAuthConfig', () => {
   it('no longer implies authDisabled from a missing secret', () => {
     expect(envWith({}).authDisabled).toBe(false);
     expect(envWith({ AUTH_DISABLED: 'true' }).authDisabled).toBe(true);
+  });
+});
+
+describe('assertProductionConfig', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const good = {
+    NODE_ENV: 'production', DATABASE_URL: 'postgres://petakeu:kuat-dan-acak@db/petakeu', STORAGE_ACCESS_KEY: 'petakeu', STORAGE_SECRET_KEY: 'juga-kuat-dan-acak',
+    TRUST_PROXY: '1', RATE_LIMIT_FACTOR: '',
+  };
+
+  it.each([
+    [{ STORAGE_SECRET_KEY: '' }, /must be set/],
+    [{ STORAGE_SECRET_KEY: 'password123' }, /well-known/],
+    [{ DATABASE_URL: 'postgres://petakeu:petakeu@db/petakeu' }, /well-known/],
+    [{ DATABASE_URL: '' }, /DATABASE_URL/],
+    [{ TRUST_PROXY: 'true' }, /TRUST_PROXY/],
+    [{ RATE_LIMIT_FACTOR: '0' }, /not allowed/],
+    [{ RATE_LIMIT_FACTOR: 'banyak' }, /RATE_LIMIT_FACTOR/],
+  ])('refuses %o', (change, message) => {
+    expect(() => assertProductionConfig(envWith({ ...good, ...change }))).toThrow(message);
+  });
+
+  it('accepts a complete setup, and leaves development alone', () => {
+    expect(() => assertProductionConfig(envWith(good))).not.toThrow();
+    expect(() => assertProductionConfig(envWith({ ...good, NODE_ENV: 'development', STORAGE_SECRET_KEY: '', DATABASE_URL: '' }))).not.toThrow();
+  });
+
+  it('reads which proxies to believe', () => {
+    expect(trustedProxies({})).toBe(false);
+    expect(trustedProxies({ TRUST_PROXY: '0' })).toBe(false);
+    expect(trustedProxies({ TRUST_PROXY: '2' })).toBe(2);
+    expect(trustedProxies({ TRUST_PROXY: 'loopback, 10.0.0.0/8' })).toEqual(['loopback', '10.0.0.0/8']);
   });
 });

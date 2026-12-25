@@ -1,0 +1,93 @@
+import express from 'express';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { trustedProxies } from '../config/trust-proxy';
+import * as redis from '../db/redis';
+import { byAddress, clientNetwork, rateLimit } from '../middleware/rate-limit';
+import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure } from '../test-utils/integration';
+import { errorHandler } from '../utils/error-handler';
+
+import type { AppServer, IntegrationGate } from '../test-utils/integration';
+
+describe('visitor networks', () => {
+  it.each([
+    ['203.0.113.7', '203.0.113.7'],
+    ['::ffff:203.0.113.7', '203.0.113.7'],
+    ['2001:db8:1:2:aaaa::1', '2001:db8:1:2::/64'],
+    ['2001:0DB8:0001:0002:ffff:ffff:ffff:ffff', '2001:db8:1:2::/64'],
+    ['2001:db8::1', '2001:db8:0:0::/64'],
+    ['::1', '0:0:0:0::/64'],
+    [undefined, 'unknown'],
+  ])('%s counts as %s', (ip, network) => expect(clientNetwork(ip)).toBe(network));
+});
+
+describe('rate limits', () => {
+  let gate: IntegrationGate = { available: false };
+  const servers: AppServer[] = [];
+  let name = '';
+
+  /** Another process of the same installation. */
+  async function start(): Promise<AppServer> {
+    const app = express();
+    app.set('trust proxy', trustedProxies());
+    app.get('/', rateLimit({ name, limit: 3, windowSeconds: 60, keyOf: byAddress }), (_req, res) => void res.send('ok'));
+    app.use(errorHandler);
+    const server = await listenApp(app);
+    servers.push(server);
+    return server;
+  }
+  const statuses = async (server: AppServer, times: number, headers: Record<string, string> = {}) =>
+    Promise.all(Array.from({ length: times }, () => fetch(`${server.baseUrl}/`, { headers }).then((response) => response.status)));
+  const tally = (list: number[]) => [list.filter((status) => status === 200).length, list.filter((status) => status === 429).length];
+
+  beforeAll(async () => {
+    gate = await probeIntegrationInfrastructure();
+  });
+  beforeEach(({ skip }) => {
+    if (!gate.available) skip(gate.reason);
+    name = `uji-${process.pid}-${Date.now()}-${Math.random()}`;
+    vi.stubEnv('RATE_LIMIT_FACTOR', '1');
+    vi.stubEnv('TRUST_PROXY', '');
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await Promise.all(servers.map(({ server }) => closeServer(server)));
+    await closeIntegrationClients();
+  });
+
+  it('count for all processes together, also at the same moment', async () => {
+    const [first, second] = [await start(), await start()];
+    const answers = await Promise.all([statuses(first, 5), statuses(second, 5)]);
+    expect(tally(answers.flat())).toEqual([3, 7]);
+    const refused = await fetch(`${first.baseUrl}/`);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(50);
+    expect(await refused.json()).toMatchObject({ error: expect.stringMatching(/Terlalu banyak permintaan. Coba lagi dalam/), details: { code: 'RATE_LIMITED' } });
+  });
+
+  it('cannot be dodged by inventing an address', async () => {
+    const server = await start();
+    expect(tally(await Promise.all([1, 2, 3, 4, 5].flatMap((n) => statuses(server, 1, { 'x-forwarded-for': `198.51.100.${n}` }))).then((lists) => lists.flat()))).toEqual([3, 2]);
+  });
+
+  it('tell visitors apart behind a trusted proxy, by the address the proxy saw', async () => {
+    vi.stubEnv('TRUST_PROXY', '1');
+    const server = await start();
+    expect(tally(await statuses(server, 4, { 'x-forwarded-for': '198.51.100.1' }))).toEqual([3, 1]);
+    expect(tally(await statuses(server, 1, { 'x-forwarded-for': '198.51.100.2' }))).toEqual([1, 0]);
+    // What the visitor wrote in front of it does not count.
+    expect(tally(await statuses(server, 1, { 'x-forwarded-for': '10.0.0.9, 198.51.100.1' }))).toEqual([0, 1]);
+  });
+
+  it('still hold while Redis is away', async () => {
+    const away = vi.spyOn(redis, 'connectedRedisClient').mockRejectedValue(new Error('redis away'));
+    expect(tally(await statuses(await start(), 5))).toEqual([3, 2]);
+    away.mockRestore();
+  });
+
+  it('can be widened or switched off', async () => {
+    vi.stubEnv('RATE_LIMIT_FACTOR', '2');
+    expect(tally(await statuses(await start(), 8))).toEqual([6, 2]);
+    vi.stubEnv('RATE_LIMIT_FACTOR', '0');
+    expect(tally(await statuses(await start(), 8))).toEqual([8, 0]);
+  });
+});

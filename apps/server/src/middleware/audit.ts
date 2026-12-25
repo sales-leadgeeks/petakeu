@@ -16,8 +16,6 @@ export function auditMiddleware(
   }
 
   res.on('finish', () => {
-    const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim();
-    const ip = rawIp || req.socket.remoteAddress || req.ip || '';
     const userAgent = req.headers['user-agent'] || '';
     const endpoint = req.originalUrl || req.url;
 
@@ -28,7 +26,7 @@ export function auditMiddleware(
       method: req.method,
       user_id: req.user?.role === 'public' ? undefined : req.user?.sub,
       status_code: res.statusCode,
-      ip_address: ip,
+      ip_address: req.ip,
       user_agent: userAgent,
       details: {
         query: Object.keys(req.query).length > 0 ? req.query : undefined,

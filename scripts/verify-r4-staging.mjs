@@ -46,6 +46,7 @@ Phases:
 
 The script reads migration files and required environment variables. Unless
 --skip-http is supplied, it also GETs /live, /ready, /healthz, and /metrics.
+/metrics needs METRICS_TOKEN when the server runs in production.
 Skipped required checks fail the release gate unless --allow-skipped is used
 for a local diagnostic. An evidence directory can be supplied with
 --evidence-dir or R4_EVIDENCE_DIR; it is created with mode 0700 and receives
@@ -132,13 +133,13 @@ function apiOrigin(value) {
   return parsed.toString().replace(/\/$/, '');
 }
 
-async function fetchEndpoint(baseUrl, endpoint) {
+async function fetchEndpoint(baseUrl, endpoint, headers = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${baseUrl}${endpoint}`, {
       method: 'GET',
-      headers: { Accept: 'application/json, text/plain;q=0.9' },
+      headers: { Accept: 'application/json, text/plain;q=0.9', ...headers },
       signal: controller.signal,
     });
     const text = await response.text();
@@ -189,11 +190,13 @@ async function probeHttp() {
     },
     {
       endpoint: '/healthz',
+      // "healthy" means database, Redis, storage and queues all answer; which one does not is in the server's log.
       validate: (body, response) => response.status === 200 && body?.status === 'healthy',
       describe: (body, response) => `HTTP ${response.status}; status=${String(body?.status)}`,
     },
     {
       endpoint: '/metrics',
+      headers: process.env.METRICS_TOKEN ? { Authorization: `Bearer ${process.env.METRICS_TOKEN}` } : {},
       validate: (body, response) =>
         response.status === 200 && typeof body === 'string' && body.includes('petakeu_'),
       describe: (_body, response) =>
@@ -201,13 +204,11 @@ async function probeHttp() {
     },
   ];
 
-  let healthBody;
   for (const probe of probes) {
     try {
-      const { response, body } = await fetchEndpoint(baseUrl, probe.endpoint);
+      const { response, body } = await fetchEndpoint(baseUrl, probe.endpoint, probe.headers);
       const passed = probe.validate(body, response);
       addCheck(`http:${probe.endpoint}`, passed, probe.describe(body, response));
-      if (probe.endpoint === '/healthz') healthBody = body;
     } catch (error) {
       addCheck(
         `http:${probe.endpoint}`,
@@ -215,19 +216,6 @@ async function probeHttp() {
         error instanceof Error ? error.message : String(error),
       );
     }
-  }
-
-  if (healthBody && typeof healthBody === 'object') {
-    for (const component of ['database', 'redis', 'storage', 'queue']) {
-      const status = healthBody.checks?.[component]?.status;
-      addCheck(
-        `health:${component}`,
-        status === 'healthy',
-        `status=${String(status ?? 'missing')}`,
-      );
-    }
-  } else {
-    addCheck('health:components', false, 'healthz did not return a JSON health payload');
   }
 
   const storageHealthUrl = process.env.R4_STORAGE_HEALTH_URL;

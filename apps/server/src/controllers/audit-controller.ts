@@ -104,11 +104,6 @@ function toExportRow(item: AuditLogItem): (string | number)[] {
   ];
 }
 
-function clientIp(req: Request): string {
-  const rawIp = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim();
-  return rawIp || req.socket.remoteAddress || req.ip || '';
-}
-
 function needsDrain(res: Response): boolean {
   return res.writableNeedDrain || res.writableLength >= res.writableHighWaterMark;
 }
@@ -249,7 +244,7 @@ const exportAuditLogsXlsx = asyncHandler(async (req: Request, res: Response) => 
       request_id: getRequestId(req),
       resource: 'audit_logs',
       status_code: failureStatus ?? res.statusCode,
-      ip_address: clientIp(req),
+      ip_address: req.ip,
       user_agent: req.headers['user-agent'] || '',
       details: { filters, rowCount, truncated, outcome },
     });

@@ -10,17 +10,17 @@ import {
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
+import { loadEnv } from '../config/env';
+
 let s3Client: S3Client | undefined;
 let presignClient: S3Client | undefined;
 
 function createS3Client(endpoint: string): S3Client {
+  const { storageAccessKey, storageSecretKey } = loadEnv();
   return new S3Client({
     endpoint,
     region: process.env.STORAGE_REGION ?? 'us-east-1',
-    credentials: {
-      accessKeyId: process.env.STORAGE_ACCESS_KEY ?? 'admin',
-      secretAccessKey: process.env.STORAGE_SECRET_KEY ?? 'password123',
-    },
+    credentials: { accessKeyId: storageAccessKey, secretAccessKey: storageSecretKey },
     forcePathStyle: true, // Required for MinIO
   });
 }
