@@ -41,15 +41,17 @@ export function TemplateSections({ sections, onChange }: TemplateSectionsProps) 
   const titleOf = (id: unknown) => sections.find((section) => section.id === id)?.title ?? "Bagian";
   const placeOf = (id: unknown) => `posisi ${sections.findIndex((section) => section.id === id) + 1} dari ${sections.length}`;
   const announcements: Announcements = {
-    onDragStart: ({ active }) => {
-      place.current = active.id;
-      return `${titleOf(active.id)} diangkat dari ${placeOf(active.id)}.`;
+    // Not yet: the arrow keys work once the list has been measured, which the first `onDragOver` tells.
+    onDragStart: () => {
+      place.current = null;
+      return undefined;
     },
-    // Told only when it changes, so that it does not talk over the line above.
+    // Told only when it changes, so that it does not talk over the line before.
     onDragOver: ({ active, over }) => {
       if (!over || over.id === place.current) return undefined;
+      const lifted = place.current === null && over.id === active.id;
       place.current = over.id;
-      return `${titleOf(active.id)} sekarang di ${placeOf(over.id)}.`;
+      return lifted ? `${titleOf(active.id)} diangkat dari ${placeOf(active.id)}.` : `${titleOf(active.id)} sekarang di ${placeOf(over.id)}.`;
     },
     onDragEnd: ({ active, over }) => `${titleOf(active.id)} diletakkan${over ? ` di ${placeOf(over.id)}` : ""}.`,
     onDragCancel: ({ active }) => `Batal memindahkan ${titleOf(active.id)}.`
