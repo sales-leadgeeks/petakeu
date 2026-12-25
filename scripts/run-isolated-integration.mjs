@@ -76,7 +76,7 @@ try {
   });
 
   const integrationReport = path.join(evidenceDir, "server-integration.json");
-  await runCommand(
+  const failure = await runCommand(
     "pnpm",
     [
       "--filter",
@@ -90,10 +90,12 @@ try {
       `--outputFile=${integrationReport}`
     ],
     { env: integrationEnv, logFile: "server-integration.log" }
-  );
+  ).then(() => null, (error) => error);
+  // Names the tests that failed; the output above is too long to find them.
   await runCommand("node", ["scripts/assert-vitest-no-skips.mjs", integrationReport], {
     logFile: "server-integration-gate.log"
   });
+  if (failure) throw failure;
   console.log(`Isolated integration gate passed; evidence: ${evidenceDir}`);
 } catch (error) {
   exitCode = 1;

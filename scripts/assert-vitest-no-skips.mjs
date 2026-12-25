@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-/** Fail a release gate when Vitest reports pending/skipped tests. */
+/** Names the tests that failed, and fails a release gate when Vitest reports pending/skipped tests. */
 
 import { readFile } from "node:fs/promises";
 
@@ -22,6 +22,15 @@ try {
   );
   process.exit(1);
 }
+
+const failed = (report?.testResults ?? []).flatMap((file) =>
+  file.assertionResults.filter((test) => test.status === "failed").map((test) => ({ file: file.name, name: test.fullName, messages: test.failureMessages }))
+);
+// Files that did not get as far as a test.
+const broken = (report?.testResults ?? []).filter((file) => file.status === "failed" && !file.assertionResults.some((test) => test.status === "failed"));
+for (const { file, name, messages } of failed) console.error(`✗ ${file}\n  ${name}\n${messages.join("\n").split("\n").slice(0, 12).join("\n")}\n`);
+for (const { name, message } of broken) console.error(`✗ ${name}\n${message}\n`);
+if (failed.length + broken.length > 0) process.exit(1);
 
 const pending = Number(report?.numPendingTests ?? report?.numSkippedTests ?? 0);
 const todo = Number(report?.numTodoTests ?? 0);
