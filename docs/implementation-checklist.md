@@ -45,7 +45,7 @@ Gunakan daftar berikut sebagai acuan evaluasi kesiapan rilis MVP. Setiap butir p
   - [x] Memperbarui status `persisted`/`failed` serta me-refresh materialized view setelah berhasil.
 - [x] `POST /api/reports/export`:
   - [x] Validasi payload; membuat record di `report_jobs` dan job BullMQ, mengembalikan `jobId`.
-  - [x] Worker menghasilkan file PDF (pdfkit) atau Excel (exceljs), mengunggah ke MinIO, menyimpan presigned URL, dan mengatur status `completed`.
+  - [x] Worker menghasilkan file PDF (pdfkit) atau Excel (exceljs), mengunggah ke MinIO, dan mengatur status `completed`.
   - [x] Konten laporan mencakup ranking top 10 dengan perbandingan YoY dan tabel lengkap per daerah.
 - [x] `GET /api/rank`, `GET /api/surplus-defisit` — FiscalView backend.
 - [x] `GET /api/rankfin/league` — RankFin backend dengan tier & badges.
@@ -61,14 +61,14 @@ Gunakan daftar berikut sebagai acuan evaluasi kesiapan rilis MVP. Setiap butir p
 - [x] Dashboard admin:
   - [x] Tabel unggahan menampilkan filename, status, error count, `created_at`, link file.
   - [x] Form unggah (drag & drop) dengan progres dan ringkasan validasi.
-  - [x] Daftar job laporan dengan status, link unduh presigned, dan tombol regenerate.
+  - [x] Daftar job laporan dengan status, tombol unduh, dan tombol regenerate.
   - [x] Aksesibilitas: fokus/keyboard, `aria-label` pada kontrol layer & legend.
 
 ## D. Keamanan & Akses
 - [x] Autentikasi JWT Bearer middleware (`src/middleware/auth.ts`) dengan hierarki RBAC `public` → `viewer` → `operator` → `admin`; `AUTH_DISABLED=true` untuk dev bypass.
 - [x] Endpoint publik hanya mengirim kelas agregat tanpa angka mentah (`publicMode`).
 - [x] Validasi input ketat (Zod); batas ukuran file unggahan; whitelist MIME `xlsx`.
-- [x] URL presigned kedaluwarsa ≤ 24 jam dan tidak ada URL publik permanen.
+- [x] Berkas laporan hanya keluar lewat API setelah pemeriksaan hak, dan dihapus setelah 30 hari.
 - [x] Audit log mencatat siapa mengunggah, membuat laporan, dan mengakses detail.
 
 ## E. Kualitas Data & Validasi
@@ -95,11 +95,11 @@ Gunakan daftar berikut sebagai acuan evaluasi kesiapan rilis MVP. Setiap butir p
 - [x] Unit tests: normalisasi periode, validasi kode daerah, perhitungan quantile.
 - [x] Unit tests parser Excel termasuk variasi header/sheet, periode masa depan, error baris, dan angka.
 - [x] Integration tests: unggah → parse → data `payments` berubah → choropleth ikut berubah (opt-in `PETAKEU_INTEGRATION=1`).
-- [x] Integration tests laporan: request → job → URL presigned tersedia (opt-in `PETAKEU_INTEGRATION=1`).
+- [x] Integration tests laporan: request → job → berkas tersedia (opt-in `PETAKEU_INTEGRATION=1`).
 - [x] E2E (Playwright): peta render, toggle layer, klik feature, panel detail, dan unduh tersedia di `release-hardening.spec.ts`.
 - [x] E2E RBAC: public redaction dan perbedaan akses public/viewer/operator/admin tersedia sebagai live contracts.
 - [x] Load test: choropleth nasional ≥10 req/s warm/cold dengan p95 verdict via k6 atau Node fallback.
-- [x] Security test: endpoint publik tidak bocorkan angka detail dan expiry presigned URL diverifikasi pada live API.
+- [x] Security test: endpoint publik tidak bocorkan angka detail dan berkas laporan tidak dapat diunduh tanpa masuk.
 - [ ] Release execution: gunakan [R4 staging release verification runbook](r4-staging-release-verification.md) untuk backup/restore evidence, migration 007/008 checks, live infrastructure suites, rollback, and go/no-go.
 
 ## I. PRD Conformance Release (R4)

@@ -1,5 +1,7 @@
 # ADR 011: Real Storage, Job Queue, and Report Generation Architecture
 
+> **Superseded in part (2026-12):** report files are no longer handed out by presigned URLs. `GET /api/reports/:id/file` checks who asks and streams the file, which is kept for 30 days.
+
 **Date:** 2026-08-03  
 **Status:** Accepted  
 **Deciders:** Backend team

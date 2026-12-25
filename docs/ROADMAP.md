@@ -55,7 +55,7 @@ Phase 1 establishes the operational core: ingesting regional financial data (set
 - **Excel Importer & Data Cleaning:** Multipart file upload pipeline with SHA-256 deduplication, schema validation, period normalization (`YYYY-MM-01`), and transactional upsert into `payments`.
 - **Monthly Records & Missing Data Detection:** Tracking of monthly records with automated materialized view refresh triggers.
 - **Fiscal & Financial Rankings:** FiscalView ranking endpoints (`/api/rank`, `/api/surplus-defisit`), RankFin tier league tables (`/api/rankfin/league`), and DefisitWatch watchlist (`/api/defisitwatch/watchlist`).
-- **Excel & PDF Exports:** Asynchronous job processing via BullMQ worker producing presigned MinIO download URLs.
+- **Excel & PDF Exports:** Asynchronous job processing via BullMQ worker with downloads through the API.
 - **Full Frontend Application:** React + Leaflet map client with 5-class quantile legend, period selection, public/private view toggles, upload drag-and-drop dashboard, and job status monitoring.
 - **Infrastructure & Storage Services:** Docker Compose orchestration for API, Web, Postgres/PostGIS, Redis, MinIO, and BullMQ worker.
 - **Authentication:** Bearer JWT middleware with environment bypass switch (`AUTH_DISABLED`).
@@ -124,11 +124,11 @@ scripts/
 - [x] **Unit Tests — Core Calculations:** Test period normalization (`2026-08` → `2026-08-01`), BPS regional code pattern matching, and 5-class quantile classification algorithm edges.
 - [x] **Unit Tests — Excel Parser:** Test parser resilience against header variations, invalid/future periods, blank/error rows, and numeric parsing paths.
 - [x] **Integration Tests — Ingestion Pipeline:** Opt-in real integration test covers `POST /api/uploads` → BullMQ → `payments` → materialized-view refresh and cache invalidation (`PETAKEU_INTEGRATION=1`).
-- [x] **Integration Tests — Report Generation:** Opt-in real integration test covers report queue execution, MinIO persistence, workbook output, and presigned URL expiry.
+- [x] **Integration Tests — Report Generation:** Opt-in real integration test covers report queue execution, MinIO persistence, workbook output, and file expiry.
 - [x] **E2E Tests — Map & Detail UI:** Playwright coverage verifies map initialization, legend/layer interaction, feature detail, and download behavior.
 - [x] **E2E Tests — RBAC Enforcement:** Live opt-in contracts verify public redaction and role-specific upload/detail access.
 - [x] **Load Testing — Cache Effectiveness:** k6 script and dependency-free Node fallback execute ≥10 req/sec warm/cold scenarios and emit p95 SLA JSON.
-- [x] **Security Testing:** Live opt-in contracts verify public payload redaction and future presigned URL expiry metadata.
+- [x] **Security Testing:** Live opt-in contracts verify public payload redaction and that report files need a sign-in.
 
 The opt-in live suites are intentionally skipped when their required services or tokens are unavailable; a skipped local run is not a production readiness verdict.
 

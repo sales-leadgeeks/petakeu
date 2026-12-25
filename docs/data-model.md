@@ -40,7 +40,7 @@ Complete reference for Petakeu's data models, entities, relationships, and API c
 │   │ amount       │ │ region_ids[] │ │ passwordHash │ │ user_idFK    │     │
 │   │ cut_amount   │ │ format       │ │ roles[]      │ │ action       │     │
 │   │ net_amount   │ │ status       │ │ regionScope[]│ │ resource     │     │
-│   │ class_index  │ │ downloadUrl  │ │ created_at   │ │ resourceId   │     │
+│   │ class_index  │ │ fileAvailable│ │ created_at   │ │ resourceId   │     │
 │   │ bins (JSONB) │ │ requestedAt  │ │ updated_at   │ │ detailsJSONB │     │
 │   └──────────────┘ │ expiresAt    │ └──────────────┘ │ ip           │     │
 │                    │ summaryJSONB │                  │ userAgent    │     │
@@ -182,7 +182,7 @@ interface UploadErrorDetail {
 
 **Status Transitions**:
 ```
-queued ──(2s)──▶ processing ──(3s)──▶ completed ──(24h)──▶ expired
+queued ──(2s)──▶ processing ──(3s)──▶ completed ──(30 days)──▶ without file
                               │
                               └──(on error)──▶ failed
 ```
@@ -210,7 +210,7 @@ interface ReportJob {
   regionIds: string[];
   format: "pdf" | "excel";
   status: "queued" | "processing" | "completed" | "failed";
-  downloadUrl: string | null;
+  fileAvailable: boolean;
   requestedAt: string;
   updatedAt: string;
   expiresAt: string | null;
@@ -392,7 +392,8 @@ and `assigned_to`. `alert_reads` holds who has read which. An alert closes by it
 ### 15. Report Schedule
 
 **Table**: `report_schedules` (migration 031): what to report, when (`cadence`, `day`, `time_of_day`, `timezone`), to whom (`recipients`), and `next_run_at`.
-A run makes an ordinary `report_jobs` row with `schedule_id` and `scheduled_for`, unique together, so no run happens twice.
+A run makes an ordinary `report_jobs` row with `schedule_id` and `scheduled_for`. Its id is derived from both, so no run happens twice.
+A monthly run reports the month before the moment it was due, however late it starts; missed months are made up for.
 A schedule reads with the rights its owner has at that moment, and stops when the owner may no longer plan reports.
 
 ### 16. Notification and Outgoing Mail

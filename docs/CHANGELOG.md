@@ -11,6 +11,7 @@
 - **Peringatan Fiskal** (`/alerts`): an inbox for fiscal alerts, to read, assign, follow up with a note and open again. Alerts close by themselves when a corrected upload removes the cause.
 - **Scheduled reports** (tab "Jadwal" in reports): weekly or monthly, in WIB, WITA or WIT, sent to up to 20 addresses.
 - **Messages**: a bell for everyone who is signed in, and a choice per kind of message between the app, e-mail or both. See [Notifications](notifications.md).
+- **Pekerjaan Gagal** (`/admin/failed-work`): administrators see uploads, reports and mails that broke because of the system, with the cause, and try them again.
 - **Saved views** can be renamed, given new filters and shared with the team. A shared view is hidden from people who may not see the regions it names.
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
@@ -37,7 +38,7 @@
 
 ### Fixed
 - Locking a month no longer stops reports about it.
-- E-mails and reports survive a restart in the middle of the work, and are never sent twice.
+- E-mails and reports survive a restart in the middle of the work. Nothing is sent twice by itself: a mail that may have arrived waits for an administrator.
 - A fiscal rule entered by mistake no longer returns when its correction ends.
 - Publishing an upload keeps its figures public even while a correction is being saved, and respects locks on every month in the file.
 - For operators limited to some regions, the rows of a file about other regions are left out by themselves, so a file for the whole province works for each kabupaten/kota.

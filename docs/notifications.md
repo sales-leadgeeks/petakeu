@@ -9,14 +9,17 @@ Petakeu tells people about their work in the app (the bell) and by e-mail. Every
 | Daily alert summary | everyone, about their own regions, at 07:00 WIB | off (e-mail only) |
 | Report finished | whoever asked for it | app |
 | Schedule in trouble | the owner of the schedule | app, e-mail |
+| System failure | administrators, at most once a day | app |
 
 Invitations, password resets and scheduled reports are always mailed: they are the message itself, not news about something.
 
 ## How it works
 
 - `services/notification-service.ts` writes the message and the mail in the same transaction as the change they report. If the change is undone, so are they.
-- Mails wait in `outgoing_mails`. A job sends them, tries again for about five hours when the mail server cannot be reached, and gives up at once when it refuses the address.
-- When the connection breaks after the whole mail was handed over, nobody knows whether it arrived. Such a mail gets the status `unknown` and is not sent again by itself, because a second copy is worse than asking.
+- Mails wait in `outgoing_mails`. A job sends them. It gives up at once only when the server refuses the recipient or the message itself. Anything else, such as a wrong password or a server that is away, is tried again for about five hours.
+- When the connection breaks once the server has started to take the message, nobody knows whether it arrived. Such a mail gets the status `unknown` and is not sent again by itself, because a second copy is worse than asking.
+- Mails that failed or may have arrived are listed under "Pekerjaan Gagal", where an administrator sends them again or dismisses them.
+- When an account loses regions, its role or its access, messages about alerts, waiting mails and assigned alerts it may no longer see are withdrawn.
 - `kinds` are listed in `services/notification-kinds.ts`. A new kind needs its text there and one call to `notify`.
 
 ## Mail server
@@ -28,8 +31,11 @@ Scheduled reports leave the organisation, so they go only to their owner and to 
 
 ## WhatsApp
 
-Not available. The old settings only wrote a line to the log, and were removed. The WhatsApp Business API needs a contract with a provider, a verified number and
-message texts that Meta has approved, so it cannot be delivered as code alone.
+Prepared but off. `services/whatsapp-adapter.ts` can hand a message to the WhatsApp Business Cloud API, and is tested against a local stand-in; nothing calls it. Before it can be used:
 
-To add it later: put a second channel next to `email` in `notification-kinds.ts` and `notification_preferences`, a phone number with proof of ownership on the account,
-and an outbox like `outgoing_mails`. Send only the title and a link to the app, never figures.
+1. The agency has a WhatsApp Business account with a verified number, and accepts the price per message.
+2. Meta has approved a template in Indonesian with two gaps, the title and the link.
+3. People have a phone number on their account, confirmed with a code. That page and that column do not exist yet.
+4. `whatsapp` becomes a third channel in `notification-kinds.ts` and `notification_preferences`, with an outbox like `outgoing_mails` in between.
+
+Only the title and a link to the app are sent, never figures.

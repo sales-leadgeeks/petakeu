@@ -254,7 +254,7 @@ Tracks asynchronous report generation jobs.
 | `amount_basis` | `TEXT` | `NOT NULL DEFAULT 'gross'` | `gross`, `share`, or `net` |
 | `report_type` | `TEXT` | `NOT NULL DEFAULT 'full'` | `executive-summary`, `full`, or `missing-data` |
 | `file_key` | `TEXT` | - | File in the reports bucket (migration 031) |
-| `schedule_id` / `scheduled_for` | `UUID` / `TIMESTAMPTZ` | unique together | The schedule and moment this report was made for |
+| `schedule_id` / `scheduled_for` | `UUID` / `TIMESTAMPTZ` | - | The schedule and moment this report was made for; the id is derived from both |
 | `download_url` | `TEXT` | - | No longer written. The next release removes it |
 | `requested_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Job creation time |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Last status update |
@@ -468,7 +468,7 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY mv_payments_with_cut;
 |--------|-------------|--------------|
 | `queued` | Job created, waiting for worker | - |
 | `processing` | Generating report | - |
-| `completed` | Ready for download | Presigned URL (24h) |
+| `completed` | Ready for download | `GET /api/reports/:id/file`, 30 days |
 | `failed` | Generation error | - |
 
 ---
@@ -569,6 +569,7 @@ ORDER BY month;
 | 031 | `report_schedules`; `report_jobs.file_key`, `branding`, `schedule_id`, `scheduled_for`; locked months no longer stop reports | Pending release |
 | 032 | `fiscal_alert_events.status`, `status_note`, `status_changed_by`, `status_changed_at`, `assigned_to`, `digested_at`; `alert_reads` | Pending release |
 | 033 | `saved_views.visibility` (`private` or `team`) | Pending release |
+| 034 | `system_failure` and `requeues` on `uploads` and `report_jobs`; mails can be `dismissed` | Pending release |
 
 ---
 

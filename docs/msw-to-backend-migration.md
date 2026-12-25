@@ -18,7 +18,7 @@ Guide untuk transisi dari Mock Service Worker (MSW) ke backend Petakeu yang nyat
 | RankFin API | ✅ Selesai — `/rankfin/league` |
 | DefisitWatch API | ✅ Selesai — `/defisitwatch/watchlist`, `/daerah/:id/penjelasan` |
 | Upload Pipeline | ✅ Selesai — Parse → Validate → DB persist → MV refresh |
-| Report Generation | ✅ Selesai — PDF (pdfkit) + Excel (exceljs) → MinIO presigned URL |
+| Report Generation | ✅ Selesai — PDF (pdfkit) + Excel (exceljs) → MinIO, unduhan lewat API |
 | Region Data | ✅ Selesai — 34 provinsi + 58 kab/kota dengan geometri PostGIS |
 
 ---

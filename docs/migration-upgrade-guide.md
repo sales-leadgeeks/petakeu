@@ -319,6 +319,10 @@ docker compose -f docker-compose.prod.yml up -d --no-deps api
 gh workflow run deploy-production.yml -f version=v1.1.0 -f confirm=DEPLOY
 ```
 
+From a version with migration 031 or later to one before it: let the queues run empty first ("Pekerjaan Gagal" shows how much is waiting).
+The older workers cannot read jobs of the newer ones and would mark those uploads and reports as failed. Report files made by the newer version
+have no download link in the older one; they can be made again.
+
 ### Full System Rollback
 
 ```bash
