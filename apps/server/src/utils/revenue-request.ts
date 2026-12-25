@@ -2,11 +2,13 @@ import { Request } from 'express';
 
 import { isPublicRole } from '../middleware/auth';
 import { assertRequestedRegions, resolveRequestScope } from '../services/scope-service';
+import { COMPARISON_MODES } from '../types/comparison';
 
 import { AppError } from './app-error';
 import { currentPeriod } from './period';
 
 import type { RevenueFilter } from '../services/revenue-read-model';
+import type { ComparisonMode } from '../types/comparison';
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 const REVENUE_TYPE = /^[a-z][a-z0-9_]{0,31}$/;
@@ -29,6 +31,14 @@ export function optionalPeriodParam(req: Request, name: string): string | undefi
   return req.query[name] === undefined || req.query[name] === '' ? undefined : periodParam(req, name);
 }
 
+/** `cmp`: what to compare the period with, or nothing. */
+export function comparisonParam(req: Request): ComparisonMode | undefined {
+  const mode = text(req.query.cmp);
+  if (mode === undefined) return undefined;
+  if (!(COMPARISON_MODES as readonly string[]).includes(mode)) throw new AppError('Parameter cmp harus yoy, mom, atau qoq', 400);
+  return mode as ComparisonMode;
+}
+
 export function uuidParam(value: unknown, message: string): string {
   const id = text(value);
   if (!id || !UUID.test(id)) throw new AppError(message, 400);
@@ -48,16 +58,18 @@ export async function scopeFilter(req: Request, requested: ReadonlyArray<string 
   return scope.unrestricted ? {} : { scope: scope.regionIds };
 }
 
-/** What this caller may see, plus the `revenueTypes` filter. Refuses `requested` regions outside their scope. */
+/** What this caller may see, plus the `revenueTypes` and `provinceIds` filters. Refuses `requested` regions outside their scope. */
 export async function revenueFilter(req: Request, requested: ReadonlyArray<string | undefined> = []): Promise<RevenueFilter> {
   const types = text(req.query.revenueTypes ?? req.query.revenueType)
     ?.split(',')
     .map((type) => type.trim())
     .filter(Boolean);
   if (types?.some((type) => !REVENUE_TYPE.test(type))) throw new AppError('Jenis penerimaan tidak valid', 400);
+  const provinces = text(req.query.provinceIds)?.split(',').map((id) => uuidParam(id, 'Parameter provinceIds harus berisi ID provinsi'));
   return {
     publishedOnly: isPublicRole(req) && publicRequiresPublished(),
     ...(types?.length ? { revenueTypes: types } : {}),
-    ...(await scopeFilter(req, requested)),
+    ...(provinces ? { provinceIds: provinces } : {}),
+    ...(await scopeFilter(req, [...requested, ...(provinces ?? [])])),
   };
 }

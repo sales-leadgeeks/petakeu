@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
+import { COMPARISON_MODES } from '../types/comparison';
 import { DEFAULT_REVENUE_TYPE } from '../types/revenue';
 import { addMonths, currentPeriod, monthCount } from '../utils/period';
 
 import type { AmountBasis, RankingCriterion } from '../types/analytics';
+import type { ComparisonMode } from '../types/comparison';
 
 export const MAX_ANALYTICS_MONTHS = 24;
 export const MAX_PROVINCE_FILTER_IDS = 100;
@@ -45,6 +47,7 @@ export const analyticsOverviewQuerySchema = z.object({
   revenueTypes: revenueTypesSchema.optional(),
   amountBasis: amountBasisSchema.optional(),
   rankingCriterion: rankingCriterionSchema.optional(),
+  cmp: z.enum(COMPARISON_MODES).optional(),
   // `ranking` and `metric` are accepted as aliases for clients that use the
   // shorter query names. They are normalized before reaching the service.
   ranking: rankingCriterionSchema.optional(),
@@ -131,6 +134,7 @@ function normalizeQueryObject(input: Record<string, unknown>, includeRegionId: b
     revenueTypes: parseList(input.revenueTypes ?? input.revenueType),
     amountBasis: getSingleQueryValue(input.amountBasis ?? input.metric),
     rankingCriterion: getSingleQueryValue(input.rankingCriterion ?? input.ranking ?? input.criterion),
+    cmp: getSingleQueryValue(input.cmp),
     ranking: getSingleQueryValue(input.ranking),
     criterion: getSingleQueryValue(input.criterion),
     metric: getSingleQueryValue(input.metric),
@@ -167,6 +171,7 @@ export function normalizeAnalyticsOverviewQuery(
   revenueTypes: string[];
   amountBasis: AmountBasis;
   rankingCriterion: RankingCriterion;
+  comparison?: ComparisonMode;
 } {
   const parsed = analyticsOverviewQuerySchema.parse(normalizeQueryObject(input, false));
   const period = parsed.period ?? parsed.to ?? currentPeriod(now);
@@ -190,6 +195,7 @@ export function normalizeAnalyticsOverviewQuery(
     revenueTypes: parsed.revenueTypes ?? [],
     amountBasis: parsed.amountBasis ?? parsed.metric ?? 'gross',
     rankingCriterion: normalizeRankingCriterion(parsed.rankingCriterion ?? parsed.ranking ?? parsed.criterion ?? 'total'),
+    comparison: parsed.cmp,
   };
 }
 

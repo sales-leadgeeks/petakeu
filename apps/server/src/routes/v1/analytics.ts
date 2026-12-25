@@ -6,6 +6,7 @@ import { analyticsController } from '../../controllers/analytics-controller';
 export const analyticsRouter = Router();
 
 analyticsRouter.get('/overview', requireAuth, requireRole('viewer'), analyticsController.getOverview);
+analyticsRouter.get('/forecast', requireAuth, requireRole('viewer'), analyticsController.getForecast);
 analyticsRouter.get('/rankings', requireAuth, requireRole('viewer'), analyticsController.getRankings);
 analyticsRouter.get('/reporting-matrix', requireAuth, requireRole('viewer'), analyticsController.getReportingMatrix);
 analyticsRouter.get('/reporting-matrix/:regionId/:period', requireAuth, requireRole('viewer'), analyticsController.getReportingMatrixDetail);

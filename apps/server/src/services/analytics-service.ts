@@ -5,11 +5,14 @@ import { logger } from '../utils/logger';
 import { percentChange, percentOf, subtractAmounts, sumAmounts, toAmount } from '../utils/money';
 import { addMonths, jakartaDate, listMonths, monthCount, previousRange } from '../utils/period';
 
+import { anomalyRange, findAnomaly } from './anomaly-service';
 import { assertFiscalPeriodUnlocked } from './approval-service';
 import { logAudit } from './audit-service';
+import { compare, comparisonWindows } from './comparison-service';
 import {
   SqlParams,
   deriveMetrics,
+  fetchRegionSeries,
   fetchRegionWindows,
   filterKey,
   monthlyRevenueSql,
@@ -18,6 +21,7 @@ import {
   regionConditionSql,
   targetTotals,
   type RegionMetrics,
+  type RegionSeries,
   type RegionWindows,
   type RevenueFilter,
 } from './revenue-read-model';
@@ -26,7 +30,7 @@ import { assertRegionsInScope } from './scope-service';
 import type { ScopeActor } from '../types/approval';
 import type {
   AnalyticsMonthlyTrendPoint,
-  AnalyticsOutlierRegion,
+  AnalyticsAnomaly,
   AnalyticsOverview,
   AnalyticsOverviewParams,
   AnalyticsProvinceComparison,
@@ -34,7 +38,6 @@ import type {
   AnalyticsRankingParams,
   AnalyticsRankingsResponse,
   AnalyticsRegionMetric,
-  AnalyticsYoYRegion,
   ReportingMatrix,
   ReportingMatrixDetail,
   ReportingMatrixNote,
@@ -46,6 +49,7 @@ import type {
   TargetListParams,
   ValidationFinding,
 } from '../types/analytics';
+import type { ComparisonWindows } from '../types/comparison';
 
 const OVERVIEW_CACHE_TTL_SECONDS = 120;
 const TARGET_LIST_CACHE_TTL_SECONDS = 120;
@@ -140,7 +144,7 @@ function coverage(reported: number, expected: number): number {
   return percentOf(reported, expected) ?? 0;
 }
 
-type OverviewWindow = 'current' | 'previousMonth' | 'previousYear' | 'range' | 'previousRange' | 'yearToDate';
+type OverviewWindow = 'current' | 'previousYear' | 'range' | 'previousRange' | 'yearToDate';
 type OverviewRegion = RegionWindows<OverviewWindow>;
 
 function toRegionMetric(metrics: RegionMetrics, expectedMonths: number): AnalyticsRegionMetric {
@@ -224,30 +228,7 @@ async function fetchMatrix(filter: RevenueFilter, params: AnalyticsOverviewParam
   return buildReportingMatrix(rows, params.from, params.to);
 }
 
-function buildOutliers(regions: OverviewRegion[], basis: AnalyticsOverviewParams['amountBasis']): AnalyticsOutlierRegion[] {
-  return regions
-    .flatMap((region): AnalyticsOutlierRegion[] => {
-      const actual = toAmount(region.windows.current[basis]);
-      const previousActual = toAmount(region.windows.previousMonth[basis]);
-      const growthPercentage = percentChange(actual, previousActual);
-      if (actual === null || previousActual === null || growthPercentage === null) return [];
-      return [{
-        regionId: region.regionId,
-        regionName: region.regionName,
-        provinceId: asOptionalString(region.provinceId),
-        provinceName: asOptionalString(region.provinceName),
-        actual,
-        previousActual,
-        growthPercentage,
-        direction: actual > previousActual ? 'up' : actual < previousActual ? 'down' : 'flat',
-      }];
-    })
-    .sort((left, right) =>
-      Math.abs(right.growthPercentage) - Math.abs(left.growthPercentage) || left.regionName.localeCompare(right.regionName, 'id'))
-    .slice(0, TOP_REGION_LIMIT);
-}
-
-function buildProvinceComparison(regions: OverviewRegion[], basis: AnalyticsOverviewParams['amountBasis']): AnalyticsProvinceComparison[] {
+function buildProvinceComparison(regions: OverviewRegion[], series: readonly RegionSeries[], windows: ComparisonWindows, basis: AnalyticsOverviewParams['amountBasis']): AnalyticsProvinceComparison[] {
   const byProvince = new Map<string, OverviewRegion[]>();
   for (const region of regions) {
     const key = region.provinceId ?? '';
@@ -270,7 +251,7 @@ function buildProvinceComparison(regions: OverviewRegion[], basis: AnalyticsOver
         target: targets.target,
         variance: targets.variance,
         achievementPercentage: targets.achievementPercentage,
-        growthPercentage: percentChange(actual, sumAmounts(members.map((member) => member.windows.previousYear[basis]))),
+        growthPercentage: compare(series.filter((region) => region.provinceId === members[0].provinceId), windows, basis).percentage,
         expectedRegencies: members.length,
         reportedRegencies,
         coveragePercentage: coverage(reportedRegencies, members.length),
@@ -352,18 +333,19 @@ function withoutScope<Params extends RevenueFilter>({ scope: _scope, ...params }
 
 async function buildOverview(params: AnalyticsOverviewParams): Promise<AnalyticsOverview> {
   const range = { from: params.from, to: params.to };
-  const comparisonPeriod = addMonths(params.period, -12);
+  const mode = params.comparison ?? 'yoy';
+  const windows = comparisonWindows(params.period, mode);
   const month = (period: string) => ({ from: period, to: period });
   const yearToDate = { from: `${params.period.slice(0, 4)}-01`, to: params.period };
-  const [regions, monthlyTrend, reportingMatrix] = await Promise.all([
+  const [regions, series, monthlyTrend, reportingMatrix] = await Promise.all([
     fetchRegionWindows<OverviewWindow>(params, {
       current: month(params.period),
-      previousMonth: month(addMonths(params.period, -1)),
-      previousYear: month(comparisonPeriod),
+      previousYear: month(addMonths(params.period, -12)),
       range,
       previousRange: previousRange(range),
       yearToDate,
     }),
+    fetchRegionSeries(params, [windows.current, windows.previous, anomalyRange(params.period)]),
     fetchTrend(params, params),
     fetchMatrix(params, params),
   ]);
@@ -388,24 +370,7 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
   const grossTotal = total('current', 'gross');
   const targets = targetTotals(regions.map((region) => region.windows.current));
   const yearTargets = targetTotals(regions.map((region) => region.windows.yearToDate));
-  const previousYearTotal = total('previousYear', basis);
   const reporting = regions.filter((region) => region.windows.current.reportedMonths > 0);
-
-  const yoyRegions: AnalyticsYoYRegion[] = regions
-    .map((region) => {
-      const actual = toAmount(region.windows.current[basis]);
-      const previousActual = toAmount(region.windows.previousYear[basis]);
-      return {
-        regionId: region.regionId,
-        regionName: region.regionName,
-        provinceId: asOptionalString(region.provinceId),
-        provinceName: asOptionalString(region.provinceName),
-        actual,
-        previousActual,
-        growthPercentage: percentChange(actual, previousActual),
-      };
-    })
-    .sort((left, right) => (right.actual ?? -1) - (left.actual ?? -1) || left.regionName.localeCompare(right.regionName, 'id'));
 
   logger.debug({ period: params.period, from: params.from, to: params.to, regionCount: regions.length }, 'Analytics overview built from database');
 
@@ -416,12 +381,11 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
       grossTotal,
       shareTotal: total('current', 'share'),
       netTotal: total('current', 'net'),
-      momGrowth: percentChange(nationalTotal, total('previousMonth', basis)),
+      momGrowth: compare(series, comparisonWindows(params.period, 'mom'), basis).percentage,
       reportingCoverage: coverage(reporting.length, regions.length),
       reportingExpected: regions.length,
       reportingSubmitted: reporting.length,
       unpublishedRegencies: reporting.filter((region) => region.windows.current.isPublished === false).length,
-      outlierRegions: buildOutliers(regions, basis),
     },
     yearToDate: {
       ...yearToDate,
@@ -440,22 +404,31 @@ async function buildOverview(params: AnalyticsOverviewParams): Promise<Analytics
       achievementPercentage: targets.achievementPercentage,
       regions: currentMetrics,
     },
-    crossProvinceComparison: buildProvinceComparison(regions, basis),
-    yoyComparison: {
-      period: params.period,
-      comparisonPeriod,
-      currentTotal: nationalTotal,
-      previousTotal: previousYearTotal,
-      growthPercentage: percentChange(nationalTotal, previousYearTotal),
-      regions: yoyRegions,
+    crossProvinceComparison: buildProvinceComparison(regions, series, windows, basis),
+    comparison: {
+      mode,
+      ...windows,
+      total: compare(series, windows, basis),
+      regions: series
+        .map((region) => ({
+          regionId: region.regionId, regionName: region.regionName, provinceId: asOptionalString(region.provinceId), provinceName: asOptionalString(region.provinceName),
+          ...compare([region], windows, basis),
+        }))
+        .sort((left, right) => (right.current ?? -1) - (left.current ?? -1) || left.regionName.localeCompare(right.regionName, 'id')),
     },
+    anomalies: series
+      .flatMap((region): AnalyticsAnomaly[] => {
+        const anomaly = findAnomaly(region, params.period, basis);
+        return anomaly ? [{ regionId: region.regionId, regionName: region.regionName, provinceId: asOptionalString(region.provinceId), provinceName: asOptionalString(region.provinceName), ...anomaly }] : [];
+      })
+      .sort((left, right) => Math.abs(right.score) - Math.abs(left.score) || left.regionName.localeCompare(right.regionName, 'id')),
     reportingMatrix,
   };
 }
 
 export async function getOverview(params: AnalyticsOverviewParams): Promise<AnalyticsOverview> {
   return getCached<AnalyticsOverview>(
-    `analytics:overview:${params.period}:${params.from}:${params.to}:${filterKey(params)}:${params.amountBasis}:${params.rankingCriterion}`,
+    `analytics:overview:${params.period}:${params.from}:${params.to}:${filterKey(params)}:${params.amountBasis}:${params.rankingCriterion}:${params.comparison ?? 'yoy'}`,
     () => buildOverview(params),
     { ttl: OVERVIEW_CACHE_TTL_SECONDS },
   );

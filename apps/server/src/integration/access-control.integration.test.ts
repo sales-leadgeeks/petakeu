@@ -135,6 +135,8 @@ const ROUTES: readonly RouteCase[] = [
   { route: 'GET /meta/health', least: 'viewer' },
   { route: 'GET /saved-views/', least: 'viewer' },
   { route: 'POST /saved-views/', least: 'viewer', body: {} },
+  { route: 'GET /geo/boundaries', least: 'public' },
+  { route: 'GET /analytics/forecast', least: 'viewer', query: `period=${PERIOD}` },
   { route: 'GET /print/report', least: 'public' },
   { route: 'GET /report-templates/preview-data', least: 'operator', query: `period=${PERIOD}` },
   { route: 'GET /failed-work/', least: 'admin' },
@@ -287,7 +289,8 @@ describe('access control', { timeout: 60_000 }, () => {
     let proven = 0;
     for (const { route, least, query } of ROUTES) {
       const [method, path] = route.split(' ');
-      if (method !== 'GET' || least === 'admin') continue;
+      // Where a region lies is public knowledge and the same for everyone.
+      if (method !== 'GET' || least === 'admin' || path === '/geo/boundaries') continue;
       const url = `${fill(path, kudus, uploads.inside)}${query ? `?${query}` : ''}`;
       // An administrator first, so that a cache shared by mistake would show.
       const everything = JSON.stringify((await call(method, url, unrestricted)).body ?? '');

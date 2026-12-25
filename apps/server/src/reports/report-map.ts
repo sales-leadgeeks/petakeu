@@ -1,5 +1,5 @@
 import { getPgPool } from '../db/postgres';
-import { buildQuantileBins, resolveQuantileIndex } from '../services/geo-service';
+import { buildQuantileBins, mapClass } from '../services/geo-service';
 
 import type { ReportData } from './report-data';
 import type { ReportMap } from '../types/printable-report';
@@ -34,7 +34,7 @@ export async function loadReportMap({ regions }: Pick<ReportData, 'regions'>): P
     viewBox: [x - margin, y - margin, width + 2 * margin, height + 2 * margin],
     regions: regions.flatMap(({ regionId, regionName, actual }) => {
       const path = paths.get(regionId);
-      return path ? [{ id: regionId, name: regionName, path, classIndex: actual === null ? null : resolveQuantileIndex(actual, bins) }] : [];
+      return path ? [{ id: regionId, name: regionName, path, classIndex: mapClass(actual, bins) }] : [];
     }),
     provinces: provinces.length > 1 ? provinces.map((shape) => shape.path) : [],
     classes: bins.map(({ min, max }) => ({ min, max })),

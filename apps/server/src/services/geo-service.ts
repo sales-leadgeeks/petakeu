@@ -1,13 +1,18 @@
 import { loadEnv } from '../config/env';
 import { getPgPool } from '../db/postgres';
 import { getCached } from '../db/redis';
+import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { dbQueryDuration } from '../utils/metrics';
 import { sumAmounts, toAmount } from '../utils/money';
 
-import { SqlParams, filterKey, monthlyRevenueSql, regionConditionSql, type RevenueFilter } from './revenue-read-model';
+import { anomalyRange, findAnomaly } from './anomaly-service';
+import { compare, comparisonWindows } from './comparison-service';
+import { SqlParams, fetchRegionSeries, filterKey, monthlyRevenueSql, regionConditionSql, type RegionSeries, type RevenueFilter } from './revenue-read-model';
 
 import type { Geometry } from 'geojson';
+import type { Anomaly } from '../types/anomaly';
+import type { ComparisonMode } from '../types/comparison';
 import type {
   ChoroplethFeature,
   ChoroplethResponse,
@@ -49,12 +54,24 @@ export function resolveQuantileIndex(value: number, bins: QuantileBin[]): number
   return bins[bins.length - 1]?.index ?? 0;
 }
 
+/** A reported zero. The groups are made from amounts above it, so it belongs to none of them. */
+export const ZERO_CLASS = -1;
+/** The class of a region on a map; null when it did not report. */
+export function mapClass(amount: number | null, bins: QuantileBin[]): number | null {
+  if (amount === null) return null;
+  return amount === 0 ? ZERO_CLASS : resolveQuantileIndex(amount, bins);
+}
+
 export interface ChoroplethOptions {
   /** Leave out every rupiah figure. */
   publicMode?: boolean;
   /** 2 (kabupaten/kota, default) or 1 (provinces, each the sum of its kabupaten/kota). */
   level?: 1 | 2;
   parent?: string;
+  /** Adds the change against an earlier period; never in public mode, where amounts are left out. */
+  comparison?: ComparisonMode;
+  /** Leave out the boundaries, for callers that have them from `getBoundaries`. */
+  withoutGeometry?: boolean;
   filter?: RevenueFilter;
 }
 
@@ -62,7 +79,7 @@ interface ChoroplethRow {
   id: string;
   code: string;
   name: string;
-  geometry: Geometry;
+  geometry: Geometry | null;
   centroid: { coordinates: [number, number] };
   gross: string | null;
   share: string | null;
@@ -74,9 +91,41 @@ interface ChoroplethRow {
 
 export const NOT_REPORTED_LABEL = 'Belum lapor';
 
+const withParent = ({ filter, parent }: ChoroplethOptions): RevenueFilter => ({ ...filter, ...(parent ? { provinceIds: [parent] } : {}) });
+
+/** The province to zoom into. Anything else gives nothing to show, which would look like a month without reports. */
+async function findParent(id: string): Promise<{ id: string; name: string }> {
+  const { rows } = await getPgPool().query<{ id: string; name: string }>('SELECT id::text, name FROM regions WHERE id = $1 AND level = 1', [id]);
+  if (!rows[0]) throw new AppError('Provinsi tidak ditemukan', 404);
+  return rows[0];
+}
+
+/** The change of every shown region, by its id, and of all together. */
+async function loadComparison(period: string, level: 1 | 2, mode: ComparisonMode, filter: RevenueFilter) {
+  const windows = comparisonWindows(period, mode);
+  const series = await fetchRegionSeries(filter, [windows.current, windows.previous]);
+  const groups = new Map<string, RegionSeries[]>();
+  for (const region of series) {
+    const id = level === 1 ? region.provinceId : region.regionId;
+    if (id) groups.set(id, [...(groups.get(id) ?? []), region]);
+  }
+  return {
+    byRegion: new Map([...groups].map(([id, members]) => [id, compare(members, windows, 'gross')])),
+    summary: { mode, ...windows, total: compare(series, windows, 'gross') },
+  };
+}
+
+async function loadAnomalies(period: string, filter: RevenueFilter): Promise<Map<string, Anomaly>> {
+  const series = await fetchRegionSeries(filter, [anomalyRange(period)]);
+  return new Map(series.flatMap((region) => {
+    const anomaly = findAnomaly(region, period);
+    return anomaly ? [[region.regionId, anomaly] as const] : [];
+  }));
+}
+
 async function queryChoropleth(period: string, level: 1 | 2, options: ChoroplethOptions): Promise<ChoroplethRow[]> {
   const params = new SqlParams();
-  const filter: RevenueFilter = { ...options.filter, ...(options.parent && level === 2 ? { provinceIds: [options.parent] } : {}) };
+  const filter = withParent(options);
   const { rows } = await getPgPool().query<ChoroplethRow>(
     `WITH revenue AS (
        SELECT ${level === 1 ? 'r.parent_id' : 'r.id'} AS id,
@@ -87,7 +136,7 @@ async function queryChoropleth(period: string, level: 1 | 2, options: Choropleth
         WHERE ${regionConditionSql(params, filter)}
         GROUP BY 1)
      SELECT region.id::text, region.code_bps AS code, region.name,
-            ST_AsGeoJSON(region.geom, 4)::json AS geometry,
+            ${options.withoutGeometry ? 'NULL::json' : 'ST_AsGeoJSON(region.geom, 4)::json'} AS geometry,
             ST_AsGeoJSON(ST_PointOnSurface(region.geom), 4)::json AS centroid,
             revenue.gross, revenue.share, revenue.net, revenue.is_published, revenue.reported, revenue.expected
        FROM revenue JOIN regions region ON region.id = revenue.id
@@ -100,14 +149,19 @@ async function queryChoropleth(period: string, level: 1 | 2, options: Choropleth
 export async function buildChoropleth(period: string, options: ChoroplethOptions = {}): Promise<ChoroplethResponse> {
   const level = options.level ?? 2;
   const cacheKey = [
-    'geo:choropleth', period, level, options.parent ?? 'all', filterKey(options.filter ?? {}), options.publicMode ? 'public' : 'full',
+    'geo:choropleth', period, level, options.parent ?? 'all', filterKey(options.filter ?? {}), options.publicMode ? 'public' : 'full', options.comparison ?? 'alone', options.withoutGeometry ? 'figures' : 'shapes',
   ].join(':');
 
   return getCached<ChoroplethResponse>(
     cacheKey,
     async () => {
       const queryStart = Date.now();
-      const rows = await queryChoropleth(period, level, options);
+      const parent = options.parent ? await findParent(options.parent) : undefined;
+      const [rows, comparison, anomalies] = await Promise.all([
+        queryChoropleth(period, level, options),
+        options.comparison && !options.publicMode ? loadComparison(period, level, options.comparison, withParent(options)) : undefined,
+        level === 2 && !options.publicMode ? loadAnomalies(period, withParent(options)) : undefined,
+      ]);
       dbQueryDuration.observe({ query_type: 'select', table: 'regions+mv_payments' }, (Date.now() - queryStart) / 1000);
 
       const amounts = rows.map((row) => toAmount(row.gross));
@@ -115,7 +169,8 @@ export async function buildChoropleth(period: string, options: ChoroplethOptions
 
       const features = rows.map((row, index): ChoroplethFeature => {
         const amount = amounts[index];
-        const classIndex = amount === null ? null : resolveQuantileIndex(amount, bins);
+        // Zero is a figure too, so visitors see it as the lowest group.
+        const classIndex = options.publicMode && amount === 0 ? 0 : mapClass(amount, bins);
         return {
           type: 'Feature',
           id: row.id,
@@ -128,7 +183,7 @@ export async function buildChoropleth(period: string, options: ChoroplethOptions
             reported: amount !== null,
             ...(level === 1 ? { reportedRegencies: row.reported, expectedRegencies: row.expected } : {}),
             classIndex,
-            classLabel: classIndex === null ? NOT_REPORTED_LABEL : bins[classIndex]?.label ?? 'Kelas 1',
+            classLabel: classIndex === null ? NOT_REPORTED_LABEL : classIndex === ZERO_CLASS ? 'Rp 0' : bins[classIndex]?.label ?? 'Kelas 1',
             ...(options.publicMode
               ? {}
               : {
@@ -136,6 +191,8 @@ export async function buildChoropleth(period: string, options: ChoroplethOptions
                   value: amount,
                   shareAmount: toAmount(row.share),
                   netAmount: toAmount(row.net),
+                  ...(comparison ? { comparison: comparison.byRegion.get(row.id) } : {}),
+                  ...(anomalies?.has(row.id) ? { anomaly: anomalies.get(row.id) } : {}),
                 }),
           },
         };
@@ -155,6 +212,8 @@ export async function buildChoropleth(period: string, options: ChoroplethOptions
         metadata: {
           period,
           level,
+          ...(parent ? { parent } : {}),
+          ...(comparison ? { comparison: comparison.summary } : {}),
           legend,
           public: Boolean(options.publicMode),
           totals: {
@@ -174,6 +233,28 @@ export async function buildChoropleth(period: string, options: ChoroplethOptions
     },
     { ttl: loadEnv().choroplethCacheTtl },
   );
+}
+
+/** In degrees, about one kilometre: less than a pixel while the whole country is in view. */
+const OVERVIEW_TOLERANCE = 0.01;
+const BOUNDARIES_CACHE_SECONDS = 24 * 60 * 60;
+
+/**
+ * Boundaries by region id. They are twenty times the size of the figures and
+ * never depend on month or reader, so they travel apart and stay in the browser.
+ * Coarse for the whole country unless `detail` is asked for; exact within one province.
+ */
+export async function getBoundaries({ level, parent, detail = false }: { level: 1 | 2; parent?: string; detail?: boolean }): Promise<Record<string, Geometry>> {
+  const exact = detail || Boolean(parent);
+  return getCached(`geo:boundaries:${level}:${parent ?? 'all'}:${exact ? 'exact' : 'coarse'}`, async () => {
+    if (parent) await findParent(parent);
+    const { rows } = await getPgPool().query<{ id: string; geometry: Geometry }>(
+      `SELECT id::text, ST_AsGeoJSON(${exact ? 'geom, 4' : `ST_SimplifyPreserveTopology(geom, ${OVERVIEW_TOLERANCE}), 3`})::json AS geometry
+         FROM regions WHERE level = $1 AND ($2::uuid IS NULL OR parent_id = $2)`,
+      [level, parent ?? null],
+    );
+    return Object.fromEntries(rows.map((row) => [row.id, row.geometry]));
+  }, { ttl: BOUNDARIES_CACHE_SECONDS });
 }
 
 /**
@@ -199,4 +280,4 @@ export async function listPeriods(filter: RevenueFilter = {}): Promise<string[]>
   );
 }
 
-export const geoService = { buildChoropleth, listPeriods };
+export const geoService = { buildChoropleth, getBoundaries, listPeriods };

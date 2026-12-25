@@ -125,7 +125,7 @@ describe("revenue figures", () => {
 
     const map = await geoService.buildChoropleth(PERIOD);
     const property = (id: string) => map.features.find((feature) => feature.id === id)!.properties;
-    expect(property(magelang)).toMatchObject({ reported: true, value: 0, classIndex: 0 });
+    expect(property(magelang)).toMatchObject({ reported: true, value: 0, classIndex: -1 });
     expect(property(denpasar)).toMatchObject({ reported: false, value: null, classIndex: null, classLabel: "Belum lapor" });
     expect(map.metadata.totals).toMatchObject({ reportedRegencies: 4, expectedRegencies: 514 });
 

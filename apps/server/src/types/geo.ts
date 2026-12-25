@@ -1,4 +1,6 @@
 import type { Geometry } from 'geojson';
+import type { Anomaly } from './anomaly';
+import type { Comparison, ComparisonMode, ComparisonWindows } from './comparison';
 
 /** `null` amounts and classes mean the region did not report; 0 is a reported zero. */
 export interface ChoroplethFeatureProperties {
@@ -18,6 +20,10 @@ export interface ChoroplethFeatureProperties {
   netAmount?: number | null;
   /** False while the data is confirmed but not published. */
   isPublished?: boolean | null;
+  /** Against an earlier period, when asked for. */
+  comparison?: Comparison;
+  /** Kabupaten/kota only: far from what it usually reports. */
+  anomaly?: Anomaly;
 }
 
 export interface ChoroplethFeature {
@@ -55,6 +61,9 @@ export interface ChoroplethResponse {
   metadata: {
     period: string;
     level: 1 | 2;
+    /** The province that is shown, when it is only one. */
+    parent?: { id: string; name: string };
+    comparison?: ComparisonWindows & { mode: ComparisonMode; total: Comparison };
     totals: {
       reportedRegencies: number;
       expectedRegencies: number;

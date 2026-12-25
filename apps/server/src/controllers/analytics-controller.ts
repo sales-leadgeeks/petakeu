@@ -3,10 +3,11 @@ import { z } from 'zod';
 
 import { isRole } from '../middleware/auth';
 import { analyticsService } from '../services/analytics-service';
+import { getForecast } from '../services/forecast-service';
 import { assertRegionsInScope, scopeActorFromUser } from '../services/scope-service';
 import { asyncHandler } from '../utils/async-handler';
 import { AppError } from '../utils/app-error';
-import { revenueFilter, scopeFilter, uuidParam } from '../utils/revenue-request';
+import { periodParam, revenueFilter, scopeFilter, uuidParam } from '../utils/revenue-request';
 import { requestParam } from '../utils/request-param';
 import {
   normalizeAnalyticsOverviewQuery,
@@ -163,7 +164,13 @@ const listTargets = asyncHandler(async (req: Request, res: Response) => {
   res.json({ data });
 });
 
+/** Where the regions will stand at the end of the year of `period`. */
+const getForecastForYear = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ data: await getForecast(periodParam(req), await revenueFilter(req)) });
+});
+
 export const analyticsController = {
+  getForecast: getForecastForYear,
   getOverview,
   getRankings,
   getReportingMatrix,

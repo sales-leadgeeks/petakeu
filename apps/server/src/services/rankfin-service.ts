@@ -28,7 +28,7 @@ export async function getLeague(period: string, filter: RevenueFilter = {}): Pro
       const score = best > 0 ? Math.round((region.rankingValue / best) * 1000) : 0;
       const badges: string[] = [];
       if (region.reportedMonths >= LEAGUE_MONTHS) badges.push('Konsisten');
-      if (index === 0) badges.push(filter.scope ? 'Terbaik di Cakupan Anda' : 'Terbaik Nasional');
+      if (index === 0) badges.push(filter.provinceIds?.length ? 'Terbaik di Provinsi Terpilih' : filter.scope ? 'Terbaik di Cakupan Anda' : 'Terbaik Nasional');
       if (score >= 900) badges.push('Top Performer');
       return {
         regionId: region.regionId,

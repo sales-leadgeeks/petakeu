@@ -49,7 +49,7 @@ export class SqlParams {
 }
 
 /** Subquery with one row per region, month and type that has a report. */
-function typedRevenueSql(params: SqlParams, filter: RevenueFilter, ranges: readonly PeriodRange[]): string {
+export function typedRevenueSql(params: SqlParams, filter: RevenueFilter, ranges: readonly PeriodRange[]): string {
   const conditions = [
     `(${ranges.map((range) => `mv.period BETWEEN ${params.month(range.from)} AND ${params.month(range.to)}`).join(' OR ')})`,
   ];
@@ -183,6 +183,37 @@ export async function fetchRegionWindows<Name extends string>(
       ]),
     ) as Record<Name, WindowAmounts>,
   }));
+}
+
+export interface RegionSeries {
+  regionId: string;
+  regionName: string;
+  provinceId: string | null;
+  provinceName: string | null;
+  /** By month; a month without a report is not there. */
+  months: Map<string, Record<AmountBasis, string>>;
+}
+
+/** Month by month, for whatever looks at a course rather than at totals. */
+export async function fetchRegionSeries(filter: RevenueFilter, ranges: readonly PeriodRange[]): Promise<RegionSeries[]> {
+  const params = new SqlParams();
+  const { rows } = await getPgPool().query<Omit<RegionSeries, 'months'> & Record<AmountBasis, string> & { period: string | null }>(
+    `SELECT r.id::text AS "regionId", r.name AS "regionName", p.id::text AS "provinceId", p.name AS "provinceName",
+            to_char(m.period, 'YYYY-MM') AS period, m.gross_amount AS gross, m.share_amount AS share, m.net_amount AS net
+       FROM regions r
+       LEFT JOIN regions p ON p.id = r.parent_id
+       LEFT JOIN ${monthlyRevenueSql(params, filter, ranges)} m ON m.region_id = r.id
+      WHERE ${regionConditionSql(params, filter)}
+      ORDER BY r.name, r.code_bps, m.period`,
+    params.values,
+  );
+  const series = new Map<string, RegionSeries>();
+  for (const { period, gross, share, net, ...region } of rows) {
+    const entry = series.get(region.regionId) ?? { ...region, months: new Map() };
+    if (period) entry.months.set(period, { gross, share, net });
+    series.set(region.regionId, entry);
+  }
+  return [...series.values()];
 }
 
 export interface RegionMetrics {

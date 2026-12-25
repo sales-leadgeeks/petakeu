@@ -3,6 +3,7 @@ import { parse as parseConnectionString } from 'pg-connection-string';
 import { envFlag } from './env-flag';
 import { mailConfig } from './mail';
 import { loadOidcConfig } from './oidc';
+import { anomalyConfig } from './anomaly';
 import { auditRetentionDays } from './audit-retention';
 import { pdfBrowser } from './pdf-browser';
 import { rateLimitFactor } from './rate-limit-factor';
@@ -81,6 +82,7 @@ export function assertProductionConfig(env: EnvConfig): void {
   mailConfig();
   recipientDomains();
   pdfBrowser();
+  anomalyConfig();
   if (env.nodeEnv !== 'production') return;
   if (!env.storageAccessKey || !env.storageSecretKey) throw new Error('STORAGE_ACCESS_KEY and STORAGE_SECRET_KEY must be set in production');
   if (KNOWN_PASSWORDS.has(env.storageSecretKey)) throw new Error('STORAGE_SECRET_KEY is a well-known password. Choose another one');

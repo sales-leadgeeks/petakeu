@@ -96,13 +96,14 @@ describe('saved views', () => {
     await share('map', 'b Kudus', { region: 'Kabupaten Kudus' });
     await share('map', 'c Surabaya', { region: 'Kota Surabaya' });
     await share('map', 'd nama lama', { region: 'Kabupaten Entah' });
+    await share('map', 'd2 Jateng dibuka', { parent: jateng, view: 'tabel', cmp: 'mom' });
     await share('analytics', 'e tanpa provinsi', { prov: '' });
     await share('analytics', 'f Jateng', { prov: jateng });
     await share('analytics', 'g Jateng dan Surabaya', { prov: `${jateng},${surabaya}` });
 
     expect(await names(ofKudus)).toEqual(['a tanpa wilayah', 'b Kudus', 'e tanpa provinsi']);
-    expect(await names(ofJateng)).toEqual(['a tanpa wilayah', 'b Kudus', 'e tanpa provinsi', 'f Jateng']);
-    expect(await names(admin)).toHaveLength(7);
+    expect(await names(ofJateng)).toEqual(['a tanpa wilayah', 'b Kudus', 'd2 Jateng dibuka', 'e tanpa provinsi', 'f Jateng']);
+    expect(await names(admin)).toHaveLength(8);
     const hidden = (await api<{ data: SavedView[] }>(admin, 'GET')).body.data.find((view) => view.name === 'c Surabaya')!;
     expect((await api(ofKudus, 'DELETE', `/${hidden.id}`)).status).toBe(404);
   });

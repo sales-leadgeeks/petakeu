@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { COMPARISON_MODES } from '../types/comparison';
 import { SAVED_VIEW_PAGES, SAVED_VIEW_VISIBILITIES, type SavedViewPage, type SavedViewParams } from '../types/saved-view';
 import { AppError } from '../utils/app-error';
 
@@ -22,6 +23,10 @@ export const mapViewParamsSchema = z
     period: periodParam.optional(),
     region: z.string().trim().min(1).max(200).optional(),
     jenis: jenisParam.optional(),
+    level: z.enum(['1', '2']).optional(),
+    parent: z.uuid().optional(),
+    view: z.enum(['peta', 'tabel']).optional(),
+    cmp: z.enum(COMPARISON_MODES).optional(),
   })
   .strict();
 
@@ -39,6 +44,7 @@ export const analyticsViewParamsSchema = z
     rank: z.enum(['total', 'monthly_average', 'target_achievement', 'growth', 'surplus', 'deficit']).optional(),
     basis: z.enum(['gross', 'share', 'net']).optional(),
     jenis: jenisParam.optional(),
+    cmp: z.enum(COMPARISON_MODES).optional(),
   })
   .strict();
 

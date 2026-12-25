@@ -26,13 +26,31 @@ import { geoController } from "../../controllers/geo-controller";
  *           type: string
  *           enum: ["1", "true"]
  *         description: Enable public mode (hides detailed values, shows only class labels)
- *       - name: scenario
+ *       - name: level
+ *         in: query
+ *         schema:
+ *           type: integer
+ *           enum: [1, 2]
+ *           default: 2
+ *         description: 1 for provinces (each the sum of its kabupaten/kota), 2 for kabupaten/kota
+ *       - name: parent
  *         in: query
  *         schema:
  *           type: string
- *           enum: [normal, spike, missing-geometry]
- *           default: "normal"
- *         description: Mock data scenario (development only)
+ *           format: uuid
+ *         description: Only the kabupaten/kota of this province
+ *       - name: cmp
+ *         in: query
+ *         schema:
+ *           type: string
+ *           enum: [yoy, mom, qoq]
+ *         description: Add the change against the same month a year earlier, the month before, or the same part of the quarter before. Not in public mode.
+ *       - name: geometry
+ *         in: query
+ *         schema:
+ *           type: string
+ *           enum: ["0"]
+ *         description: Leave out the boundaries; get them once from /geo/boundaries
  *     responses:
  *       '200':
  *         description: Successful response
@@ -79,4 +97,5 @@ import { geoController } from "../../controllers/geo-controller";
 export const geoRouter = Router();
 
 geoRouter.get("/choropleth", allowVisitors, geoController.getChoropleth);
+geoRouter.get("/boundaries", allowVisitors, geoController.getBoundaries);
 geoRouter.get("/periods", allowVisitors, geoController.getPeriods);

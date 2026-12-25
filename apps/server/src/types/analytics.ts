@@ -1,3 +1,5 @@
+import type { Anomaly } from './anomaly';
+import type { Comparison, ComparisonMode, ComparisonWindows } from './comparison';
 import type { AmountBasis, RankingCriterion } from './revenue';
 
 export type { AmountBasis, RankingCriterion } from './revenue';
@@ -10,6 +12,8 @@ export interface AnalyticsOverviewParams {
   /** Empty means every type. */
   revenueTypes: string[];
   amountBasis: AmountBasis;
+  /** Year on year unless asked otherwise. */
+  comparison?: ComparisonMode;
   rankingCriterion: RankingCriterion;
   /** Set by the server for visitors who may only see published data. */
   publishedOnly?: boolean;
@@ -83,15 +87,11 @@ export interface AnalyticsRankedRegion extends AnalyticsRegionMetric {
   rankingValue: number;
 }
 
-export interface AnalyticsOutlierRegion {
+export interface AnalyticsAnomaly extends Anomaly {
   regionId: string;
   regionName: string;
   provinceId?: string;
   provinceName?: string;
-  actual: number;
-  previousActual: number;
-  growthPercentage: number;
-  direction: 'up' | 'down' | 'flat';
 }
 
 export interface AnalyticsProvinceComparison {
@@ -252,23 +252,10 @@ export interface AnalyticsYearToDate {
   achievementPercentage: number | null;
 }
 
-export interface AnalyticsYoYRegion {
-  regionId: string;
-  regionName: string;
-  provinceId?: string;
-  provinceName?: string;
-  actual: number | null;
-  previousActual: number | null;
-  growthPercentage: number | null;
-}
-
-export interface AnalyticsYoYComparison {
-  period: string;
-  comparisonPeriod: string;
-  currentTotal: number | null;
-  previousTotal: number | null;
-  growthPercentage: number | null;
-  regions: AnalyticsYoYRegion[];
+export interface AnalyticsComparison extends ComparisonWindows {
+  mode: ComparisonMode;
+  total: Comparison;
+  regions: Array<Comparison & { regionId: string; regionName: string; provinceId?: string; provinceName?: string }>;
 }
 
 export interface AnalyticsOverviewKpis {
@@ -285,7 +272,6 @@ export interface AnalyticsOverviewKpis {
   reportingSubmitted: number;
   /** Reporting regencies/cities whose data is confirmed but not published yet. */
   unpublishedRegencies: number;
-  outlierRegions: AnalyticsOutlierRegion[];
 }
 
 export interface AnalyticsOverview {
@@ -297,6 +283,8 @@ export interface AnalyticsOverview {
   bottomRegions: AnalyticsRankedRegion[];
   targetVsActual: AnalyticsTargetVsActual;
   crossProvinceComparison: AnalyticsProvinceComparison[];
-  yoyComparison: AnalyticsYoYComparison;
+  comparison: AnalyticsComparison;
+  /** Amounts of the period that are far from usual, the furthest first. */
+  anomalies: AnalyticsAnomaly[];
   reportingMatrix: ReportingMatrix;
 }

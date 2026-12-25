@@ -34,6 +34,7 @@ const VISIBLE = `(
   v.user_sub = $1
   OR (v.visibility = 'team' AND ($2::text[] IS NULL OR (
     string_to_array(NULLIF(v.params->>'prov', ''), ',') <@ $2::text[] IS NOT FALSE
+    AND (v.params->>'parent' IS NULL OR v.params->>'parent' = ANY($2::text[]))
     AND (v.params->>'region' IS NULL OR (SELECT bool_and(r.id::text = ANY($2::text[])) FROM regions r WHERE r.name = v.params->>'region'))
   )))
 )`;
