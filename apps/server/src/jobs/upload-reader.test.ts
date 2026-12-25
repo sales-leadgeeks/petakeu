@@ -32,13 +32,19 @@ describe('reading uploads beside everything else', { timeout: 60_000 }, () => {
     expect(await readUpload(csv('wilayah;periode;nominal\nKudus;2026-01;100'))).toHaveLength(1);
   });
 
-  it('gives up on a file that takes too long, and goes on', async () => {
-    const slow = `wilayah;periode;nominal\n${'Kudus;2026-01;100\n'.repeat(30_000)}`;
+  const slow = `wilayah;periode;nominal\n${'Kudus;2026-01;100\n'.repeat(30_000)}`;
+
+  it('lets everything else go on while it reads', async () => {
     let ticks = 0;
     const clock = setInterval(() => { ticks += 1; }, 5);
+    const rows = await readUpload(csv(slow)).finally(() => clearInterval(clock));
+    expect(rows).toHaveLength(30_000);
+    // In this process it would be one or two: before the work, and after it.
+    expect(ticks).toBeGreaterThan(5);
+  });
+
+  it('gives up on a file that takes too long, and goes on', async () => {
     await expect(readUpload(csv(slow), { timeoutMs: 20 })).rejects.toThrow(TOO_HARD);
-    clearInterval(clock);
-    expect(ticks).toBeGreaterThan(1);
     expect(await readUpload(csv('wilayah;periode;nominal\nKudus;2026-01;100'))).toHaveLength(1);
   });
 
