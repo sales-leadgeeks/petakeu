@@ -1,0 +1,128 @@
+#!/bin/sh
+# Brings the production stack in this directory, a clone of the repository, to
+# another version:
+#
+#   scripts/deploy.sh v1.3.0           pulls the images of that version
+#   scripts/deploy.sh --build v1.3.0   builds them here instead
+#   scripts/deploy.sh --rollback       back to the version before
+#
+# It backs up first. When the new version does not become healthy, the version
+# before is started again by itself. --no-backup and --no-pull skip these steps.
+set -eu
+
+# Read as a whole before anything runs: the checkout below replaces this file.
+main() {
+  cd "$(dirname "$0")/.."
+  settings=${ENV_FILE:-.env}
+  state=${DEPLOY_STATE_DIR:-.deploy}
+  target=
+  images=pull
+  save=1
+  for argument in "$@"; do
+    case "$argument" in
+      --build) images=build ;;
+      --no-pull) images=none ;;
+      --no-backup) save=0 ;;
+      --rollback) target=$(cat "$state/previous" 2> /dev/null) || fail "There is no version before this one" ;;
+      -*) usage ;;
+      *) target=$argument ;;
+    esac
+  done
+  [ -n "$target" ] || usage
+  [ -e "$settings" ] || fail "$settings is missing. Run scripts/setup-production.sh first"
+  git diff --quiet HEAD || fail "Files of this clone were changed. Settings belong in $settings"
+
+  mkdir -p "$state"
+  exec 9> "$state/lock"
+  flock -n 9 || fail "Another deployment is running"
+
+  current=$(cat "$state/current" 2> /dev/null || true)
+  if ! git rev-parse --quiet --verify "$target^{commit}" > /dev/null; then git fetch --quiet --tags origin; fi
+  git rev-parse --quiet --verify "$target^{commit}" > /dev/null || fail "There is no version $target"
+  start_commit=$(git rev-parse HEAD)
+
+  say "From ${current:-nothing} to $target"
+  use "$target" "$target"
+  # Nothing that runs has changed yet.
+  if ! prepare_images; then
+    use "$start_commit" "$current"
+    fail "The images of $target are not available. Nothing was changed"
+  fi
+  if [ $save = 1 ] && [ -n "$(compose ps --quiet backup 2> /dev/null)" ]; then
+    say "Backing up"
+    if ! docker exec "$(compose ps --quiet backup)" petakeu-backup run; then
+      use "$start_commit" "$current"
+      fail "The backup failed. Nothing was changed. --no-backup goes on without one"
+    fi
+  fi
+
+  if start_and_check; then
+    if [ -n "$current" ] && [ "$current" != "$target" ]; then echo "$current" > "$state/previous"; fi
+    echo "$target" > "$state/current"
+    echo "$target" >> "$state/history"
+    remove_old_images
+    say "$target runs"
+    return 0
+  fi
+
+  compose logs --no-color --tail 40 migrate api worker web >&2 || true
+  if [ -z "$current" ]; then fail "$target did not become healthy, and there is no version before it"; fi
+  say "$target did not become healthy. Going back to $current"
+  use "$start_commit" "$current"
+  if start_and_check; then fail "Went back to $current. The log above shows what was wrong with $target"; fi
+  fail "$current does not become healthy either. See docs/runbooks/rollback.md"
+}
+
+say() { echo "[deploy] $*"; }
+fail() { echo "[deploy] $*" >&2; exit 1; }
+usage() { sed -n '2,11p' "$0" >&2; exit 2; }
+compose() { docker compose --env-file "$settings" --file docker-compose.prod.yml "$@"; }
+setting() { sed -n "s/^$1=//p" "$settings" | tail -1; }
+
+# use COMMIT VERSION: files of that commit, images of that version.
+use() {
+  git checkout --quiet --detach "$1"
+  others=$(grep -v '^PETAKEU_VERSION=' "$settings" || true)
+  printf '%s\nPETAKEU_VERSION=%s\n' "$others" "$2" > "$settings"
+}
+
+prepare_images() {
+  case "$images" in
+    pull) say "Pulling the images"; compose pull --quiet ;;
+    build) say "Building the images"; compose build --quiet && compose pull --quiet --ignore-buildable ;;
+    none) compose config --images | while read -r image; do docker image inspect "$image" > /dev/null 2>&1 || { say "$image is not here"; return 1; }; done ;;
+  esac
+}
+
+start_and_check() {
+  say "Starting"
+  compose up --detach --no-build --remove-orphans --wait --wait-timeout 300 || return 1
+  # Through the front door, with the certificate that visitors get.
+  site=${SITE_ADDRESS:-$(setting SITE_ADDRESS)}
+  case "$site" in
+    "" | :*) address="http://127.0.0.1:${HTTP_PORT:-80}/healthz"; route= ;;
+    *) https_port=${HTTPS_PORT:-443}; address="https://$site:$https_port/healthz"; route="--connect-to $site:$https_port:127.0.0.1:$https_port" ;;
+  esac
+  tries=30
+  while [ $tries -gt 0 ]; do
+    # shellcheck disable=SC2086
+    if curl --silent --show-error --max-time 10 $route "$address" 2>&1 | grep -q '"healthy"'; then return 0; fi
+    tries=$((tries - 1))
+    sleep 2
+  done
+  say "$address does not say that it is healthy"
+  return 1
+}
+
+# Those of this version and the one before stay, for a way back without a
+# network. Only images of versions that were deployed here are touched.
+remove_old_images() {
+  keep=" $(cat "$state/current") $(cat "$state/previous" 2> /dev/null || true) "
+  docker image ls --format '{{.Repository}} {{.Tag}}' | while read -r repository tag; do
+    case "$repository" in */petakeu-server | */petakeu-web | */petakeu-browser | */petakeu-backup | */petakeu-postgres) ;; *) continue ;; esac
+    case "$keep" in *" $tag "*) continue ;; esac
+    if grep -qxF "$tag" "$state/history"; then docker image rm "$repository:$tag" > /dev/null 2>&1 || true; fi
+  done
+}
+
+main "$@"

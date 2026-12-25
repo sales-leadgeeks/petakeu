@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+
+/**
+ * Deploys, breaks and rolls back the production stack with scripts/deploy.sh,
+ * from a clone of this repository with versions made up for the test. Needs the
+ * images `:local`, as `pnpm test:production` builds them.
+ */
+
+import assert from "node:assert/strict";
+import { cp, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { createEvidence, rootDir } from "./lib/isolated-stack.mjs";
+import { check, httpsGet, productionStack } from "./lib/production-stack.mjs";
+
+const IMAGES = ["server", "web", "browser", "backup", "postgres"].map((name) => `ghcr.io/sales-leadgeeks/petakeu-${name}`);
+const VERSIONS = ["v0.0.1-test", "v0.0.2-test", "v0.0.3-test", "v0.0.4-test"];
+const [first, second, broken, sick] = VERSIONS;
+
+const evidence = await createEvidence("deploy");
+const clone = path.join(evidence.dir, "clone");
+const stack = await productionStack(evidence, { root: clone, version: first });
+// The script itself writes the version into the settings; one in the environment would win over it.
+delete stack.env.PETAKEU_VERSION;
+delete stack.settings.PETAKEU_VERSION;
+stack.env.DEPLOY_STATE_DIR = path.join(evidence.dir, "state");
+
+const git = (...args) => evidence.run("git", ["-C", clone, "-c", "user.name=test", "-c", "user.email=test@localhost", ...args], { capture: true }).then(({ stdout }) => stdout.trim());
+const deploy = (logFile, ...args) => stack.script("deploy.sh", args, { logFile });
+const running = async () => {
+  const { stdout } = await stack.compose(["ps", "--format", "{{.Service}} {{.Image}}"], { capture: true });
+  return new Set(stdout.trim().split("\n").filter((line) => /petakeu-/.test(line)).map((line) => line.split(":").at(-1)));
+};
+const change = async (file, from, to) => {
+  const text = await readFile(path.join(clone, file), "utf8");
+  assert.ok(text.includes(from), `${file} has no ${from}`);
+  await writeFile(path.join(clone, file), text.replace(from, to));
+};
+
+let exitCode = 0;
+try {
+  await evidence.run("git", ["clone", "--quiet", "--shared", rootDir, clone], { logFile: "clone.log" });
+  // As they are now, committed or not.
+  for (const file of ["docker-compose.prod.yml", "scripts"]) await cp(path.join(rootDir, file), path.join(clone, file), { recursive: true });
+  await git("add", "--all");
+  await git("commit", "--quiet", "--allow-empty", "--message", "first");
+  await git("tag", first);
+  await writeFile(path.join(clone, "CHANGED"), "second");
+  await git("add", "--all");
+  await git("commit", "--quiet", "--message", "second");
+  await git("tag", second);
+  await change("docker-compose.prod.yml", "command: [node, dist/index.js, api]", 'command: [node, -e, "process.exit(3)"]');
+  await git("commit", "--quiet", "--all", "--message", "broken: ends at once");
+  await git("tag", broken);
+  await change("docker-compose.prod.yml", 'command: [node, -e, "process.exit(3)"]', "command: [node, dist/index.js, api]");
+  await change("docker-compose.prod.yml", "API_UPSTREAM: api:4000", "API_UPSTREAM: api:4999");
+  await git("commit", "--quiet", "--all", "--message", "sick: starts, but the web server cannot reach the API");
+  await git("tag", sick);
+  await git("checkout", "--quiet", "--detach", first);
+  for (const image of IMAGES) for (const version of VERSIONS) await evidence.run("docker", ["tag", `${image}:local`, `${image}:${version}`], { capture: true });
+
+  await stack.script("setup-production.sh", ["localhost"], { logFile: "setup.log" });
+  /** curl trusts the authority of the stack; before the first start there is none yet. */
+  const trust = async () => {
+    await stack.compose(["cp", "web:/data/caddy/pki/authorities/local/root.crt", path.join(evidence.dir, "root.crt")], { logFile: "cp.log" });
+    stack.env.CURL_CA_BUNDLE = path.join(evidence.dir, "root.crt");
+    return readFile(stack.env.CURL_CA_BUNDLE);
+  };
+
+  await check("a first version is started and noticed as not healthy while its certificate is not trusted", async () => {
+    await assert.rejects(deploy("first-untrusted.log", "--no-pull", first), /did not become healthy, and there is no version before it/);
+  });
+  const ca = await trust();
+  await check("the first version is deployed", async () => {
+    await deploy("first.log", "--no-pull", first);
+    assert.deepEqual([...(await running())], [first]);
+  });
+  await stack.sql("INSERT INTO users(email, name, role) VALUES ('tetap@contoh.go.id', 'Tetap Ada', 'viewer')");
+  const stillThere = async () => assert.equal(await stack.sql("SELECT COUNT(*) FROM users WHERE email = 'tetap@contoh.go.id'"), "1");
+
+  await check("the next version is deployed after a backup", async () => {
+    const backups = Number(await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE ok"));
+    await deploy("second.log", "--no-pull", second);
+    assert.deepEqual([...(await running())], [second]);
+    assert.equal(await git("rev-parse", "HEAD"), await git("rev-parse", `${second}^{commit}`));
+    assert.ok(Number(await stack.sql("SELECT COUNT(*) FROM backup_runs WHERE ok")) > backups);
+    await stillThere();
+  });
+
+  for (const [name, version] of [["ends at once", broken], ["cannot be reached", sick]]) {
+    await check(`a version that ${name} is replaced by the one before`, async () => {
+      await assert.rejects(deploy(`${version}.log`, "--no-pull", version), new RegExp(`Went back to ${second}`));
+      assert.deepEqual([...(await running())], [second]);
+      assert.equal(await git("rev-parse", "HEAD"), await git("rev-parse", `${second}^{commit}`));
+      assert.equal((await httpsGet(`${stack.origin}/healthz`, ca)).status, 200);
+      await stillThere();
+    });
+  }
+
+  await check("a version without images, or an unknown one, changes nothing", async () => {
+    const before = (await stack.compose(["ps", "--quiet"], { capture: true })).stdout;
+    await assert.rejects(deploy("unknown.log", "--no-pull", "v9.9.9"), /There is no version v9\.9\.9|exited with/);
+    await git("tag", "v0.0.5-test");
+    await assert.rejects(deploy("no-images.log", "v0.0.5-test"), /Nothing was changed/);
+    assert.equal((await stack.compose(["ps", "--quiet"], { capture: true })).stdout, before);
+    assert.match(await readFile(stack.env.ENV_FILE, "utf8"), new RegExp(`PETAKEU_VERSION=${second}\n$`));
+  });
+
+  await check("rolling back by hand returns to the version before", async () => {
+    await deploy("rollback.log", "--no-pull", "--rollback");
+    assert.deepEqual([...(await running())], [first]);
+    await stillThere();
+  });
+  console.log(`Deploying and rolling back work; evidence: ${evidence.dir}`);
+} catch (error) {
+  exitCode = 1;
+  console.error(error instanceof Error ? error.stack : String(error));
+  console.error(`Evidence: ${evidence.dir}`);
+} finally {
+  await stack.remove().catch((error) => {
+    exitCode = 1;
+    console.error(`Unable to remove the stack: ${error.message}`);
+  });
+  for (const image of IMAGES) for (const version of VERSIONS) await evidence.run("docker", ["image", "rm", `${image}:${version}`], { capture: true }).catch(() => undefined);
+}
+
+process.exitCode = exitCode;

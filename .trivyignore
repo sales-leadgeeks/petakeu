@@ -1,0 +1,4 @@
+# Known holes that do not concern Petakeu. One per line, with the reason above it:
+#
+#   # why it cannot be used here, and until when this holds
+#   CVE-2026-12345 exp:2027-03-31

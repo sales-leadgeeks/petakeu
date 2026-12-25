@@ -1,3 +1,11 @@
+# Caddy from docker/tools instead of its own image: with a current Go, and nothing else in the container.
+FROM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS tools
+WORKDIR /src
+COPY docker/tools/go.mod docker/tools/go.sum ./
+RUN go mod download
+COPY docker/tools ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/ github.com/caddyserver/caddy/v2/cmd/caddy ./healthcheck
+
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS builder
 WORKDIR /app
 RUN corepack enable pnpm
@@ -25,9 +33,13 @@ COPY apps/web ./apps/web
 # The service worker with example data is for development only.
 RUN pnpm --filter @petakeu/web build && rm -f apps/web/dist/mockServiceWorker.js
 
-FROM caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runner
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS runner
+COPY --from=tools /out/ /usr/local/bin/
 COPY --from=builder /app/apps/web/dist /srv
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
+# Certificates go to /data.
+ENV XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config
 USER 1000:1000
 EXPOSE 80 443
-HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/print/"]
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD ["healthcheck", "http://127.0.0.1:8081/print/"]
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

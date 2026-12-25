@@ -34,13 +34,14 @@ export async function runMigrations(): Promise<void> {
       )
     `);
 
+    let known = 0;
     for (const file of await getMigrationFiles()) {
       const { rows } = await client.query(
         'SELECT name FROM _migrations WHERE name = $1',
         [file]
       );
       if (rows.length > 0) {
-        console.log(`[migrate] Skipping already-applied: ${file}`);
+        known += 1;
         continue;
       }
 
@@ -59,6 +60,7 @@ export async function runMigrations(): Promise<void> {
         throw new Error(`Migration failed for ${file}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
+    console.log(`[migrate] The database is up to date; ${known} migrations were there already`);
   } finally {
     client.off('notice', onNotice);
     // A connection that broke has given up its lock already.

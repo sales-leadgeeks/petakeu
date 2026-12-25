@@ -1,0 +1,72 @@
+name: Deploy
+
+# Brings a server to a version over SSH, with scripts/deploy.sh: backup, start,
+# health check, and back to the version before if that fails. Until the secrets
+# below exist for the chosen environment, it says so and does nothing.
+#
+#   DEPLOY_HOST          name or address of the server
+#   DEPLOY_USER          account that may use Docker and owns the clone
+#   DEPLOY_PATH          the clone of this repository there, such as /opt/petakeu
+#   DEPLOY_SSH_KEY       private key of that account
+#   DEPLOY_KNOWN_HOSTS   line of `ssh-keyscan HOST`, checked by you
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Where"
+        required: true
+        type: choice
+        options: [staging, production]
+      version:
+        description: "Released version, such as v1.3.0, or `rollback` for the one before"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+
+jobs:
+  deploy:
+    name: ${{ inputs.version }} to ${{ inputs.environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: ${{ inputs.environment }}
+    env:
+      VERSION: ${{ inputs.version }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - name: Look for the secrets
+        id: secrets
+        run: |
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_PATH DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Not deployed. These secrets are missing for this environment:$missing"
+          else
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy
+        if: steps.secrets.outputs.ready == '1'
+        run: |
+          case "$VERSION" in
+            rollback) argument=--rollback ;;
+            v[0-9]*) argument=$VERSION ;;
+            *) echo "::error::Not a version: $VERSION"; exit 1 ;;
+          esac
+          case "$argument$DEPLOY_PATH" in *[!a-zA-Z0-9._/-]*) echo "::error::Version or path has characters that do not belong there"; exit 1 ;; esac
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH' && scripts/deploy.sh $argument"
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/deploy

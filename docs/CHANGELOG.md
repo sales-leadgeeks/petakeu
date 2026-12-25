@@ -23,6 +23,7 @@
 - **Bantuan** (`/bantuan`): guides in Indonesian for viewers, operators and administrators, a list of terms, explanations beside the figures, and three first steps for each role. The guides are in [`apps/web/src/help`](../apps/web/src/help).
 - **Installable app** that opens without a connection and shows the last figures seen, with their date. They are removed on signing out. See [ADR-016](adr/016-reading-without-a-connection.md).
 - **Integrasi** (`/admin/integrations`): keys with which other systems read published figures, and signed calls to them when new figures are published. See [Integration API](integration-api.md).
+- **Production stack** in `docker-compose.prod.yml` with HTTPS, separate processes for requests and work, private networks, secrets in files, and nightly encrypted backups. `scripts/deploy.sh` brings a server to a version and back. See the [deployment guide](deployment-guide.md).
 - **Upload review**: leave rows out, choose the type, remember corrected names, approve repeated warnings once.
 
 ### Security
@@ -30,6 +31,7 @@
 - Requests are limited per visitor and account, uploaded workbooks are checked for what they unpack to, `/metrics` needs a token, and the public health answers no longer describe the server. See [Security](security.md).
 - The web container is now Caddy. It serves the app and passes `/api` on, obtains certificates itself, and sends a content policy without inline scripts. Fonts come from the app itself.
 - Nobody can change or remove entries of the audit trail and of the approval and lock history, not even with direct access as the application. `AUDIT_RETENTION_DAYS` removes old ones.
+- **Before upgrading:** `docker-compose.prod.yml` reads passwords from `secrets/` instead of variables. Run `scripts/setup-production.sh`, then put the present ones into the new files. The services `minio` and `api` with everything in it are now `storage`, `api`, `worker` and `migrate`.
 - **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Point the site at the web container only: the API port is no longer published. With a load balancer in front, name it in `TRUSTED_PROXIES`.
 
 ### Changed

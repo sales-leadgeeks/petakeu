@@ -1,6 +1,8 @@
 # Environment Variables Reference
 
-Complete reference for all environment variables in the Petakeu monorepo.
+Complete reference for all environment variables in the Petakeu monorepo. In production they go to `.env` next to `docker-compose.prod.yml`, and passwords to `secrets/`: see the [deployment guide](deployment-guide.md).
+
+Each secret can also come from a file: `AUTH_SECRET_FILE=/run/secrets/auth_secret` stands for `AUTH_SECRET`. This works for `AUTH_SECRET`, `AUTH_SECRET_PREVIOUS`, `DATABASE_URL`, `DATABASE_PASSWORD`, `REDIS_URL`, `REDIS_CACHE_URL`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `SMTP_PASS`, `OIDC_CLIENT_SECRET` and `METRICS_TOKEN`. An empty file means not set.
 
 ---
 
@@ -11,8 +13,10 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `PORT` | No | `4000` | HTTP port for the Express server |
 | `NODE_ENV` | No | `development` | Runtime environment (`development`, `production`, `test`) |
 | `DATABASE_URL` | **Yes** (prod) | `postgresql://petakeu:petakeu@localhost:5432/petakeu` | PostgreSQL connection string with PostGIS. Format: `postgresql://user:pass@host:port/db` |
+| `DATABASE_PASSWORD` | No | — | Password for `DATABASE_URL`, when it is not part of it |
 | `PGSSLMODE` | No | — | PostgreSQL SSL mode. Set to `require` for managed DBs (RDS, Cloud SQL) |
 | `REDIS_URL` | **Yes** (prod) | `redis://localhost:6379` | Redis connection string. Format: `redis://host:port` |
+| `REDIS_CACHE_URL` | No | `REDIS_URL` | Another Redis for cached figures and request limits. It may forget; the one for the queues must have `maxmemory-policy noeviction` |
 | `STORAGE_BUCKET` | **Yes** (prod) | `uploads` | MinIO/S3 bucket name for file uploads |
 | `STORAGE_REPORTS_BUCKET` | No | `reports` | MinIO/S3 bucket name for generated reports (PDF/Excel) |
 | `STORAGE_ENDPOINT` | **Yes** (prod) | `http://localhost:9000` | MinIO/S3 endpoint URL |
@@ -46,6 +50,7 @@ Complete reference for all environment variables in the Petakeu monorepo.
 | `REPORT_SCHEDULE_RECIPIENT_DOMAINS` | No | — | Domains that scheduled reports may be sent to, such as `jatengprov.go.id, *.go.id`. Unset: only to the owner of the schedule |
 | `WEBHOOK_PRIVATE_HOSTS` | No | — | Hosts inside the agency's network that webhooks may call, also over HTTP, such as `sipd.internal, 10.1.2.3`. Unset: only public addresses with HTTPS. See [Integration API](integration-api.md) |
 | `APP_PUBLIC_URL` | **Yes** (prod) | `http://localhost:5173` | Address of the web app, used in e-mailed links. With `https://` the session cookie is `Secure` |
+| `SHUTDOWN_TIMEOUT_SECONDS` | No | `80` | How long a process that is asked to stop may finish its work. Less than what Docker waits before it kills (`stop_grace_period`) |
 | `ALERTS_ENABLED` | No | `true` | `false` stops the search for new fiscal alerts and the daily summary |
 | `ALERTS_MIN_COVERAGE` | No | `0.8` | Minimum share (0-1) of regencies that must have reported for a period before alerts are evaluated. Below it the run is skipped and logged at warn. Lower it if provinces are uploaded one at a time. |
 
@@ -101,27 +106,15 @@ The following are set automatically in the development Docker Compose:
 
 ---
 
-## Production Checklist
+## Backups (`backup` in `docker-compose.prod.yml`)
 
-Before deploying to production, ensure all **required** variables are set:
-
-### Server (Required for Production)
-- [ ] `DATABASE_URL` - Production PostgreSQL with PostGIS
-- [ ] `REDIS_URL` - Production Redis
-- [ ] `STORAGE_BUCKET` - Production MinIO/S3 bucket
-- [ ] `STORAGE_ENDPOINT` - Production storage endpoint
-- [ ] `STORAGE_ACCESS_KEY` - Production access key
-- [ ] `STORAGE_SECRET_KEY` - Production secret key
-- [ ] `AUTH_SECRET` - Strong JWT secret (generate with `openssl rand -base64 32`)
-- [ ] `NODE_ENV=production`
-- [ ] `LOG_LEVEL=info` or `warn`
-- [ ] `APP_PUBLIC_URL` - Address of the web app, with `https://`
-- [ ] `TRUSTED_PROXIES` - Only with a load balancer or CDN in front of the supplied Compose file
-- [ ] `CORS_ORIGIN` - Only when more than one address serves the web app
-
-### Web (Required for Production)
-- [ ] `SITE_ADDRESS` - Host name, for HTTPS
-- [ ] `VITE_MAP_TILE_URL` and `CSP_IMG_SOURCES` - If using other map tiles
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `BACKUP_DIR` | `./backups` | Where backups go on the server |
+| `BACKUP_REPOSITORY` | that directory | Any other place that [restic](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html) knows, such as `s3:https://s3.example.com/petakeu` |
+| `BACKUP_ACCESS_KEY` / `BACKUP_SECRET_KEY` | — | For a repository in S3 storage |
+| `BACKUP_TIME`, `BACKUP_TIME_ZONE` | `02:30`, `Asia/Jakarta` | When |
+| `BACKUP_KEEP_DAILY`, `_WEEKLY`, `_MONTHLY` | `7`, `5`, `12` | How many are kept, besides everything of the last three days |
 
 ---
 

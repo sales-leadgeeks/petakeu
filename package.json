@@ -22,8 +22,10 @@
     "test:integration": "node scripts/run-isolated-integration.mjs",
     "benchmark": "tsx scripts/benchmark-perf.ts",
     "loadtest:choropleth": "node scripts/run-choropleth-load.mjs",
-    "test:scripts": "node --test scripts/r4-release-gate.test.mjs",
-    "test:fullstack": "node scripts/run-fullstack-e2e.mjs"
+    "test:fullstack": "node scripts/run-fullstack-e2e.mjs",
+    "test:processes": "node scripts/run-process-checks.mjs",
+    "test:production": "node scripts/run-production-e2e.mjs",
+    "test:deploy": "node scripts/run-deploy-checks.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

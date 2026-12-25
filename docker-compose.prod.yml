@@ -19,6 +19,17 @@ x-server-image: &server-image
     context: .
     dockerfile: apps/server/Dockerfile
     target: runner
+    labels: &labels
+      org.opencontainers.image.source: https://github.com/sales-leadgeeks/petakeu
+      org.opencontainers.image.version: ${PETAKEU_VERSION:-local}
+      org.opencontainers.image.revision: ${PETAKEU_REVISION:-}
+
+x-backup-image: &backup-image
+  image: ${PETAKEU_REGISTRY:-ghcr.io/sales-leadgeeks}/petakeu-backup:${PETAKEU_VERSION:-local}
+  build:
+    context: .
+    dockerfile: docker/backup/Dockerfile
+    labels: *labels
 
 x-server-environment: &server-environment
   NODE_ENV: production
@@ -88,6 +99,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      labels: *labels
       args:
         PETAKEU_RELEASE: ${PETAKEU_VERSION:-}
         VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
@@ -199,6 +211,7 @@ services:
       context: .
       dockerfile: apps/server/Dockerfile
       target: browser
+      labels: *labels
     init: true
     networks: [print]
     deploy:
@@ -209,8 +222,11 @@ services:
 
   postgres:
     <<: *service
-    image: postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5
-    user: postgres
+    image: ${PETAKEU_REGISTRY:-ghcr.io/sales-leadgeeks}/petakeu-postgres:${PETAKEU_VERSION:-local}
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
+      labels: *labels
     environment:
       POSTGRES_DB: petakeu
       POSTGRES_USER: petakeu
@@ -221,8 +237,6 @@ services:
     tmpfs: [/tmp, /var/run/postgresql]
     # Docker's 64 MB are too little for queries that run in parallel.
     shm_size: 256m
-    # Stops at once instead of waiting for connections to end.
-    stop_signal: SIGINT
     stop_grace_period: 60s
     healthcheck:
       # Over the network: the server that sets up a new volume answers on its socket only, and then stops.
@@ -298,6 +312,60 @@ services:
         limits:
           memory: 1G
 
+  # Every night database and files, encrypted, to BACKUP_DIR or any other place that restic knows.
+  backup:
+    <<: [*service, *backup-image]
+    environment: &backup-environment
+      TZ: ${BACKUP_TIME_ZONE:-Asia/Jakarta}
+      BACKUP_TIME: ${BACKUP_TIME:-02:30}
+      BACKUP_REPOSITORY: ${BACKUP_REPOSITORY:-/backups}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-5}
+      BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-12}
+      # For a repository in object storage somewhere else.
+      AWS_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_SECRET_KEY:-}
+    secrets: &backup-secrets [postgres_password, auth_secret, backup_password]
+    volumes:
+      - backup-work:/work
+      - ${BACKUP_DIR:-./backups}:/backups
+      - storage-data:/storage:ro
+    healthcheck:
+      # The last good one is at most 26 hours old.
+      test: ["CMD-SHELL", "find /work/last-success -mmin -1560 | grep -q ."]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 10m
+      start_interval: 2s
+    init: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Out only for a repository somewhere else.
+    networks: [edge, data]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # Started by scripts/restore.sh only.
+  restore:
+    <<: [*service, *backup-image]
+    profiles: [restore]
+    restart: "no"
+    environment: *backup-environment
+    secrets: *backup-secrets
+    volumes:
+      - backup-work:/work
+      - ${BACKUP_DIR:-./backups}:/backups
+      - storage-data:/storage
+    networks: [edge, data]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
   # New volumes belong to root. This gives them to the users above, and ends.
   volumes:
     <<: *service
@@ -305,11 +373,13 @@ services:
     restart: "no"
     user: root
     cap_add: [CHOWN, DAC_READ_SEARCH]
-    entrypoint: [chown, -R, "1000:1000", /storage, /caddy]
+    entrypoint: [chown, -R, "1000:1000", /storage, /caddy, /work, /backups]
     network_mode: none
     volumes:
       - storage-data:/storage
       - caddy-data:/caddy
+      - backup-work:/work
+      - ${BACKUP_DIR:-./backups}:/backups
     deploy:
       resources:
         limits:
@@ -324,12 +394,14 @@ secrets:
   oidc_client_secret: { file: "${SECRETS_DIR:-./secrets}/oidc_client_secret" }
   smtp_password: { file: "${SECRETS_DIR:-./secrets}/smtp_password" }
   metrics_token: { file: "${SECRETS_DIR:-./secrets}/metrics_token" }
+  backup_password: { file: "${SECRETS_DIR:-./secrets}/backup_password" }
 
 volumes:
   postgres-data:
   redis-data:
   storage-data:
   caddy-data:
+  backup-work:
 
 networks:
   # The outside: visitors come in, mail, single sign-on and webhooks go out.

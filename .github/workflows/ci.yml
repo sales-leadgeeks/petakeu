@@ -33,7 +33,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm test:scripts
+      - name: Check the shell scripts and the production settings
+        run: |
+          shellcheck scripts/*.sh docker/backup/*.sh
+          APP_PUBLIC_URL=https://petakeu.invalid docker compose --file docker-compose.prod.yml config --quiet
       - run: pnpm build
       - name: Upload build output
         if: matrix.node-version == '24.x'
@@ -143,9 +146,11 @@ jobs:
         run: pnpm --filter @petakeu/web exec playwright install --with-deps chromium
       - name: Build docker-compose.prod.yml, start it from nothing and use it
         run: pnpm test:production
-      - name: Remove the secrets of the test from the evidence
+      - name: Deploy, break and roll back with scripts/deploy.sh
+        run: pnpm test:deploy
+      - name: Remove the secrets and backups of the test from the evidence
         if: always()
-        run: rm -rf .r4-evidence/production-*/secrets
+        run: sudo rm -rf '.r4-evidence/'{production,deploy}-*/{secrets,backups,clone}
       - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v7

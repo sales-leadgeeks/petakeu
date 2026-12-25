@@ -1,0 +1,56 @@
+name: Release
+
+# Builds, scans and publishes the images of a version. Then deploy it with the
+# workflow "Deploy" or with scripts/deploy.sh on the server.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag to release, such as v1.3.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+
+jobs:
+  images:
+    name: Build, scan and publish the images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.version || github.ref_name }}
+      - name: Only a commit that passed every check may become a version
+        run: |
+          commit=$(git rev-parse HEAD)
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&status=success" --jq .total_count)
+          if [ "$passed" = 0 ]; then
+            echo "::error::CI has not passed for $commit"
+            exit 1
+          fi
+      - name: Sign in to the registry
+        run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build, scan and push
+        run: PETAKEU_REGISTRY="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" scripts/release-images.sh --push "$VERSION"
+      - name: Publish the version with its images and what they contain
+        run: |
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            gh release upload "$VERSION" release/* --clobber
+          else
+            gh release create "$VERSION" release/* --verify-tag --generate-notes
+          fi

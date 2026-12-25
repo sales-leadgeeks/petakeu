@@ -10,46 +10,15 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import https from "node:https";
+import { readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { createEvidence, rootDir } from "./lib/isolated-stack.mjs";
-import { freePort } from "./lib/processes.mjs";
+import { createEvidence } from "./lib/isolated-stack.mjs";
+import { check, httpsGet as get, productionStack } from "./lib/production-stack.mjs";
 
 const evidence = await createEvidence("production");
-const [httpPort, httpsPort] = [await freePort(), await freePort()];
-const origin = `https://localhost:${httpsPort}`;
-const project = `petakeu-prod-${evidence.runId}`;
-const envFile = path.join(evidence.dir, "production.env");
-const env = {
-  ...process.env,
-  SECRETS_DIR: path.join(evidence.dir, "secrets"),
-  ENV_FILE: envFile,
-  HTTP_PORT: String(httpPort),
-  HTTPS_PORT: String(httpsPort),
-  APP_PUBLIC_URL: origin,
-  PETAKEU_VERSION: "local"
-};
-const composeArgs = ["compose", "--project-name", project, "--env-file", envFile, "--file", path.join(rootDir, "docker-compose.prod.yml")];
-const compose = (args, options = {}) => evidence.run("docker", [...composeArgs, ...args], { env, ...options });
-
-async function check(name, run) {
-  const start = Date.now();
-  await run();
-  console.log(`  ✓ ${name} (${((Date.now() - start) / 1000).toFixed(1)}s)`);
-}
-
-/** Checks the certificate against the authority that the stack made for itself. */
-function get(url, ca) {
-  return new Promise((resolve, reject) => {
-    https.get(url, { ca }, (response) => {
-      let body = "";
-      response.on("data", (part) => { body += part; });
-      response.on("end", () => resolve({ status: response.statusCode, headers: response.headers, body }));
-    }).on("error", reject);
-  });
-}
+const stack = await productionStack(evidence);
+const { origin, env, compose, up, script } = stack;
 
 async function inspect() {
   const { stdout } = await compose(["ps", "--all", "--quiet"], { capture: true });
@@ -59,11 +28,11 @@ async function inspect() {
 
 let exitCode = 0;
 try {
-  await evidence.run("scripts/setup-production.sh", ["localhost"], { env, logFile: "setup.log" });
+  await script("setup-production.sh", ["localhost"], { logFile: "setup.log" });
   if (process.env.PETAKEU_SKIP_BUILD !== "1") {
     await check("the images are built", () => compose(["build"], { logFile: "build.log" }));
   }
-  await check("the stack starts from nothing", () => compose(["up", "--detach", "--wait", "--wait-timeout", "300", "--no-build"], { logFile: "up.log" }));
+  await check("the stack starts from nothing", () => up("up.log"));
 
   await compose(["cp", "web:/data/caddy/pki/authorities/local/root.crt", path.join(evidence.dir, "root.crt")], { logFile: "cp.log" });
   const ca = await readFile(path.join(evidence.dir, "root.crt"));
@@ -78,7 +47,7 @@ try {
 
   await check("only the web container is published, and none is privileged", async () => {
     const containers = await inspect();
-    const secrets = await Promise.all(["postgres_password", "storage_password", "auth_secret", "metrics_token"].map((name) => readFile(path.join(env.SECRETS_DIR, name), "utf8")));
+    const secrets = await Promise.all(["postgres_password", "storage_password", "auth_secret", "metrics_token", "backup_password"].map((name) => readFile(path.join(env.SECRETS_DIR, name), "utf8")));
     for (const { service, container } of containers) {
       const { HostConfig: host, Config: config } = container;
       const published = Object.values(container.NetworkSettings.Ports ?? {}).filter(Boolean);
@@ -108,18 +77,52 @@ try {
         ...process.env,
         PETAKEU_E2E_BASE_URL: origin,
         PETAKEU_E2E_EVIDENCE_DIR: evidence.dir,
-        PETAKEU_E2E_SERVER_COMMAND: JSON.stringify(["env", ...Object.entries({ SECRETS_DIR: env.SECRETS_DIR, APP_PUBLIC_URL: origin, HTTP_PORT: env.HTTP_PORT, HTTPS_PORT: env.HTTPS_PORT, PETAKEU_VERSION: "local" }).map(([name, value]) => `${name}=${value}`), "docker", ...composeArgs, "exec", "-T", "api", "node"])
+        PETAKEU_E2E_SERVER_COMMAND: JSON.stringify(stack.serverCommand)
       }
     }));
 
+  /** Rows, sums and stored files. */
+  const contents = async () => {
+    const rows = await stack.sql(`
+      SELECT 'payments', COUNT(*), SUM(gross_amount)::text FROM payments UNION ALL SELECT 'figures', COUNT(*), SUM(net_amount)::text FROM mv_payments_with_cut
+      UNION ALL SELECT 'targets', COUNT(*), SUM(target)::text FROM revenue_targets UNION ALL SELECT 'users', COUNT(*), md5(string_agg(email || password_hash, ',' ORDER BY id)) FROM users
+      UNION ALL SELECT 'reports', COUNT(*), md5(string_agg(file_key, ',' ORDER BY id)) FROM report_jobs UNION ALL SELECT 'audit', COUNT(*), '' FROM audit_logs WHERE event NOT LIKE 'auth.%'
+      ORDER BY 1`);
+    const { stdout: files } = await compose(["exec", "-T", "backup", "sh", "-c", "cd /storage && find uploads reports -type f | sort | xargs sha256sum"], { capture: true });
+    return { rows: rows.split("\n"), files: files.trim().split("\n") };
+  };
+  const before = await contents();
+  assert.ok(before.rows.length === 6 && before.files.length >= 4, JSON.stringify(before));
+
   await check("it comes back with its data after a full stop", async () => {
-    const count = async () => (await compose(["exec", "-T", "postgres", "psql", "-U", "petakeu", "-At", "-c", "SELECT (SELECT COUNT(*) FROM payments), (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM report_jobs)"], { capture: true })).stdout.trim();
-    const before = await count();
-    assert.match(before, /^[1-9]\d*\|[1-9]\d*\|[1-9]\d*$/);
     await compose(["down"], { logFile: "down.log" });
-    await compose(["up", "--detach", "--wait", "--wait-timeout", "300", "--no-build"], { logFile: "up-again.log" });
-    assert.equal(await count(), before);
+    await up("up-again.log");
+    assert.deepEqual(await contents(), before);
     assert.equal((await get(`${origin}/healthz`, ca)).status, 200);
+  });
+
+  await check("a backup is made, encrypted and recorded", async () => {
+    await compose(["exec", "-T", "backup", "petakeu-backup", "run"], { logFile: "backup.log" });
+    await compose(["exec", "-T", "backup", "petakeu-backup", "check"], { logFile: "backup-check.log" });
+    assert.equal(await stack.sql("SELECT bool_and(ok), COUNT(*) > 0 FROM backup_runs"), "t|t");
+    const { stdout: readable } = await evidence.run("sh", ["-c", `grep -rl -e "Kota Makassar" -e "operator@contoh.go.id" "${env.BACKUP_DIR}" | wc -l`], { capture: true });
+    assert.equal(readable.trim(), "0");
+  });
+
+  await check("an empty server with other secrets gets everything back from it", async () => {
+    await compose(["down", "--volumes"], { logFile: "down-volumes.log" });
+    const former = await readFile(path.join(env.SECRETS_DIR, "auth_secret"), "utf8");
+    for (const name of await readdir(env.SECRETS_DIR)) if (name !== "backup_password") await rm(path.join(env.SECRETS_DIR, name), { force: true });
+    await script("setup-production.sh", ["localhost"], { logFile: "setup-again.log" });
+    await up("up-empty.log");
+    assert.equal(await stack.sql("SELECT COUNT(*) FROM users"), "0");
+    await script("restore.sh", ["--yes", "--no-backup"], { logFile: "restore.log" });
+    assert.deepEqual(await contents(), before);
+    // The former database stays until somebody removes it.
+    assert.match(await stack.sql("SELECT string_agg(datname, ',') FROM pg_database"), /petakeu_before_\d{14}/);
+    assert.equal(await readFile(path.join(env.SECRETS_DIR, "auth_secret_previous"), "utf8"), former);
+    const health = await compose(["exec", "-T", "api", "node", "-e", "fetch('http://127.0.0.1:4000/healthz').then(async (r) => console.log(await r.text()))"], { capture: true });
+    assert.match(health.stdout, /"healthy"/);
   });
   console.log(`The production stack works; evidence: ${evidence.dir}`);
 } catch (error) {
@@ -127,8 +130,7 @@ try {
   console.error(error instanceof Error ? error.stack : String(error));
   console.error(`Evidence: ${evidence.dir}`);
 } finally {
-  await compose(["logs", "--no-color", "--timestamps"], { logFile: "compose.log" }).catch(() => undefined);
-  await compose(["down", "--volumes", "--remove-orphans"], { logFile: "compose-down.log" }).catch((error) => {
+  await stack.remove().catch((error) => {
     exitCode = 1;
     console.error(`Unable to remove the stack: ${error.message}`);
   });

@@ -24,7 +24,7 @@ WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /browser ./
-RUN node node_modules/playwright-core/cli.js install-deps chromium-headless-shell && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get --yes upgrade && node node_modules/playwright-core/cli.js install-deps chromium-headless-shell && rm -rf /var/lib/apt/lists/*
 COPY --from=chromium /out /ms-playwright
 USER nobody
 EXPOSE 3000
@@ -34,6 +34,8 @@ FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05
 WORKDIR /app
 ENV NODE_ENV=production
 
+# Package managers are for building; what is not there needs no fixes.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn*
 COPY --from=builder /runtime/package.json ./package.json
 COPY --from=builder /runtime/node_modules ./node_modules
 COPY --from=builder /app/apps/server/dist ./dist

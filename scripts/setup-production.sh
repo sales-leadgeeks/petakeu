@@ -35,6 +35,7 @@ secret postgres_password "$(random)"
 secret storage_password "$(random)"
 secret auth_secret "$(random)"
 secret metrics_token "$(random)"
+secret backup_password "$(random)"
 # Empty means not used.
 secret auth_secret_previous ""
 secret smtp_password ""
@@ -51,3 +52,7 @@ APP_PUBLIC_URL=https://$host
 EOF
   echo "made $settings"
 fi
+
+echo
+echo "Keep a copy of $dir/backup_password somewhere else, such as a password manager."
+echo "Without it nobody can read the backups, and with it nothing else is needed."
