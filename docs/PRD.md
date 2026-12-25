@@ -2,7 +2,7 @@
 
 **Project**: Petakeu — Regional Fiscal Revenue Monitoring Platform  
 **Target Domain**: Indonesian GovTech / Public Sector Fiscal Analytics  
-**Status**: Draft / Version 1.0  
+**Status**: Built. Where the product differs on purpose, see [section 9](#9-where-the-product-differs)  
 **Last Updated**: 2026-08-11  
 
 ---
@@ -343,3 +343,21 @@ gantt
 | **Phase 3** | **Enterprise Governance & Automation**| • Role-Based Access Control (RBAC) & Governance<br>• Multi-tier Approval & Formal Data Locking Workflows<br>• System-wide Change Audit Logging<br>• Scheduled Email Report Distribution<br>• Executive PDF Presentation Generator | Enterprise Production Release |
 
 ---
+
+## 9. Where the Product Differs
+
+What was asked for above is there, apart from these. Each was a choice, not an omission.
+
+| Asked for | Built | Because |
+| :--- | :--- | :--- |
+| Import of `.xls` (5.1) | Refused, with how to save it as `.xlsx`. CSV is read as well | Every library that reads the old format and is still maintained has known holes, or does not come from the package registry |
+| "Unknown province" and "unknown regency" are prompts to map a name (5.1) | People with the right to do so add the alias from the row, or choose the region | The same, but names that apply to everyone need an account that is not limited to regions |
+| A warning for every overwritten record (5.1) | Only where the figures change; equal ones are not written again | Files for a year contain eleven known months. Hundreds of warnings teach people to accept them unread |
+| A missing amount becomes a record with `NULL` (5.1) | A warning, no record, and "Belum lapor" everywhere | A row with nothing in it cannot be told from a region that was not in the file |
+| 15% as the share of the province | A rule with a version, by type, place and month; 15% where none is set | Shares differ by law and agreement ([ADR-012](adr/012-fiscal-rules-and-one-revenue-model.md)) |
+| `provinces`, `import_batches`, `import_errors` as tables (5.2, 6.4) | `regions` with levels, `uploads`, and `staged_upload_rows` with `upload_validation_findings` | They hold the same, see [Data model](data-model.md) |
+| The dashboard usable within 1 second (6.1) | Within 2.5 seconds on a slow mobile connection, and well under one in an office | See [Performance](performance.md) for what was measured, and how |
+| Tokens in requests (6.2) | Those, but each is checked against the session and the account | A changed role or a disabled account counts at once ([ADR-013](adr/013-own-accounts-and-sessions.md)) |
+
+Of what was out of scope at first (section 7), roles, approval, locked months, scheduled mails and report templates were built. Texts by a
+language model were not, see the [Roadmap](ROADMAP.md#decided-against).

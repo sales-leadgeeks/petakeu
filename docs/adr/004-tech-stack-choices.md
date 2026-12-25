@@ -1,7 +1,8 @@
 # ADR-004: Technology Stack Choices
 
 ## Status
-Accepted
+Accepted. The versions are those of October 2025; those of today are in the `package.json` files. Changed since: React 19, Express 5,
+Node.js 24, ExcelJS instead of `xlsx`, Silo (the maintained continuation of MinIO) for storage, and Caddy as the web server.
 
 ## Context
 Starting a new project requires selecting the core technology stack. Decisions should optimize for team productivity, long-term maintainability, ecosystem maturity, and alignment with organizational standards (Pemprov Jatim).

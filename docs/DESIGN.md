@@ -269,7 +269,7 @@ The Excel data import page handles dirty data cleaning, region alias mapping, an
 │ UPLOAD DATA SETORAN EXCEL                                                                    │
 ├──────────────────────────────────────────────────────────────────────────────────────────────┤
 │ ┌──────────────────────────────────────────────────────────────────────────────────────────┐ │
-│ │ 📁 Drag & drop file Excel (.xlsx / .xls) di sini, atau klik untuk memilih file           │ │
+│ │ 📁 Drag & drop file Excel (.xlsx / .csv) di sini, atau klik untuk memilih file           │ │
 │ │ Ukuran file maksimal: 20MB. Template resmi: template_setoran_petakeu_v2.xlsx             │ │
 │ └──────────────────────────────────────────────────────────────────────────────────────────┘ │
 │                                                                                              │

@@ -1,7 +1,8 @@
 # ADR-008: BullMQ for Background Job Processing
 
 ## Status
-Proposed
+Accepted. Uploads, reports and the evaluation of alerts have queues. Mails and webhook calls wait in tables of the database instead, written
+in the transaction of what they are about, and what runs by the clock is in `jobs/recurring.ts`: see [Architecture](../ARCHITECTURE.md#work-in-the-background).
 
 ## Context
 Petakeu has several long-running operations that should not block HTTP requests:

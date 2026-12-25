@@ -1,7 +1,8 @@
 # ADR-002: Quantile Classification for Choropleth Maps
 
 ## Status
-Accepted
+Accepted. People can choose natural breaks (Jenks) instead, a reported zero has a class of its own, and the colours are one green in
+equal steps ([Design](../DESIGN.md)). The classes are computed for what each person may see, in `geo-service.ts`.
 
 ## Context
 The Petakeu map dashboard visualizes regional payment data using choropleth maps. We needed a classification method to assign colors to regions based on their payment amounts. The classification must be:

@@ -1,7 +1,8 @@
 # ADR-001: Use MSW for Frontend Development
 
 ## Status
-Accepted
+Accepted. The backend exists since, so the mocks now serve browser tests and work on pages only. How they are used today, and what
+keeps them equal to the server: [Working with mocks](../MSW-DEVELOPMENT.md).
 
 ## Context
 The Petakeu frontend development started before the backend was ready. We needed a way to develop and test the frontend UI (map visualizations, admin dashboard, report generation) without waiting for the backend API implementation.

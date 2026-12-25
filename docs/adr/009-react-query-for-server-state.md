@@ -1,7 +1,7 @@
 # ADR-009: React Query for Server State Management
 
 ## Status
-Accepted
+Accepted. The last answers are kept on the device since [ADR-016](016-reading-without-a-connection.md).
 
 ## Context
 The Petakeu frontend needs to manage server state (API data) including:
