@@ -2,9 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { auditRetentionDays } from '../config/audit-retention';
 import { getPgPool } from '../db/postgres';
+import { createApp } from '../server';
 import { purgeAuditLogs } from '../services/audit-retention-service';
 import { logAudit } from '../services/audit-service';
-import { closeIntegrationClients, probeIntegrationInfrastructure, withoutAuditGuard } from '../test-utils/integration';
+import { closeIntegrationClients, closeServer, listenApp, probeIntegrationInfrastructure, removeTestAccounts, testAccount, withoutAuditGuard } from '../test-utils/integration';
+import { regionId } from '../test-utils/revenue-fixtures';
 
 import type { IntegrationGate } from '../test-utils/integration';
 
@@ -58,6 +60,26 @@ describe('audit trail in the database', () => {
     expect(rows[0].details).toEqual({ '\ufffdkey': 'nul \ufffd', half: '\ufffd', deep: [{ a: '\ufffd' }], when: '1970-01-01T00:00:00.000Z' });
     expect(rows[1].size).toBeLessThan(17_000);
     await withoutAuditGuard('DELETE FROM audit_logs WHERE event = $1', [marked]);
+  });
+
+  it('says which target a typed one replaces', async () => {
+    const [admin, region] = [await testAccount('admin'), await regionId('3319')];
+    const app = await listenApp(await createApp());
+    const set = async (target: number) => {
+      const answer = await fetch(`${app.baseUrl}/api/analytics/targets`, { method: 'POST', headers: { authorization: admin.header, 'content-type': 'application/json' }, body: JSON.stringify({ regionId: region, period: '2031-02', revenueType: 'pkb', target }) });
+      expect(answer.status).toBe(201);
+    };
+    try {
+      await run("DELETE FROM revenue_targets WHERE region_id = $1 AND period = '2031-02-01'", [region]);
+      await set(100);
+      await set(250);
+      const { rows } = await run("SELECT details->'before' AS before, details->'after' AS after FROM audit_logs WHERE event = 'target.set' AND user_id = $1 ORDER BY timestamp, id", [admin.id]);
+      expect(rows).toEqual([{ before: null, after: 100 }, { before: 100, after: 250 }]);
+    } finally {
+      await closeServer(app.server);
+      await run("DELETE FROM revenue_targets WHERE region_id = $1 AND period = '2031-02-01'", [region]);
+      await removeTestAccounts();
+    }
   });
 
   it('keeps entries of the last year even from the retention job', async () => {

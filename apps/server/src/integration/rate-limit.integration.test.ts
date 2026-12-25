@@ -140,7 +140,7 @@ describe('rate limits', () => {
     const before = await entries();
     const network = Math.floor(Math.random() * 250);
     let visitor = 0;
-    for (const [method, address] of [['POST', '/api/integration/x'], ['POST', '/api/integration/v1/x'], ['GET', '/api/integration/v1/openapi.json'], ['PUT', '/api/integration/v1/regions'], ['POST', '/api/nowhere'], ['POST', '/api/uploads']]) {
+    for (const [method, address] of [['POST', '/api/integration/x'], ['POST', '/api/integration/v1/x'], ['GET', '/api/integration/v1/openapi.json'], ['GET', '/api/Integration/V1/OpenAPI.json'], ['PUT', '/api/integration/v1/regions'], ['POST', '/api/nowhere'], ['POST', '/api/uploads']]) {
       visitor += 1;
       const headers = { authorization: 'Bearer petakeu_bukan-kunci', 'x-forwarded-for': `10.77.${network}.${visitor}` };
       const answers = await Promise.all(Array.from({ length: 6 }, (_, index) => fetch(`${server.baseUrl}${address}?${'a'.repeat(5000)}=${index}`, { method, headers }).then((response) => response.status)));

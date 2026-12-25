@@ -45,7 +45,7 @@ const byToken = (req: Request) => {
  * Another system: counted by its key, not with everyone else behind its address. Only where every request meets
  * `requireApiKey`, which has limits for keys that exist and for those that do not.
  */
-const sendsApiKey = (req: Request) => /^\/integration\/v1\/(?!openapi\.json)/.test(req.path) && /^Bearer petakeu_/i.test(req.headers.authorization ?? '');
+const sendsApiKey = (req: Request) => /^\/integration\/v1\/(?!openapi\.json)/i.test(req.path) && /^Bearer petakeu_/i.test(req.headers.authorization ?? '');
 /** Use after `requireAuth`. */
 export const byAccount = (req: Request) => req.user?.sub ?? byAddress(req);
 
@@ -107,5 +107,5 @@ export const mailLimit = rateLimit({ name: 'mail', limit: 20, windowSeconds: 60 
 export const clientErrorLimit = rateLimit({ name: 'client-error', limit: 20, windowSeconds: 10 * MINUTE, keyOf: byAddress });
 export const uploadLimit = rateLimit({ name: 'upload', limit: 30, windowSeconds: 10 * MINUTE, keyOf: byAccount });
 /** Files are kept, 10 MB each. */
-export const dailyUploadLimit = rateLimit({ name: 'upload-day', limit: 200, windowSeconds: 24 * 60 * MINUTE, keyOf: byAccount });
+export const dailyUploadLimit = rateLimit({ name: 'upload-day', limit: 500, windowSeconds: 24 * 60 * MINUTE, keyOf: byAccount });
 export const exportLimit = rateLimit({ name: 'export', limit: 30, windowSeconds: 10 * MINUTE, keyOf: byAccount });

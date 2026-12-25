@@ -684,7 +684,7 @@ export async function registerTarget(input: RevenueTargetInput, actor: ScopeActo
   const result = await pool.query<TargetRow & { former: string | null }>(
     `
       WITH former AS (
-        SELECT target FROM revenue_targets WHERE region_id = $1::uuid AND period = $2::date AND revenue_type = $5::text FOR UPDATE
+        SELECT target FROM revenue_targets WHERE region_id = $1::uuid AND period = $2::date AND revenue_type = $5::text
       ), upserted AS (
         INSERT INTO revenue_targets (region_id, period, target, created_by, updated_by, revenue_type)
         SELECT $1::uuid, $2::date, $3::numeric, $4::text, $4::text, $5::text
