@@ -8,6 +8,7 @@ const LoginPage = lazy(() => import("./pages/auth/LoginPage").then((m) => ({ def
 const SsoReturnPage = lazy(() => import("./pages/auth/SsoReturnPage").then((m) => ({ default: m.SsoReturnPage })));
 const ForgotPasswordPage = lazy(() => import("./pages/auth/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import("./pages/auth/ResetPasswordPage").then((m) => ({ default: m.ResetPasswordPage })));
+const PrintReportPage = lazy(() => import("./pages/PrintReportPage").then((m) => ({ default: m.PrintReportPage })));
 const AcceptInvitePage = lazy(() => import("./pages/auth/AcceptInvitePage").then((m) => ({ default: m.AcceptInvitePage })));
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/accept-invite" element={<AcceptInvitePage />} />
+        <Route path="/print/report" element={<PrintReportPage />} />
         {/* A new person starts with a new shell: no open dialog or draft of someone else. */}
         <Route path="*" element={<AppShell key={epoch} />} />
       </Routes>

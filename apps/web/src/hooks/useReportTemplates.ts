@@ -16,6 +16,11 @@ export function useReportTemplates(options: { enabled?: boolean } = {}) {
   });
 }
 
+/** Real figures of one month for the preview; they do not change while someone edits. */
+export function useReportPreviewData() {
+  return useQuery({ queryKey: ["report-preview-data"], queryFn: () => apiClient.getReportPreviewData(), staleTime: Infinity });
+}
+
 /** One template by id; disabled while `id` is empty. */
 export function useReportTemplate(id: string | null | undefined) {
   return useQuery({

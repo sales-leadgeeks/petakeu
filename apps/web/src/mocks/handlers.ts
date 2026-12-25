@@ -11,7 +11,7 @@ import { savedViewHandlers } from "./saved-view-handlers";
 import { actorOf, type MockActor } from "./identity";
 import { mockRegionRef, scopesStore } from "./scopes";
 import { userHandlers } from "./user-handlers";
-import { reportTemplateHandlers } from "./report-template-handlers";
+import { mockTemplateName, reportTemplateHandlers } from "./report-template-handlers";
 import {
   buildAnalyticsOverview,
   buildChoropleth,
@@ -179,6 +179,7 @@ interface ReportJobItem {
   regionIds: string[];
   scheduleId?: string;
   scheduleName?: string;
+  templateId?: string | null;
   periodFrom: string;
   periodTo: string;
   type: "pdf" | "excel";
@@ -922,6 +923,7 @@ function toReportJob(job: ReportJobItem) {
     regionIds: job.regionIds,
     scheduleId: job.scheduleId,
     scheduleName: job.scheduleName,
+    templateName: mockTemplateName(job.templateId) ?? undefined,
     format: job.type,
     reportType: job.reportType,
     revenueTypes: job.revenueTypes,
@@ -954,7 +956,7 @@ function addScheduledReport(_request: Request, schedule: ReportSchedule): string
   const period = getScenarioDataset("normal").defaultPeriod;
   return addReport({
     regionIds: schedule.regionIds, periodFrom: period, periodTo: period, type: schedule.format, reportType: schedule.reportType, revenueTypes: schedule.revenueTypes,
-    requestedBy: schedule.owner.id, scheduleId: schedule.id, scheduleName: schedule.name
+    requestedBy: schedule.owner.id, scheduleId: schedule.id, scheduleName: schedule.name, templateId: schedule.templateId
   }).id;
 }
 
@@ -967,6 +969,7 @@ const handlePostReportExport: ResponseResolver<RestRequest, RestContext> = async
     format?: string;
     reportType?: ReportType;
     revenueTypes?: string[];
+    templateId?: string;
   };
   if (!body.regionIds?.length || (body.format !== "pdf" && body.format !== "excel")) {
     return res(ctx.status(400), ctx.json({ error: "Data permintaan laporan tidak valid" }));
@@ -974,7 +977,7 @@ const handlePostReportExport: ResponseResolver<RestRequest, RestContext> = async
   const period = body.period ?? body.to ?? body.from ?? "2025-08";
   const job = addReport({
     regionIds: body.regionIds, periodFrom: body.from ?? period, periodTo: body.to ?? period, type: body.format, reportType: body.reportType ?? "full", revenueTypes: body.revenueTypes ?? [],
-    requestedBy: mockActor(req).sub
+    requestedBy: mockActor(req).sub, templateId: body.templateId
   });
   return res(ctx.status(201), ctx.json({ data: toReportJob(job) }));
 };

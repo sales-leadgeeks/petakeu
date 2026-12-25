@@ -15,12 +15,13 @@ import { useRevenueTypeFilter } from "../hooks/useRevenueTypes";
 import { useRegions } from "../hooks/useRegions";
 import { useReportJobs } from "../hooks/useReportJobs";
 import { MyReportJobs } from "../components/reports/MyReportJobs";
+import { ReportContentSelect } from "../components/reports/ReportContentSelect";
 import { ReportSchedules } from "../components/reports/ReportSchedules";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { hasMinimumRouteRole } from "../config/routes";
 import { useAuth } from "../lib/auth";
 import { useUrlFilters, type UrlFilterSpec } from "../lib/url-filters";
-import { REPORT_TYPE_LABELS, reportPeriodLabel } from "../components/reports/report-job-utils";
+import { reportPeriodLabel } from "../components/reports/report-job-utils";
 import { AMOUNT_BASIS_LABELS, RANKING_CRITERION_LABELS } from "../lib/labels";
 import { formatNumber } from "../lib/format";
 
@@ -197,7 +198,12 @@ function ReportsOnRequest({ period, isPublic, onToast, highlightedJobId, onHighl
           <label className="text-xs font-bold text-slate-700">Dari<input type="month" value={reportPayload.from ?? reportPayload.period} onChange={(event) => setReportPayload((current) => ({ ...current, from: event.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500" /></label>
           <label className="text-xs font-bold text-slate-700">Sampai<input type="month" value={reportPayload.to ?? reportPayload.period} onChange={(event) => setReportPayload((current) => ({ ...current, to: event.target.value, period: event.target.value }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500" /></label>
           <label className="text-xs font-bold text-slate-700">Format<select value={reportPayload.format} onChange={(event) => setReportPayload((current) => ({ ...current, format: event.target.value as ReportRequest["format"] }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"><option value="pdf">PDF</option><option value="excel">Excel</option></select></label>
-          <label className="text-xs font-bold text-slate-700">Jenis laporan<select value={reportPayload.reportType} onChange={(event) => setReportPayload((current) => ({ ...current, reportType: event.target.value as ReportType }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500">{Object.entries(REPORT_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <ReportContentSelect
+            label="Jenis laporan" labelClassName="block text-xs font-bold text-slate-700"
+            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500"
+            value={{ reportType: reportPayload.reportType ?? "full", templateId: reportPayload.templateId ?? null }}
+            onChange={({ reportType, templateId }) => setReportPayload((current) => ({ ...current, reportType, templateId: templateId ?? undefined }))}
+          />
           <label className="text-xs font-bold text-slate-700">Peringkat<select value={reportPayload.ranking} onChange={(event) => setReportPayload((current) => ({ ...current, ranking: event.target.value as ReportRankingCriterion }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500">{Object.entries(RANKING_CRITERION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label className="text-xs font-bold text-slate-700">Basis nominal<select value={reportPayload.amountBasis} onChange={(event) => setReportPayload((current) => ({ ...current, amountBasis: event.target.value as ReportAmountBasis }))} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-500">{Object.entries(AMOUNT_BASIS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <RevenueTypeSelect value={revenueTypes} onChange={setRevenueTypes} />

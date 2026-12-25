@@ -42,7 +42,7 @@ export function TemplateLibrary({ query, activeId, onLoad, onDelete, deletePendi
   return (
     <section
       aria-labelledby="template-library-title"
-      className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="mb-4 flex items-center gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
         <FolderOpen className="h-5 w-5 text-slate-500" aria-hidden="true" />
@@ -104,7 +104,7 @@ export function TemplateLibrary({ query, activeId, onLoad, onDelete, deletePendi
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Hapus templat?"
-        description={pendingDelete ? `Templat "${pendingDelete.name}" akan dihapus dari pustaka untuk semua admin.` : undefined}
+        description={pendingDelete ? `Templat "${pendingDelete.name}" akan dihapus untuk semua orang. Jadwal yang memakainya kembali ke isi standar.` : undefined}
         confirmLabel="Hapus templat"
         pending={deletePending}
         onConfirm={() => void confirmDelete()}

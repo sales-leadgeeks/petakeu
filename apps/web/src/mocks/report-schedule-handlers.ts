@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 
 import { actorOf } from "./identity";
+import { mockTemplateName } from "./report-template-handlers";
 
 import type { ReportSchedule, ReportScheduleInput } from "../types/report-schedule";
 
@@ -53,7 +54,7 @@ export const reportScheduleHandlers = (makeReport: (request: Request, schedule: 
       if (problem) return fail(400, problem);
       sequence += 1;
       const schedule: StoredSchedule = {
-        ...input, ownerEmail: actor.email, id: `c3e00000-0000-4000-8000-${String(sequence).padStart(12, "0")}`, owner: { id: actor.sub, name: actor.name }, nextRunAt: nextRunAt(input), lastRunAt: null, lastStatus: null, lastError: null
+        ...input, ownerEmail: actor.email, templateName: mockTemplateName(input.templateId), id: `c3e00000-0000-4000-8000-${String(sequence).padStart(12, "0")}`, owner: { id: actor.sub, name: actor.name }, nextRunAt: nextRunAt(input), lastRunAt: null, lastStatus: null, lastError: null
       };
       schedules = [...schedules, schedule];
       return HttpResponse.json({ data: schedule }, { status: 201 });
@@ -64,7 +65,7 @@ export const reportScheduleHandlers = (makeReport: (request: Request, schedule: 
       const input = (await request.clone().json()) as ReportScheduleInput;
       const problem = refusal(input, existing.ownerEmail);
       if (problem) return fail(400, problem);
-      const updated = { ...existing, ...input, nextRunAt: nextRunAt(input) };
+      const updated = { ...existing, ...input, templateName: mockTemplateName(input.templateId), nextRunAt: nextRunAt(input) };
       schedules = schedules.map((schedule) => (schedule.id === existing.id ? updated : schedule));
       return HttpResponse.json({ data: updated });
     }),

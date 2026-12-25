@@ -17,6 +17,8 @@ export interface ReportRequest {
   revenueTypes?: string[];
   ranking?: ReportRankingCriterion;
   amountBasis?: ReportAmountBasis;
+  /** Decides the contents instead of `reportType`. */
+  templateId?: string;
 }
 
 /** Key figures kept with the job, equal to those in the file. Null means nothing was reported. */
@@ -41,6 +43,8 @@ export interface ReportJob {
   /** Made by this schedule. */
   scheduleId?: string;
   scheduleName?: string;
+  /** Made with this template. */
+  templateName?: string;
   requestedAt: string;
   updatedAt: string;
   expiresAt?: string;

@@ -76,7 +76,7 @@ export function ReportSchedules() {
                     {describeTime(schedule)}
                   </p>
                   <p className="break-words text-xs text-slate-600 dark:text-slate-400">
-                    {schedule.format === "pdf" ? "PDF" : "Excel"}, {REPORT_TYPE_LABELS[schedule.reportType].toLowerCase()}, untuk {schedule.recipients.join(", ")}
+                    {schedule.format === "pdf" ? "PDF" : "Excel"}, {schedule.templateName ? `templat "${schedule.templateName}"` : REPORT_TYPE_LABELS[schedule.reportType].toLowerCase()}, untuk {schedule.recipients.join(", ")}
                   </p>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
                     {schedule.enabled ? `Berikutnya ${formatDateTime(schedule.nextRunAt)}` : "Tidak berjalan"}

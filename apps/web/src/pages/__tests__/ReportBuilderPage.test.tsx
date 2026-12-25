@@ -8,6 +8,7 @@ import type { ReportTemplate, ReportTemplateInput } from "../../types/report-tem
 
 const state = vi.hoisted(() => ({
   templates: [] as ReportTemplate[],
+  preview: undefined as unknown,
   isLoading: false,
   isError: false,
   create: vi.fn(),
@@ -27,7 +28,8 @@ vi.mock("../../hooks/useReportTemplates", () => ({
     create: { mutateAsync: state.create, isPending: false },
     update: { mutateAsync: state.update, isPending: false },
     remove: { mutateAsync: state.remove, isPending: false }
-  })
+  }),
+  useReportPreviewData: () => ({ data: state.preview, isLoading: false, isError: false, refetch: vi.fn() })
 }));
 
 const saved: ReportTemplate = {
@@ -38,7 +40,7 @@ const saved: ReportTemplate = {
     { id: "a", type: "top-10-rank", title: "Peringkat Daerah" },
     { id: "b", type: "custom-text", title: "Catatan Kepala Badan" }
   ],
-  branding: { instansiName: "BPKAD Jawa Barat", pejabatName: "Siti Aminah", pejabatNIP: "19800101", includeAnnexes: false },
+  branding: { documentTitle: "", address: "", logo: "", footer: "", city: "", pejabatJabatan: "", instansiName: "BPKAD Jawa Barat", pejabatName: "Siti Aminah", pejabatNIP: "19800101", includeAnnexes: false },
   isDefault: false,
   createdBy: "admin-1",
   createdAt: "2026-10-01T00:00:00.000Z",
@@ -58,13 +60,48 @@ function library() {
   return screen.getByRole("region", { name: "Pustaka templat" });
 }
 
+const sectionTitles = () => screen.getAllByTestId("template-section").map((item) => within(item).getByLabelText<HTMLInputElement>(/^Judul bagian/).value);
+
 describe("ReportBuilderPage", () => {
-  it("states that templates are for reuse here and do not change generated reports", () => {
+  it("adds, renames, moves and removes sections", () => {
+    renderWithProviders(<ReportBuilderPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Teks Bebas" }));
+    fireEvent.change(screen.getByLabelText("Isi Teks Bebas"), { target: { value: "Dasar hukum" } });
+    fireEvent.change(screen.getByLabelText("Judul bagian Teks Bebas"), { target: { value: "Pengantar" } });
+    for (let step = 0; step < 3; step += 1) fireEvent.click(screen.getByRole("button", { name: "Naikkan Pengantar" }));
+    expect(sectionTitles()).toEqual(["Pengantar", "Ringkasan", "Peta Penerimaan", "Peringkat"]);
+    expect(screen.getByRole("button", { name: "Naikkan Pengantar" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Hapus bagian Ringkasan" }));
+    expect(sectionTitles()).toEqual(["Pengantar", "Peta Penerimaan", "Peringkat"]);
+    expect(screen.getByLabelText("Isi Pengantar")).toHaveValue("Dasar hukum");
+  });
+
+  it("asks before unsaved changes are lost", async () => {
+    state.templates = [saved];
+    renderWithProviders(<ReportBuilderPage />);
+    fireEvent.change(screen.getByLabelText("Nama templat"), { target: { value: "Setengah jadi" } });
+    expect(screen.getByText("Belum disimpan")).toBeInTheDocument();
+    fireEvent.click(within(library()).getByRole("button", { name: "Muat templat Laporan Triwulan" }));
+    fireEvent.click(within(screen.getByRole("alertdialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Lanjut menyunting" }));
+    expect(screen.getByLabelText("Nama templat")).toHaveValue("Setengah jadi");
+    fireEvent.click(within(library()).getByRole("button", { name: "Muat templat Laporan Triwulan" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Buang" }));
+    expect(screen.getByLabelText("Nama templat")).toHaveValue("Laporan Triwulan");
+    expect(screen.queryByText("Belum disimpan")).not.toBeInTheDocument();
+  });
+
+  it("refuses a file that is no picture as logo", async () => {
+    renderWithProviders(<ReportBuilderPage />);
+    fireEvent.change(screen.getByLabelText("Pilih logo"), { target: { files: [new File(["x"], "logo.svg", { type: "image/svg+xml" })] } });
+    expect(await screen.findByText("Pilih gambar PNG atau JPEG.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Pilih logo"), { target: { files: [new File(["png"], "logo.png", { type: "image/png" })] } });
+    expect(await screen.findByRole("img", { name: "Logo yang dipakai" })).toHaveAttribute("src", "data:image/png;base64,cG5n");
+  });
+
+  it("states what templates decide", () => {
     renderWithProviders(<ReportBuilderPage />);
 
-    expect(
-      screen.getByText("Templat disimpan untuk digunakan kembali di halaman ini; belum memengaruhi laporan yang dibuat.")
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Templat menentukan isi, urutan, kop surat, dan tanda tangan/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Simpan templat" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Templat baru" })).toBeInTheDocument();
     expect(screen.queryByText(/Template/)).not.toBeInTheDocument();
@@ -96,13 +133,11 @@ describe("ReportBuilderPage", () => {
     expect(state.create).toHaveBeenCalledWith({
       name: "Laporan Baru",
       description: "Uji",
-      layout: [
-        { id: "1", type: "executive-summary", title: "Ringkasan Eksekutif" },
-        { id: "2", type: "heatmap-snapshot", title: "Cuplikan Peta Panas" }
-      ],
-      branding: { instansiName: "Kementerian Keuangan", pejabatName: "", pejabatNIP: "", includeAnnexes: true }
+      layout: ["Ringkasan", "Peta Penerimaan", "Peringkat"].map((title) => expect.objectContaining({ title })),
+      // Nothing is made up about the agency.
+      branding: { documentTitle: "", address: "", logo: "", footer: "", city: "", pejabatJabatan: "", instansiName: "", pejabatName: "", pejabatNIP: "", includeAnnexes: true }
     });
-    expect(await screen.findByText('Templat "Laporan Baru" berhasil disimpan.')).toBeInTheDocument();
+    expect(await screen.findByText(/Templat "Laporan Baru" tersimpan/)).toBeInTheDocument();
 
     view.rerender(<ReportBuilderPage />);
     expect(within(library()).getByText("Laporan Baru")).toBeInTheDocument();
@@ -130,9 +165,7 @@ describe("ReportBuilderPage", () => {
     expect(screen.getByLabelText("Nama templat")).toHaveValue("Laporan Triwulan");
     expect(screen.getByLabelText("Deskripsi templat")).toHaveValue("Untuk rapat pimpinan");
     expect(screen.getByDisplayValue("BPKAD Jawa Barat")).toBeInTheDocument();
-    expect(screen.getByText("Peringkat Daerah")).toBeInTheDocument();
-    expect(screen.getByText("Catatan Kepala Badan")).toBeInTheDocument();
-    expect(screen.queryByText("Cuplikan Peta Panas", { selector: "h3" })).not.toBeInTheDocument();
+    expect(sectionTitles()).toEqual(["Peringkat Daerah", "Catatan Kepala Badan"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Simpan templat" }));
     await waitFor(() => expect(state.update).toHaveBeenCalledTimes(1));
@@ -152,7 +185,7 @@ describe("ReportBuilderPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Templat baru" }));
 
     expect(screen.getByLabelText("Nama templat")).toHaveValue("");
-    expect(screen.getByDisplayValue("Kementerian Keuangan")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nama instansi")).toHaveValue("");
     fireEvent.change(screen.getByLabelText("Nama templat"), { target: { value: "Salinan" } });
     fireEvent.click(screen.getByRole("button", { name: "Simpan templat" }));
     await waitFor(() => expect(state.create).toHaveBeenCalledTimes(1));

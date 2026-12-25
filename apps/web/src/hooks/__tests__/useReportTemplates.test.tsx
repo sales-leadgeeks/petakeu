@@ -23,7 +23,7 @@ const template: ReportTemplate = {
   name: "Laporan Bulanan",
   description: null,
   layout: [{ id: "s-1", type: "executive-summary", title: "Ringkasan Eksekutif" }],
-  branding: { instansiName: "BPKAD", pejabatName: "", pejabatNIP: "", includeAnnexes: false },
+  branding: { documentTitle: "", address: "", logo: "", footer: "", city: "", pejabatJabatan: "", instansiName: "BPKAD", pejabatName: "", pejabatNIP: "", includeAnnexes: false },
   isDefault: false,
   createdBy: "admin-1",
   createdAt: "2026-10-01T00:00:00.000Z",

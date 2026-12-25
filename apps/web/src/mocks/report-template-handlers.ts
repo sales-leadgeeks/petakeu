@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 
+import { mockPrintableReport } from "./data/printable-report";
 import { actorOf } from "./identity";
 
 import type { UserRole } from "../lib/auth";
@@ -13,10 +14,7 @@ import type { ReportSection, ReportTemplate, ReportTemplateBranding, ReportTempl
 const ROLE_LEVEL: Record<UserRole, number> = { public: 0, viewer: 1, operator: 2, admin: 3 };
 
 const DEFAULT_BRANDING: ReportTemplateBranding = {
-  instansiName: "",
-  pejabatName: "",
-  pejabatNIP: "",
-  includeAnnexes: false
+  documentTitle: "", instansiName: "", address: "", logo: "", footer: "", city: "", pejabatJabatan: "", pejabatName: "", pejabatNIP: "", includeAnnexes: false
 };
 
 function seedTemplates(): ReportTemplate[] {
@@ -30,7 +28,7 @@ function seedTemplates(): ReportTemplate[] {
         { id: "seed-2", type: "heatmap-snapshot", title: "Cuplikan Peta Panas" },
         { id: "seed-3", type: "top-10-rank", title: "10 Peringkat Teratas" }
       ],
-      branding: { instansiName: "BPKAD", pejabatName: "", pejabatNIP: "", includeAnnexes: true },
+      branding: { ...DEFAULT_BRANDING, instansiName: "BPKAD", includeAnnexes: true },
       isDefault: true,
       createdBy: null,
       createdAt: "2026-10-01T00:00:00.000Z",
@@ -98,6 +96,9 @@ export const reportTemplateHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     const sorted = [...templates].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.name.localeCompare(b.name));
     return HttpResponse.json({ data: sorted });
   }),
+  http.get(`${prefix}/report-templates/preview-data`, ({ request }) => (ROLE_LEVEL[actorFrom(request).role] < ROLE_LEVEL.operator ? forbidden() : HttpResponse.json({ data: mockPrintableReport() }))),
+  // The mocks have no server that makes PDFs; any token shows the example.
+  http.get(`${prefix}/print/report`, ({ request }) => (request.headers.get("Authorization") === "Bearer contoh" ? HttpResponse.json({ data: mockPrintableReport() }) : notFound())),
   http.get(`${prefix}/report-templates/:id`, ({ request, params }) => {
     if (ROLE_LEVEL[actorFrom(request).role] < ROLE_LEVEL.operator) return forbidden();
     const template = templates.find((item) => item.id === String(params.id));
@@ -134,3 +135,6 @@ export const reportTemplateHandlers = ["/api", "/api/v1"].flatMap((prefix) => [
     return new HttpResponse(null, { status: 204 });
   })
 ]);
+
+/** For the other mocks that name a template. */
+export const mockTemplateName = (id: string | null | undefined): string | null => templates.find((template) => template.id === id)?.name ?? null;

@@ -9,10 +9,10 @@ import { RevenueTypeSelect } from "../ui/RevenueTypeSelect";
 import { Notice, TextField, inputClass, primaryButtonClass } from "../ui/form";
 
 import { ProvinceMultiSelect } from "./ProvinceMultiSelect";
-import { REPORT_TYPE_LABELS } from "./report-job-utils";
+import { ReportContentSelect } from "./ReportContentSelect";
 import { TIMEZONE_LABELS, WEEKDAYS, parseRecipients, recipientProblem } from "./schedule-utils";
 
-import type { ReportAmountBasis, ReportType } from "../../types/report";
+import type { ReportAmountBasis } from "../../types/report";
 import type { ReportSchedule, ReportScheduleInput, ScheduleTimezone } from "../../types/report-schedule";
 
 const CRITERIA: Record<string, string> = {
@@ -25,7 +25,7 @@ const newSchedule = (email: string): ReportScheduleInput => ({
 });
 
 function inputOf(schedule: ReportSchedule): ReportScheduleInput {
-  const { id: _id, owner: _owner, nextRunAt: _next, lastRunAt: _last, lastStatus: _status, lastError: _error, ...input } = schedule;
+  const { id: _id, owner: _owner, nextRunAt: _next, lastRunAt: _last, lastStatus: _status, lastError: _error, templateName: _template, ...input } = schedule;
   return input;
 }
 
@@ -94,7 +94,10 @@ export function ScheduleForm({ schedule, domains, onDone }: ScheduleFormProps) {
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Select label="Format" value={input.format} onChange={(value) => change({ format: value as "pdf" | "excel" })} options={{ pdf: "PDF", excel: "Excel" }} />
-        <Select label="Isi laporan" value={input.reportType} onChange={(value) => change({ reportType: value as ReportType })} options={REPORT_TYPE_LABELS} />
+        <ReportContentSelect
+          label="Isi laporan" labelClassName="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-300" className={inputClass}
+          value={{ reportType: input.reportType, templateId: input.templateId }} onChange={change}
+        />
         <Select label="Peringkat menurut" value={input.rankingCriterion} onChange={(value) => change({ rankingCriterion: value })} options={CRITERIA} />
         <Select label="Basis nominal" value={input.amountBasis} onChange={(value) => change({ amountBasis: value as ReportAmountBasis })} options={AMOUNT_BASIS_LABELS} />
         <RevenueTypeSelect value={input.revenueTypes} onChange={(revenueTypes) => change({ revenueTypes })} className="sm:col-span-2" />

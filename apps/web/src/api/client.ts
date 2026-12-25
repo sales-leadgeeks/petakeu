@@ -16,6 +16,7 @@ import type { FiscalRule, FiscalRuleInput, FiscalRulePreview } from "../types/fi
 import type { ChoroplethResponse } from "../types/geo";
 import type { DataFreshness, SystemHealth, SystemHealthCheck } from "../types/meta";
 import type { FailedWork, FailedWorkList } from "../types/failed-work";
+import type { PrintableReport } from "../types/printable-report";
 import type { SavedView, SavedViewChange, SavedViewInput, SavedViewPage } from "../types/saved-view";
 import type { MeResponse } from "../types/scope";
 import type { Region } from "../types/region";
@@ -664,6 +665,14 @@ export const apiClient = {
       headers,
       body: JSON.stringify(input)
     }).then((res) => res.data);
+  },
+  /** The latest month with figures, as a report, for the preview of a template (operator+). */
+  getReportPreviewData() {
+    return fetchJson<{ data: PrintableReport }>(buildUrl("/report-templates/preview-data")).then((res) => res.data);
+  },
+  /** One report while it is being made, with the token that the server gave its print browser. */
+  getPrintableReport(token: string) {
+    return accountJson<PrintableReport>("GET", "/print/report", undefined, token);
   },
   /** Delete a template (admin); the server answers 204. */
   async deleteReportTemplate(id: string, options?: RequestOptions): Promise<void> {

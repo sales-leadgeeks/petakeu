@@ -25,6 +25,7 @@ export interface ReportScheduleInput {
 }
 
 export interface ReportSchedule extends ReportScheduleInput {
+  templateName: string | null;
   id: string;
   owner: { id: string; name: string };
   nextRunAt: string;

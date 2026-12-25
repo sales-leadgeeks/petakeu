@@ -146,7 +146,8 @@ export function MyReportJobs({
                     <td className="px-4 py-3">
                       {job.format === "excel" ? "Excel" : "PDF"}
                       {job.scheduleName && <span className="block max-w-48 truncate text-[11px] font-semibold text-slate-600" title={job.scheduleName}>Jadwal: {job.scheduleName}</span>}
-                      {job.reportType && <span className="block text-[11px] text-slate-500">{REPORT_TYPE_LABELS[job.reportType] ?? "Lengkap"}</span>}
+                      {job.templateName && <span className="block max-w-48 truncate text-[11px] font-medium text-slate-500" title={job.templateName}>Templat: {job.templateName}</span>}
+                      {job.reportType && !job.templateName && <span className="block text-[11px] text-slate-500">{REPORT_TYPE_LABELS[job.reportType] ?? "Lengkap"}</span>}
                     </td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${STATUS_CLASSES[status]}`}>
