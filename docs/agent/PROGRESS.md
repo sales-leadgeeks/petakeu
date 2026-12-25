@@ -102,7 +102,7 @@ Statuses: `todo`, `doing`, `done`, `blocked`. "Evidence" is the command that was
 
 ## Final sweep
 
-Every page opened as visitor, viewer, limited operator and administrator on the production stack with demo figures, at 1440 and 390 px, each kind of control pressed, each list tried with every choice, and pictures looked at in both themes. Found and fixed:
+Every page opened as visitor, viewer, limited operator and administrator on the production stack with demo figures, at 1440 and 390 px, each kind of control pressed (six at most of those that look the same), up to eight choices of each list tried, and pictures looked at in both themes. Found and fixed:
 
 | Found | Commit |
 |---|---|
