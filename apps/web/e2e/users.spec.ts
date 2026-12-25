@@ -98,4 +98,16 @@ test.describe("Pengguna", () => {
     await page.getByRole("alertdialog").getByRole("button", { name: "Atur ulang" }).click();
     await expect(row).not.toContainText("Dua langkah");
   });
+
+  test("someone limited to a province is told what the figures cover", async ({ page }) => {
+    await signInAs(page, { sub: "operator-jatim", role: "operator" });
+    for (const path of ["/map", "/analytics", "/reports"]) {
+      await page.goto(path);
+      await expect(page.getByTestId("scope-notice")).toContainText("wilayah kerja Anda: Jawa Timur");
+    }
+    await signInAs(page, { sub: "operator-demo", role: "operator" });
+    await page.goto("/map");
+    await expect(page.getByTestId("kpi-regions")).toBeVisible();
+    await expect(page.getByTestId("scope-notice")).toHaveCount(0);
+  });
 });

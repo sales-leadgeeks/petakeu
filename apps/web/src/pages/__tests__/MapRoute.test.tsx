@@ -230,6 +230,7 @@ describe("MapRoute", () => {
       expect(screen.getByTestId("map-classification-badge")).toHaveTextContent("Klasifikasi Kuantil");
       expect(legendLabel(`${formatCurrency(1_000_000_000)} - ${formatCurrency(1_500_000_000)}`)).toHaveLength(1);
       const callsBefore = getChoropleth.mock.calls.length;
+      const requestsBefore = fetchSpy.mock.calls.length;
 
       await user.click(screen.getByRole("radio", { name: "Jenks" }));
 
@@ -246,7 +247,7 @@ describe("MapRoute", () => {
 
       // No network: neither another choropleth request nor any fetch.
       expect(getChoropleth.mock.calls.length).toBe(callsBefore);
-      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(fetchSpy.mock.calls.length).toBe(requestsBefore);
 
       await user.click(screen.getByRole("radio", { name: "Kuantil" }));
       expect(fills()).toEqual(quantileFills);

@@ -20,6 +20,7 @@ import { YearOverYear } from "../components/analytics/YearOverYear";
 import { YtdTargetGauge } from "../components/analytics/YtdTargetGauge";
 import { SavedViewsMenu } from "../components/dashboard/SavedViewsMenu";
 import { hasAnalyticsData, formatPeriod, formatUpdatedAt, normalizeAnalyticsPeriod } from "../components/analytics/analytics-utils";
+import { ScopeNotice } from "../components/ui/ScopeNotice";
 
 import type { AnalyticsAmountBasis, AnalyticsRankingCriterion } from "../types/analytics";
 
@@ -150,6 +151,7 @@ export function AnalyticsPage({ period }: AnalyticsPageProps) {
           </Button>
         </div>
       </header>
+      <ScopeNotice />
 
       <KpiCards kpis={data.kpis} period={data.filters.period} amountBasis={data.filters.amountBasis} />
 
