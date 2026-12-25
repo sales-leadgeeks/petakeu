@@ -3,6 +3,8 @@ import path from 'node:path';
 
 import { getPgPool } from './postgres';
 
+import type { PoolClient } from 'pg';
+
 /** Any number that nothing else in this database locks. */
 const MIGRATION_LOCK = 7_383_510;
 const MIGRATIONS_DIR = path.resolve(__dirname, '../../migrations');
@@ -13,6 +15,21 @@ async function getMigrationFiles(): Promise<string[]> {
     .filter((entry) => entry.isFile() && /^\d+_.+\.sql$/.test(entry.name))
     .map((entry) => entry.name)
     .sort((left, right) => left.localeCompare(right, undefined, { numeric: true }));
+}
+
+/**
+ * A new image of PostgreSQL can come with a system that sorts text in another way.
+ * Indexes made before then no longer find everything, and let duplicates in.
+ */
+async function renewIndexes(client: PoolClient): Promise<void> {
+  const { rows: [{ name, outdated }] } = await client.query<{ name: string; outdated: boolean }>(
+    `SELECT quote_ident(datname) AS name, datcollversion IS DISTINCT FROM pg_database_collation_actual_version(oid) AS outdated
+       FROM pg_database WHERE datname = current_database()`,
+  );
+  if (!outdated) return;
+  console.log('[migrate] This system sorts text in another way than the one before: making all indexes anew');
+  await client.query(`REINDEX DATABASE ${name}`);
+  await client.query(`ALTER DATABASE ${name} REFRESH COLLATION VERSION`);
 }
 
 export async function runMigrations(): Promise<void> {
@@ -26,6 +43,7 @@ export async function runMigrations(): Promise<void> {
   try {
     // Two servers that start together must not run the same file. The second waits, then finds nothing to do.
     await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK]);
+    await renewIndexes(client);
     // Create migrations tracking table
     await client.query(`
       CREATE TABLE IF NOT EXISTS _migrations (

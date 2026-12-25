@@ -34,13 +34,18 @@ put() {
   mv -f "$dir/.$1.new" "$dir/$1"
   echo "made $dir/$1"
 }
-# An empty one was never written completely.
-secret() { [ -s "$dir/$1" ] || put "$1" "$(random 32)"; }
+# An empty one was never written completely. One that stands in the settings, as it did before there were files, stays valid.
+secret() {
+  [ -s "$dir/$1" ] && return
+  former=""
+  [ -z "${2:-}" ] || former=$(setting "$2")
+  put "$1" "${former:-$(random 32)}"
+}
 # Empty means not used.
 optional() { [ -e "$dir/$1" ] || put "$1" ""; }
 
-secret postgres_password
-secret storage_password
+secret postgres_password POSTGRES_PASSWORD
+secret storage_password MINIO_ROOT_PASSWORD
 secret auth_secret
 secret metrics_token
 secret backup_password
@@ -50,22 +55,22 @@ optional smtp_password
 optional oidc_client_secret
 optional backup_storage_key
 
-if [ -e "$settings" ]; then
-  echo "kept $settings as it is"
-else
-  # Visitors over IPv6 have addresses of their own only when the network of the containers knows it.
-  ipv6=false
-  if ip -6 addr show scope global 2> /dev/null | grep -q inet6; then ipv6=true; fi
-  cat > "$settings" <<EOF
-# Settings of docker-compose.prod.yml. All of them are in docs/environment-variables.md.
-COMPOSE_FILE=docker-compose.prod.yml
-SITE_ADDRESS=$host
-APP_PUBLIC_URL=https://$host
-SERVER_ID=petakeu-$(random 4)
-IPV6=$ipv6
-EOF
-  echo "made $settings"
-fi
+[ -e "$settings" ] || echo "# Settings of docker-compose.prod.yml. All of them are in docs/environment-variables.md." > "$settings"
+# The last line of a file that people wrote may have no end.
+[ -z "$(tail -c 1 "$settings")" ] || echo >> "$settings"
+line() {
+  grep -q "^$1=" "$settings" && return
+  echo "$1=$2" >> "$settings"
+  echo "added $1 to $settings"
+}
+line COMPOSE_FILE docker-compose.prod.yml
+line SITE_ADDRESS "$host"
+line APP_PUBLIC_URL "https://$host"
+line SERVER_ID "petakeu-$(random 4)"
+# Visitors over IPv6 have addresses of their own only when the network of the containers knows it.
+ipv6=false
+if ip -6 addr show scope global 2> /dev/null | grep -q inet6; then ipv6=true; fi
+line IPV6 "$ipv6"
 
 echo
 echo "Keep a copy of $dir/backup_password somewhere else, such as a password manager."

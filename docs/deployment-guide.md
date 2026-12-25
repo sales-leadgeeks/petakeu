@@ -21,7 +21,7 @@ git clone https://github.com/sales-leadgeeks/petakeu.git /opt/petakeu
 cd /opt/petakeu && scripts/setup-production.sh petakeu.example.go.id
 ```
 
-This writes `.env` with the address of the site and `secrets/` with random values. It changes nothing that is there, so run it again after an update that needs a new secret. **Keep a copy of `secrets/backup_password` somewhere else.** Without it nobody can read the backups.
+This writes `.env` with the address of the site and `secrets/` with random values. It changes nothing that is there and adds what is missing, so run it again when an update needs a new setting or secret. **Keep a copy of `secrets/backup_password` somewhere else.** Without it nobody can read the backups.
 
 Add the mail server to `.env`, and its password to `secrets/smtp_password` (`sudo`, the files are read-only):
 
@@ -66,6 +66,8 @@ docker compose up -d --wait
 
 ## Updating
 
+From an installation before v1.0, follow [Upgrading](upgrading.md) once.
+
 ```bash
 scripts/deploy.sh v1.1.0
 ```
@@ -85,8 +87,10 @@ The workflow "Deploy" on GitHub does the same over SSH, once its secrets exist. 
 Every night at 02.30 WIB database and files are backed up, encrypted, to `backups/` in the clone. Seven daily, five weekly and twelve monthly backups are kept. **A backup on the same disk does not survive the disk.** Point `BACKUP_DIR` to another disk, or `BACKUP_REPOSITORY` to storage elsewhere:
 
 ```bash
-printf 'BACKUP_REPOSITORY=s3:https://s3.example.com/petakeu\nBACKUP_ACCESS_KEY=…\nBACKUP_SECRET_KEY=…\n' >> .env
+printf 'BACKUP_REPOSITORY=s3:https://s3.example.com/petakeu\nBACKUP_ACCESS_KEY=…\n' >> .env
 ```
+
+The secret key of that bucket belongs in `secrets/backup_storage_key`.
 
 See [Restoring a backup](runbooks/restore.md). Try it once before you need it.
 

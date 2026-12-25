@@ -42,8 +42,7 @@
 - Requests are limited per visitor and account, uploaded workbooks are checked for what they unpack to, `/metrics` needs a token, and the public health answers no longer describe the server. See [Security](security.md).
 - The web container is now Caddy. It serves the app and passes `/api` on, obtains certificates itself, and sends a content policy without inline scripts. Fonts come from the app itself.
 - Nobody can change or remove entries of the audit trail and of the approval and lock history, not even with direct access as the application. `AUDIT_RETENTION_DAYS` removes old ones.
-- **Before upgrading:** `docker-compose.prod.yml` reads passwords from `secrets/` instead of variables. Run `scripts/setup-production.sh`, then put the present ones into the new files. The services `minio` and `api` with everything in it are now `storage`, `api`, `worker` and `migrate`.
-- **Before upgrading:** production no longer starts with missing or well-known storage and database passwords. Point the site at the web container only: the API port is no longer published. With a load balancer in front, name it in `TRUSTED_PROXIES`.
+- **Before upgrading:** the production stack is new. [Upgrading](upgrading.md) leads through it: passwords are in `secrets/`, stored files in another volume, and people get accounts. With a load balancer in front, name it in `TRUSTED_PROXIES`; the API port is no longer published.
 
 ### Fixed
 - Pages scroll with the mouse wheel and by touch. The frame around them used to cut them off. The map leaves the wheel and one finger to the page; with Ctrl or two fingers it zooms.
