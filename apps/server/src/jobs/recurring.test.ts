@@ -10,7 +10,7 @@ import { startRecurringTasks } from './recurring';
 const { destroyed } = vi.hoisted(() => ({ destroyed: vi.fn() }));
 vi.mock('node-cron', async (original) => ({ ...(await original<typeof import('node-cron')>()), schedule: vi.fn(() => ({ destroy: destroyed })) }));
 vi.mock('../services/alert-service', () => ({ sendAlertDigest: vi.fn() }));
-vi.mock('../services/upload-service', () => ({ requeueLostUploads: vi.fn() }));
+vi.mock('../services/upload-service', () => ({ requeueLostUploads: vi.fn(), purgeAbandonedFiles: vi.fn() }));
 
 /** What was planned, by name. */
 const planned = () => new Map(vi.mocked(schedule).mock.calls.map(([cron, run, options]) => [options!.name!, { cron, run: run as () => Promise<void>, options: options! }]));

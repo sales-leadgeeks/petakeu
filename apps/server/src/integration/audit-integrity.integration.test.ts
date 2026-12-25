@@ -52,7 +52,7 @@ describe('audit trail in the database', () => {
     const marked = `${EVENT}.odd`;
     await logAudit({ event: marked, action: 'x', endpoint: `/x?${'a'.repeat(20_000)}`, method: 'x', user_agent: 'b'.repeat(9_000), details: { ['\0key']: 'nul \0', half: '\ud800', deep: [{ a: '\udc00' }], when: new Date(0) } });
     await logAudit({ event: marked, action: 'x', endpoint: '/x', method: 'x', details: { query: 'c'.repeat(100_000) } });
-    const { rows } = await run('SELECT endpoint, user_agent, details, length(details::text) AS size FROM audit_logs WHERE event = $1 ORDER BY id', [marked]);
+    const { rows } = await run('SELECT endpoint, user_agent, details, length(details::text) AS size FROM audit_logs WHERE event = $1 ORDER BY timestamp, id', [marked]);
     expect(rows).toHaveLength(2);
     expect([rows[0].endpoint.length, rows[0].user_agent.length]).toEqual([500, 500]);
     expect(rows[0].details).toEqual({ '\ufffdkey': 'nul \ufffd', half: '\ufffd', deep: [{ a: '\ufffd' }], when: '1970-01-01T00:00:00.000Z' });
