@@ -33,7 +33,31 @@ async function scrollsToItsEnd(page: Page, width: number, height: number) {
   }).toPass({ timeout: 10_000 });
 }
 
+/** Buttons of a table that only show after scrolling it sideways, which nobody does who does not know of them. A table with a column for each month is wide by nature. */
+const hiddenButtons = (page: Page) => page.evaluate(() => [...document.querySelectorAll("#main-content table:not([data-wide]) :is(button, a)")].flatMap((element) => {
+  const frame = element.closest("table")!.parentElement!.getBoundingClientRect();
+  const { left, right, width } = element.getBoundingClientRect();
+  return width > 0 && (right > frame.right + 1 || left < frame.left - 1) ? [element.textContent || element.getAttribute("aria-label")] : [];
+}));
+
 test.describe("every page", () => {
+  test("shows the buttons of its tables on a laptop", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signInAs(page, "admin");
+    const hidden: Record<string, unknown> = {};
+    for (const path of [...PAGES, "/uploads?tab=riwayat"]) {
+      for (const width of [1280, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(path);
+        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+        await page.waitForLoadState("networkidle");
+        const found = await hiddenButtons(page);
+        if (found.length > 0) hidden[`${path} at ${width}`] = [...new Set(found)];
+      }
+    }
+    expect(hidden).toEqual({});
+  });
+
   for (const path of [...PAGES, ...SIGNED_OUT]) {
     test(`${path} is accessible in light and dark, and fits a phone`, async ({ page }) => {
       if (!SIGNED_OUT.includes(path)) await signInAs(page, "admin");

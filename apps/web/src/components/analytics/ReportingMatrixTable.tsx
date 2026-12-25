@@ -130,7 +130,7 @@ export function ReportingMatrixTable({ data, onSelect }: { data: AnalyticsReport
             />
           </label>
           <div className="max-h-[70vh] overflow-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel matriks pelaporan">
-            <table className="w-full min-w-[760px] text-left text-xs">
+            <table data-wide className="w-full min-w-[760px] text-left text-xs">
               <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 <tr>
                   <SortableHeader label="Wilayah" sortKey="region" sort={sort} onSort={toggleSort} className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 px-4 py-3 font-extrabold" />

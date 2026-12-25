@@ -275,7 +275,8 @@ export function RegionTable({
                           style={{ background: row.classIndex === null ? UNREPORTED_PATTERN : item?.color }}
                           aria-hidden="true"
                         />
-                        <span>{row.classIndex === null ? missingLabel(isPublic) : `Kelas ${row.classIndex + 1}`}</span>
+                        {/* On a phone the mark is enough; the legend explains it. */}
+                        <span className="sr-only sm:not-sr-only">{row.classIndex === null ? missingLabel(isPublic) : `Kelas ${row.classIndex + 1}`}</span>
                       </span>
                     </td>
                   </tr>

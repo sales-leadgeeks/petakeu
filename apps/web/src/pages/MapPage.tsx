@@ -224,7 +224,7 @@ export function MapPage({
           onRetry={onRetry}
           onUpload={canUpload ? () => openPage("/uploads") : undefined}
         />
-        <div className={isPublic ? "grid gap-5 md:grid-cols-2" : "grid gap-5 md:grid-cols-2 xl:grid-cols-4"}>
+        <div className={isPublic ? "grid gap-5 md:grid-cols-2" : "grid gap-5 md:grid-cols-2 min-[1800px]:grid-cols-4"}>
           {!isPublic && <div className="min-w-0 md:col-span-2"><FiscalRankingPanel {...panel} analytics={analytics} periodLabel={periodLabel} /></div>}
           <div className="min-w-0 space-y-5">
             <DefisitWatchPanel {...panel} watchlist={watchlist} onOpenDetails={isPublic ? undefined : () => openPage("/analytics")} />

@@ -309,7 +309,7 @@ export function ApprovalsPage() {
   };
 
   return (
-    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 pb-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 pb-12 min-[1500px]:grid-cols-[minmax(0,1fr)_320px]">
       <section className="rounded-[24px] border border-slate-100 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900" aria-labelledby="approvals-title">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -346,7 +346,7 @@ export function ApprovalsPage() {
             emptyTitle="Tidak ada unggahan pada filter ini."
           >
             <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700" tabIndex={0} aria-label="Tabel antrean persetujuan">
-              <table className="stack-table w-full sm:min-w-[680px] text-left text-xs">
+              <table className="stack-table w-full sm:min-w-[600px] text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-100/80 font-bold uppercase text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
                   <tr>
                     <th scope="col" className="px-4 py-3">Unggahan</th>
