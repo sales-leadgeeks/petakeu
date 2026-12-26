@@ -6,7 +6,7 @@
 
 | Job | What it proves | Locally |
 |---|---|---|
-| Quality checks (Node 22 and 24) | Lint, types, unit tests, shell scripts, production build | `pnpm lint && pnpm typecheck && pnpm test && pnpm build` |
+| Quality checks (Node 26 and 24) | Lint, types, unit tests, shell scripts, production build | `pnpm lint && pnpm typecheck && pnpm test && pnpm build` |
 | Production dependency security audit | No known high or critical holes in dependencies | `pnpm audit --prod --audit-level high` |
 | Isolated migration and service integration gate | Migrations on an empty database, twice; all tests of the server against real PostgreSQL, Redis and storage, with their coverage | `pnpm test:integration` |
 | Browser contracts | The web app with a mocked API: every route, light and dark, phone and desktop, accessibility; the main pages against their pictures | `pnpm test:e2e`, `pnpm test:visual` |
@@ -36,7 +36,7 @@ The tests that need services start their own with Docker, on random ports, and r
 
 A hole that has a fix and is high or critical stops the release. Building again brings in fixes of system packages. For others raise the version that is pinned in the Dockerfiles or in `docker/tools/go.mod`. `.trivyignore` names exceptions, each with a reason and an end.
 
-Base images are pinned by digest. Renew them now and then: `docker buildx imagetools inspect node:24-bookworm-slim` shows the current one.
+Base images are pinned by digest. Renew them now and then: `docker buildx imagetools inspect node:26-trixie-slim` shows the current one. A new major version of PostgreSQL needs more than that: see [Upgrading](upgrading.md#a-stack-with-postgresql-16).
 
 GitHub does not start workflows on a push to a fork until someone enables them on its "Actions" page.
 

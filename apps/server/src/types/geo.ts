@@ -1,4 +1,3 @@
-import type { Geometry } from 'geojson';
 import type { Anomaly } from './anomaly';
 import type { Comparison, ComparisonMode, ComparisonWindows } from './comparison';
 

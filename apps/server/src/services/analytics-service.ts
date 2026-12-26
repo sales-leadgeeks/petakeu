@@ -3,7 +3,7 @@ import { getCached, invalidateCaches } from '../db/redis';
 import { AppError } from '../utils/app-error';
 import { logger } from '../utils/logger';
 import { percentOf, subtractAmounts, sumAmounts, toAmount } from '../utils/money';
-import { addMonths, jakartaDate, listMonths, monthCount, previousRange } from '../utils/period';
+import { jakartaDate, listMonths, monthCount, previousRange } from '../utils/period';
 
 import { anomalyRange, findAnomaly } from './anomaly-service';
 import { assertFiscalPeriodUnlocked } from './approval-service';

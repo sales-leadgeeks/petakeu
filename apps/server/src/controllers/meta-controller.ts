@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 
-import { loadEnv } from '../config/env';
 import { freshnessService } from '../services/freshness-service';
 import { asyncHandler } from '../utils/async-handler';
 import { revenueFilter } from '../utils/revenue-request';
@@ -33,7 +32,7 @@ function withoutDetails(result: HealthCheckResult): PublicHealthResult {
 // Component status for the signed-in app chrome (viewer+). Same checks as `/healthz`, but behind
 // auth, `details` stripped, and wrapped in `{ data }` for both 200 and 503.
 const getHealth = asyncHandler(async (_req: Request, res: Response) => {
-  const result = await performHealthChecks(loadEnv());
+  const result = await performHealthChecks();
   res.status(result.status === 'unhealthy' ? 503 : 200).json({ data: withoutDetails(result) });
 });
 

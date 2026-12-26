@@ -3,7 +3,6 @@ import { useMutation } from "@tanstack/react-query";
 import { ChevronDown, LogIn, LogOut, SunMoon, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
-import { apiClient } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
 import { leaveDevice, useAuth } from "../../lib/auth";
 import { ROLE_LABELS } from "../../lib/labels";
@@ -62,14 +61,15 @@ export function UserMenu({ themeLabel, onToggleTheme }: UserMenuProps) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
-        aria-label={`Menu akun ${user.name}`}
+        // All that can be seen, for people who call a button by what they read on it: on a phone that is the initials.
+        aria-label={`Menu akun ${initials(user.name)} ${user.name} ${ROLE_LABELS[user.role]}`}
         className="flex shrink-0 items-center gap-2.5 rounded-full p-0.5 text-left hover:bg-(--c2)/15 md:pr-3"
       >
         <span className="ls-icon is-round shrink-0 text-sm font-extrabold" aria-hidden="true">
           {initials(user.name)}
-        </span>
+        </span>{" "}
         <span className="hidden min-w-0 flex-col md:flex">
-          <span className="max-w-40 truncate text-sm font-bold leading-tight">{user.name}</span>
+          <span className="max-w-40 truncate text-sm font-bold leading-tight">{user.name}</span>{" "}
           <span className="text-xs font-medium text-(--ink)/80">{ROLE_LABELS[user.role]}</span>
         </span>
         <ChevronDown className="hidden h-4 w-4 opacity-70 md:block" aria-hidden="true" />

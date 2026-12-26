@@ -40,7 +40,7 @@ test.describe("Peringatan fiskal", () => {
     await expect(bandung).toContainText("Setoran turun >50% dibanding rata-rata");
     await expect(page.getByTestId("alert-row")).toHaveCount(2);
 
-    await bandung.getByRole("button", { name: "Pilih penanggung jawab Kota Bandung" }).click();
+    await bandung.getByRole("button", { name: "Tugaskan: Kota Bandung" }).click();
     await page.getByRole("dialog").getByLabel("Penanggung jawab").selectOption({ label: "Budi Santoso" });
     await page.getByRole("dialog").getByRole("button", { name: "Simpan" }).click();
     await expect(bandung).toContainText("Penanggung jawab: Budi Santoso");
@@ -70,7 +70,7 @@ test.describe("Peringatan fiskal", () => {
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("Kota Surabaya");
     await expect(page.getByRole("button", { name: /Tindak lanjuti|penanggung jawab/ })).toHaveCount(0);
-    await row.getByRole("button", { name: "Tandai Kota Surabaya dibaca" }).click();
+    await row.getByRole("button", { name: "Tandai dibaca: Kota Surabaya" }).click();
     await expect(row.getByText("Baru")).toHaveCount(0);
   });
 });

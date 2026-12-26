@@ -12,7 +12,7 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 
 ### Code Style
 - TypeScript strict mode throughout
-- ESLint config at root `.eslintrc.cjs`
+- ESLint config at root `eslint.config.mjs`
 - Prettier for formatting (`.prettierrc`)
 - Run `pnpm lint` and `pnpm typecheck` before committing
 
@@ -33,7 +33,7 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 - Texts for users are in Bahasa Indonesia, also the errors of the API
 
 ### Database
-- PostgreSQL 16 + PostGIS 3.4
+- PostgreSQL 18 + PostGIS 3.6
 - [Database Schema](docs/database-schema.md) lists every table and migration. A released migration never changes; a new one says in its header how to undo it by hand
 - `api` and `worker` connect as a role that can only read and write rows (`db/application-role.ts`): anything that changes tables belongs in a migration, and functions that refresh views run as their owner
 - Materialized views: `mv_payments_with_cut` over the view `payment_facts`, and `mv_monthly_figures` with its types added up and the targets (refreshed on confirm, on publish and every 15 minutes; the second also after a change to targets)

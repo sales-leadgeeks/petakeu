@@ -145,7 +145,7 @@ export function MapPage({
     <button
       type="button"
       onClick={() => openPage("/reports")}
-      aria-label="Buka halaman laporan untuk periode ini"
+      aria-label="Buat Laporan untuk periode ini"
       className={canUpload ? PILL_BUTTON : "ls-btn is-compact inline-flex items-center gap-2 text-sm"}
     >
       <FileText className="h-4 w-4" aria-hidden="true" />

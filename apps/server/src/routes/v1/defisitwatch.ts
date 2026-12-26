@@ -4,8 +4,7 @@ import { asyncHandler } from '../../utils/async-handler';
 import { allowVisitors, requireAuth, requireRole } from '../../middleware/auth';
 import { defisitwatchService } from '../../services/defisitwatch-service';
 import { requestParam } from '../../utils/request-param';
-import { AppError } from '../../utils/app-error';
-import { periodParam, revenueFilter, scopeFilter, uuidParam } from '../../utils/revenue-request';
+import { periodParam, revenueFilter, uuidParam } from '../../utils/revenue-request';
 
 export const defisitwatchRouter = Router();
 

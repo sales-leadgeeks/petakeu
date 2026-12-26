@@ -7,7 +7,7 @@ import { hasMinimumRouteRole } from "../../config/routes";
 import { useSystemHealth } from "../../hooks/useSystemHealth";
 import { useAuth } from "../../lib/auth";
 
-import type { SystemHealth, SystemHealthCheck, SystemHealthStatus } from "../../types/meta";
+import type { SystemHealthCheck, SystemHealthStatus } from "../../types/meta";
 
 export const SYSTEM_STATUS_LABELS: Readonly<Record<SystemHealthStatus, string>> = {
   healthy: "Sistem normal",

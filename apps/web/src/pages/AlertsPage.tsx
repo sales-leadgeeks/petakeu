@@ -166,8 +166,8 @@ function AlertRow({ alert, canAct, onTask, onRead }: { alert: Alert; canAct: boo
           </p>
         )}
         <div className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5">
-          <Link to={map} className={linkClass} aria-label={`Lihat ${alert.regionName} di peta`}>Lihat di peta</Link>
-          {isNew && <button type="button" onClick={(event) => { (event.currentTarget.previousElementSibling as HTMLElement | null)?.focus(); onRead(); }} className={linkClass} aria-label={`Tandai ${alert.regionName} dibaca`}>Tandai dibaca</button>}
+          <Link to={map} className={linkClass} aria-label={`Lihat di peta: ${alert.regionName}`}>Lihat di peta</Link>
+          {isNew && <button type="button" onClick={(event) => { (event.currentTarget.previousElementSibling as HTMLElement | null)?.focus(); onRead(); }} className={linkClass} aria-label={`Tandai dibaca: ${alert.regionName}`}>Tandai dibaca</button>}
         </div>
       </div>
       {canAct && (
@@ -185,7 +185,7 @@ function AlertRow({ alert, canAct, onTask, onRead }: { alert: Alert; canAct: boo
             </button>
           )}
           {alert.status !== "closed" && (
-            <button type="button" onClick={() => onTask("assign")} className={actionClass} aria-label={`${alert.assignee ? "Ganti" : "Pilih"} penanggung jawab ${alert.regionName}`}>
+            <button type="button" onClick={() => onTask("assign")} className={actionClass} aria-label={`${alert.assignee ? "Ganti petugas" : "Tugaskan"}: ${alert.regionName}`}>
               <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
               {alert.assignee ? "Ganti" : "Tugaskan"}
             </button>

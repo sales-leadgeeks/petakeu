@@ -248,7 +248,7 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets: [postgres_password]
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     tmpfs: [/tmp, /var/run/postgresql]
     # Docker's 64 MB are too little for queries that run in parallel.
     shm_size: 256m
@@ -268,7 +268,7 @@ services:
   # Queues and nothing else. When it is full it refuses new work instead of forgetting old work.
   redis:
     <<: *service
-    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     user: redis
     command: [redis-server, --appendonly, "yes", --maxmemory, 256mb, --maxmemory-policy, noeviction]
     volumes:
@@ -288,7 +288,7 @@ services:
   # Cached figures and the counters of the rate limits. Losing them costs a little time.
   cache:
     <<: *service
-    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     user: redis
     command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 192mb, --maxmemory-policy, allkeys-lru]
     tmpfs: [/tmp, /data]
@@ -540,7 +540,7 @@ services:
   tempo:
     <<: *service
     profiles: [monitoring]
-    image: grafana/tempo:3.0.0@sha256:1ce31d6d7ffab62189685e8c47881d4a561c5d38bd0dbd66e40ca83cef07923d
+    image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
     command: [-config.file=/etc/tempo/petakeu.yml]
     volumes:
       - ./monitoring/tempo.yml:/etc/tempo/petakeu.yml:ro

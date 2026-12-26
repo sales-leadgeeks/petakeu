@@ -67,7 +67,7 @@ describe("Topbar", () => {
   ] as const)("shows who is signed in, with the %s role as %s", async (role, label) => {
     setAuthForTests(role, { name: "Siti Rahma" });
     renderTopbar({ role });
-    const trigger = screen.getByRole("button", { name: "Menu akun Siti Rahma" });
+    const trigger = screen.getByRole("button", { name: /^Menu akun SR Siti Rahma/ });
     expect(trigger).toHaveTextContent("SR");
     expect(trigger).toHaveTextContent(label);
     await userEvent.click(trigger);

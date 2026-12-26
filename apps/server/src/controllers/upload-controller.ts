@@ -8,18 +8,11 @@ import { AppError } from "../utils/app-error";
 import { auditRequest } from "../utils/audit-request";
 import { logger } from "../utils/logger";
 import { uploadsTotal } from "../utils/metrics";
-import { isRole } from "../middleware/auth";
 import { requestParam } from "../utils/request-param";
 import { scopeFilter } from "../utils/revenue-request";
 import { scopeActor } from "../services/scope-service";
 
-import type { ScopeActor } from "../types/approval";
-import type { ConfirmUploadInput, RegionAliasInput, StagedRowPatch } from "../types/upload";
-
-function actorId(req: Request): string {
-  if (!req.user?.sub || !isRole(req.user.role)) throw new AppError('Tidak terautentikasi', 401);
-  return req.user.sub;
-}
+import type { RegionAliasInput, StagedRowPatch } from "../types/upload";
 
 /** The caller as region-scope checks see it. */
 function bodyObject(req: Request): Record<string, unknown> {

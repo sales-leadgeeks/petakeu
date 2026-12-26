@@ -55,7 +55,7 @@ Keputusan ini mendokumentasikan arsitektur produksi yang menggantikan pendekatan
 
 **File:** `src/jobs/upload-worker.ts`, `src/jobs/report-worker.ts`
 
-**Catatan peer dependency:** BullMQ 6.x memerlukan Redis 5+, namun proyek menggunakan `redis` package versi 4.x (node_modules). Koneksi worker menggunakan URL string langsung (bukan client instance) sehingga kompatibel.
+**Catatan peer dependency:** BullMQ memakai `ioredis`, sedangkan cache dan pembatas laju memakai `redis`. Koneksi worker menggunakan URL string langsung (bukan client instance), sehingga keduanya tidak saling bergantung.
 
 ### 3. PDF Generation: pdfkit
 

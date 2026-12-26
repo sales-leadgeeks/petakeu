@@ -9,7 +9,7 @@ import { renderWithProviders } from "../../../test/render";
 import { FiscalRulesPage, parseRate } from "../FiscalRulesPage";
 
 const server = setupServer(...fiscalRuleHandlers, ...handlers);
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 beforeEach(() => resetFiscalRules());
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());

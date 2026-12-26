@@ -1,11 +1,12 @@
-FROM node:24-bookworm
+FROM node:26-trixie
 
 WORKDIR /app
 
-RUN corepack enable pnpm
+# pnpm in the version that package.json names.
+COPY package.json ./
+RUN npm install --global "$(node -p "require('./package.json').packageManager")"
 
 COPY pnpm-workspace.yaml ./
-COPY package.json ./
 COPY pnpm-lock.yaml ./
 COPY turbo.json ./
 COPY apps/server/package.json ./apps/server/

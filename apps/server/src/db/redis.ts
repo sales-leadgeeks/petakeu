@@ -79,7 +79,7 @@ async function timed<T>(operation: 'get' | 'set_ex' | 'incr', keyType: string, a
 
 export async function shutdownRedis(): Promise<void> {
   if (redisClient) {
-    await redisClient.quit();
+    await redisClient.close();
     redisClient = null;
   }
 }

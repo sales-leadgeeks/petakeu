@@ -148,7 +148,6 @@ const toItem = ({ timestamp_utc, ...row }: AuditLogRow): AuditLogItem => ({ ...r
 export async function getAuditLogs(params: AuditLogQueryParams = {}): Promise<{ data: AuditLogItem[]; total: number }> {
   const pool = getPgPool();
   const { clause: whereClause, values } = buildAuditWhere(params);
-  let idx = values.length + 1;
 
   const countSql = `SELECT COUNT(*) AS total FROM audit_logs ${whereClause}`;
   const countRes = await pool.query(countSql, values);
@@ -161,7 +160,7 @@ export async function getAuditLogs(params: AuditLogQueryParams = {}): Promise<{ 
     SELECT ${AUDIT_COLUMNS} ${AUDIT_FROM}
     ${whereClause}
     ORDER BY audit_logs.timestamp DESC, audit_logs.id DESC
-    LIMIT $${idx++} OFFSET $${idx++}
+    LIMIT $${values.length + 1} OFFSET $${values.length + 2}
   `;
   const { rows } = await pool.query(dataSql, [...values, limit, offset]);
 

@@ -77,7 +77,7 @@ main() {
     return 0
   fi
 
-  compose logs --no-color --tail 40 migrate api worker web >&2 || true
+  compose logs --no-color --tail 40 postgres migrate api worker web >&2 || true
   if [ -z "$current" ]; then fail "$target did not become healthy, and there is no version before it"; fi
   say "$target did not become healthy. Going back to $current"
   use "$current_commit" "$current"

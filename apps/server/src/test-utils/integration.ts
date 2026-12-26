@@ -8,7 +8,7 @@ import { ListBucketsCommand } from '@aws-sdk/client-s3';
 
 import { getS3Client } from '../db/minio';
 import { getPgPool, shutdownPg } from '../db/postgres';
-import { connectedRedisClient, getRedisClient, shutdownRedis } from '../db/redis';
+import { connectedRedisClient, shutdownRedis } from '../db/redis';
 import { startSession } from '../services/session-service';
 
 import type { AccountRole } from '../types/auth';

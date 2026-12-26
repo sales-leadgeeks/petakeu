@@ -1,4 +1,4 @@
-import { Registry, Counter, Histogram, collectDefaultMetrics } from 'prom-client';
+import { Registry, Counter, Histogram, collectDefaultMetrics } from '@prometheus-io/client';
 
 export const register = new Registry();
 

@@ -150,7 +150,7 @@ describe("MapPage", () => {
     it("labels the reports button honestly and keeps its navigation", async () => {
       const user = userEvent.setup();
       renderPage();
-      const button = screen.getByRole("button", { name: "Buka halaman laporan untuk periode ini" });
+      const button = screen.getByRole("button", { name: "Buat Laporan untuk periode ini" });
       expect(button).toHaveTextContent("Buat Laporan");
       expect(screen.queryByText("Ekspor Laporan")).not.toBeInTheDocument();
       await user.click(button);

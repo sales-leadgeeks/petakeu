@@ -15,7 +15,7 @@ import { fiscalService } from "../services/fiscal-service";
 import { geoService } from "../services/geo-service";
 import { rankfinService } from "../services/rankfin-service";
 import { regionService } from "../services/region-service";
-import { fetchRegionSeries, fetchRegionWindows } from "../services/revenue-read-model";
+import { fetchRegionSeries, fetchRegionWindows, refreshRevenue } from "../services/revenue-read-model";
 import { closeIntegrationClients, probeIntegrationInfrastructure, type IntegrationGate } from "../test-utils/integration";
 import { admin, confirmSeen, importRows, operator, regionId, resetRevenue, stageFile, stagedRows, workbook } from "../test-utils/revenue-fixtures";
 import { sumAmounts } from "../utils/money";
@@ -176,7 +176,6 @@ describe("revenue figures", () => {
     expect(rows.flatMap((row) => row.findings.filter((finding) => finding.code !== "share_calculation_mismatch"))).toEqual([]);
     expect(rows.every((row) => row.unchanged)).toBe(true);
 
-    const { confirmUpload } = await import("../services/upload-service");
     await confirmSeen(uploadId);
     // Not even the link to the original upload moves, so nothing published is withdrawn.
     expect((await getPgPool().query("SELECT * FROM payments ORDER BY id")).rows).toEqual(before.rows);
@@ -375,7 +374,7 @@ describe("revenue figures", () => {
        VALUES (gen_random_uuid(), $1, '2024-05-01', 1000, 'lama', 1000, 150, 850)`,
       [kudus]
     );
-    await (await import("../services/revenue-read-model")).refreshRevenue();
+    await refreshRevenue();
     expect(await geoService.listPeriods({ publishedOnly: true })).toEqual(["2024-05"]);
   });
 

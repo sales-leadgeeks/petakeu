@@ -3,7 +3,7 @@
 # volumes down in a finally block. No developer or staging data is reused.
 services:
   postgres:
-    image: postgis/postgis:16-3.4
+    image: postgis/postgis:18-3.6
     environment:
       POSTGRES_DB: petakeu
       POSTGRES_USER: petakeu
@@ -17,10 +17,10 @@ services:
       timeout: 5s
       retries: 30
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     command: redis-server --save "" --appendonly no
     ports:
       - "127.0.0.1::6379"

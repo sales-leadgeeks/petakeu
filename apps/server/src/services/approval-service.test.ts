@@ -2,12 +2,10 @@ import { types } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  approveWorkflow,
   assertFiscalPeriodUnlocked,
   findLockedPeriods,
   listFiscalPeriodLocks,
   listWorkflows,
-  publishWorkflow,
   reviewWorkflow,
   submitUpload,
 } from "./approval-service";

@@ -1,4 +1,3 @@
-import { getPgPool } from '../db/postgres';
 import { getCached } from '../db/redis';
 import { AppError } from '../utils/app-error';
 import { toAmount } from '../utils/money';

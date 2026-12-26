@@ -15,12 +15,12 @@ test("someone from the agency signs in through its identity provider", async ({ 
   await button.click();
   await page.getByLabel("Akun").fill("tri");
   await page.getByRole("button", { name: "Lanjut" }).click();
-  await expect(page.getByRole("button", { name: "Menu akun Tri Handayani" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Menu akun .*Tri Handayani/ })).toBeVisible();
   await expect(page).toHaveURL(/\/analytics\?from=2026-01&to=2026-10/);
 
   // The session is Petakeu's own: it survives a reload without the provider.
   await page.reload();
-  await expect(page.getByRole("button", { name: "Menu akun Tri Handayani" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Menu akun .*Tri Handayani/ })).toBeVisible();
   await page.goto("/admin/users");
   await expect(page.getByRole("heading", { name: "Anda tidak memiliki akses ke halaman ini" })).toBeVisible();
 });

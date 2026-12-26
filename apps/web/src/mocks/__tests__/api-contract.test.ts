@@ -37,7 +37,7 @@ describe("the mocks", () => {
   beforeAll(() => {
     // The mocks look for the File that their request makes, which is that of Node here.
     vi.stubGlobal("File", NodeFile);
-    server.listen({ onUnhandledRequest: "error" });
+    server.listen({ onUnhandledFrame: "error" });
   });
   beforeEach(() => window.localStorage.setItem("petakeu.mock-session", JSON.stringify({ sub: "admin-demo", role: "admin", email: "admin@contoh.go.id", name: "Dewi Lestari" })));
   afterAll(() => {

@@ -1,5 +1,4 @@
 import { loadAlertConfig } from '../config/env';
-import { getPgPool } from '../db/postgres';
 import { inTransaction } from '../db/transaction';
 import { periodLabel } from '../reports/report-sections';
 import { logger } from '../utils/logger';
