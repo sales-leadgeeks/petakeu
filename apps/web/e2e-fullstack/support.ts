@@ -44,7 +44,7 @@ export async function acceptInvitation(browser: Browser, link: string, name: str
   await expect(page.getByLabel("Nama lengkap")).toHaveValue(name);
   await page.getByLabel("Kata sandi", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Buat akun dan masuk" }).click();
-  await expect(page.getByRole("button", { name: `Menu akun ${name}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`^Menu akun .*${name}`) })).toBeVisible();
   return page;
 }
 
@@ -65,13 +65,13 @@ export async function invite(admin: Page, person: { name: string; email: string;
 }
 
 export async function signOutAndIn(page: Page, name: string, email: string): Promise<void> {
-  await page.getByRole("button", { name: `Menu akun ${name}` }).click();
+  await page.getByRole("button", { name: new RegExp(`^Menu akun .*${name}`) }).click();
   await page.getByRole("menuitem", { name: "Keluar" }).click();
   await page.getByRole("link", { name: "Masuk" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Kata sandi", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Masuk", exact: true }).click();
-  await expect(page.getByRole("button", { name: `Menu akun ${name}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`^Menu akun .*${name}`) })).toBeVisible();
 }
 
 export async function buildWorkbook(rows: unknown[][]): Promise<Buffer> {

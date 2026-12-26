@@ -20,3 +20,9 @@ allowBuilds:
   msgpackr-extract: false
   msw: false
   protobufjs: false
+
+minimumReleaseAgeExclude:
+  - "@fontsource-variable/jetbrains-mono@6.0.0"
+  - "@fontsource-variable/outfit@6.0.0"
+  - "@fontsource-variable/plus-jakarta-sans@6.0.0"
+  - "@fontsource/fraunces@6.0.0"

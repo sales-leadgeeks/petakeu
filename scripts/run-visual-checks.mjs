@@ -23,7 +23,8 @@ const { serve, waitFor, stopAll } = processes(evidence);
 let exitCode = 0;
 try {
   const port = await freePort();
-  const site = serve("web", ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { ...process.env, VITE_USE_MSW: "true" }, "apps/web");
+  // A mode of its own, because Vite allows one server for each, and `pnpm dev` may be running.
+  const site = serve("web", ["node_modules/vite/bin/vite.js", "--mode", "visual", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], { ...process.env, VITE_USE_MSW: "true" }, "apps/web");
   await waitFor(`http://127.0.0.1:${port}/`, site);
   await evidence.run("docker", [
     "run", "--rm", "--network", "host", "--ipc", "host", "--user", `${process.getuid()}:${process.getgid()}`, "--volume", `${rootDir}:${rootDir}`, "--workdir", web,

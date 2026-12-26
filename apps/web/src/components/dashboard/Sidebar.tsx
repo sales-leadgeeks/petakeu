@@ -169,7 +169,8 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
         <button
           type="button"
           data-testid="sidebar-toggle-button"
-          aria-label="Buka/tutup navigasi"
+          aria-label={collapsed ? "Tampilkan navigasi" : undefined}
+          aria-expanded={!collapsed}
           onClick={() => onCollapsedChange(!collapsed)}
           className={classNames("ls-card ls-pill flex min-h-11 w-full items-center text-sm font-semibold", collapsed ? "justify-center" : "justify-between px-5")}
         >

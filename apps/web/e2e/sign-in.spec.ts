@@ -27,10 +27,10 @@ test.describe("Masuk dan keluar", () => {
     await expect(page.getByRole("alert")).toHaveText("Email atau kata sandi salah");
     await logIn(page, "operator@contoh.go.id");
     await expect(page).toHaveURL(/\/uploads\?period=2025-08&tab=riwayat/);
-    await expect(page.getByRole("button", { name: "Menu akun Budi Santoso" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Menu akun .*Budi Santoso/ })).toBeVisible();
 
     await page.reload();
-    await expect(page.getByRole("button", { name: "Menu akun Budi Santoso" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Menu akun .*Budi Santoso/ })).toBeVisible();
   });
 
   test("visitors see the public map without rupiah, and only public pages in the menu", async ({ page }) => {
@@ -50,9 +50,9 @@ test.describe("Masuk dan keluar", () => {
     await expect(page).toHaveURL(/\/map/);
     const other = await context.newPage();
     await other.goto("/analytics");
-    await expect(other.getByRole("button", { name: "Menu akun Siti Rahma" })).toBeVisible();
+    await expect(other.getByRole("button", { name: /^Menu akun .*Siti Rahma/ })).toBeVisible();
 
-    await page.getByRole("button", { name: "Menu akun Siti Rahma" }).click();
+    await page.getByRole("button", { name: /^Menu akun .*Siti Rahma/ }).click();
     await page.getByRole("menuitem", { name: "Keluar" }).click();
     await expect(page.getByRole("link", { name: "Masuk" })).toBeVisible();
     await expect(page).toHaveURL(/\/map/);
@@ -89,7 +89,7 @@ test.describe("Autentikasi dua langkah", () => {
     await page.getByLabel("Kode verifikasi").fill("123456");
     await page.getByRole("button", { name: "Verifikasi" }).click();
     await expect(page).toHaveURL(/\/analytics/);
-    await expect(page.getByRole("button", { name: "Menu akun Rudi Hartono" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Menu akun .*Rudi Hartono/ })).toBeVisible();
   });
 
   test("connects an app when it is required, and shows the recovery codes before going on", async ({ page }) => {
@@ -109,7 +109,7 @@ test.describe("Autentikasi dua langkah", () => {
     expect((await download).suggestedFilename()).toBe("petakeu-kode-pemulihan.txt");
     await page.getByLabel("Saya sudah menyimpan kode ini").check();
     await next.click();
-    await expect(page.getByRole("button", { name: "Menu akun Maya Putri" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Menu akun .*Maya Putri/ })).toBeVisible();
   });
 
   test("can be switched on and off on the profile page", async ({ page }) => {
@@ -155,7 +155,7 @@ test.describe("Akun instansi", () => {
     await startAsVisitor(page);
     await page.goto("/analytics?from=2025-01");
     await page.getByRole("button", { name: "Masuk dengan SSO Pemprov Contoh" }).click();
-    await expect(page.getByRole("button", { name: "Menu akun Tri Handayani" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Menu akun .*Tri Handayani/ })).toBeVisible();
     await expect(page).toHaveURL(/\/analytics\?from=2025-01/);
   });
 
@@ -197,7 +197,7 @@ test.describe("Tautan email", () => {
     await expect(page.getByLabel("Email")).toHaveValue("undangan@contoh.go.id");
     await page.getByLabel("Kata sandi", { exact: true }).fill("kuda batu tangga");
     await page.getByRole("button", { name: "Buat akun dan masuk" }).click();
-    await expect(page.getByRole("button", { name: "Menu akun Rina Wulandari" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Menu akun .*Rina Wulandari/ })).toBeVisible();
     await expect(page).toHaveURL(/\/map/);
   });
 });
@@ -207,7 +207,7 @@ test("the profile page renames, changes the password and ends sessions", async (
   await page.goto("/profile");
   await page.getByLabel("Nama").fill("Nama Baru");
   await page.getByRole("button", { name: "Simpan nama" }).click();
-  await expect(page.getByRole("button", { name: "Menu akun Nama Baru" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Menu akun .*Nama Baru/ })).toBeVisible();
 
   await page.getByLabel("Kata sandi saat ini").fill("bukan ini");
   await page.getByLabel("Kata sandi baru").fill("trombon senja lumut");
