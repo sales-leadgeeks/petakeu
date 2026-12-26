@@ -1,6 +1,6 @@
 # Performance
 
-What Petakeu must reach, and what it reached on 25 December 2026. Measure it yourself with:
+What Petakeu must reach, and what it reached on 26 December 2026. Measure it yourself with:
 
 ```bash
 pnpm test:performance
@@ -8,22 +8,22 @@ pnpm test:performance
 
 This needs Docker and about ten minutes on a computer that does nothing else. It makes five years of invented figures for all 514 kabupaten/kota (`--months`), then lets 50 people (`--users`) use the built server at once. Database, cache, server, worker and web server share two processors, as on a small server.
 
-Two processors (Intel(R) Xeon(R) Processor @ 2.80GHz), 116,565 payments of 514 regions in 60 months.
+Two processors (Intel(R) Xeon(R) Processor @ 2.10GHz), 116,565 payments of 514 regions in 60 months.
 
 | What | Budget | Measured | |
 |---|---|---|---|
-| Ranking, p95 | 200 ms | **137 ms** | median 33, slowest 490, 1423 requests of 50 people |
-| Matrix, p95 | 200 ms | **65 ms** | median 14, slowest 269, 1478 requests of 50 people |
-| Overview, p95 | 1000 ms | **496 ms** | median 28, slowest 1250, 1361 requests of 50 people |
-| Map of the country, cached, p95 | 300 ms | **14 ms** | median 6, slowest 71, 1492 requests of 50 people |
-| Map of the country, not cached, p95 | 1000 ms | **85 ms** | median 58 |
-| Ranking, not cached, p95 | 1000 ms | **45 ms** | median 30 |
-| Matrix of a year, not cached, p95 | 1000 ms | **79 ms** | median 51 |
-| Overview of a year, not cached, p95 | 1000 ms | **83 ms** | median 71 |
-| Forecast, not cached, p95 | 1000 ms | **201 ms** | median 166 |
-| Import of 500 rows until they are on screen | 3000 ms | **557 ms** | median 290 |
-| First load of /map, largest paint | 2500 ms | **1724 ms** | median of 5; slowest 1748 |
-| Scripts of /map, compressed | 250 kB | **203 kB** |  |
+| Ranking, p95 | 200 ms | **143 ms** | median 38, slowest 370, 1433 requests of 50 people |
+| Matrix, p95 | 200 ms | **97 ms** | median 14, slowest 245, 1476 requests of 50 people |
+| Overview, p95 | 1000 ms | **507 ms** | median 23, slowest 1600, 1366 requests of 50 people |
+| Map of the country, cached, p95 | 300 ms | **13 ms** | median 7, slowest 106, 1498 requests of 50 people |
+| Map of the country, not cached, p95 | 1000 ms | **74 ms** | median 60 |
+| Ranking, not cached, p95 | 1000 ms | **42 ms** | median 32 |
+| Matrix of a year, not cached, p95 | 1000 ms | **79 ms** | median 49 |
+| Overview of a year, not cached, p95 | 1000 ms | **91 ms** | median 73 |
+| Forecast, not cached, p95 | 1000 ms | **208 ms** | median 159 |
+| Import of 500 rows until they are on screen | 3000 ms | **616 ms** | median 289 |
+| First load of /map, largest paint | 2500 ms | **1796 ms** | median of 5; slowest 1804 |
+| Scripts of /map, compressed | 250 kB | **208 kB** |  |
 
 Each of the 50 asks again a second after an answer, mostly for the last month and the whole country, otherwise for one of 24 months, a province, a type of revenue or another basis. The first visit is that of a phone on a slow 4G connection (1.6 Mbit/s, 150 ms) with a processor four times slower than the one above. The banner of demo data is left out there: it would be the largest text on the page, and no real server has it.
 
