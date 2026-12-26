@@ -1,4 +1,4 @@
-import { Gauge } from 'prom-client';
+import { Gauge } from '@prometheus-io/client';
 
 import { getPgPool } from '../db/postgres';
 import { QUEUES, getQueue, soon, type QueueKey } from '../jobs/queues';

@@ -5,7 +5,7 @@
 - **The map page has a new look**: the total of the month on one large card with its two parts, the map sunk into its card, and legend and selected region together on a dark panel. On a phone the total now comes before the map. Navigation, top bar, menus and messages match it on every page. See [Design](DESIGN.md#10-surfaces-of-the-map-page-and-the-frame).
 - **PostgreSQL 18 with PostGIS 3.6** instead of 16 with 3.4. It cannot open the files of the former version, and says so without touching them. A server that ran 1.0.0-rc.1 follows [Upgrading](upgrading.md#a-stack-with-postgresql-16) once. For development, `docker compose -f docker-compose.dev.yml down --volumes` makes room for a new database; it deletes the present one with its stored files.
 - **Everything else on its newest stable version**: Node.js 26, Redis 8, Ubuntu 26.04 and Debian 13 in the images; pnpm 12, Vite 8, Vitest 5, ESLint 10 and TypeScript 6 for development. Node.js 24 still works, 22 no longer does. What waits, and for what, is in [ADR-004](adr/004-tech-stack-choices.md#status).
-- `dotenv`, `ts-node`, `framer-motion` and two more packages are gone. Node.js itself, `tsx` and CSS do their work.
+- `dotenv`, `ts-node`, `framer-motion` and two more packages are gone. Node.js itself, `tsx` and CSS do their work. The metrics come from `@prometheus-io/client`, as `prom-client` is called since Prometheus took it over.
 
 ### Fixed
 - Buttons can be pressed by voice with the words that are on them: the navigation, the account menu, "Buat Laporan", and those of an alert.
