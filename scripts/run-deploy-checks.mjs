@@ -130,6 +130,19 @@ try {
     assert.match(await readFile(stack.env.ENV_FILE, "utf8"), new RegExp(`PETAKEU_VERSION=${second}\n$`));
   });
 
+  await check("files of another version of PostgreSQL are refused, and stay as they are", async () => {
+    const volume = `petakeu-former-${evidence.runId}`;
+    const image = `${IMAGES.at(-1)}:local`;
+    const inVolume = (...rest) => evidence.run("docker", ["run", "--rm", "--volume", `${volume}:/var/lib/postgresql`, ...rest], { capture: true });
+    try {
+      await inVolume("--entrypoint", "sh", image, "-c", "echo 16 > /var/lib/postgresql/PG_VERSION");
+      await assert.rejects(inVolume("--env", "POSTGRES_PASSWORD=x", image), /holds a database of PostgreSQL 16[\s\S]*docs\/upgrading\.md/);
+      assert.equal((await inVolume("--entrypoint", "ls", image, "-A", "/var/lib/postgresql")).stdout.trim(), "PG_VERSION");
+    } finally {
+      await evidence.run("docker", ["volume", "rm", "--force", volume], { capture: true });
+    }
+  });
+
   await check("rolling back by hand returns to the version before", async () => {
     await deploy("rollback.log", "--no-pull", "--rollback");
     assert.deepEqual([...(await running())], [first]);

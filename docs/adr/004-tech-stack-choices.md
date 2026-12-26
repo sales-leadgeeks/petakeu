@@ -1,8 +1,16 @@
 # ADR-004: Technology Stack Choices
 
 ## Status
-Accepted. The versions are those of October 2025; those of today are in the `package.json` files. Changed since: React 19, Express 5,
-Node.js 24, ExcelJS instead of `xlsx`, Silo (the maintained continuation of MinIO) for storage, and Caddy as the web server.
+Accepted. The versions below are those of October 2025; those of today are in the `package.json` files, the Dockerfiles and the compose files.
+Changed since: React 19, Express 5, Node.js 26, PostgreSQL 18 with PostGIS 3.6, ExcelJS instead of `xlsx`, Silo (the maintained continuation
+of MinIO) for storage, Caddy as the web server, and CSS instead of Framer Motion.
+
+We take the newest stable version, and of Node.js and Ubuntu the one with long-term support. As of December 2026 these wait:
+
+| Stays at | Newest | Until |
+|---|---|---|
+| TypeScript 6.0 | 7 | `typescript-eslint` supports 7. The options that 7 drops are already gone |
+| PostgreSQL 18 | 19 | Ubuntu LTS has it together with PostGIS. Our image is built from its packages, because Ubuntu publishes the fixes of both |
 
 ## Context
 Starting a new project requires selecting the core technology stack. Decisions should optimize for team productivity, long-term maintainability, ecosystem maturity, and alignment with organizational standards (Pemprov Jatim).

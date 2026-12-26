@@ -1,7 +1,7 @@
 # UI/UX Design Specification — Petakeu Dashboard
 
 **Document Version:** 1.0.0  
-**Target Platform:** Web (React, Vite, Tailwind CSS, Framer Motion, Leaflet, Recharts)  
+**Target Platform:** Web (React, Vite, Tailwind CSS, Leaflet, Recharts)  
 **Last Updated:** December 2026  
 **Status:** The intended look. Where the app differs, the components in `apps/web/src/components` count; the drawings show the idea, not each control
 
@@ -167,7 +167,7 @@ Pill-style navigation element for toggling sub-views without route reload.
 
 ### 4.4 Sidebar Navigation
 
-Collapsible vertical sidebar anchored to the left shell boundary. Supports expanded (256px) and collapsed icon-only (64px) states using Framer Motion spring physics.
+Collapsible vertical sidebar anchored to the left shell boundary. Supports expanded (256px) and collapsed icon-only (64px) states with a CSS transition.
 
 ```
 ┌───────────────────────────────┐
@@ -192,7 +192,7 @@ Collapsible vertical sidebar anchored to the left shell boundary. Supports expan
 1. **Sections**: Grouped under uppercase subheadings (`MODUL ANALISIS` and `PENGOLAHAN DATA`).
 2. **Active Link Indicator**: Left accent bar (`w-1 h-6 bg-[#10b981] rounded-r-full`), background `bg-emerald-50/80`, text `text-[#044e3a] font-semibold`.
 3. **Collapsed Tooltips**: When collapsed to 64px, hovering over an icon reveals a floating black tooltip (`bg-slate-900 text-white text-xs px-2 py-1 rounded-md`).
-4. **Framer Motion**: Smooth width transition (`width: isCollapsed ? 64 : 256`, `transition: { type: "spring", stiffness: 300, damping: 30 }`).
+4. **Width**: a CSS transition between 64 and 256 pixels.
 
 ---
 
@@ -409,16 +409,9 @@ Comprehensive operational view designed for spatial reporting officers to detect
 
 ## 6. Animation Guidelines
 
-All micro-interactions use Framer Motion and Tailwind CSS transition primitives configured with GPU-accelerated properties (`transform`, `opacity`).
+All micro-interactions use CSS transitions and animations with GPU-accelerated properties (`transform`, `opacity`).
 
 ```typescript
-// Standard Spring Configuration for Framer Motion
-export const TRANSITION_SPRING = {
-  type: "spring",
-  stiffness: 400,
-  damping: 25
-};
-
 // Standard Duration Timing
 export const TIMINGS = {
   fast: "150ms", // Hover states, button clicks, icon color shifts

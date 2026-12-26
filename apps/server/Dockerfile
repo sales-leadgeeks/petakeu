@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS base
 WORKDIR /app
 # pnpm in the version that package.json names.
 COPY package.json ./
@@ -17,27 +17,29 @@ RUN pnpm --filter @petakeu/server deploy --prod /runtime \
   && mkdir -p /browser/node_modules && cp -rL /runtime/node_modules/playwright-core /browser/node_modules/ && cp apps/server/dist/pdf-browser.js /browser/
 
 # The browser that draws PDF reports, for `browser` in docker-compose.prod.yml. Its version must be the one of playwright-core in package.json.
-FROM mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 AS chromium
+FROM mcr.microsoft.com/playwright:v1.66.1-resolute@sha256:07fc423d482c7c7f6d901f2f0ed3b1c8d091210f10d413a4ea03d8d3a24ec8d7 AS chromium
 RUN mkdir /out && cp -r /ms-playwright/chromium_headless_shell-* /out/
 
 # Without the other browsers and tools of that image, which make it eight times as large.
-FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS browser
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS browser
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /browser ./
-RUN apt-get update && apt-get --yes upgrade && node node_modules/playwright-core/cli.js install-deps chromium-headless-shell && rm -rf /var/lib/apt/lists/*
+# Pebble comes with the image of Ubuntu and starts nothing here. What is not there needs no fixes.
+# Node needs libatomic, which Ubuntu does not bring along.
+RUN rm -f /usr/bin/pebble && apt-get update && apt-get --yes upgrade && apt-get install --yes --no-install-recommends libatomic1 && node node_modules/playwright-core/cli.js install-deps chromium-headless-shell && rm -rf /var/lib/apt/lists/*
 COPY --from=chromium /out /ms-playwright
 USER nobody
 EXPOSE 3000
 CMD ["node", "pdf-browser.js"]
 
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS runner
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
 # Package managers are for building; what is not there needs no fixes.
-RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn* /usr/local/bin/yarn*
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=builder /runtime/package.json ./package.json
 COPY --from=builder /runtime/node_modules ./node_modules
 COPY --from=builder /app/apps/server/dist ./dist

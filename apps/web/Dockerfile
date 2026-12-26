@@ -1,12 +1,12 @@
 # Caddy from docker/tools instead of its own image: with a current Go, and nothing else in the container.
-FROM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS tools
+FROM golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS tools
 WORKDIR /src
 COPY docker/tools/go.mod docker/tools/go.sum ./
 RUN go mod download
 COPY docker/tools ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/ github.com/caddyserver/caddy/v2/cmd/caddy ./healthcheck
 
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS builder
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS builder
 WORKDIR /app
 # pnpm in the version that package.json names.
 COPY package.json ./
@@ -35,7 +35,7 @@ COPY apps/web ./apps/web
 # The service worker with example data is for development only.
 RUN pnpm --filter @petakeu/web build && rm -f apps/web/dist/mockServiceWorker.js*
 
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS runner
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS runner
 COPY --from=tools /out/ /usr/local/bin/
 COPY --from=builder /app/apps/web/dist /srv
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile

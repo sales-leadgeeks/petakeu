@@ -73,7 +73,7 @@ try {
   const broken = path.join(evidence.dir, "broken");
   await mkdir(broken);
   const fake = async (after) => {
-    await writeFile(path.join(broken, "pg_dump"), `#!/bin/sh\n/usr/lib/postgresql/16/bin/pg_dump "$@"\ntruncate -s 100000 /work/data/petakeu.dump\n${after}\n`);
+    await writeFile(path.join(broken, "pg_dump"), `#!/bin/sh\n/usr/lib/postgresql/18/bin/pg_dump "$@"\ntruncate -s 100000 /work/data/petakeu.dump\n${after}\n`);
     await chmod(path.join(broken, "pg_dump"), 0o755);
   };
   const withFake = ["--volume", `${broken}:/broken:ro`, "--env", "PATH=/broken:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"];

@@ -160,7 +160,7 @@ Features:
 - Active state highlighting
 - Icon-based navigation
 - Tooltips when collapsed
-- Framer Motion animations
+- CSS transitions and animations
 
 ## Animation Guidelines
 

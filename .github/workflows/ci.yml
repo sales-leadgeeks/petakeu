@@ -19,12 +19,12 @@ concurrency:
 jobs:
   quality:
     name: Quality checks (Node ${{ matrix.node-version }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        node-version: [24.x, 26.x]
+        node-version: [26.x, 24.x]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -34,18 +34,18 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - name: Unit tests of the web app reach the coverage they had
-        if: matrix.node-version == '24.x'
+        if: matrix.node-version == '26.x'
         run: pnpm --filter @petakeu/web exec vitest run --coverage
       - name: Check the shell scripts and the production settings
         run: |
-          shellcheck --external-sources scripts/*.sh docker/backup/*.sh
+          shellcheck --external-sources scripts/*.sh docker/*/*.sh
           APP_PUBLIC_URL=https://petakeu.invalid docker compose --file docker-compose.prod.yml --profile monitoring config --quiet
           docker run --rm --entrypoint promtool --volume "$PWD/monitoring:/m:ro" --workdir /m prom/prometheus:v3.17.0 test rules prometheus-rules.test.yml
       - run: pnpm build
       - name: The first visit stays small
         run: node scripts/check-bundle-size.mjs
       - name: Upload build output
-        if: matrix.node-version == '24.x'
+        if: matrix.node-version == '26.x'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -55,7 +55,7 @@ jobs:
 
   security-audit:
     name: Production dependency security audit
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,7 +71,7 @@ jobs:
 
   integration-services:
     name: Isolated migration and service integration gate
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: quality
     timeout-minutes: 25
     steps:
@@ -93,7 +93,7 @@ jobs:
 
   browser-contracts:
     name: Browser route, responsive, and accessibility contracts
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: quality
     timeout-minutes: 30
     env:
@@ -126,7 +126,7 @@ jobs:
 
   fullstack-journey:
     name: Full-stack journey (no mocks)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: quality
     timeout-minutes: 30
     steps:
@@ -150,7 +150,7 @@ jobs:
 
   production-stack:
     name: Production stack (images, HTTPS, journey)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: quality
     timeout-minutes: 60
     steps:
