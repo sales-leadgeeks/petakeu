@@ -4,6 +4,30 @@
 
 Petakeu memantau pendapatan daerah di Indonesia: impor berkas Excel yang diperiksa, persetujuan sebelum terbit, peta dan analisis, serta laporan PDF dan Excel.
 
+[![Halaman peta terbuka: kartu mendarat, total menghitung naik, pin tiba, lalu penunjuk menjelajahi peta dan legenda](docs/screenshots/motion-preview.webp)](docs/screenshots/motion.mp4)
+
+Klik gambar untuk [video lengkapnya](docs/screenshots/motion.mp4) (30 detik, 60 fps): kartu mendarat, total menghitung sambil tabungnya terisi, cahaya melintas, dan pin tiba. Setelah itu gerak hanya menjawab Anda. Bila perangkat Anda meminta gerak dikurangi, semuanya langsung di tempatnya.
+
+---
+
+## Tampilan
+
+Semua angka di gambar dan video ini adalah data contoh, bukan penerimaan yang sebenarnya. Peta dasar OpenStreetMap tidak ikut tergambar.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/map-dark.webp">
+  <img src="docs/screenshots/map-light.webp" alt="Halaman peta: total realisasi bruto Rp 5,9 T, 497 dari 514 wilayah melapor, dan peta kabupaten/kota menurut kelas realisasi">
+</picture>
+
+| | |
+| --- | --- |
+| ![Peta kabupaten/kota di Jawa Tengah dengan legenda dan rincian Kabupaten Sukoharjo](docs/screenshots/map-province.webp) | ![Setoran kumulatif terhadap target, dan target serta realisasi per wilayah](docs/screenshots/analytics.webp) |
+| **Dari Indonesia ke satu provinsi**, sampai rincian satu kabupaten/kota | **Analisis**: capaian terhadap target, tren, peringkat, dan laporan yang belum masuk |
+| ![Baris dengan nama wilayah salah ketik, "Kota Semarng", ditandai sebagai tidak ditemukan](docs/screenshots/import-check.webp) | ![Penyusun templat laporan dengan pratinjau ringkasan, peta, dan peringkat](docs/screenshots/report-builder.webp) |
+| **Impor yang diperiksa**: salah ketik ditemukan sebelum ada yang tersimpan | **Laporan** PDF dan Excel dengan templat sendiri |
+
+![Tiga layar ponsel: total, peta dengan legenda, dan tema gelap](docs/screenshots/phone.webp)
+
 ---
 
 ## Mencoba dengan Docker
