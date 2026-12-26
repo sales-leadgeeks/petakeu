@@ -171,10 +171,10 @@ export function Sidebar({ items, activeKey, onSelect, collapsed, onCollapsedChan
           data-testid="sidebar-toggle-button"
           aria-label="Buka/tutup navigasi"
           onClick={() => onCollapsedChange(!collapsed)}
-          className="ls-card ls-pill flex min-h-11 w-full items-center justify-between px-5 text-sm font-semibold"
+          className={classNames("ls-card ls-pill flex min-h-11 w-full items-center text-sm font-semibold", collapsed ? "justify-center" : "justify-between px-5")}
         >
           {!collapsed && <span>Sembunyikan Navigasi</span>}
-          {collapsed ? <ChevronRight className="mx-auto h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
       </div>
     </aside>

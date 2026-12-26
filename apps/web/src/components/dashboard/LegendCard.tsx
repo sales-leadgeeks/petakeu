@@ -78,7 +78,7 @@ export function LegendCard({ items, onHoverItem, active, current, classification
             aria-hidden="true"
           />
         )}
-        <ul ref={list} className="grid grid-cols-1 gap-1 min-[420px]:grid-cols-2 lg:grid-cols-1">
+        <ul ref={list} className="grid grid-cols-1 gap-0.5 min-[420px]:grid-cols-2 lg:grid-cols-1">
           {items.map((item, index) => (
             <li key={item.classIndex ?? "none"}>
               <button
@@ -88,7 +88,7 @@ export function LegendCard({ items, onHoverItem, active, current, classification
                 onFocus={() => onHoverItem?.(item)}
                 onMouseLeave={() => onHoverItem?.(null)}
                 onBlur={() => onHoverItem?.(null)}
-                className={cn("relative flex min-h-10 w-full items-center gap-3 rounded-2xl px-3 py-1.5 text-left text-sm", index === lit ? "font-bold text-white" : "font-medium text-white/85 hover:text-white")}
+                className={cn("relative flex min-h-9 w-full items-center gap-3 rounded-2xl px-3 py-1.5 text-left text-sm", index === lit ? "font-bold text-white" : "font-medium text-white/85 hover:text-white")}
               >
                 <span className="h-5 w-7 shrink-0 rounded-md shadow-[inset_0_1px_0_rgb(255_255_255/.55),0_0_0_1px_rgb(255_255_255/.45)]" style={{ background: item.classIndex === null ? UNREPORTED_PATTERN : item.color }} aria-hidden="true" />
                 <span className="tabular-nums">{item.label}</span>

@@ -14,7 +14,8 @@ export function ReviewRowCards(props: ReviewRowsProps) {
         >
           <div className="flex items-center justify-between gap-2">
             <p className="font-extrabold text-slate-900 dark:text-slate-100">
-              Baris <RowPosition row={row} />
+              {/* A place in the file already begins with "Baris". */}
+              {!row.location && "Baris "}<RowPosition row={row} />
             </p>
           </div>
           <div>
