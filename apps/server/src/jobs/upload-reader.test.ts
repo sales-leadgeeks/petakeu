@@ -55,17 +55,20 @@ describe('reading uploads beside everything else', { timeout: 60_000 }, () => {
       const csv = (text) => ({ content: Buffer.from(text), regions: [], aliases: [] });
       const large = 'wilayah;periode;nominal;ket\\n' + Array.from({ length: 34000 }, (_, row) => 'Wilayah ' + row + ';2026-01;100;' + 'x'.repeat(200) + row).join('\\n');
       (async () => {
-        const first = await readUpload(csv(large), { memoryMb: Number(process.argv[1]) }).then((rows) => rows.length, (error) => error.message);
-        const second = await readUpload(csv('wilayah;periode;nominal\\nKudus;2026-01;100'));
-        console.log(JSON.stringify([first, second.length]));
+        const small = csv('wilayah;periode;nominal\\nKudus;2026-01;100');
+        const limits = { memoryMb: Number(process.argv[1]) };
+        const first = await readUpload(csv(large), limits).then((rows) => rows.length, (error) => error.message);
+        const [second, third] = [await readUpload(small, limits), await readUpload(small)];
+        console.log(JSON.stringify([first, second.length, third.length]));
         process.exit();
       })();`;
     const attempt = async (memoryMb: number) => {
       const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--eval', script, String(memoryMb)], { cwd: __dirname, env: { ...process.env, NODE_OPTIONS: '' } });
       return JSON.parse(stdout.trim().split('\n').at(-1)!);
     };
-    expect(await attempt(50)).toEqual([TOO_HARD, 1]);
-    expect(await attempt(400)).toEqual([34_000, 1]);
+    // The large file needs about 52 MB, a small one less than 20: it is the file that is refused, not the limit that is too low.
+    expect(await attempt(30)).toEqual([TOO_HARD, 1, 1]);
+    expect(await attempt(400)).toEqual([34_000, 1, 1]);
   });
 
   it('tells a file that cannot be read from a fault of its own', async () => {
