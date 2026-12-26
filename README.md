@@ -52,7 +52,7 @@ Untuk memasangnya di server, ikuti [panduan pemasangan](docs/deployment-guide.md
 
 ## Pengembangan lokal
 
-Butuh Node.js 22.22 atau lebih baru (CI memakai 22 dan 24), pnpm 8 (`corepack enable`), dan Docker untuk basis data, Redis, dan penyimpanan.
+Butuh Node.js 24 atau 26 (CI memakai keduanya), pnpm 12 (`npm install --global pnpm@12`), dan Docker untuk basis data, Redis, dan penyimpanan.
 
 1. **Jalankan layanan pendukung**:
    ```bash

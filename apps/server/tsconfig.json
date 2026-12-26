@@ -4,8 +4,7 @@
     "outDir": "dist",
     "rootDir": "src",
     "lib": [
-      "ES2021",
-      "ES2024.String"
+      "ES2024"
     ]
   },
   "include": [
