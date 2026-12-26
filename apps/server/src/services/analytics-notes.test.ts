@@ -11,7 +11,7 @@ vi.mock("../db/redis", () => ({
 }));
 vi.mock("./audit-service", () => ({ logAudit: (...args: unknown[]) => logAudit(...args) }));
 
-import { deleteReportingNote, getReportingMatrix, getReportingMatrixDetail, upsertReportingNote } from "./analytics-service";
+import { deleteReportingNote, upsertReportingNote } from "./analytics-service";
 
 const REGION_ID = "11111111-1111-4111-8111-111111111111";
 const audit = { endpoint: `/api/analytics/reporting-matrix/${REGION_ID}/2026-03/note`, method: "PUT" };

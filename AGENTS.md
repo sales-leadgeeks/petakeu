@@ -12,7 +12,7 @@ Petakeu is a GovTech monorepo (Turborepo + pnpm workspaces) for monitoring Indon
 
 ### Code Style
 - TypeScript strict mode throughout
-- ESLint config at root `.eslintrc.cjs`
+- ESLint config at root `eslint.config.mjs`
 - Prettier for formatting (`.prettierrc`)
 - Run `pnpm lint` and `pnpm typecheck` before committing
 

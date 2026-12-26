@@ -3,7 +3,6 @@ import { connectedRedisClient } from '../db/redis';
 import { checkStorageHealth } from '../services/storage-service';
 import { getQueue, soon } from '../jobs/queues';
 import { logger } from '../utils/logger';
-import { EnvConfig } from '../config/env';
 
 export interface HealthCheckResult {
   status: 'healthy' | 'degraded' | 'unhealthy';
@@ -145,7 +144,7 @@ export async function checkQueue(): Promise<ComponentHealth> {
   }
 }
 
-export async function performHealthChecks(env?: EnvConfig): Promise<HealthCheckResult> {
+export async function performHealthChecks(): Promise<HealthCheckResult> {
   const [database, redis, cache, storage, queue] = await Promise.all([
     withTimeout(checkDatabase(), 5000, 'Database health check timed out after 5000ms').catch((err: Error) => ({
       status: 'unhealthy' as const,
@@ -188,8 +187,8 @@ export interface ReadinessCheckResult {
   timestamp: string;
 }
 
-export async function performReadinessChecks(env?: EnvConfig): Promise<ReadinessCheckResult> {
-  const health = await performHealthChecks(env);
+export async function performReadinessChecks(): Promise<ReadinessCheckResult> {
+  const health = await performHealthChecks();
   const ready = health.status !== 'unhealthy';
 
   return {

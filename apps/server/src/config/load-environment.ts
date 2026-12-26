@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
-
-import dotenv from 'dotenv';
+import { existsSync, readFileSync } from 'node:fs';
 
 /** Settings that can come from a file: `AUTH_SECRET_FILE=/run/secrets/auth_secret` stands for `AUTH_SECRET`. */
 export const SECRET_SETTINGS = [
@@ -18,7 +16,7 @@ export function readSecretFiles(env: NodeJS.ProcessEnv = process.env): void {
     try {
       value = readFileSync(file, 'utf8').trim();
     } catch (error) {
-      throw new Error(`${name}_FILE cannot be read: ${(error as NodeJS.ErrnoException).code ?? String(error)}`);
+      throw new Error(`${name}_FILE cannot be read: ${(error as NodeJS.ErrnoException).code ?? String(error)}`, { cause: error });
     }
     // An empty file stands for a setting that is not used.
     if (value) env[name] = value;
@@ -32,5 +30,5 @@ export function readSecretFiles(env: NodeJS.ProcessEnv = process.env): void {
 }
 
 /** Imported first by everything that is started from a command line. */
-dotenv.config({ quiet: true });
+if (existsSync('.env')) process.loadEnvFile();
 readSecretFiles();

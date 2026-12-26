@@ -36,7 +36,7 @@ function serveHealth(app: Express): void {
   // Asked too often, they get the same answer for a few seconds, so nobody can wear the services out with them.
   let latest: { at: number; result: ReturnType<typeof performHealthChecks> } | undefined;
   const publicHealth = async (_req: Request, res: Response) => {
-    if (!latest || Date.now() - latest.at > HEALTH_AGE_MS) latest = { at: Date.now(), result: performHealthChecks(env) };
+    if (!latest || Date.now() - latest.at > HEALTH_AGE_MS) latest = { at: Date.now(), result: performHealthChecks() };
     const { status } = await latest.result;
     res.status(status === "unhealthy" ? 503 : 200).json({ status });
   };
@@ -49,7 +49,7 @@ function serveHealth(app: Express): void {
   });
 
   app.get("/ready", async (_req: Request, res: Response) => {
-    const { ready } = await performReadinessChecks(env);
+    const { ready } = await performReadinessChecks();
     res.status(ready ? 200 : 503).json({ ready });
   });
 

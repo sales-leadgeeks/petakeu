@@ -27,7 +27,7 @@ import { formatNumber } from "../lib/format";
 
 import type { ReactNode } from "react";
 import type { ToastKind } from "../components/dashboard/ToastContainer";
-import type { ReportAmountBasis, ReportJob, ReportRankingCriterion, ReportRequest, ReportStatus, ReportType } from "../types/report";
+import type { ReportAmountBasis, ReportJob, ReportRankingCriterion, ReportRequest, ReportStatus } from "../types/report";
 
 interface MetricCardProps {
   title: string;

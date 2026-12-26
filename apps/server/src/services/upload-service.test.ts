@@ -3,13 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { normalizeAlias, validateUploadRow } from "./upload-validation";
 import {
   cancelUpload,
-  confirmUpload,
   createRegionAlias,
   getUpload,
   getUploadRows,
   listUploads,
   updateRegionAlias,
-  updateUploadRow,
 } from "./upload-service";
 
 import type { ScopeActor } from "../types/approval";
@@ -53,26 +51,6 @@ function uploadRow(overrides: Record<string, unknown> = {}) {
     created_by: "operator-1",
     row_count: 2,
     ...overrides,
-  };
-}
-
-function stagedRow(rowNumber: number, period: string) {
-  return {
-    id: `row-${rowNumber}`,
-    upload_id: "up-1",
-    row_number: rowNumber,
-    revision: 1,
-    raw_values: {},
-    source_raw: "PKB",
-    region_id: "region-1",
-    period: `${period}-01`,
-    gross_amount: "1000",
-    share_amount: "150",
-    net_amount: "850",
-    target_amount: null,
-    status: "valid",
-    error_count: 0,
-    warning_count: 0,
   };
 }
 
@@ -158,10 +136,6 @@ function scopeAnswer(sql: string, params: unknown[] = [], visible = true): { row
     return { rows: [{ visible }] };
   }
   return undefined;
-}
-
-function scopedStagedRow(rowNumber: number, regionId: string | null) {
-  return { ...stagedRow(rowNumber, "2026-07"), id: `row-${rowNumber}`, region_id: regionId };
 }
 
 function wroteAnything(): boolean {

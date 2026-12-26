@@ -3,7 +3,6 @@ import { useMutation } from "@tanstack/react-query";
 import { ChevronDown, LogIn, LogOut, SunMoon, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
-import { apiClient } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
 import { leaveDevice, useAuth } from "../../lib/auth";
 import { ROLE_LABELS } from "../../lib/labels";

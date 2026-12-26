@@ -81,7 +81,7 @@ export async function runMigrations(): Promise<void> {
         console.log(`[migrate] Applied: ${file}`);
       } catch (err) {
         await client.query('ROLLBACK');
-        throw new Error(`Migration failed for ${file}: ${err instanceof Error ? err.message : String(err)}`);
+        throw new Error(`Migration failed for ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
       }
     }
     console.log(`[migrate] The database is up to date; ${known} migrations were there already`);

@@ -3,7 +3,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { analyticsService } from "../../services/analytics-service";
 import { resolveRequestScope } from "../../services/scope-service";
-import { AppError } from "../../utils/app-error";
 import { errorHandler } from "../../utils/error-handler";
 
 import { analyticsRouter } from "./analytics";

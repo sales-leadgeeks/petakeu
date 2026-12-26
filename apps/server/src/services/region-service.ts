@@ -45,19 +45,16 @@ export async function listRegions(params: RegionListParams): Promise<Region[]> {
       // Provinces and kabupaten/kota are 552 rows; lower levels are only listed per parent.
       const conditions: string[] = params.parent ? [] : ['level <= 2'];
       const values: (string | number)[] = [];
-      let idx = 1;
 
       if (params.level) {
         const levelNum = LEVEL_MAP[params.level];
         if (levelNum) {
-          conditions.push(`level = $${idx++}`);
-          values.push(levelNum);
+          conditions.push(`level = $${values.push(levelNum)}`);
         }
       }
 
       if (params.parent) {
-        conditions.push(`parent_id = $${idx++}`);
-        values.push(params.parent);
+        conditions.push(`parent_id = $${values.push(params.parent)}`);
       }
 
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';

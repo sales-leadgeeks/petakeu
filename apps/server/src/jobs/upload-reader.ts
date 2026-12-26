@@ -36,7 +36,7 @@ function startThread(memoryMb: number): Worker {
   const extension = path.extname(__filename);
   const thread = new Worker(path.join(__dirname, `upload-reader-thread${extension}`), {
     // During development and tests the source itself runs.
-    execArgv: extension === '.ts' ? ['--require', 'ts-node/register/transpile-only'] : [],
+    execArgv: extension === '.ts' ? ['--import', 'tsx'] : [],
     resourceLimits: { maxOldGenerationSizeMb: memoryMb },
   });
   // One that ends while it waits is nobody's failure.

@@ -61,7 +61,7 @@ describe('reading uploads beside everything else', { timeout: 60_000 }, () => {
         process.exit();
       })();`;
     const attempt = async (memoryMb: number) => {
-      const { stdout } = await promisify(execFile)(process.execPath, ['--require', 'ts-node/register/transpile-only', '--eval', script, String(memoryMb)], { cwd: __dirname, env: { ...process.env, NODE_OPTIONS: '' } });
+      const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--eval', script, String(memoryMb)], { cwd: __dirname, env: { ...process.env, NODE_OPTIONS: '' } });
       return JSON.parse(stdout.trim().split('\n').at(-1)!);
     };
     expect(await attempt(50)).toEqual([TOO_HARD, 1]);
