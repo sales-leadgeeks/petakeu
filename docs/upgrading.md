@@ -4,6 +4,8 @@ For servers that already run this stack, `scripts/deploy.sh` is all there is to 
 
 Figures, uploads with their files, targets, notes, approvals, locked months and reports stay. **Accounts do not**: Petakeu used to trust tokens from elsewhere, and now has accounts of its own. Views that people saved belong to the former accounts and do not show up again. Allow half an hour, during which nobody can use Petakeu.
 
+Until `v1.0.0` is there, take `v1.0.0-rc.2` instead of it in all commands on this page.
+
 An installation whose server never started, with `Migration failed for 007_staged_ingestion.sql` in its log, holds nothing. Remove its volumes and follow [First start](deployment-guide.md#first-start) instead.
 
 1. In the directory of the present installation, make a dump and keep it somewhere else:
@@ -90,7 +92,7 @@ docker compose -f docker-compose.prod.yml up -d
 
 ## A Stack With PostgreSQL 16
 
-For a server that ran this stack before it had PostgreSQL 18, up to 1.0.0-rc.1. PostgreSQL cannot open files of another major version, so `scripts/deploy.sh` finds the new version not well and goes back to the one before. Nothing is lost by trying. To bring the data over, with Petakeu away for some minutes:
+For a server that was built from `main` before 26 December 2026, and so has PostgreSQL 16. PostgreSQL cannot open files of another major version, so `scripts/deploy.sh` finds the new version not well and goes back to the one before. Nothing is lost by trying. To bring the data over, with Petakeu away for some minutes:
 
 1. Make a backup, and note the ID at the end of its last line:
 

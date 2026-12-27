@@ -1,6 +1,6 @@
 # Final Report
 
-Petakeu, to be tagged `v1.0.0-rc.1`, 25 December 2026. The assignment is in [MISSION.md](MISSION.md), each item with its evidence in
+Petakeu, 25 December 2026, to be tagged `v1.0.0-rc.2` together with the new map page and the newer versions of 26 December. The assignment is in [MISSION.md](MISSION.md), each item with its evidence in
 [PROGRESS.md](PROGRESS.md).
 
 **In short:** all 51 items are done. Petakeu runs from the documented steps, everything in the definition of done has been tried and works,
@@ -77,11 +77,11 @@ The complete list with reasons is in [PROGRESS.md](PROGRESS.md#decisions). These
 4. **Set the tag.** The session that did this work may push to `main` only. When CI is green for its last commit, in a clone:
 
    ```bash
-   git tag -a v1.0.0-rc.1 -m "Petakeu 1.0.0, release candidate 1" origin/main && git push origin v1.0.0-rc.1
+   git fetch origin && git tag -a v1.0.0-rc.2 -m "Petakeu 1.0.0, release candidate 2" origin/main && git push origin v1.0.0-rc.2
    ```
 
    This starts the workflow "Release", which builds, checks and publishes the images. Make them readable for the server on GitHub's
-   "Packages" page, or build on the server instead: `scripts/deploy.sh --build v1.0.0-rc.1`.
+   "Packages" page, or build on the server instead: `scripts/deploy.sh --build v1.0.0-rc.2`.
 5. **Install it** with the [Deployment guide](../deployment-guide.md). Keep `secrets/backup_password` somewhere else. Restore a backup once
    before you need to.
 6. **Make two administrators**, both with an authenticator app. With one, nobody can check what they approve.

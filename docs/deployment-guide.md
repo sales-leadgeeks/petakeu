@@ -29,7 +29,7 @@ Add the mail server to `.env`, and its password to `secrets/smtp_password` (`sud
 printf 'SMTP_HOST=smtp.example.go.id\nSMTP_USER=petakeu\nEMAIL_FROM="Petakeu <no-reply@example.go.id>"\n' >> .env
 ```
 
-Then start a released version. The script pulls its images, starts them and waits until the site says that it is well. With `--build` it builds them on the server instead.
+Then start a released version. The script pulls its images, starts them and waits until the site says that it is well. With `--build` it builds them on the server instead. Until `v1.0.0` is there, take the release candidate `v1.0.0-rc.2`.
 
 ```bash
 scripts/deploy.sh v1.0.0

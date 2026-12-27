@@ -9,7 +9,7 @@ These need a person of the agency:
 - **BPS codes of Papua.** 26 codes changed when the provinces were split (92xx, 95xx, 96xx and 97xx in `apps/server/data/regions/codes.csv`).
   Compare them with <https://sig.bps.go.id/bridging-kode>. Correcting one is a change of one line, which the next start applies.
 - **A server, a domain and a mail account**, see the [Deployment guide](deployment-guide.md).
-- **A release on GitHub.** The workflows "Release" and "Deploy" need a tag and, for deploying, secrets of the server. Their scripts are
+- **A release on GitHub.** `v1.0.0-rc.2` is ready for its tag: see the [changelog](CHANGELOG.md). The workflows "Release" and "Deploy" need one and, for deploying, secrets of the server. Their scripts are
   tested in CI, the workflows themselves have never run.
 - **The agency's identity provider**, when it has one. [Single sign-on](single-sign-on.md) is tested with a provider made for tests only.
 - **The agency's own files.** The import is tested with many layouts that we made up after published ones. Try a year of real files on a test
